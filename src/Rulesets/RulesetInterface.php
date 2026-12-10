@@ -69,6 +69,29 @@ interface RulesetInterface
     /** @return list<string> unrest levels from best to worst; an empire starts on the first */
     public function unrestLevels(): array;
 
+    /** @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... */
+    public function population(): array;
+
+    /**
+     * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
+     *         price_per_acre, max_per_turn, starter_acres), or null when land only comes from exploring
+     */
+    public function landMarket(): ?array;
+
+    // ---------------------------------------------------------------- questions the engine asks
+
+    /** The key of the resource with this role (money, food), or null. */
+    public function resourceWithRole(string $role): ?string;
+
+    /** The product of every modifier with this name that applies to the empire (1.0 when none). */
+    public function modifier(EmpireState $state, string $name, ?string $action = null): float;
+
+    /** Why the empire may not build one more of a building (race, requires, excluded, max), or null when it may. */
+    public function cannotBuild(EmpireState $state, string $building): ?string;
+
+    /** True when the empire's race may train the unit. */
+    public function mayTrain(EmpireState $state, string $unit): bool;
+
     // ---------------------------------------------------------------- hooks the engine calls
 
     /**

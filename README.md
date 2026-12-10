@@ -13,8 +13,10 @@ Each game is a **ruleset** on top of the shared engine, and a server runs one of
 | `solar` | Sovereign Stars | Space empires built on planets |
 | `arcadia` | Shires of Arcady | Medieval shires, one action per in-game day |
 
-**Status:** early development. The engine skeleton is in place (installer, admin panel, scheduler, migrations); the
-games themselves are being built phase by phase, following [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
+**Status:** early development. The engine skeleton (installer, admin panel, scheduler, migrations) and the engine
+core are in place: accounts, rounds, empires, land, units, buildings, daily turns and news, playable on the made-up
+test ruleset. The four games come after the rest of the engine, phase by phase, following
+[docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
 Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements

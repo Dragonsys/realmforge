@@ -43,6 +43,18 @@ return [
             'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
             'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1]],
         ],
+        // 100 acres for sale at the start, 48 more a day (2 an hour) up to 200; an acre costs 50 gold plus 1 for each
+        // acre the buyer owns (60 acres: 110 gold); 10 acres a turn; a protected newcomer may buy 20 even when none
+        // are for sale.
+        'market' => [
+            'stock' => 100,
+            'max_stock' => 200,
+            'refill_per_day' => 48,
+            'price' => 50,
+            'price_per_acre' => 1,
+            'max_per_turn' => 10,
+            'starter_acres' => 20,
+        ],
     ],
 
     'buildings' => [

@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Engine;
+
+use Realmforge\Rulesets\RulesetInterface;
+
+/**
+ * Training and releasing units (soldiers, agents, mages). Training pays the unit's cost times the unit_cost
+ * modifier and takes no turn; releasing refunds the unit's `sell` share of its base cost, rounded down.
+ */
+final class MilitaryService
+{
+    public function __construct(private RulesetInterface $ruleset, private EmpireService $empires) {}
+
+    /** @throws GameError unknown, bad_count, wrong_race, not_enough */
+    public function train(int $empireId, string $unit, int $count): Empire
+    {
+        $def = $this->ruleset->units()[$unit] ?? throw new GameError('unknown', ['item' => $unit]);
+        EmpireService::checkCount($count);
+        return $this->empires->change($empireId, function (Empire $e) use ($def, $unit, $count): void {
+            if (!$this->ruleset->mayTrain($e->state, $unit)) {
+                throw new GameError('wrong_race', ['unit' => $unit]);
+            }
+            $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($e->state, 'unit_cost'));
+            $s = Costs::pay($e->state, $price);
+            $e->state = $s->with(['units' => [$unit => ($s->units[$unit] ?? 0) + $count] + $s->units]);
+        });
+    }
+
+    /** @throws GameError unknown, bad_count, too_few */
+    public function release(int $empireId, string $unit, int $count): Empire
+    {
+        $def = $this->ruleset->units()[$unit] ?? throw new GameError('unknown', ['item' => $unit]);
+        EmpireService::checkCount($count);
+        return $this->empires->change($empireId, function (Empire $e) use ($def, $unit, $count): void {
+            $have = $e->state->units[$unit] ?? 0;
+            if ($have < $count) {
+                throw new GameError('too_few', ['unit' => $unit, 'have' => $have]);
+            }
+            $refund = [];
+            foreach ($def['cost'] as $resource => $amount) {
+                $back = (int)floor($amount * $count * ($def['sell'] ?? 0) + 1e-9);
+                if ($back > 0) {
+                    $refund[$resource] = $back;
+                }
+            }
+            $units = $e->state->units;
+            $units[$unit] = $have - $count;
+            $e->state = Costs::receive($e->state->with(['units' => array_filter($units)]), $refund);
+        });
+    }
+}

@@ -2,6 +2,7 @@
 /**
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \Realmforge\Core\Csrf $csrf
+ * @var bool $playable @var ?array $round
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -22,6 +23,26 @@ $changed = array_filter($migrations, static fn(array $m): bool => $m['changed'])
         <dt>Cron</dt><dd><?= $cronAge === null ? 'has never called /webcron.php or bin/scheduler.php' : 'last ran ' . e(round($cronAge / 60, 1)) . ' minutes ago' ?>;
             page loads <?= ($config['scheduler']['run_on_page_load'] ?? true) ? 'also run due tasks' : 'do not run tasks' ?></dd>
     </dl>
+</section>
+
+<section class="card">
+    <h2>Round</h2>
+    <?php if (!$playable): ?>
+        <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
+    <?php elseif ($round !== null): ?>
+        <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
+            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC.</p>
+    <?php else: ?>
+        <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
+        <form method="post" action="/admin/rounds">
+            <?= $csrf->field() ?>
+            <label for="round-name">Round name</label>
+            <input id="round-name" name="name" type="text" required maxlength="64" value="Round 1">
+            <label for="round-days">Length in days</label>
+            <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <button type="submit">Start the round now</button>
+        </form>
+    <?php endif; ?>
 </section>
 
 <section class="card">

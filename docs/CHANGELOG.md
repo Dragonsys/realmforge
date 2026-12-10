@@ -43,6 +43,29 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - A `test` ruleset with made-up numbers (`tests/rulesets/test.php`) for every engine test, and unit tests that work
     each tick formula out by hand.
   - [docs/DEVELOPMENT.md](DEVELOPMENT.md#writing-a-ruleset) explains how to write a ruleset.
+- Phase 4, the engine core ([#7](https://github.com/Dragonsys/realmforge/issues/7)):
+  - Player accounts: sign-up, sign-in by name or email, and sign-out. Passwords are bcrypt; sign-in and sign-up are
+    rate-limited per address, and a sign-in gives the session a new id.
+  - Rounds: the admin panel starts a round with a name and a length. At most one round is active.
+  - Empires: one per player per round. Founding one asks for the ruleset's choices (the race, for example). An
+    empire's state is stored in `empires` plus one row per item owned. Every change runs in one transaction with the
+    empire's row locked, so a refused or failed action leaves no trace.
+  - Daily turns: a timed task hands out turns at the ruleset's pace up to its cap, in one UPDATE. Spending turns runs
+    one tick per turn with the chosen focus action, and the turn report adds up what happened.
+  - Land: exploring through a focus action, and a shared land market, set by a new optional `land.market` section in
+    the ruleset. The market is stocked at round start and refilled each hour. Land gets dearer as an empire grows,
+    purchases are capped per turn, and a protected newcomer can always buy a few starter acres.
+  - Building, with each building's prerequisites, exclusions, race limits and maximums; training units, and
+    releasing them for part of their cost; the tax rate.
+  - Protection for new empires, counted the way their turn model counts time.
+  - News: a public feed, and each empire's own news.
+  - Pages: the front page with the round and the top empires, the rankings, the news, sign-up, sign-in and the
+    empire page.
+  - All player-facing text comes from `lang/engine/en.php`, which a ruleset's `lang/<key>/en.php` can override.
+  - A test server can run the made-up `test` ruleset (`game.ruleset = 'test'`); the installer never offers it.
+  - The ruleset contract gains `population()`, `landMarket()`, `resourceWithRole()`, `modifier()`, `cannotBuild()`
+    and `mayTrain()`, so the engine asks the ruleset instead of reading its config.
+  - Tests: the engine services against a real database, and a solo game played end to end over HTTP.
 - The plan now builds the engine first: an engine contract and a `test` ruleset, then the engine core, the three
   turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
   reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in

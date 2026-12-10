@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Engine;
+
+use Realmforge\Core\Database;
+use Realmforge\Rulesets\RulesetInterface;
+use Realmforge\Rulesets\TurnModel;
+
+/**
+ * Founding an empire, and the actions on it that are not turns: building and the tax rate. Every change runs in one
+ * transaction with the empire's row locked, and saves the new score.
+ */
+final class EmpireService
+{
+    public const NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9 \'.-]{1,30}[A-Za-z0-9.]$/';
+    public const MAX_COUNT = 1000000;
+
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private EmpireStore $store,
+        private NewsService $news,
+        private Clock $clock,
+    ) {}
+
+    /**
+     * Found the player's empire in the round.
+     * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
+     * @throws GameError bad_empire_name, bad_choice, has_empire, name_taken
+     */
+    public function create(int $roundId, int $userId, string $name, array $choices): Empire
+    {
+        $name = trim($name);
+        if (preg_match(self::NAME_PATTERN, $name) !== 1 || str_contains($name, '  ')) {
+            throw new GameError('bad_empire_name');
+        }
+        try {
+            $state = $this->ruleset->newEmpire($choices);
+        } catch (\InvalidArgumentException) {
+            throw new GameError('bad_choice');
+        }
+        $turns = $this->ruleset->turnModel() === TurnModel::DailyTurns ? $this->ruleset->pace()['start_turns'] : 0;
+        return $this->db->transaction(function (Database $db) use ($roundId, $userId, $name, $state, $turns): Empire {
+            if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND user_id = :u FOR UPDATE', ['r' => $roundId, 'u' => $userId]) !== null) {
+                throw new GameError('has_empire');
+            }
+            if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND name = :n', ['r' => $roundId, 'n' => $name]) !== null) {
+                throw new GameError('name_taken');
+            }
+            $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $this->clock->now());
+            $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true);
+            return $empire;
+        });
+    }
+
+    /** Run $change on the locked empire and save it with its new score. */
+    public function change(int $empireId, callable $change): Empire
+    {
+        return $this->db->transaction(function () use ($empireId, $change): Empire {
+            $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
+            $change($e);
+            $e->score = $this->ruleset->score($e->state);
+            $this->store->save($e);
+            return $e;
+        });
+    }
+
+    /**
+     * Build $count of a building, paying its cost times the build_cost modifier.
+     * @throws GameError unknown, bad_count, cannot_build (reason), not_enough
+     */
+    public function build(int $empireId, string $building, int $count): Empire
+    {
+        $def = $this->ruleset->buildings()[$building] ?? throw new GameError('unknown', ['item' => $building]);
+        self::checkCount($count);
+        return $this->change($empireId, function (Empire $e) use ($def, $building, $count): void {
+            $s = $e->state;
+            for ($i = 0; $i < $count; $i++) {
+                $reason = $this->ruleset->cannotBuild($s, $building);
+                if ($reason !== null) {
+                    throw new GameError('cannot_build', ['building' => $building, 'reason' => $reason]);
+                }
+                $s = $s->with(['buildings' => [$building => ($s->buildings[$building] ?? 0) + 1] + $s->buildings]);
+            }
+            $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($e->state, 'build_cost'));
+            $e->state = Costs::pay($s, $price);
+            $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count]);
+        });
+    }
+
+    /** @throws GameError bad_tax_rate */
+    public function setTaxRate(int $empireId, int $rate): Empire
+    {
+        $range = $this->ruleset->population()['tax_rate'];
+        if ($rate < $range['min'] || $rate > $range['max']) {
+            throw new GameError('bad_tax_rate', ['min' => $range['min'], 'max' => $range['max']]);
+        }
+        return $this->change($empireId, function (Empire $e) use ($rate): void {
+            $e->state = $e->state->with(['taxRate' => $rate]);
+        });
+    }
+
+    /** @throws GameError bad_count */
+    public static function checkCount(int $count): void
+    {
+        if ($count < 1 || $count > self::MAX_COUNT) {
+            throw new GameError('bad_count');
+        }
+    }
+}
