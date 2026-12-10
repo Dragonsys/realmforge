@@ -13,6 +13,11 @@ Each game is a **ruleset** on top of the shared engine, and a server runs one of
 | `solar` | Sovereign Stars | Space empires built on planets |
 | `arcadia` | Shires of Arcady | Medieval shires, one action per in-game day |
 | `corner` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
+| `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
+
+RealmForge is also the planned base for two more engine families on the same core: **Saga** (character RPGs,
+[docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
+[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
 **Status:** early development. The engine skeleton (installer, admin panel, scheduler, migrations) and the engine
 core are in place: accounts, rounds, empires, land, units, buildings, daily turns and news, playable on the made-up
@@ -48,8 +53,9 @@ php -S localhost:8000 -t public public/router.php
 
 ## License
 
-RealmForge is free software under the [GNU General Public License, version 2](LICENSE). It builds on QM Promisance
-4.81 (GPL v2); ported code keeps its original copyright notices.
+RealmForge is a clean-room rewrite ([docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md)): only the concepts of the original
+games are used. The repository is still marked [GPL v2](LICENSE); after the clean-room audit it moves to Creative
+Commons BY-NC-SA 4.0 or later, free and non-commercial.
 
 The games are new works inspired by the classic SRGames door games. They use none of the originals' names, text,
 art or data.

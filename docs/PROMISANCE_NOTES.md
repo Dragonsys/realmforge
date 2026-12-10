@@ -1,8 +1,9 @@
 # QM Promisance 4.81: study notes
 
 Phase 2 of [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md). These notes describe how QM Promisance 4.81 (QMT Productions,
-2001-2014, GPL v2 or later) works. They are the map for porting its engine into RealmForge in phase 3. The original
-lives untouched in `vendor-src/qmpromisance/`, which git ignores; every `file:line` below is relative to that folder.
+2001-2014, GPL v2 or later) works. They are a prose spec ([CLEAN_ROOM.md](CLEAN_ROOM.md)): build work reads these notes, never
+the original. The original lives outside this repository (for example `../realmforge-reference/qmpromisance/`); every
+`file:line` below is relative to that folder and is for checking the spec only.
 
 The notes record mechanics and formulas only. No game text is copied: RealmForge writes all its own wording.
 

@@ -1,17 +1,23 @@
 # RealmForge: Design and Build Plan
 
-Status: phase 1 (skeleton) done; phase 2 (Promisance and originals study) in review, see
-[PROMISANCE_NOTES.md](PROMISANCE_NOTES.md). Written 2026-12-09 from four game design docs (see the end); build order
+Status: phases 1-4 done (skeleton, study, engine contract, engine core); next are 4b (core separation) and 4c
+(clean-room audit and relicense). Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
 Legends, Falcon's Eye), so they share most of their systems: an empire with land, an economy, an army, spies,
 alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems. An optional
-fifth ruleset, `corner` (Corner Kings), remakes a smaller door game of the same era on the same engine.
+fifth ruleset, `corner` (Corner Kings), remakes a smaller door game of the same era on the same engine, and an
+optional sixth, `seventh` (Seventh Day), remakes a god game.
+
+RealmForge is also the base for two more engine families on the same core, **Saga** (character RPGs) and
+**Traders** (space trading); see [Game families](#game-families), [SAGA_PLAN.md](SAGA_PLAN.md) and
+[TRADERS_PLAN.md](TRADERS_PLAN.md).
 
 - [Goals](#goals)
 - [Architecture](#architecture)
+- [Game families](#game-families)
 - [Shared data model](#shared-data-model)
 - [Turn models](#turn-models)
 - [Shared systems](#shared-systems)
@@ -20,7 +26,8 @@ fifth ruleset, `corner` (Corner Kings), remakes a smaller door game of the same 
 - [Ruleset: solar (Sovereign Stars)](#ruleset-solar-sovereign-stars)
 - [Ruleset: arcadia (Shires of Arcady)](#ruleset-arcadia-shires-of-arcady)
 - [Ruleset: corner (Corner Kings)](#ruleset-corner-corner-kings) (optional)
-- [Starting from QM Promisance](#starting-from-qm-promisance)
+- [Ruleset: seventh (Seventh Day)](#ruleset-seventh-seventh-day) (optional)
+- [QM Promisance as a reference](#qm-promisance-as-a-reference)
 - [Build phases](#build-phases)
 - [Testing](#testing)
 - [Open questions](#open-questions)
@@ -108,6 +115,64 @@ interface RulesetInterface
 its own rules extends it and overrides a tick step (`produce`, `feed`, `grow`, ...) or a hook. The tick takes and
 returns an `EmpireState` (plain numbers) and reports events as language keys, never finished English.
 
+## Game families
+
+Decided by the owner on 2026-12-10: RealmForge is the shared base for three engine families. A server still runs one
+ruleset, and each ruleset belongs to one family.
+
+| Layer | Code | Games |
+|-------|------|-------|
+| Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
+| Empire | `src/Engine` today | This plan: `barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh` |
+| Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
+| Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
+
+**What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.
+One small refactor, **phase 4b (core separation)**, comes before phase 5, while the code is still small:
+
+1. `src/Core` must not import `RealmForge\Engine` or `RealmForge\Rulesets`. Today `App`, `GameSchedule`,
+   `PlayerAuth` and `Rulesets` do.
+2. Move the family-neutral classes from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
+   `NewsService`. Split `RoundService` into a core round lifecycle (open, close, archive, Hall of Fame) and the empire's
+   hooks (new empire, score).
+3. Add a small `GameFamily` registry (`empire`, later `saga`). Each ruleset class reports its family; `Rulesets::load()`
+   builds the right ruleset type and `App` wires that family's controllers and views. `RulesetInterface` stays the
+   empire contract (it may be renamed `EmpireRulesetInterface`); Saga gets its own interface.
+4. Split migrations by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages) and
+   `database/migrations/empire/` (empires and their tables), later `database/migrations/saga/`. Move `users`, `rounds`
+   and `news` out of `0002_game.sql`. No real install exists yet, so renaming files is safe now; after the first install
+   the Migrator would need a name map.
+5. Optional and cosmetic: rename `src/Engine` to `src/Empire` (and the namespace) in the same step, only if the tests
+   make it cheap.
+6. Rulesets with no land, units or buildings must load (empty config sections), for `corner` and `seventh`.
+
+Tests: the whole suite passes unchanged, plus one test that fails if any file in `src/Core` references the
+`RealmForge\Engine` or `RealmForge\Rulesets` namespaces.
+
+### Modules
+
+Decided 2026-12-10: the core has a module system, like LotGD's, for every family. A module adds a feature without
+changing the engine: a new place, event, item type, game mode, admin page or rule tweak.
+
+- **Shape:** a folder `modules/<name>/` with a `module.json` manifest (name, version, author, license, family and
+  rulesets it supports, the core module API version it needs, settings, player preferences, hooks) and a PHP class.
+- **Hooks:** the engines call named hooks at fixed points; a hook either listens (gets an event) or filters (gets a
+  value and returns it, maybe changed), with a priority. Each family defines its hooks: Empire (tick steps, attack
+  resolved, round end), Saga (new day, village and forest navigation, battle rounds, death, dragon kill), Traders (move,
+  trade, combat, port, round end). Core hooks: sign-up, login, page navigation, news, admin menu.
+- **Settings and preferences:** declared in the manifest, stored by the core, edited in the admin panel (settings) and
+  the player's preferences page (preferences), with types checked on save.
+- **Data:** a module owns its own tables, created by its own migrations (`modules/<name>/migrations/`), prefixed
+  `mod_<name>_`; uninstalling asks whether to keep or drop them.
+- **Pages:** a module can add pages under `/m/<name>/...`, using the core router, CSRF, sessions and views.
+- **Install and trust:** modules are trusted PHP, not sandboxed. The admin panel installs, enables, disables and removes
+  them; a module is installed only if every file matches the SHA-256 list of a tested version (the same idea as
+  Resurrection Enhanced's compatible-module list), unless the admin turns that check off for development.
+- **License:** modules shipped with RealmForge are written new under its license; third-party modules state their own.
+
+The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrm`
+ruleset needs it most.
+
 ## Shared data model
 
 | Table | Holds |
@@ -124,7 +189,7 @@ returns an `EmpireState` (plain numbers) and reports events as language keys, ne
 | `messages` | Communication |
 | `news` | The public feed and each empire's own news, as language keys with parameters |
 | `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
-| `scheduler_tasks` | Last run times (pattern from bnt-enhanced) |
+| `scheduler_tasks` | Last run times |
 
 Ruleset tables are prefixed (`falcon_eye_holders`, `solar_bonds`, `arcadia_action_queue`, ...).
 
@@ -165,8 +230,8 @@ the originals ran 5 to 20 turns a day, Promisance about 144, and the engine must
   shared covert defence). A declaration of war can be required before attacking. Breaking a treaty posts news.
   Optional alliance groups with chat sit on top.
 - **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
-- **Admin panel:** round setup, ruleset settings, bans, announcements, backup (patterns from bnt-enhanced).
-- **API:** `/api/v1/...` for every action, token auth, rate limits (pattern from bnt-enhanced).
+- **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
+- **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 
@@ -317,16 +382,52 @@ admin. It adds its own tables: `corner_cooks`, `corner_stands`, `corner_items` a
 units, land, treaties or combat formulas. Build it after the four main rulesets, or first as a small test of the
 engine.
 
-## Starting from QM Promisance
+## Ruleset: seventh (Seventh Day)
 
-QM Promisance 4.81 (2014, GPL v2, PHP, MySQL; it also supports PostgreSQL) is a web descendant of Earth: 2025, which grew out of BRE.
-Its model (turns, land types, units, clans, market, attacks) is close to the `barren` ruleset already.
+Optional. Remakes On The Seventh Day (Randy Schad / ArenaSoft, 1992, QuickBASIC): every player is a god competing for
+followers on an Earth built as the gods' battlefield. The last god with followers wins. All names, miracle texts and
+wording are new; only the mechanics carry over.
 
-1. Put the original in `vendor-src/qmpromisance/` (read-only reference).
-2. Read it and write `docs/PROMISANCE_NOTES.md`: file map, tables, turn processing, combat formulas, what to keep.
-3. Port into the new structure rather than patching in place: Promisance is PHP 5-era code. Keep formulas, rewrite
-   structure (strict types, prepared statements, services, transactions, CSRF).
-4. Keep its copyright notices in ported files; the project stays GPL v2.
+Turn model: DailyTurns, 10 actions a day (config). View, messages and quit are free.
+
+| Original | Engine part |
+|----------|-------------|
+| Followers | the population resource; score = followers |
+| Energy (max 100) | a capped resource; Let Time Pass refills 25 |
+| Respect | a resource, gained when a weaker god shows you respect |
+| Follower name (up to 30 characters) | a sign-up choice |
+| Declare Ally / Work with Ally | treaty `ally` (one at a time); action `work_with_ally`: both gain followers x 3%, once a day per pair |
+| Declare Enemy | treaty `enemy`, announced in the news; needed before any miracle at that god |
+| 25 miracles | ops in 25 tiers, learned in order; energy cost 5 + 2 x tier; power tier x sqrt(followers) x 0.8-1.2; the target loses that many followers and the caster converts a share (more at higher tiers) |
+| Devise New Miracle | action: learn the next tier if followers >= 100 x tier^2; if followers are under 50% of your peak, forget your top tier instead |
+| Let Time Pass | action: followers + 2-4% + 10, energy + 25 |
+| Show Respect | action toward a stronger god who isn't your enemy: they gain respect, you gain followers x 2% and a day's protection from their miracles |
+| Banish | attack type: target must have under 100 followers; success scales with your strength against theirs; the target drops to 0 and you convert 25-50% |
+| Kill | attack type on a god with 0 followers: success removes them; failure banishes you |
+| No land, buildings or units | empty config sections |
+
+**Round end.** When two gods remain, a three-day Final Battle runs (a round hook): each day both sides lose followers
+weighted by followers, respect and best miracle; the winner takes the Hall of Fame. Late joiners start with 100
+followers; joining closes when fewer than five gods remain.
+
+**Engine needs.** Resource caps; ops with unlock tiers; attack types that use no units (the ruleset supplies the
+strength); a round-end hook that can trigger on "N players left". Ruleset tables: `seventh_miracles_known` and
+`seventh_peaks` (or columns on a ruleset state table). All formulas are new (the original's are undocumented), so they
+need a bot-round balance pass.
+
+A live, match-based version ("Pantheon Wars": ticks, queued actions, chat) is out of scope here; it would use
+ContinuousWithActions later.
+
+## QM Promisance as a reference
+
+QM Promisance 4.81 (2014, GPL v2 or later, PHP, MySQL) is a web descendant of Earth: 2025, which grew out of BRE. Its
+model (turns, land types, units, clans, market, attacks) is close to the `barren` ruleset, so it is the main
+**reference**, not starting code ([CLEAN_ROOM.md](CLEAN_ROOM.md), decided 2026-12-10).
+
+1. Keep the original outside this repository's folder (read-only reference).
+2. `docs/PROMISANCE_NOTES.md` describes its behaviour in prose: tables, turn processing, formulas, what to keep. That
+   spec is what build work reads.
+3. No Promisance code, text or structure is carried over; formulas are re-derived from the notes and rebalanced.
 
 ## Build phases
 
@@ -334,24 +435,32 @@ Engine first, then the four games. The engine is finished and tested before any 
 quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a playable state.
 
 1. **Skeleton.** Repo layout, router, config, database layer, migrations runner, sessions, CSRF, web installer,
-   scheduler (`cron.php?key=`), admin login. Copy patterns from bnt-enhanced.
+   scheduler (`cron.php?key=`), admin login.
 2. **Study.** `docs/PROMISANCE_NOTES.md`, plus private notes on the original games' manuals (kept out of the repo).
 3. **Engine contract.** `RulesetInterface` and the config schema, drafted against all four games at once, and a small
    `test` ruleset (config only, made-up numbers) that every engine test runs on.
 4. **Engine core.** Users, rounds, empires, land (exploring and the shared land market), units, buildings, the tick
    hooks, protection, news, the DailyTurns model. Playable solo with the `test` ruleset.
+   **4b. Core separation.** Decided 2026-12-10, see [Game families](#game-families). Small; do it before phase 5.
+   **4c. Clean-room audit and relicense.** Decided 2026-12-10, see [CLEAN_ROOM.md](CLEAN_ROOM.md): rewrite the core
+   files modelled on bnt-enhanced and anything that follows Promisance closely, record the audit, then switch the
+   license to CC BY-NC-SA 4.0 or later. Can be done together with 4b.
 5. **Other turn models.** ContinuousWithActions (scheduled economy ticks, action turns, attacks in flight) and
    WorldCalendar (shared day, action queue, auto-play), both tested with the `test` ruleset.
 6. **Combat, covert ops and magic.** Attack-type handlers, the matrix, rate limits; the op system.
 7. **Diplomacy and markets.** Treaties and war declarations, ally aid; player market, food market, trade deals;
    messages.
-8. **Rounds and admin.** End, archive, Hall of Fame, daily prize hook, reset; admin panel; JSON API. The engine is
+8. **Rounds and admin.** End, archive, Hall of Fame, daily prize hook, reset; admin panel; JSON API; the module system ([Modules](#modules)). The engine is
    complete here.
 9. **`barren` ruleset.** Config, lang, views; first closed test round.
 10. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
 11. **`solar` ruleset.** Planet economy, bonds, bank, lottery, pirates.
 12. **`arcadia` ruleset.** Calendar config, actions, auto-play rules.
 13. **Inter-realm play.**
+
+The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAGA_PLAN.md),
+[TRADERS_PLAN.md](TRADERS_PLAN.md)); each can start once phase 4b is done and runs alongside phases 5-13 or after
+them.
 
 Phases 9-12 can run in any order once the engine is done; `falcon` may go first as my top pick.
 
@@ -374,6 +483,7 @@ engine feature; each ruleset sets its own pace.
 - `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
   faster instead.)
 - Order of the four rulesets once the engine is done.
+- `seventh` (Seventh Day): build it, and when? It is small and tests rulesets without land or units.
 - `corner` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
 - Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing
   the originals, take Promisance's, or balance our own.
@@ -392,5 +502,5 @@ Code and rules sources:
 - SRE documentation: http://www-cs-students.stanford.edu/~amitp/Articles/SRE-Documentation.html
 - NeoPromisance (TypeScript port, UI reference): https://github.com/blake365/typescript_promisance
 - Earth Empires (live reference game): https://www.earthempires.com
-- bnt-enhanced (conventions to copy): https://github.com/Dragonsys/bnt-enhanced
+- bnt-enhanced (the owner's other game; reference only, AGPL): https://github.com/Dragonsys/bnt-enhanced
 - Break Into Chat wiki pages for each original game: https://breakintochat.com/wiki/
