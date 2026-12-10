@@ -116,7 +116,7 @@ final class InstallFlowTest extends TestCase
             $this->assertSame(303, $ok['status']);
             $panel = $http->request('GET', '/admin');
             $this->assertSame(200, $panel['status']);
-            $this->assertContains('engine/0001_core', $panel['body']);
+            $this->assertContains('core/0001_core', $panel['body']);
             $this->assertContains('housekeeping', $panel['body']);
 
             $csrf = HttpServer::csrf($panel['body']);

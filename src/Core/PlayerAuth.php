@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
-use RealmForge\Engine\Players;
 
 /**
  * Which player this browser is signed in as. Signing in gives the session a new id; failed sign-ins and sign-ups are

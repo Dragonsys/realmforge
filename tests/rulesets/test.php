@@ -11,6 +11,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'test',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'Test Realm',
     'tagline' => 'A small realm with round numbers, for the engine tests.',
     'turn_model' => 'DailyTurns',

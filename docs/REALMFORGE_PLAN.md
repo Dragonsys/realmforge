@@ -1,6 +1,6 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-4 done (skeleton, study, engine contract, engine core); next are 4b (core separation) and 4c
+Status: phases 1-4 and 4b done (skeleton, study, engine contract, engine core, core separation); next is 4c
 (clean-room audit and relicense). Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 

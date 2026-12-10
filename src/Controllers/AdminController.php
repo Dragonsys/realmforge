@@ -7,11 +7,11 @@ namespace RealmForge\Controllers;
 use RealmForge\Core\AdminAuth;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\Database;
+use RealmForge\Core\FamilyGame;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
-use RealmForge\Engine\Game;
-use RealmForge\Engine\GameError;
 use RealmForge\Services\Migrator;
 use RealmForge\Version;
 
@@ -26,7 +26,7 @@ class AdminController
         private Migrator $migrator,
         private Scheduler $scheduler,
         private array $config,
-        private ?Game $game = null,
+        private ?FamilyGame $game = null,
     ) {}
 
     public function loginForm(): string
@@ -78,7 +78,7 @@ class AdminController
             'dbVersion' => $dbVersion,
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
             'playable' => $this->game !== null,
-            'round' => $this->game?->rounds->current(),
+            'round' => $this->game?->rounds()->current(),
         ]);
     }
 
@@ -109,7 +109,7 @@ class AdminController
             return $this->redirect('/admin');
         }
         try {
-            $this->game->rounds->start((string)($_POST['name'] ?? ''), (int)($_POST['days'] ?? 0));
+            $this->game->rounds()->start((string)($_POST['name'] ?? ''), (int)($_POST['days'] ?? 0));
             $this->session->flash('The round has started.');
         } catch (GameError $e) {
             $this->session->flash(match ($e->key) {

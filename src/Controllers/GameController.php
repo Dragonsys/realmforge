@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\Csrf;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\Game;
-use RealmForge\Engine\GameError;
 use RealmForge\Engine\TurnService;
 
 /**
@@ -165,7 +165,7 @@ class GameController
                 'allowance' => $land->allowance($e),
                 'starter' => $land->starterLeft($e),
             ] : null,
-            'news' => $this->game->news->forEmpire($e->id, 15),
+            'news' => $this->game->news->forSubject($e->roundId, $e->id, 15),
             'money' => $r->resourceWithRole('money'),
         ];
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\Rulesets;
+use RealmForge\Engine\EmpireFamily;
 
 /**
  * The shape of config/rulesets/<key>.php, and the checks that catch a bad file before a game runs on it.
@@ -54,16 +55,18 @@ final class RulesetSchema
         }
 
         $resources = $this->section($c, 'resources', true);
-        $units = $this->section($c, 'units', true);
+        $units = $this->section($c, 'units', false);
         $buildings = $this->section($c, 'buildings', false);
         $races = $this->section($c, 'races', false);
         $jobs = $this->section($c, 'jobs', false);
         $actions = $this->section($c, 'actions', false);
-        $land = is_array($c['land'] ?? null) ? $c['land'] : [];
-        if (!is_array($c['land'] ?? null)) {
-            $this->error('land', 'is missing');
+        // land, units and buildings may be left out: a ruleset such as corner or seventh has none
+        $land = $c['land'] ?? [];
+        if (!is_array($land)) {
+            $this->error('land', 'must be a list of settings');
+            $land = [];
         }
-        $landTypes = $this->section($land, 'types', true, 'land.');
+        $landTypes = $this->section($land, 'types', false, 'land.');
 
         $resKeys = array_keys($resources);
         $unitKeys = array_keys($units);
@@ -192,6 +195,9 @@ final class RulesetSchema
             if (!is_string($c[$field] ?? null) || trim($c[$field]) === '') {
                 $this->error($field, 'must be text');
             }
+        }
+        if (($c['family'] ?? Rulesets::DEFAULT_FAMILY) !== EmpireFamily::KEY) {
+            $this->error('family', 'must be empire (this schema checks empire rulesets)');
         }
         if (TurnModel::tryFrom((string)($c['turn_model'] ?? '')) === null) {
             $this->error('turn_model', 'must be one of ' . implode(', ', array_column(TurnModel::cases(), 'value')));

@@ -6,10 +6,8 @@ namespace RealmForge\Core;
 
 use RealmForge\Controllers\AdminController;
 use RealmForge\Controllers\CronController;
-use RealmForge\Controllers\GameController;
 use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\PlayerController;
-use RealmForge\Engine\Game;
 use RealmForge\Services\Migrator;
 
 /**
@@ -19,7 +17,8 @@ use RealmForge\Services\Migrator;
  * 2. builds the shared objects;
  * 3. answers /webcron.php before anything else;
  * 4. runs due scheduler tasks on page loads when that is on;
- * 5. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game.
+ * 5. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
+ *    ruleset's family (GameFamily) builds the game and adds its own pages.
  */
 final class App
 {
@@ -37,7 +36,8 @@ final class App
         $db = new Database($this->config);
         try {
             $ruleset = Rulesets::load((string)$this->config['game']['ruleset']);
-            $migrator = new Migrator($db, $ruleset['key']);
+            $family = GameFamilies::forRuleset($ruleset);
+            $migrator = new Migrator($db, $ruleset['key'], null, $family->key());
             if (!$migrator->schemaInstalled()) {
                 $this->toSetup();
                 return;
@@ -47,8 +47,7 @@ final class App
             return;
         }
 
-        $rules = Rulesets::playable($ruleset['key']);
-        $game = $rules === null ? null : new Game($db, $rules, $this->config);
+        $game = $family->start($db, $ruleset, $this->config);
         $scheduler = GameSchedule::build($db, $this->config, $game);
         if ($path === '/webcron.php' || $path === '/cron') {
             header('Content-Type: text/plain; charset=utf-8');
@@ -70,7 +69,7 @@ final class App
         $limiter = new RateLimiter($db);
         $auth = new AdminAuth($session, $this->config, $limiter);
         $lang = new Lang($ruleset['key']);
-        $playerAuth = $game === null ? null : new PlayerAuth($session, $game->players, $limiter);
+        $playerAuth = $game === null ? null : new PlayerAuth($session, $game->players(), $limiter);
         $view = new View([
             'config' => $this->config,
             'csrf' => $csrf,
@@ -80,7 +79,7 @@ final class App
             'lang' => $lang,
             'player' => $playerAuth?->player(),
             'gameOpen' => $game !== null,
-        ], dirname(__DIR__) . '/Rulesets/' . ucfirst($ruleset['key']) . '/Views');
+        ], $family->viewDir($ruleset['key']));
 
         $home = new HomeController($view, $game);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
@@ -88,8 +87,8 @@ final class App
         $router = new Router();
         $router->get('/', [$home, 'index']);
         if ($game !== null) {
-            $players = new PlayerController($view, $playerAuth, $game->players, $csrf, $session, $lang, $this->config);
-            $play = new GameController($view, $game, $playerAuth, $csrf, $session, $lang);
+            $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
+                $game->homePath());
             $router->get('/rankings', [$home, 'rankings']);
             $router->get('/news', [$home, 'news']);
             $router->get('/signup', [$players, 'signupForm']);
@@ -97,14 +96,7 @@ final class App
             $router->get('/login', [$players, 'loginForm']);
             $router->post('/login', [$players, 'login']);
             $router->post('/logout', [$players, 'logout']);
-            $router->get('/empire', [$play, 'show']);
-            $router->post('/empire/new', [$play, 'create']);
-            $router->post('/empire/turns', [$play, 'turns']);
-            $router->post('/empire/build', [$play, 'build']);
-            $router->post('/empire/train', [$play, 'train']);
-            $router->post('/empire/release', [$play, 'release']);
-            $router->post('/empire/land', [$play, 'buyLand']);
-            $router->post('/empire/tax', [$play, 'tax']);
+            $game->routes($router, new Web($view, $csrf, $session, $lang, $playerAuth, $this->config));
         }
         $router->get('/admin/login', [$admin, 'loginForm']);
         $router->post('/admin/login', [$admin, 'login']);

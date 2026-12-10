@@ -79,11 +79,24 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or later), [docs/SAGA_PLAN.md](SAGA_PLAN.md) (character RPGs) and [docs/TRADERS_PLAN.md](TRADERS_PLAN.md) (space
   trading). The main plan gains the game families, phase 4b (core separation), phase 4c (clean-room audit and
   relicense), the module system and the optional `seventh` ruleset (Seventh Day).
+- Phase 4b, core separation ([#15](https://github.com/Dragonsys/realmforge/issues/15)): the core now serves any engine
+  family and names none of them. A `GameFamily` registry (`config/families.php`, `empire` for now) builds the server's
+  game; each ruleset names its `family`. Accounts (`Players`), rounds, news, `Clock` and `GameError` moved into the
+  core; a round's family set-up (the land market) runs through `RoundHooks`. Migrations are split into `core/`,
+  `empire/` and the ruleset's own folder. Rulesets without land, units or buildings now load and play, for `corner` and
+  `seventh` (tested with a new `bare` test ruleset), and a test fails if `src/Core` references the empire code.
 
 ### Changed
 
+- News items keep the name of what they are about when posted (`subject_name`), so the core news needs no empire
+  table ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 - The docs no longer describe porting from QM Promisance or reusing bnt-enhanced code: the originals are references
   for prose specs only, kept outside the repository ([#13](https://github.com/Dragonsys/realmforge/issues/13)).
 - The project name is spelled **RealmForge** everywhere ([#10](https://github.com/Dragonsys/realmforge/issues/10)): the
   pages, the docs and the PHP namespace (`RealmForge\`). The lowercase `realmforge` stays in identifiers: the
   repository, database defaults, cookie and lock names.
+
+### Fixed
+
+- A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
+  wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).

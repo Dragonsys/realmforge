@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Tests;
 
 use RealmForge\Core\Rulesets;
+use RealmForge\Engine\EmpireFamily;
 use RealmForge\Rulesets\RulesetSchema;
 use RealmForge\Rulesets\TurnModel;
 
@@ -67,8 +68,7 @@ final class RulesetSchemaTest extends TestCase
     public function testRequiredSections(): void
     {
         $this->assertProblem('resources', function (array &$c): void { unset($c['resources']); });
-        $this->assertProblem('units', function (array &$c): void { $c['units'] = []; });
-        $this->assertProblem('land', function (array &$c): void { unset($c['land']); });
+        $this->assertProblem('land', function (array &$c): void { $c['land'] = 'none'; });
         $this->assertProblem('population', function (array &$c): void { unset($c['population']); });
         $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = []; });
         $this->assertProblem('score', function (array &$c): void { unset($c['score']); });
@@ -81,6 +81,20 @@ final class RulesetSchemaTest extends TestCase
             $c['units']['archer']['races'] = [];
             $c['score']['buildings'] = [];
         }));
+    }
+
+    public function testARulesetWithNoLandUnitsOrBuildingsIsValid(): void
+    {
+        $bare = require __DIR__ . '/../rulesets/bare.php';
+        $this->assertSame([], (new RulesetSchema())->validate($bare), 'the shape of corner and seventh');
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['units'] = [];
+            $c['buildings'] = ['house' => $c['buildings']['house']];
+            $c['land']['types'] = [];
+            unset($c['land']['market'], $c['actions']['explore'], $c['attack_types'], $c['ops'], $c['races']['elf']);
+            $c['score'] = ['population' => 1, 'buildings' => ['house' => 5]];
+        }), 'empty sections are allowed too');
+        $this->assertProblem('family', function (array &$c): void { $c['family'] = 'saga'; });
     }
 
     public function testResourceProblems(): void
@@ -157,8 +171,8 @@ final class RulesetSchemaTest extends TestCase
     {
         $this->assertFalse(Rulesets::exists('test'), 'the installer never offers it');
         $this->assertSame('Test Realm', Rulesets::load('test')['name']);
-        $this->assertSame('test', Rulesets::ruleset('test')->key());
-        $this->assertNull(Rulesets::playable('barren'), 'an identity-only ruleset is not playable yet');
+        $this->assertSame('test', EmpireFamily::ruleset('test')->key());
+        $this->assertNull(EmpireFamily::playable('barren'), 'an identity-only ruleset is not playable yet');
         $this->assertThrows(\RuntimeException::class, fn() => Rulesets::load('nope'));
     }
 

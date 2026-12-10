@@ -8,6 +8,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'solar',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'Sovereign Stars',
     'tagline' => 'Settle planets, run a star empire and send fleets across the void.',
     // DailyTurns, ContinuousWithActions or WorldCalendar (docs/REALMFORGE_PLAN.md#turn-models)

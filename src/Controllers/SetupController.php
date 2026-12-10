@@ -78,7 +78,7 @@ class SetupController
         if (($unsupported = Database::unsupportedServer($serverVersion)) !== null) {
             return $fail($unsupported);
         }
-        $migrator = new Migrator($database, $ruleset);
+        $migrator = new Migrator($database, $ruleset, null, (string)Rulesets::load($ruleset, $this->rulesetDir)['family']);
         if ($migrator->schemaInstalled()) {
             return $fail('That database already has tables, so setup will not install into it. Use an empty database, '
                 . 'or, to upgrade an existing game, sign in and use the Admin page instead.');

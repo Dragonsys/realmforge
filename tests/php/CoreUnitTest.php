@@ -145,8 +145,8 @@ final class CoreUnitTest extends TestCase
     {
         $m = new Migrator(new Database(['database' => []]), 'barren');
         $files = $m->files();
-        $this->assertTrue(array_key_first($files) === 'engine/0001_core', 'engine migrations come first');
-        $this->assertContains('scheduler', Migrator::describe($files['engine/0001_core']));
+        $this->assertTrue(array_key_first($files) === 'core/0001_core', 'core migrations come first');
+        $this->assertContains('scheduler', Migrator::describe($files['core/0001_core']));
         $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator(new Database(['database' => []]), '../x'));
     }
 

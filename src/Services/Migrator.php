@@ -8,8 +8,8 @@ use RealmForge\Core\Database;
 use RealmForge\Core\Rulesets;
 
 /**
- * Applies the SQL files in database/migrations/: first engine/, then the server's ruleset folder (barren/, falcon/,
- * ...), each in file-name order (0001_..., 0002_...). Applied files are recorded in schema_migrations with a checksum,
+ * Applies the SQL files in database/migrations/: first core/, then the ruleset's family folder (empire/, later saga/
+ * and traders/), then the ruleset's own folder (barren/, falcon/, ...), each in file-name order (0001_..., 0002_...). Applied files are recorded in schema_migrations with a checksum,
  * so a file that changes after it was applied shows up in Admin. The installer and Admin -> Database use it, so a
  * server needs no terminal.
  *
@@ -23,10 +23,16 @@ class Migrator
 
     private string $dir;
 
-    public function __construct(private Database $db, private string $ruleset, ?string $root = null)
+    /**
+     * @param ?string $family the ruleset's family; looked up from its config when left out
+     */
+    public function __construct(private Database $db, private string $ruleset, ?string $root = null, private ?string $family = null)
     {
         if (preg_match(Rulesets::KEY_PATTERN, $ruleset) !== 1) {
             throw new \InvalidArgumentException("Bad ruleset name: $ruleset");
+        }
+        if ($family !== null && preg_match(Rulesets::KEY_PATTERN, $family) !== 1) {
+            throw new \InvalidArgumentException("Bad family name: $family");
         }
         $this->dir = ($root ?? dirname(__DIR__, 2)) . '/database/migrations';
     }
@@ -35,7 +41,8 @@ class Migrator
     public function files(): array
     {
         $out = [];
-        foreach (['engine', $this->ruleset] as $folder) {
+        $this->family ??= Rulesets::family($this->ruleset);
+        foreach (array_unique(['core', $this->family, $this->ruleset]) as $folder) {
             $paths = glob($this->dir . '/' . $folder . '/*.sql') ?: [];
             sort($paths, SORT_STRING);
             foreach ($paths as $path) {

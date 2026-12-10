@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\Csrf;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Players;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
-use RealmForge\Engine\GameError;
-use RealmForge\Engine\Players;
 
 /** Player accounts: sign-up, sign-in and sign-out. */
 class PlayerController
@@ -23,12 +23,13 @@ class PlayerController
         private Session $session,
         private Lang $lang,
         private array $config,
+        private string $home = '/',
     ) {}
 
     public function signupForm(): string
     {
         if ($this->auth->player() !== null) {
-            return $this->redirect('/empire');
+            return $this->redirect($this->home);
         }
         return $this->view->render('player/signup', ['title' => 'Sign up', 'error' => null, 'old' => []]);
     }
@@ -55,13 +56,13 @@ class PlayerController
         $this->auth->countSignUp($client);
         $this->auth->signIn($id);
         $this->session->flash('Welcome! Your account is ready.');
-        return $this->redirect('/empire');
+        return $this->redirect($this->home);
     }
 
     public function loginForm(): string
     {
         if ($this->auth->player() !== null) {
-            return $this->redirect('/empire');
+            return $this->redirect($this->home);
         }
         return $this->view->render('player/login', ['title' => 'Sign in', 'error' => null, 'old' => '']);
     }
@@ -74,7 +75,7 @@ class PlayerController
         }
         $outcome = $this->auth->attempt($login, (string)($_POST['password'] ?? ''), AdminController::clientAddress($this->config, $_SERVER));
         return match ($outcome) {
-            'ok' => $this->redirect('/empire'),
+            'ok' => $this->redirect($this->home),
             'throttled' => $this->loginError($this->lang->t('error.throttled'), $login, 429),
             default => $this->loginError($this->lang->t('error.bad_login'), $login, 401),
         };

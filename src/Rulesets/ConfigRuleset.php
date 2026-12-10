@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
@@ -58,6 +59,11 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['name'];
     }
 
+    public function family(): string
+    {
+        return EmpireFamily::KEY;
+    }
+
     public function turnModel(): TurnModel
     {
         return TurnModel::from($this->config['turn_model']);
@@ -75,7 +81,7 @@ class ConfigRuleset implements RulesetInterface
 
     public function landTypes(): array
     {
-        return $this->config['land']['types'];
+        return $this->config['land']['types'] ?? [];
     }
 
     public function buildings(): array
@@ -85,7 +91,7 @@ class ConfigRuleset implements RulesetInterface
 
     public function units(): array
     {
-        return $this->config['units'];
+        return $this->config['units'] ?? [];
     }
 
     public function jobs(): array

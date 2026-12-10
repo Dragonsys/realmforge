@@ -27,6 +27,9 @@ interface RulesetInterface
 
     public function name(): string;
 
+    /** The engine family this ruleset belongs to: "empire" for every ruleset that implements this interface. */
+    public function family(): string;
+
     public function turnModel(): TurnModel;
 
     /** @return array<string,int> the pace numbers for the turn model (TurnModel::paceKeys()) */

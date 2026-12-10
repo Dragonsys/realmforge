@@ -8,6 +8,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'falcon',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'The Glass Falcon',
     'tagline' => 'Lead a fantasy county, master its spells and hold the gaze of the Glass Falcon.',
     // DailyTurns, ContinuousWithActions or WorldCalendar (docs/REALMFORGE_PLAN.md#turn-models)
