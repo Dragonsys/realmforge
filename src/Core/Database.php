@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 use PDO;
 use PDOException;
@@ -112,7 +112,7 @@ class Database
         $isMariaDb = stripos($version, 'mariadb') !== false;
         $min = $isMariaDb ? self::MIN_MARIADB : self::MIN_MYSQL;
         if (version_compare($m[1], $min, '<')) {
-            return sprintf('%s %s is no longer supported upstream; Realmforge needs %s %s or newer.',
+            return sprintf('%s %s is no longer supported upstream; RealmForge needs %s %s or newer.',
                 $isMariaDb ? 'MariaDB' : 'MySQL', $m[1], $isMariaDb ? 'MariaDB' : 'MySQL', $min);
         }
         return null;

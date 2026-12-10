@@ -1,4 +1,4 @@
-# Installing Realmforge
+# Installing RealmForge
 
 - [Requirements](#requirements)
 - [Install from the browser](#install-from-the-browser)
@@ -16,7 +16,7 @@
   (it listens on port 3307).
 
 Only versions still maintained upstream are supported: PHP 8.4+, MariaDB 10.11+ and MySQL 8.4+ (MySQL 8.0 and
-MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, the next Realmforge release drops it.
+MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, the next RealmForge release drops it.
 - A web server that runs PHP and serves the `public/` folder.
 
 ## Install from the browser

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * Runs timed tasks. Each task has an interval and a row in scheduler_tasks holding when it last ran. A run takes that

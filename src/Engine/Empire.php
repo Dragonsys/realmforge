@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
 /**
  * One stored empire: its row in `empires` plus its game state. EmpireStore loads and saves it; services change

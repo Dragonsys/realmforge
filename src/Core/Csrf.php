@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /** One random token per session; every form posts it back and every POST handler checks it. */
 class Csrf

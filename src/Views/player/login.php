@@ -1,4 +1,4 @@
-<?php /** @var ?string $error @var string $old @var \Realmforge\Core\Csrf $csrf */ ?>
+<?php /** @var ?string $error @var string $old @var \RealmForge\Core\Csrf $csrf */ ?>
 <section class="card narrow">
     <h1>Sign in</h1>
     <?php if ($error !== null): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>

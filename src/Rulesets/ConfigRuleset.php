@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Rulesets;
+namespace RealmForge\Rulesets;
 
-use Realmforge\Engine\EmpireState;
-use Realmforge\Engine\TickContext;
-use Realmforge\Engine\TickReport;
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
+use RealmForge\Engine\TickReport;
 
 /**
  * A ruleset that runs entirely from its config file. Most games need nothing more; one with its own rules extends

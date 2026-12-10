@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Controllers\AdminController;
-use Realmforge\Controllers\CronController;
-use Realmforge\Controllers\SetupController;
-use Realmforge\Core\AdminAuth;
-use Realmforge\Core\Config;
-use Realmforge\Core\Csrf;
-use Realmforge\Core\Database;
-use Realmforge\Core\LocalConfig;
-use Realmforge\Core\Rulesets;
-use Realmforge\Core\Scheduler;
-use Realmforge\Core\Session;
-use Realmforge\Core\View;
-use Realmforge\Services\Migrator;
+use RealmForge\Controllers\AdminController;
+use RealmForge\Controllers\CronController;
+use RealmForge\Controllers\SetupController;
+use RealmForge\Core\AdminAuth;
+use RealmForge\Core\Config;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Database;
+use RealmForge\Core\LocalConfig;
+use RealmForge\Core\Rulesets;
+use RealmForge\Core\Scheduler;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Services\Migrator;
 
 /** Unit tests for the skeleton's pieces that need no database. */
 final class CoreUnitTest extends TestCase

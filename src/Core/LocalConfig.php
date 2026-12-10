@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * config/local.php: this server's own settings (database connection, ruleset, admin password hash, cron key), written
@@ -40,7 +40,7 @@ final class LocalConfig
     public static function render(array $values): string
     {
         return "<?php\n\n"
-            . "// This server's own settings, written by Realmforge on " . gmdate('Y-m-d H:i') . " UTC.\n"
+            . "// This server's own settings, written by RealmForge on " . gmdate('Y-m-d H:i') . " UTC.\n"
             . "// Keep this file private: it holds the database password. Environment variables, when set, override it.\n"
             . "// Change the admin password with: php scripts/set_admin_password.php\n\n"
             . 'return ' . self::export($values) . ";\n";

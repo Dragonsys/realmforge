@@ -1,6 +1,6 @@
 <?php
 /**
- * @var string $content @var string $gameName @var bool $admin @var \Realmforge\Core\Csrf $csrf
+ * @var string $content @var string $gameName @var bool $admin @var \RealmForge\Core\Csrf $csrf
  * @var ?array $player the signed-in player, or null @var bool $gameOpen true when the ruleset is a whole game
  */
 $player ??= null;
@@ -45,7 +45,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 <?= $content ?>
 </main>
 <footer class="site-footer">
-    <span>Runs on Realmforge <?= e(\Realmforge\Version::VERSION) ?>, free software under the
+    <span>Runs on RealmForge <?= e(\RealmForge\Version::VERSION) ?>, free software under the
     <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GNU GPL v2</a>.</span>
 </footer>
 </body>

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
-use Realmforge\Engine\Game;
-use Realmforge\Rulesets\TurnModel;
+use RealmForge\Engine\Game;
+use RealmForge\Rulesets\TurnModel;
 
 /**
  * The list of timed tasks. bin/scheduler.php, /webcron.php and page loads all build the scheduler through this.

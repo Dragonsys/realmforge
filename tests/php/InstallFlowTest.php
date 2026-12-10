@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
 /**
  * End to end over HTTP in PHP's built-in server: a fresh checkout sends visitors to the installer; the installer sets
@@ -61,7 +61,7 @@ final class InstallFlowTest extends TestCase
 
             $form = $http->request('GET', '/setup/');
             $this->assertSame(200, $form['status']);
-            $this->assertContains('Install Realmforge', $form['body']);
+            $this->assertContains('Install RealmForge', $form['body']);
             $this->assertContains('The Glass Falcon', $form['body']);
             $cookie = strtolower($form['headers']['set-cookie'] ?? '');
             $this->assertContains('; secure', $cookie, 'the session cookie is Secure');

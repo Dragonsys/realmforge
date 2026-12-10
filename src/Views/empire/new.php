@@ -1,4 +1,4 @@
-<?php /** @var ?array $flash @var array $round @var array $choices @var \Realmforge\Core\Csrf $csrf @var \Realmforge\Core\Lang $lang */ ?>
+<?php /** @var ?array $flash @var array $round @var array $choices @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang */ ?>
 <section class="card narrow">
     <h1>Found your empire</h1>
     <?php if ($flash !== null): ?><p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p><?php endif; ?>

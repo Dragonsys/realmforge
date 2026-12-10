@@ -1,7 +1,7 @@
 <?php
 /**
  * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top
- * @var ?array $player @var \Realmforge\Core\Lang $lang
+ * @var ?array $player @var \RealmForge\Core\Lang $lang
  */
 ?>
 <section class="hero">

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
-use Realmforge\Engine\Players;
+use RealmForge\Engine\Players;
 
 /**
  * Which player this browser is signed in as. Signing in gives the session a new id; failed sign-ins and sign-ups are

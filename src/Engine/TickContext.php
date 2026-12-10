@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
 /**
  * What the engine tells a ruleset when it runs one tick for one empire.

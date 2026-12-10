@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * Training and releasing units (soldiers, agents, mages). Training pays the unit's cost times the unit_cost

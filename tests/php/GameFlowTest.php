@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Config;
-use Realmforge\Core\Database;
-use Realmforge\Core\LocalConfig;
-use Realmforge\Services\Migrator;
+use RealmForge\Core\Config;
+use RealmForge\Core\Database;
+use RealmForge\Core\LocalConfig;
+use RealmForge\Services\Migrator;
 
 /**
  * A solo game over HTTP in PHP's built-in server, on a server running the `test` ruleset: the admin starts a round;

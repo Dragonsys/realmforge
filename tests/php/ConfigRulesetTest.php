@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Engine\EmpireState;
-use Realmforge\Engine\TickContext;
-use Realmforge\Rulesets\ConfigRuleset;
-use Realmforge\Rulesets\InvalidRulesetException;
-use Realmforge\Rulesets\TurnModel;
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
+use RealmForge\Rulesets\ConfigRuleset;
+use RealmForge\Rulesets\InvalidRulesetException;
+use RealmForge\Rulesets\TurnModel;
 
 /**
  * The generic config-driven ruleset, run on the test ruleset (tests/rulesets/test.php). Each tick test works the

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Database;
-use Realmforge\Core\GameSchedule;
-use Realmforge\Core\RateLimiter;
-use Realmforge\Core\Scheduler;
-use Realmforge\Services\Migrator;
+use RealmForge\Core\Database;
+use RealmForge\Core\GameSchedule;
+use RealmForge\Core\RateLimiter;
+use RealmForge\Core\Scheduler;
+use RealmForge\Services\Migrator;
 
 /** The database layer, migrations, the scheduler and the rate limiter, against a real MySQL/MariaDB server. */
 final class DatabaseTest extends DbTestCase

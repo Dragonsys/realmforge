@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Rulesets;
+namespace RealmForge\Rulesets;
 
-use Realmforge\Core\Rulesets;
+use RealmForge\Core\Rulesets;
 
 /**
  * The shape of config/rulesets/<key>.php, and the checks that catch a bad file before a game runs on it.

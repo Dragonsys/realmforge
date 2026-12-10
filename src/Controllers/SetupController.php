@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\AdminAuth;
-use Realmforge\Core\Csrf;
-use Realmforge\Core\Database;
-use Realmforge\Core\LocalConfig;
-use Realmforge\Core\Rulesets;
-use Realmforge\Core\Session;
-use Realmforge\Core\View;
-use Realmforge\Services\Migrator;
+use RealmForge\Core\AdminAuth;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Database;
+use RealmForge\Core\LocalConfig;
+use RealmForge\Core\Rulesets;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Services\Migrator;
 
 /**
  * The web installer, served from its own folder (public/setup/) so it can be removed once the game is installed.
@@ -231,9 +231,9 @@ class SetupController
     private function render(array $data, int $status = 200): string
     {
         http_response_code($status);
-        $view = new View(['csrf' => $this->csrf, 'config' => $this->config, 'gameName' => 'Realmforge', 'admin' => false]);
+        $view = new View(['csrf' => $this->csrf, 'config' => $this->config, 'gameName' => 'RealmForge', 'admin' => false]);
         return $view->render('setup', $data + [
-            'title' => 'Install Realmforge',
+            'title' => 'Install RealmForge',
             'rulesets' => Rulesets::all($this->rulesetDir),
             'dbFromEnvironment' => $this->dbFromEnvironment(),
             'db' => $this->dbSettings(),

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
 /**
  * One empire's game state as plain numbers, with no database behind it. A ruleset's tick takes one and returns a

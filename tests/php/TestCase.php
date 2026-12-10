@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
 /** Tiny dependency-free test base class, with the PHPUnit assertion names (no PHPUnit required). */
 abstract class TestCase

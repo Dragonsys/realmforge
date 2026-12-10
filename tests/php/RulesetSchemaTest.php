@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Rulesets;
-use Realmforge\Rulesets\RulesetSchema;
-use Realmforge\Rulesets\TurnModel;
+use RealmForge\Core\Rulesets;
+use RealmForge\Rulesets\RulesetSchema;
+use RealmForge\Rulesets\TurnModel;
 
 /** The ruleset config schema: the test ruleset passes, and each kind of mistake is named by its config path. */
 final class RulesetSchemaTest extends TestCase

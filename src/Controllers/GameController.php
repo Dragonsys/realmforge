@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\Csrf;
-use Realmforge\Core\Lang;
-use Realmforge\Core\PlayerAuth;
-use Realmforge\Core\Session;
-use Realmforge\Core\View;
-use Realmforge\Engine\Empire;
-use Realmforge\Engine\Game;
-use Realmforge\Engine\GameError;
-use Realmforge\Engine\TurnService;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Lang;
+use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Engine\Empire;
+use RealmForge\Engine\Game;
+use RealmForge\Engine\GameError;
+use RealmForge\Engine\TurnService;
 
 /**
  * The player's empire: founding it, the overview page, and every action on it. Each POST checks the form token, the

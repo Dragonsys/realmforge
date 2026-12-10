@@ -15,9 +15,9 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/autoload.php';
 
-use Realmforge\Core\Config;
-use Realmforge\Core\Database;
-use Realmforge\Services\Migrator;
+use RealmForge\Core\Config;
+use RealmForge\Core\Database;
+use RealmForge\Services\Migrator;
 
 $config = Config::load();
 if (!($config['database']['configured'] ?? false)) {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Rulesets;
+namespace RealmForge\Rulesets;
 
 /** A ruleset file that fails RulesetSchema; the message lists every problem, one per line. */
 final class InvalidRulesetException extends \RuntimeException

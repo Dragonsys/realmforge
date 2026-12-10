@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Realmforge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.1.0-dev
@@ -29,7 +29,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [docs/PROMISANCE_NOTES.md](PROMISANCE_NOTES.md) maps QM Promisance 4.81: files, tables, the per-turn tick, the
   scheduler, economy, markets, bank, lottery, combat, magic, races, eras, units, buildings, clans, accounts and rounds,
   with formulas and `file:line` references; its bugs and unsafe patterns; and what to keep, change or drop for
-  Realmforge and the `barren` ruleset.
+  RealmForge and the `barren` ruleset.
 - Phase 3, the engine contract ([#5](https://github.com/Dragonsys/realmforge/issues/5)):
   - `RulesetInterface`: what the engine asks of a game. That covers its identity, turn model and pace; its resources,
     land, buildings, units, workers, races and focus actions; its attack types, covert ops and spells, treaties and
@@ -70,3 +70,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
   reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in
   the engine, each ruleset sets its own pace, and the `solar` and `arcadia` turn models are marked as new designs.
+
+### Changed
+
+- The project name is spelled **RealmForge** everywhere ([#10](https://github.com/Dragonsys/realmforge/issues/10)): the
+  pages, the docs and the PHP namespace (`RealmForge\`). The lowercase `realmforge` stays in identifiers: the
+  repository, database defaults, cookie and lock names.

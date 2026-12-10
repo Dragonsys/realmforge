@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Core\Database;
+use RealmForge\Core\Database;
 
 /**
  * Loads and saves empires: the `empires` row plus one row per owned item in empire_resources, empire_land,

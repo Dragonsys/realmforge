@@ -1,4 +1,4 @@
-# Realmforge
+# RealmForge
 
 One PHP engine for four browser empire games in the style of the 1990s BBS door games: build up an empire of land,
 people and armies on a daily budget of turns, spy on your neighbours, form alliances, and fight your way to the top
@@ -47,7 +47,7 @@ php -S localhost:8000 -t public public/router.php
 
 ## License
 
-Realmforge is free software under the [GNU General Public License, version 2](LICENSE). It builds on QM Promisance
+RealmForge is free software under the [GNU General Public License, version 2](LICENSE). It builds on QM Promisance
 4.81 (GPL v2); ported code keeps its original copyright notices.
 
 The games are new works inspired by the classic SRGames door games. They use none of the originals' names, text,
