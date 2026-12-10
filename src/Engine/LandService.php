@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\RoundHooks;
 use RealmForge\Rulesets\RulesetInterface;
 
 /**
@@ -17,7 +19,7 @@ use RealmForge\Rulesets\RulesetInterface;
  *
  * Exploring, the other way to gain land, is a focus action that the ruleset's tick handles.
  */
-final class LandService
+final class LandService implements RoundHooks
 {
     public function __construct(
         private Database $db,
@@ -25,6 +27,16 @@ final class LandService
         private EmpireService $empires,
         private Protection $protection,
     ) {}
+
+    /** A new round starts with the market's opening stock. */
+    public function roundStarted(Database $db, int $roundId, int $now): void
+    {
+        $market = $this->ruleset->landMarket();
+        if ($market !== null) {
+            $db->execute('INSERT INTO land_market (round_id, stock, updated_at) VALUES (:id, :stock, :now)',
+                ['id' => $roundId, 'stock' => (int)$market['stock'], 'now' => $now]);
+        }
+    }
 
     public function enabled(): bool
     {

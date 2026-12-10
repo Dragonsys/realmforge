@@ -22,10 +22,12 @@ realmforge/
 ├── bin/scheduler.php      # runs the timed tasks from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
+│   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
 │   ├── local.php          # this server's settings, written by the installer; not in git
 │   └── rulesets/          # one file per game: every game number lives there
 ├── database/migrations/
-│   ├── engine/            # engine tables, applied first (0001_core.sql, ...)
+│   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
+│   ├── empire/            # the empire family's tables: empires and what they own, the land market
 │   └── <ruleset>/         # that ruleset's tables, prefixed with its name
 ├── docs/                  # plans, clean-room policy, Promisance study notes, install and development guides, changelog
 ├── lang/
@@ -35,20 +37,23 @@ realmforge/
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
-│   ├── Core/              # App (request wiring), Config, Database, Router, Session, Csrf, View, Scheduler,
-│   │                      #   GameSchedule (the task list), RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets
+│   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
+│   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
+│   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
+│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire), Admin
 │   ├── Services/          # Migrator
-│   ├── Engine/            # ruleset-agnostic game code: the tick types, Game (wires the services), EmpireStore,
-│   │                      #   Players, RoundService, EmpireService, MilitaryService, LandService, TurnService,
-│   │                      #   NewsService, Protection
+│   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
+│   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
+│   │                      #   Protection
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel; one folder per ruleset
 │   │                      #   with its own classes and optional Views/ that override src/Views/
 │   └── Views/             # PHP templates
 ├── tests/
 │   ├── run.php            # the test runner
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
-│   └── rulesets/test.php  # the made-up ruleset every engine test runs on; never offered by the installer
+│   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, and bare.php (no land, units
+│                          #   or buildings); never offered by the installer
 ```
 
 RealmForge is a clean-room rewrite: read [CLEAN_ROOM.md](CLEAN_ROOM.md) before writing code. Reference copies of the
@@ -64,6 +69,11 @@ specs and the plans, never with an original open.
 2. answers `/webcron.php` before anything else;
 3. runs due timed tasks, if page loads are allowed to;
 4. builds the controllers, registers the routes and dispatches.
+
+The server's ruleset names its **engine family** (`family` in its config; `empire` today). `config/families.php`
+maps each family to a `Core\GameFamily` class. The family builds the running game (`Core\FamilyGame`), which adds its
+own timed tasks and pages; the core pages (front page, rankings, news, accounts, admin) reach the game only through
+that interface. `src/Core` never names a family's code, and `tests/php/CoreSeparationTest.php` fails if it does.
 
 Controllers check input, call a service and render a view. Game rules live in services, so the web pages, the
 future JSON API and the scheduler share them.
@@ -89,17 +99,20 @@ future JSON API and the scheduler share them.
 Add a new file; never edit one that has been released (servers record each file's checksum, and Admin flags a file
 that changed after it was applied).
 
-- Engine tables: `database/migrations/engine/NNNN_what.sql`. Ruleset tables: `database/migrations/<ruleset>/NNNN_what.sql`,
-  with table names prefixed by the ruleset (`falcon_eye_holders`).
+- Tables every family uses: `database/migrations/core/NNNN_what.sql`. A family's tables:
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables: `database/migrations/<ruleset>/NNNN_what.sql`,
+  with table names prefixed by the ruleset (`falcon_eye_holders`). The Migrator applies core, then the family, then
+  the ruleset.
 - The first comment line is the summary Admin shows.
 - End each statement with `;` at the end of a line. MySQL commits DDL at once, so a migration cannot roll back as a
   whole: write it so it can run again after a failure (`CREATE TABLE IF NOT EXISTS`, and so on).
 
 ## Timed tasks
 
-Register tasks in `Core\GameSchedule::build()`. The engine's own are `housekeeping` (hourly), `turns` (DailyTurns rulesets:
-one turn every day / `turns_per_day`) and `land_market` (rulesets with a land market: the hourly refill). The game
-tasks are only registered while the ruleset is a whole game.
+`Core\GameSchedule::build()` registers `housekeeping` (hourly) for every server, then asks the running game for its own
+(`FamilyGame::schedule()`). The empire family's are `turns` (DailyTurns rulesets: one turn every day /
+`turns_per_day`) and `land_market` (rulesets with a land market: the hourly refill), in `Engine\Game::schedule()`. The
+game tasks are only registered while the ruleset is a whole game.
 
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
@@ -113,19 +126,20 @@ once and a failure leaves no half-done work.
 
 ## The engine core
 
-`Engine\Game` builds the engine's services for the server's ruleset once per request. The pages, the timed tasks
-and, later, the JSON API all go through it:
+`Engine\Game` builds the empire family's services for the server's ruleset once per request. The pages, the timed
+tasks and, later, the JSON API all go through it. `Players`, `RoundService` and `NewsService` are core classes that
+every family shares:
 
 | Service | What it does |
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
-| `RoundService` | The active round; starting one (from Admin), which also stocks the land market |
+| `RoundService` | The active round; starting one (from Admin). The family's `RoundHooks` set the round up: `LandService` stocks the land market |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
 | `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill |
 | `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn) |
-| `NewsService` | The public feed and each empire's own news |
+| `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 
 Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks
@@ -148,8 +162,9 @@ talks to it through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implem
 config file, so a ruleset with no special logic needs no class at all.
 
 **The config file** returns an array. `Rulesets\RulesetSchema` documents and checks every section. Until a ruleset's
-build phase, the file holds only its identity, which `RulesetSchema::identity()` checks: `key`, `name`, `tagline` and
-`turn_model`. The full game adds these sections:
+build phase, the file holds only its identity, which `RulesetSchema::identity()` checks: `key`, `family` (`empire`),
+`name`, `tagline` and `turn_model`. The full game adds these sections; `land`, `buildings` and `units` may be left out
+for a game without them (`corner`, `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
@@ -189,7 +204,8 @@ finished English, so each game words them in its own voice.
 hook that differs. For example, override `grow()` for a different growth curve, or `dailyReset()` for a daily prize.
 
 **Tests:** engine tests use the `test` ruleset in `tests/rulesets/test.php`, which has made-up round numbers. It
-lives under `tests/` so the installer never offers it, and it uses every section once. When you add to the schema,
+lives under `tests/` so the installer never offers it, and it uses every section once. `tests/rulesets/bare.php` has
+no land, units or buildings, the shape of `corner` and `seventh`. When you add to the schema,
 add the new setting there too and work the expected numbers out by hand in the test's comments
 (`tests/php/ConfigRulesetTest.php`).
 

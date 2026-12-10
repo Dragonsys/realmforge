@@ -230,4 +230,23 @@ final class ConfigRulesetTest extends TestCase
         $this->assertSame(730, $this->r->score($this->human()->with(['buildings' => ['house' => 2]])));
         $this->assertSame([], $this->r->dailyReset([1 => 720]));
     }
+
+    public function testARulesetWithNoLandUnitsOrBuildingsTicks(): void
+    {
+        $r = new ConfigRuleset(require __DIR__ . '/../rulesets/bare.php');
+        $this->assertSame([], $r->landTypes());
+        $this->assertSame([], $r->units());
+        $this->assertSame([], $r->buildings());
+        $this->assertSame([], $r->newEmpireChoices(), 'no races to choose from');
+        $this->assertSame('empire', $r->family());
+        $s = $r->newEmpire([]);
+        $this->assertSame([], $s->land);
+        $this->assertSame(0, $s->totalLand());
+        $this->assertSame(200, $r->capacity($s));
+        $report = $r->tick($s, new TickContext());
+        $this->assertTrue($report->state->resources['gold'] > 1000, 'taxes come in');
+        $this->assertTrue($report->state->resources['food'] < 500, 'people eat');
+        $this->assertTrue($report->state->population > 100, 'people move into the free housing');
+        $this->assertSame($report->state->population, $r->score($report->state));
+    }
 }

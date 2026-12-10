@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace RealmForge\Engine;
+namespace RealmForge\Core;
 
-use RealmForge\Core\Database;
 
 /** Player accounts: sign-up and password checks. Passwords are stored as bcrypt hashes only. */
 final class Players

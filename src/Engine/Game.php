@@ -4,14 +4,24 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Controllers\GameController;
+use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\FamilyGame;
+use RealmForge\Core\NewsService;
+use RealmForge\Core\Players;
+use RealmForge\Core\RoundService;
+use RealmForge\Core\Router;
+use RealmForge\Core\Scheduler;
+use RealmForge\Core\Web;
 use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\TurnModel;
 
 /**
- * The engine's services for one ruleset, built once per request (or test) and shared by the pages, the timed tasks
- * and, later, the JSON API.
+ * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
+ * tasks and, later, the JSON API.
  */
-final class Game
+final class Game implements FamilyGame
 {
     public readonly EmpireStore $store;
     public readonly NewsService $news;
@@ -34,11 +44,65 @@ final class Game
         $this->news = new NewsService($db, $clock);
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
-        $this->rounds = new RoundService($db, $ruleset, $clock);
         $this->protection = new Protection($ruleset, $clock);
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock);
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock);
+        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->land);
+    }
+
+    public function players(): Players
+    {
+        return $this->players;
+    }
+
+    public function rounds(): RoundService
+    {
+        return $this->rounds;
+    }
+
+    public function news(): NewsService
+    {
+        return $this->news;
+    }
+
+    public function rankings(int $roundId, int $limit): array
+    {
+        return $this->store->rankings($roundId, $limit);
+    }
+
+    public function homePath(): string
+    {
+        return '/empire';
+    }
+
+    /**
+     * - turns (DailyTurns): one turn for every empire each day / turns_per_day, up to max_turns.
+     * - land_market (rulesets with a land market): the hourly refill.
+     */
+    public function schedule(Scheduler $scheduler): void
+    {
+        if ($this->ruleset->turnModel() === TurnModel::DailyTurns) {
+            $scheduler->register('turns', fn(int $cycles): string =>
+                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s)', $this->turns->accrualMinutes());
+        }
+        if ($this->land->enabled()) {
+            $scheduler->register('land_market', fn(int $cycles): string =>
+                'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
+        }
+    }
+
+    public function routes(Router $router, Web $web): void
+    {
+        $play = new GameController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
+        $router->get('/empire', [$play, 'show']);
+        $router->post('/empire/new', [$play, 'create']);
+        $router->post('/empire/turns', [$play, 'turns']);
+        $router->post('/empire/build', [$play, 'build']);
+        $router->post('/empire/train', [$play, 'train']);
+        $router->post('/empire/release', [$play, 'release']);
+        $router->post('/empire/land', [$play, 'buyLand']);
+        $router->post('/empire/tax', [$play, 'tax']);
     }
 }

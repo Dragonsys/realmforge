@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RealmForge\Engine;
+namespace RealmForge\Core;
 
 /**
  * A refusal the player should read: not enough gold, no turns left, a name already taken. It carries a language key

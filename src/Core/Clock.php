@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RealmForge\Engine;
+namespace RealmForge\Core;
 
 /** The time the engine works with: the real time, or a fixed one that tests set and move. */
 final class Clock

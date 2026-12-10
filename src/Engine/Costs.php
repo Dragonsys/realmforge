@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\GameError;
+
 /** Prices: a cost map times a count and a modifier, and paying it from an empire's resources. */
 final class Costs
 {

@@ -1,5 +1,4 @@
--- Engine core: the scheduler's task clocks and log, and rate-limit counters.
--- Game tables (users, rounds, empires, ...) arrive with the engine core in phase 3.
+-- Core: the scheduler's task clocks and log, and rate-limit counters. Every game family needs these.
 
 CREATE TABLE IF NOT EXISTS scheduler_tasks (
     task_name VARCHAR(64) NOT NULL PRIMARY KEY,

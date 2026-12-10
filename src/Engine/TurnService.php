@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
@@ -96,10 +99,11 @@ final class TurnService
             }
             $e->lastTurnAt = $now;
             $summary = self::sum($events);
-            $this->news->post($e->roundId, $e->id, 'turns', ['turns' => $cost * $times, 'action' => $action ?? '']);
+            $this->news->post($e->roundId, $e->id, 'turns', ['turns' => $cost * $times, 'action' => $action ?? ''],
+                false, $e->name);
             foreach ($summary as $event) {
                 if (in_array($event['event'], self::NEWSWORTHY, true)) {
-                    $this->news->post($e->roundId, $e->id, $event['event'], $event['params']);
+                    $this->news->post($e->roundId, $e->id, $event['event'], $event['params'], false, $e->name);
                 }
             }
             $events = $summary;

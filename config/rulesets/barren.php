@@ -8,6 +8,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'barren',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'Ashen Baronies',
     'tagline' => 'Rebuild a barony from the ashes and take what your neighbours cannot hold.',
     // DailyTurns, ContinuousWithActions or WorldCalendar (docs/REALMFORGE_PLAN.md#turn-models)

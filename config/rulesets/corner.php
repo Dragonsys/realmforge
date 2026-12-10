@@ -9,6 +9,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'corner',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'Corner Kings',
     'tagline' => 'Run the best food stand in the city, hire the best cooks, and buy out the famous diner.',
     // DailyTurns, ContinuousWithActions or WorldCalendar (docs/REALMFORGE_PLAN.md#turn-models)

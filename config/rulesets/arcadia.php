@@ -8,6 +8,8 @@ declare(strict_types=1);
  */
 return [
     'key' => 'arcadia',
+    // engine family (config/families.php)
+    'family' => 'empire',
     'name' => 'Shires of Arcady',
     'tagline' => 'Steward a medieval shire one day at a time, season after season.',
     // DailyTurns, ContinuousWithActions or WorldCalendar (docs/REALMFORGE_PLAN.md#turn-models)

@@ -82,7 +82,7 @@ final class DatabaseTest extends DbTestCase
         $this->assertTrue($m->schemaInstalled());
         $this->assertSame([], $m->pending());
         $status = $m->status();
-        $this->assertSame('engine/0001_core', $status[0]['name']);
+        $this->assertSame('core/0001_core', $status[0]['name']);
         $this->assertTrue($status[0]['applied']);
         $this->assertFalse($status[0]['changed']);
         $again = $m->migrate();
@@ -93,9 +93,9 @@ final class DatabaseTest extends DbTestCase
     public function testMigratorAppliesRulesetFolderAndDetectsChanges(): void
     {
         $root = sys_get_temp_dir() . '/rf_mig_' . bin2hex(random_bytes(4));
-        mkdir($root . '/database/migrations/engine', 0777, true);
+        mkdir($root . '/database/migrations/core', 0777, true);
         mkdir($root . '/database/migrations/falcon', 0777, true);
-        copy(dirname(__DIR__, 2) . '/database/migrations/engine/0001_core.sql', $root . '/database/migrations/engine/0001_core.sql');
+        copy(dirname(__DIR__, 2) . '/database/migrations/core/0001_core.sql', $root . '/database/migrations/core/0001_core.sql');
         file_put_contents($root . '/database/migrations/falcon/0001_probe.sql', "-- A falcon table\nCREATE TABLE IF NOT EXISTS falcon_probe (id INT PRIMARY KEY);\n");
         file_put_contents($root . '/database/migrations/falcon/0002_broken.sql', "-- Broken on purpose\nCREATE TABLE falcon_broken (;\n");
         try {
@@ -114,7 +114,7 @@ final class DatabaseTest extends DbTestCase
             $this->db()->execute('DROP TABLE IF EXISTS falcon_probe');
             $this->db()->execute("DELETE FROM schema_migrations WHERE name LIKE 'falcon/%'");
             array_map('unlink', glob($root . '/database/migrations/*/*.sql') ?: []);
-            @rmdir($root . '/database/migrations/engine');
+            @rmdir($root . '/database/migrations/core');
             @rmdir($root . '/database/migrations/falcon');
             @rmdir($root . '/database/migrations');
             @rmdir($root . '/database');

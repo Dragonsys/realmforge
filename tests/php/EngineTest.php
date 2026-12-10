@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\Clock;
+use RealmForge\Core\GameError;
 use RealmForge\Core\GameSchedule;
-use RealmForge\Core\Rulesets;
-use RealmForge\Engine\Clock;
 use RealmForge\Engine\Empire;
+use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\Game;
-use RealmForge\Engine\GameError;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TurnService;
+use RealmForge\Rulesets\ConfigRuleset;
 
 /**
  * The engine core against a real database, on the made-up `test` ruleset (tests/rulesets/test.php): players,
@@ -34,7 +35,7 @@ final class EngineTest extends DbTestCase
         $db->execute('DELETE FROM rounds');
         $db->execute('DELETE FROM users');
         $db->execute('DELETE FROM scheduler_tasks');
-        $this->game = new Game($db, Rulesets::ruleset('test'), static::$config, new Clock(self::T0));
+        $this->game = new Game($db, EmpireFamily::ruleset('test'), static::$config, new Clock(self::T0));
         $this->round = $this->game->rounds->start('Round 1', 30);
     }
 
@@ -263,7 +264,7 @@ final class EngineTest extends DbTestCase
 
         $taxes = array_values(array_filter($events, static fn(array $x): bool => $x['event'] === 'taxes'));
         $this->assertCount(1, $taxes, 'events of the three ticks are added up');
-        $this->assertSame('turns', $this->game->news->forEmpire($e->id)[0]['event']);
+        $this->assertSame('turns', $this->game->news->forSubject($this->round, $e->id)[0]['event']);
     }
 
     public function testTurnRefusals(): void
@@ -342,5 +343,34 @@ final class EngineTest extends DbTestCase
             ['event' => 'population', 'params' => ['change' => 9, 'capacity' => 110]],
             ['event' => 'unrest_worse', 'params' => ['level' => 'angry']],
         ], $sum);
+    }
+
+    // ------------------------------------------------------------------ a ruleset without land, units or buildings
+
+    public function testARulesetWithNoLandUnitsOrBuildingsPlays(): void
+    {
+        $bare = new Game($this->db(), new ConfigRuleset(require __DIR__ . '/../rulesets/bare.php'), static::$config,
+            new Clock(self::T0));
+        $this->assertFalse($bare->land->enabled(), 'no land market');
+        $this->db()->execute('DELETE FROM rounds');
+        $round = $bare->rounds->start('Bare round', 7);
+        $this->assertNull($this->db()->fetchValue('SELECT stock FROM land_market WHERE round_id = :r', ['r' => $round]));
+        $user = $bare->players->register('bob', 'bob@example.test', 'password-123');
+        $e = $bare->empires->create($round, $user, 'Bareland', []);
+        $bare->turns->spend($e->id, 'pray', 3);
+        $after = $bare->store->load($e->id) ?? throw new \LogicException('gone');
+        $this->assertSame(7, $after->turns);
+        $this->assertTrue($after->state->population > 100);
+        $this->assertSame('Bareland', $bare->rankings($round, 10)[0]['name']);
+        $this->assertSame('Bareland', $bare->news->feed($round)[0]['subject'], 'the news keeps the name');
+        $this->refusal('unknown', fn() => $bare->turns->spend($e->id, 'explore', 1));
+        $this->assertSame([], $this->scheduledTasks($bare), 'no land market to refill');
+    }
+
+    /** @return list<string> the family's own timed tasks */
+    private function scheduledTasks(Game $game): array
+    {
+        $scheduler = GameSchedule::build($this->db(), static::$config, $game);
+        return array_values(array_diff(array_keys($scheduler->status()), ['housekeeping', 'turns']));
     }
 }

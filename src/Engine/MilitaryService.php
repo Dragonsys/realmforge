@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\GameError;
 use RealmForge\Rulesets\RulesetInterface;
 
 /**

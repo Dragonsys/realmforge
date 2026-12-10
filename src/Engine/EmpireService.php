@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
@@ -50,7 +53,7 @@ final class EmpireService
                 throw new GameError('name_taken');
             }
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $this->clock->now());
-            $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true);
+            $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
             return $empire;
         });
     }
@@ -86,7 +89,7 @@ final class EmpireService
             }
             $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($e->state, 'build_cost'));
             $e->state = Costs::pay($s, $price);
-            $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count]);
+            $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count], false, $e->name);
         });
     }
 
