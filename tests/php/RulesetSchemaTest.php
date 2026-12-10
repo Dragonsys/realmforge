@@ -142,6 +142,26 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 0; });
     }
 
+    public function testLandMarket(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void { unset($c['land']['market']); }), 'the market is optional');
+        $this->assertProblem('land.market', function (array &$c): void { $c['land']['market'] = 'yes'; });
+        $this->assertProblem('land.market.price', function (array &$c): void { unset($c['land']['market']['price']); });
+        $this->assertProblem('land.market.price', function (array &$c): void { $c['land']['market']['price'] = 0; });
+        $this->assertProblem('land.market.max_per_turn', function (array &$c): void { $c['land']['market']['max_per_turn'] = 0; });
+        $this->assertProblem('land.market.starter_acres', function (array &$c): void { $c['land']['market']['starter_acres'] = 2.5; });
+        $this->assertProblem('land.market.stock', function (array &$c): void { $c['land']['market']['stock'] = 500; });
+    }
+
+    public function testTheTestRulesetLoadsButIsNeverListed(): void
+    {
+        $this->assertFalse(Rulesets::exists('test'), 'the installer never offers it');
+        $this->assertSame('Test Realm', Rulesets::load('test')['name']);
+        $this->assertSame('test', Rulesets::ruleset('test')->key());
+        $this->assertNull(Rulesets::playable('barren'), 'an identity-only ruleset is not playable yet');
+        $this->assertThrows(\RuntimeException::class, fn() => Rulesets::load('nope'));
+    }
+
     public function testEveryProblemIsReported(): void
     {
         $problems = $this->problems(function (array &$c): void {

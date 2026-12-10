@@ -8,6 +8,8 @@ Composer, no third-party packages. The design and the build order are in [REALMF
 - [Rules for the code](#rules-for-the-code)
 - [Database changes](#database-changes)
 - [Timed tasks](#timed-tasks)
+- [The engine core](#the-engine-core)
+- [Writing a ruleset](#writing-a-ruleset)
 - [Tests](#tests)
 - [Continuous integration](#continuous-integration)
 - [Branches and versions](#branches-and-versions)
@@ -26,15 +28,20 @@ realmforge/
 │   ├── engine/            # engine tables, applied first (0001_core.sql, ...)
 │   └── <ruleset>/         # that ruleset's tables, prefixed with its name
 ├── docs/                  # plan, Promisance study notes, install and development guides, changelog
+├── lang/
+│   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
+│   └── <ruleset>/en.php   # a game's own wording and item names, overriding the engine's
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the Realmforge\ namespace
 │   ├── Core/              # App (request wiring), Config, Database, Router, Session, Csrf, View, Scheduler,
-│   │                      #   GameSchedule (the task list), RateLimiter, AdminAuth, Rulesets
-│   ├── Controllers/       # web pages
+│   │                      #   GameSchedule (the task list), RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets
+│   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire), Admin
 │   ├── Services/          # Migrator
-│   ├── Engine/            # ruleset-agnostic game code: EmpireState, TickContext, TickReport; services from phase 4
+│   ├── Engine/            # ruleset-agnostic game code: the tick types, Game (wires the services), EmpireStore,
+│   │                      #   Players, RoundService, EmpireService, MilitaryService, LandService, TurnService,
+│   │                      #   NewsService, Protection
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel; one folder per ruleset
 │   │                      #   with its own classes and optional Views/ that override src/Views/
 │   └── Views/             # PHP templates
@@ -90,17 +97,49 @@ that changed after it was applied).
 
 ## Timed tasks
 
-Register tasks in `Core\GameSchedule::build()`:
+Register tasks in `Core\GameSchedule::build()`. The engine's own are `housekeeping` (hourly), `turns` (DailyTurns rulesets:
+one turn every day / `turns_per_day`) and `land_market` (rulesets with a land market: the hourly refill). The game
+tasks are only registered while the ruleset is a whole game.
 
 ```php
-$scheduler->register('turns', function (int $cycles) use ($db): string {
+$scheduler->register('pirates', function (int $cycles) use ($db): string {
     // $cycles: how many intervals are due (more than 1 when cron was down); catch up in one go
-    return "gave turns for $cycles intervals";
+    return "moved the pirates $cycles times";
 }, 10);   // every 10 minutes
 ```
 
 A task runs inside one transaction with its clock update, holding its row lock, so two runners never run it at
 once and a failure leaves no half-done work.
+
+## The engine core
+
+`Engine\Game` builds the engine's services for the server's ruleset once per request. The pages, the timed tasks
+and, later, the JSON API all go through it:
+
+| Service | What it does |
+|---------|--------------|
+| `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
+| `RoundService` | The active round; starting one (from Admin), which also stocks the land market |
+| `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
+| `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate |
+| `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
+| `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill |
+| `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn) |
+| `NewsService` | The public feed and each empire's own news |
+| `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
+
+Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks
+the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new score and commits, so two requests at
+once never spend the same turns or gold. A refusal is a `GameError` carrying a language key (`error.not_enough`) and
+its numbers. It rolls the transaction back, and the page shows it through `Core\Lang`.
+
+**Text:** pages never print English the engine made up. Tick events, news and refusals are keys, worded in
+`lang/engine/en.php`. A ruleset's `lang/<key>/en.php` overrides any line and names its items (`'name.plains' =>
+'Grasslands'`). Without a name, an item shows as its key, capitalised.
+
+**Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
+`config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. The installer never offers it. A
+server whose ruleset is still identity-only shows "being forged", with no game pages.
 
 ## Writing a ruleset
 
@@ -118,6 +157,7 @@ build phase, the file holds only its identity, which `RulesetSchema::identity()`
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
 | `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
+| `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
 | `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
 | `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races` |
 | `jobs` | Workers: `produces` and `wage` |

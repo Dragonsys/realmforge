@@ -10,10 +10,12 @@ use Realmforge\Core\Database;
 use Realmforge\Core\Scheduler;
 use Realmforge\Core\Session;
 use Realmforge\Core\View;
+use Realmforge\Engine\Game;
+use Realmforge\Engine\GameError;
 use Realmforge\Services\Migrator;
 use Realmforge\Version;
 
-/** The admin panel: sign-in, and a dashboard with the database migrations and the scheduler. */
+/** The admin panel: sign-in, and a dashboard with the round, the database migrations and the scheduler. */
 class AdminController
 {
     public function __construct(
@@ -23,7 +25,8 @@ class AdminController
         private Session $session,
         private Migrator $migrator,
         private Scheduler $scheduler,
-        private array $config
+        private array $config,
+        private ?Game $game = null,
     ) {}
 
     public function loginForm(): string
@@ -74,6 +77,8 @@ class AdminController
             'phpVersion' => PHP_VERSION,
             'dbVersion' => $dbVersion,
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
+            'playable' => $this->game !== null,
+            'round' => $this->game?->rounds->current(),
         ]);
     }
 
@@ -90,6 +95,29 @@ class AdminController
                 : 'Migration failed: ' . ($result['error'] ?? 'unknown error'),
             $result['success'] ? 'ok' : 'error'
         );
+        return $this->redirect('/admin');
+    }
+
+    /** Start a round now: name and length in days. */
+    public function startRound(): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        if ($this->game === null) {
+            $this->session->flash('This ruleset is not a whole game yet, so no round can start.', 'error');
+            return $this->redirect('/admin');
+        }
+        try {
+            $this->game->rounds->start((string)($_POST['name'] ?? ''), (int)($_POST['days'] ?? 0));
+            $this->session->flash('The round has started.');
+        } catch (GameError $e) {
+            $this->session->flash(match ($e->key) {
+                'round_active' => 'A round is already running.',
+                'bad_round_name' => 'A round name is 1 to 64 characters.',
+                default => 'A round lasts 1 to 365 days.',
+            }, 'error');
+        }
         return $this->redirect('/admin');
     }
 

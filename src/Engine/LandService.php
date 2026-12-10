@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Engine;
+
+use Realmforge\Core\Database;
+use Realmforge\Rulesets\RulesetInterface;
+
+/**
+ * The shared land market (ruleset section land.market). One stock per round, refilled every hour by a timed task.
+ *
+ * - An acre costs price + price_per_acre x the acres the buyer already owns, so land gets dearer as an empire grows.
+ * - An empire may buy at most max_per_turn acres for each turn it spends: the count starts again after its next turn.
+ * - A protected newcomer may buy up to starter_acres in all even when the stock is empty; those acres do not come
+ *   out of the stock.
+ *
+ * Exploring, the other way to gain land, is a focus action that the ruleset's tick handles.
+ */
+final class LandService
+{
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private EmpireService $empires,
+        private Protection $protection,
+    ) {}
+
+    public function enabled(): bool
+    {
+        return $this->ruleset->landMarket() !== null;
+    }
+
+    /** Price of one acre for this empire, in the money resource. */
+    public function price(Empire $e): int
+    {
+        $m = $this->market();
+        return (int)ceil($m['price'] + $m['price_per_acre'] * $e->state->totalLand() - 1e-9);
+    }
+
+    /** Acres for sale in the round now. */
+    public function stock(int $roundId): int
+    {
+        return (int)$this->db->fetchValue('SELECT stock FROM land_market WHERE round_id = :r', ['r' => $roundId]);
+    }
+
+    /** Acres this empire may still buy before its next turn. */
+    public function allowance(Empire $e): int
+    {
+        $bought = $e->marketTurn === $e->turnsUsed ? $e->marketBought : 0;
+        return max(0, (int)$this->market()['max_per_turn'] - $bought);
+    }
+
+    /** Starter acres this empire may still buy outside the stock (0 once its protection is over). */
+    public function starterLeft(Empire $e): int
+    {
+        return $this->protection->active($e) ? max(0, (int)$this->market()['starter_acres'] - $e->starterBought) : 0;
+    }
+
+    /**
+     * Buy acres of one land type.
+     * @throws GameError no_market, unknown, bad_count, market_limit, market_empty, not_enough
+     */
+    public function buy(int $empireId, string $landType, int $acres): Empire
+    {
+        $this->market();
+        if (!isset($this->ruleset->landTypes()[$landType])) {
+            throw new GameError('unknown', ['item' => $landType]);
+        }
+        EmpireService::checkCount($acres);
+        return $this->empires->change($empireId, function (Empire $e) use ($landType, $acres): void {
+            $allowance = $this->allowance($e);
+            if ($acres > $allowance) {
+                throw new GameError('market_limit', ['acres' => $allowance]);
+            }
+            $stock = (int)$this->db->fetchValue('SELECT stock FROM land_market WHERE round_id = :r FOR UPDATE', ['r' => $e->roundId]);
+            $fromStock = min($acres, $stock);
+            $starter = min($acres - $fromStock, $this->starterLeft($e));
+            if ($fromStock + $starter < $acres) {
+                throw new GameError('market_empty', ['acres' => $fromStock + $this->starterLeft($e)]);
+            }
+            $money = (string)$this->ruleset->resourceWithRole('money');
+            $s = Costs::pay($e->state, [$money => $this->price($e) * $acres]);
+            $e->state = $s->with(['land' => [$landType => ($s->land[$landType] ?? 0) + $acres] + $s->land]);
+            $e->marketBought = ($e->marketTurn === $e->turnsUsed ? $e->marketBought : 0) + $acres;
+            $e->marketTurn = $e->turnsUsed;
+            $e->starterBought += $starter;
+            if ($fromStock > 0) {
+                $this->db->execute('UPDATE land_market SET stock = stock - :n WHERE round_id = :r', ['n' => $fromStock, 'r' => $e->roundId]);
+            }
+        });
+    }
+
+    /**
+     * The hourly refill for every active round: refill_per_day / 24 acres an hour, up to max_stock.
+     * @return int rounds refilled
+     */
+    public function refill(int $hours, int $now): int
+    {
+        $m = $this->ruleset->landMarket();
+        if ($m === null) {
+            return 0;
+        }
+        $acres = (int)round($m['refill_per_day'] * $hours / 24);
+        return $this->db->execute(
+            "UPDATE land_market lm JOIN rounds r ON r.round_id = lm.round_id
+             SET lm.stock = LEAST(:max, lm.stock + :acres), lm.updated_at = :now
+             WHERE r.status = 'active' AND r.ruleset = :ruleset",
+            ['max' => (int)$m['max_stock'], 'acres' => $acres, 'now' => $now, 'ruleset' => $this->ruleset->key()]
+        );
+    }
+
+    /** @return array<string,int|float> */
+    private function market(): array
+    {
+        return $this->ruleset->landMarket() ?? throw new GameError('no_market');
+    }
+}

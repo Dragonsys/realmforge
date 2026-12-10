@@ -86,6 +86,13 @@ interface RulesetInterface
     public function ops(): array;                       // covert ops and spells
     public function treaties(): array;
     public function unrestLevels(): array;              // morale/approval ladder, best to worst
+    public function population(): array;                // growth, food, tax and housing settings
+    public function landMarket(): ?array;               // the shared land market, or null when land is only explored
+    // questions the engine asks about one empire
+    public function resourceWithRole(string $role): ?string;  // the money or food resource
+    public function modifier(EmpireState $s, string $name, ?string $action = null): float;
+    public function cannotBuild(EmpireState $s, string $building): ?string;  // race, requires, excluded, max
+    public function mayTrain(EmpireState $s, string $unit): bool;
     // hooks; all pure calculations on plain state, so the engine can run them inside its own transaction
     public function newEmpireChoices(): array;          // what sign-up must ask, e.g. race
     public function newEmpire(array $choices): EmpireState;
@@ -103,17 +110,17 @@ returns an `EmpireState` (plain numbers) and reports events as language keys, ne
 
 | Table | Holds |
 |-------|-------|
-| `users` | Login (bcrypt), email, roles |
-| `rounds` | Ruleset, settings JSON, start/end, status |
-| `empires` | Per user per round: name, turns, gold, food, population, morale/approval, score, protection_until, ruleset-specific JSON column `extra` |
-| `empire_land` | (empire, land_type, amount) |
-| `empire_units` | (empire, unit_type, amount) |
-| `empire_buildings` | (empire, building_type, amount, in_progress) |
+| `users` | Login name, email, bcrypt password, banned flag |
+| `rounds` | Ruleset, settings JSON, start/end, status (at most one active) |
+| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, land-market counters, ruleset-specific JSON column `extra` |
+| `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
+| `land_market` | The shared land market's stock per round |
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
 | `spy_ops` | Same for espionage |
 | `alliances`, `alliance_members`, `treaties` | Diplomacy |
 | `market_orders` | Player market |
-| `messages`, `news` | Communication and the public feed |
+| `messages` | Communication |
+| `news` | The public feed and each empire's own news, as language keys with parameters |
 | `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
 | `scheduler_tasks` | Last run times (pattern from bnt-enhanced) |
 

@@ -82,6 +82,9 @@ final class RulesetSchema
             $this->number($t, 'housing', $p, 0, null, false);
             $this->amounts($t['upkeep'] ?? [], "$p.upkeep", $resKeys);
         }
+        if (array_key_exists('market', $land)) {
+            $this->checkLandMarket($land['market']);
+        }
 
         foreach ($buildings as $k => $b) {
             $p = "buildings.$k";
@@ -254,6 +257,27 @@ final class RulesetSchema
         if (is_int($tax['min'] ?? null) && is_int($tax['default'] ?? null) && is_int($tax['max'] ?? null)
             && !($tax['min'] <= $tax['default'] && $tax['default'] <= $tax['max'])) {
             $this->error('population.tax_rate', 'needs min <= default <= max');
+        }
+    }
+
+    /**
+     * The shared land market (optional): `stock` acres at round start, refilled by `refill_per_day` up to `max_stock`;
+     * an acre costs `price` money plus `price_per_acre` for each acre the buyer already owns; at most `max_per_turn`
+     * acres per turn; a protected newcomer may always buy `starter_acres` in all, even when the stock is empty.
+     */
+    private function checkLandMarket(mixed $m): void
+    {
+        if (!is_array($m)) {
+            $this->error('land.market', 'must be a list of settings');
+            return;
+        }
+        foreach (['stock' => 0, 'max_stock' => 1, 'refill_per_day' => 0, 'max_per_turn' => 1, 'starter_acres' => 0] as $key => $min) {
+            $this->int($m, $key, 'land.market', $min);
+        }
+        $this->number($m, 'price', 'land.market', 0.01);
+        $this->number($m, 'price_per_acre', 'land.market', 0);
+        if (is_int($m['stock'] ?? null) && is_int($m['max_stock'] ?? null) && $m['stock'] > $m['max_stock']) {
+            $this->error('land.market.stock', 'must not be above max_stock');
         }
     }
 

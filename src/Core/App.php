@@ -6,7 +6,10 @@ namespace Realmforge\Core;
 
 use Realmforge\Controllers\AdminController;
 use Realmforge\Controllers\CronController;
+use Realmforge\Controllers\GameController;
 use Realmforge\Controllers\HomeController;
+use Realmforge\Controllers\PlayerController;
+use Realmforge\Engine\Game;
 use Realmforge\Services\Migrator;
 
 /**
@@ -16,7 +19,7 @@ use Realmforge\Services\Migrator;
  * 2. builds the shared objects;
  * 3. answers /webcron.php before anything else;
  * 4. runs due scheduler tasks on page loads when that is on;
- * 5. registers the routes and dispatches.
+ * 5. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game.
  */
 final class App
 {
@@ -44,7 +47,9 @@ final class App
             return;
         }
 
-        $scheduler = GameSchedule::build($db, $this->config);
+        $rules = Rulesets::playable($ruleset['key']);
+        $game = $rules === null ? null : new Game($db, $rules, $this->config);
+        $scheduler = GameSchedule::build($db, $this->config, $game);
         if ($path === '/webcron.php' || $path === '/cron') {
             header('Content-Type: text/plain; charset=utf-8');
             header('Cache-Control: no-store');
@@ -62,26 +67,52 @@ final class App
 
         $session = Session::fromConfig($this->config);
         $csrf = new Csrf($session);
-        $auth = new AdminAuth($session, $this->config, new RateLimiter($db));
+        $limiter = new RateLimiter($db);
+        $auth = new AdminAuth($session, $this->config, $limiter);
+        $lang = new Lang($ruleset['key']);
+        $playerAuth = $game === null ? null : new PlayerAuth($session, $game->players, $limiter);
         $view = new View([
             'config' => $this->config,
             'csrf' => $csrf,
             'ruleset' => $ruleset,
             'gameName' => (string)$ruleset['name'],
             'admin' => $auth->isAuthenticated(),
+            'lang' => $lang,
+            'player' => $playerAuth?->player(),
+            'gameOpen' => $game !== null,
         ], dirname(__DIR__) . '/Rulesets/' . ucfirst($ruleset['key']) . '/Views');
 
-        $home = new HomeController($view);
-        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config);
+        $home = new HomeController($view, $game);
+        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
 
         $router = new Router();
         $router->get('/', [$home, 'index']);
+        if ($game !== null) {
+            $players = new PlayerController($view, $playerAuth, $game->players, $csrf, $session, $lang, $this->config);
+            $play = new GameController($view, $game, $playerAuth, $csrf, $session, $lang);
+            $router->get('/rankings', [$home, 'rankings']);
+            $router->get('/news', [$home, 'news']);
+            $router->get('/signup', [$players, 'signupForm']);
+            $router->post('/signup', [$players, 'signup']);
+            $router->get('/login', [$players, 'loginForm']);
+            $router->post('/login', [$players, 'login']);
+            $router->post('/logout', [$players, 'logout']);
+            $router->get('/empire', [$play, 'show']);
+            $router->post('/empire/new', [$play, 'create']);
+            $router->post('/empire/turns', [$play, 'turns']);
+            $router->post('/empire/build', [$play, 'build']);
+            $router->post('/empire/train', [$play, 'train']);
+            $router->post('/empire/release', [$play, 'release']);
+            $router->post('/empire/land', [$play, 'buyLand']);
+            $router->post('/empire/tax', [$play, 'tax']);
+        }
         $router->get('/admin/login', [$admin, 'loginForm']);
         $router->post('/admin/login', [$admin, 'login']);
         $router->post('/admin/logout', [$admin, 'logout']);
         $router->get('/admin', [$admin, 'dashboard']);
         $router->post('/admin/migrate', [$admin, 'migrate']);
         $router->post('/admin/tasks/{name}/run', [$admin, 'runTask']);
+        $router->post('/admin/rounds', [$admin, 'startRound']);
 
         $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
             'title' => $status === 405 ? 'Not allowed' : 'Not found',

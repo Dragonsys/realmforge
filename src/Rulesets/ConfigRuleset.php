@@ -123,7 +123,16 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['unrest']['levels'];
     }
 
-    /** The key of the resource with this role, or null. */
+    public function population(): array
+    {
+        return $this->config['population'];
+    }
+
+    public function landMarket(): ?array
+    {
+        return $this->config['land']['market'] ?? null;
+    }
+
     public function resourceWithRole(string $role): ?string
     {
         foreach ($this->resources() as $k => $r) {

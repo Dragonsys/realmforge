@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Controllers;
+
+use Realmforge\Core\Csrf;
+use Realmforge\Core\Lang;
+use Realmforge\Core\PlayerAuth;
+use Realmforge\Core\Session;
+use Realmforge\Core\View;
+use Realmforge\Engine\Empire;
+use Realmforge\Engine\Game;
+use Realmforge\Engine\GameError;
+use Realmforge\Engine\TurnService;
+
+/**
+ * The player's empire: founding it, the overview page, and every action on it. Each POST checks the form token, the
+ * sign-in, the round and the empire, runs one engine service call (one transaction), and redirects back to /empire
+ * with the outcome, so a reload never repeats an action.
+ */
+class GameController
+{
+    public function __construct(
+        private View $view,
+        private Game $game,
+        private PlayerAuth $auth,
+        private Csrf $csrf,
+        private Session $session,
+        private Lang $lang,
+    ) {}
+
+    public function show(): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        $round = $this->game->rounds->current();
+        if ($round === null || !$this->game->rounds->isOpen($round)) {
+            return $this->view->render('empire/closed', ['title' => 'Your empire', 'round' => $round]);
+        }
+        $empire = $this->game->store->forPlayer($round['round_id'], $player['user_id']);
+        $flash = $this->session->takeFlash();
+        if ($empire === null) {
+            return $this->view->render('empire/new', [
+                'title' => 'Found your empire',
+                'flash' => $flash,
+                'round' => $round,
+                'choices' => $this->game->ruleset->newEmpireChoices(),
+            ]);
+        }
+        $report = $this->session->get('_report');
+        $this->session->remove('_report');
+        return $this->view->render('empire/show', $this->overview($empire) + [
+            'title' => $empire->name,
+            'flash' => $flash,
+            'report' => is_array($report) ? $report : [],
+            'round' => $round,
+        ]);
+    }
+
+    public function create(): string
+    {
+        return $this->act(function (array $round, int $userId): void {
+            $choices = [];
+            foreach (array_keys($this->game->ruleset->newEmpireChoices()) as $choice) {
+                $choices[$choice] = (string)($_POST[$choice] ?? '');
+            }
+            $e = $this->game->empires->create($round['round_id'], $userId, (string)($_POST['name'] ?? ''), $choices);
+            $this->session->flash("The realm of {$e->name} is founded. Spend your turns well.");
+        }, false);
+    }
+
+    public function turns(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $action = (string)($_POST['action'] ?? '');
+            $times = self::count('times');
+            $events = $this->game->turns->spend($e->id, $action === '' ? null : $action, $times);
+            // Tick events name their items; the money resource is added for the ones that leave it implicit (taxes).
+            $money = (string)$this->game->ruleset->resourceWithRole('money');
+            $lines = array_map(fn(array $ev): string => $this->lang->t('event.' . $ev['event'], $ev['params'] + ['resource' => $money]), $events);
+            $this->session->set('_report', $lines);
+            $turns = $times * $this->game->turns->cost($action === '' ? null : $action);
+            $this->session->flash("You spent $turns turn" . ($turns === 1 ? '' : 's') . '.');
+        });
+    }
+
+    public function build(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $building = (string)($_POST['building'] ?? '');
+            $count = self::count('count');
+            $this->game->empires->build($e->id, $building, $count);
+            $this->session->flash('Built ' . $this->lang->number($count) . ' ' . $this->lang->name($building, 'building') . '.');
+        });
+    }
+
+    public function train(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $unit = (string)($_POST['unit'] ?? '');
+            $count = self::count('count');
+            $this->game->military->train($e->id, $unit, $count);
+            $this->session->flash('Trained ' . $this->lang->number($count) . ' ' . $this->lang->name($unit, 'unit') . '.');
+        });
+    }
+
+    public function release(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $unit = (string)($_POST['unit'] ?? '');
+            $count = self::count('count');
+            $this->game->military->release($e->id, $unit, $count);
+            $this->session->flash('Released ' . $this->lang->number($count) . ' ' . $this->lang->name($unit, 'unit') . '.');
+        });
+    }
+
+    public function buyLand(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $type = (string)($_POST['land_type'] ?? '');
+            $acres = self::count('acres');
+            $this->game->land->buy($e->id, $type, $acres);
+            $this->session->flash('Bought ' . $this->lang->number($acres) . ' acres of ' . $this->lang->name($type, 'land_type') . '.');
+        });
+    }
+
+    public function tax(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $rate = self::count('rate', 0);
+            $this->game->empires->setTaxRate($e->id, $rate);
+            $this->session->flash("The tax rate is now $rate%.");
+        });
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** Everything the empire page shows. @return array<string,mixed> */
+    private function overview(Empire $e): array
+    {
+        $r = $this->game->ruleset;
+        $land = $this->game->land;
+        $buildable = [];
+        foreach (array_keys($r->buildings()) as $k) {
+            $buildable[$k] = $r->cannotBuild($e->state, $k);
+        }
+        $trainable = [];
+        foreach (array_keys($r->units()) as $k) {
+            $trainable[$k] = $r->mayTrain($e->state, $k);
+        }
+        return [
+            'empire' => $e,
+            'rules' => $r,
+            'protected' => $this->game->protection->remaining($e),
+            'buildable' => $buildable,
+            'trainable' => $trainable,
+            'turnCosts' => array_map(fn(string $a): int => $this->game->turns->cost($a), array_combine(array_keys($r->actions()), array_keys($r->actions()))),
+            'maxAtOnce' => TurnService::MAX_AT_ONCE,
+            'market' => $land->enabled() ? [
+                'price' => $land->price($e),
+                'stock' => $land->stock($e->roundId),
+                'allowance' => $land->allowance($e),
+                'starter' => $land->starterLeft($e),
+            ] : null,
+            'news' => $this->game->news->forEmpire($e->id, 15),
+            'money' => $r->resourceWithRole('money'),
+        ];
+    }
+
+    /**
+     * Check the form, the player, the round and (unless founding) the empire, then run $work; a GameError becomes
+     * an error message on the empire page.
+     */
+    private function act(callable $work, bool $needEmpire = true): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash($this->lang->t('error.form_expired'), 'error');
+            return $this->redirect('/empire');
+        }
+        try {
+            $round = $this->game->rounds->current() ?? throw new GameError('no_round');
+            if (!$this->game->rounds->isOpen($round)) {
+                throw new GameError('round_closed');
+            }
+            if ($needEmpire) {
+                $e = $this->game->store->forPlayer($round['round_id'], $player['user_id']) ?? throw new GameError('no_empire');
+                $work($round, $player['user_id'], $e);
+            } else {
+                $work($round, $player['user_id']);
+            }
+        } catch (GameError $e) {
+            $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
+        }
+        return $this->redirect('/empire');
+    }
+
+    /** A whole number from the form (blank or junk counts as 0, which the services refuse). */
+    private static function count(string $field, int $default = 0): int
+    {
+        $v = trim((string)($_POST[$field] ?? ''));
+        return preg_match('/^\d{1,9}$/', $v) === 1 ? (int)$v : $default;
+    }
+
+    private function redirect(string $to): string
+    {
+        header('Location: ' . $to, true, 303);
+        return '';
+    }
+}
