@@ -1,0 +1,52 @@
+# Realmforge
+
+One PHP engine for four browser empire games in the style of the 1990s BBS door games: build up an empire of land,
+people and armies on a daily budget of turns, spy on your neighbours, form alliances, and fight your way to the top
+of the Hall of Fame before the round ends.
+
+Each game is a **ruleset** on top of the shared engine, and a server runs one of them:
+
+| Ruleset | Game | Setting |
+|---------|------|---------|
+| `barren` | Ashen Baronies | Post-apocalyptic baronies |
+| `falcon` | The Glass Falcon | Fantasy counties with races, spells and a daily prize |
+| `solar` | Sovereign Stars | Space empires built on planets |
+| `arcadia` | Shires of Arcady | Medieval shires, one action per in-game day |
+
+**Status:** early development. The engine skeleton is in place (installer, admin panel, scheduler, migrations); the
+games themselves are being built phase by phase, following [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
+Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+## Requirements
+
+- PHP 8.4 or newer with `pdo_mysql` and `mbstring`
+- MariaDB 10.11 or newer, or MySQL 8.4 or newer
+- A web server pointed at `public/` (Apache, nginx, Synology Web Station), or PHP's built-in server for development
+- No Composer and no third-party packages
+
+Only versions that still get security fixes upstream are supported. When one reaches end of life, the next release
+drops it.
+
+## Quick start
+
+1. Create an empty database (utf8mb4) and a user that owns it.
+2. Open the site in a browser. It sends you to the installer at **`/setup/`**, which asks for the database, the game
+   this server runs, and an admin password. It installs the database and then deletes itself.
+3. Have cron call `/webcron.php` every minute with the key the installer showed you (or run `bin/scheduler.php`).
+
+[docs/INSTALL.md](docs/INSTALL.md) has the details; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains the code
+layout and the tests.
+
+To try it locally:
+
+```bash
+php -S localhost:8000 -t public public/router.php
+```
+
+## License
+
+Realmforge is free software under the [GNU General Public License, version 2](LICENSE). It builds on QM Promisance
+4.81 (GPL v2); ported code keeps its original copyright notices.
+
+The games are new works inspired by the classic SRGames door games. They use none of the originals' names, text,
+art or data.

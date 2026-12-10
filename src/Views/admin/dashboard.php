@@ -1,0 +1,92 @@
+<?php
+/**
+ * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
+ * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \Realmforge\Core\Csrf $csrf
+ */
+$pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
+$changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
+?>
+<h1>Admin</h1>
+<?php if ($flash !== null): ?>
+    <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
+<?php endif; ?>
+
+<section class="card">
+    <h2>Server</h2>
+    <dl class="facts">
+        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)</dd>
+        <dt>Engine</dt><dd>Realmforge <?= e($version) ?></dd>
+        <dt>PHP</dt><dd><?= e($phpVersion) ?></dd>
+        <dt>Database</dt><dd><?= e($dbVersion) ?><?php if ($dbUnsupported !== null): ?>
+            <span class="notice error"><?= e($dbUnsupported) ?></span><?php endif; ?></dd>
+        <dt>Cron</dt><dd><?= $cronAge === null ? 'has never called /webcron.php or bin/scheduler.php' : 'last ran ' . e(round($cronAge / 60, 1)) . ' minutes ago' ?>;
+            page loads <?= ($config['scheduler']['run_on_page_load'] ?? true) ? 'also run due tasks' : 'do not run tasks' ?></dd>
+    </dl>
+</section>
+
+<section class="card">
+    <h2>Database</h2>
+    <?php if ($pending === []): ?>
+        <p>Up to date: <?= count($migrations) ?> migration(s) applied.</p>
+    <?php else: ?>
+        <p><?= count($pending) ?> migration(s) waiting. Back up the database first.</p>
+        <form method="post" action="/admin/migrate">
+            <?= $csrf->field() ?>
+            <button type="submit">Apply <?= count($pending) ?> migration(s)</button>
+        </form>
+    <?php endif; ?>
+    <?php if ($changed !== []): ?>
+        <p class="notice error">Changed since they were applied: <?= e(implode(', ', array_column($changed, 'name'))) ?>.</p>
+    <?php endif; ?>
+    <table>
+        <thead><tr><th>Migration</th><th>What it does</th><th>Applied</th></tr></thead>
+        <tbody>
+        <?php foreach ($migrations as $m): ?>
+            <tr>
+                <td><code><?= e($m['name']) ?></code></td>
+                <td><?= e($m['description']) ?></td>
+                <td><?= $m['applied'] ? e($m['applied_at'] . ' UTC') : '<strong>waiting</strong>' ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+
+<section class="card">
+    <h2>Scheduler</h2>
+    <table>
+        <thead><tr><th>Task</th><th>Every</th><th>Last run (UTC)</th><th>Next</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($tasks as $name => $t): ?>
+            <tr>
+                <td><code><?= e($name) ?></code><?= $t['enabled'] ? '' : ' (off)' ?></td>
+                <td><?= e($t['interval_minutes']) ?> min</td>
+                <td><?= $t['last_run'] === null ? 'never' : e(gmdate('Y-m-d H:i:s', $t['last_run'])) ?></td>
+                <td><?= $t['next_run_in'] === 0 ? 'due' : 'in ' . e(round($t['next_run_in'] / 60, 1)) . ' min' ?></td>
+                <td>
+                    <form method="post" action="/admin/tasks/<?= e(rawurlencode($name)) ?>/run" class="inline">
+                        <?= $csrf->field() ?>
+                        <button type="submit" class="small">Run now</button>
+                    </form>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($log !== []): ?>
+        <h3>Recent runs</h3>
+        <table>
+            <thead><tr><th>When (UTC)</th><th>Task</th><th>Result</th><th>ms</th></tr></thead>
+            <tbody>
+            <?php foreach ($log as $row): ?>
+                <tr class="<?= $row['status'] === 'error' ? 'bad' : '' ?>">
+                    <td><?= e($row['run_time']) ?></td>
+                    <td><code><?= e($row['task_name']) ?></code></td>
+                    <td><?= e($row['status'] === 'error' ? 'failed: ' . $row['result'] : $row['result']) ?></td>
+                    <td><?= e($row['duration_ms']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</section>

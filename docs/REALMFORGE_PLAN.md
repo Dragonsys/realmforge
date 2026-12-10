@@ -1,0 +1,273 @@
+# Realmforge: Design and Build Plan
+
+Status: phase 1 (skeleton) in progress. Written 2026-12-09 from four game design docs (see the end).
+
+Realmforge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
+All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
+Legends, Falcon's Eye), so they share most of their systems: an empire with land, an economy, an army, spies,
+alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems.
+
+- [Goals](#goals)
+- [Architecture](#architecture)
+- [Shared data model](#shared-data-model)
+- [Turn models](#turn-models)
+- [Shared systems](#shared-systems)
+- [Ruleset: barren (Ashen Baronies)](#ruleset-barren-ashen-baronies)
+- [Ruleset: falcon (The Glass Falcon)](#ruleset-falcon-the-glass-falcon)
+- [Ruleset: solar (Sovereign Stars)](#ruleset-solar-sovereign-stars)
+- [Ruleset: arcadia (Shires of Arcady)](#ruleset-arcadia-shires-of-arcady)
+- [Starting from QM Promisance](#starting-from-qm-promisance)
+- [Build phases](#build-phases)
+- [Testing](#testing)
+- [Open questions](#open-questions)
+- [References](#references)
+
+## Goals
+
+1. One codebase, four games: a server runs one ruleset, chosen at install.
+2. Short daily sessions: a player spends their turns in 10-20 minutes.
+3. Rounds that end: 4-8 week rounds, a Hall of Fame, then a reset.
+4. Balance in config: every number a designer might tune lives in the ruleset config.
+5. Self-hostable on a Synology NAS behind Cloudflare: PHP 8.4+, MariaDB 10.11+ or MySQL 8.4+, cron. Only versions
+   still maintained upstream are supported.
+6. A JSON API for every action, so a mobile client is possible later.
+
+Non-goals for version 1: real-time combat, graphics beyond simple maps and icons, inter-realm play (designed for, built
+later).
+
+## Architecture
+
+```
+public/            index.php (router), cron.php, assets
+src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter
+src/Engine/        Engine services (ruleset-agnostic)
+  TurnService      spends turns / runs ticks; calls the ruleset's tick hooks
+  LandService      land totals, exploring and buying land
+  MilitaryService  training units, upkeep
+  CombatService    attack resolution using the ruleset's attack types and unit matrix
+  EspionageService spy operations from the ruleset's op list
+  DiplomacyService alliances, treaties, aid
+  MarketService    player and world market
+  NewsService, MessageService, RoundService, HallOfFameService, ProtectionService
+src/Rulesets/
+  RulesetInterface the contract each game implements
+  Barren/          BarrenRuleset + any extra services
+  Falcon/          FalconRuleset, EyeService, SpellService, WorkerService
+  Solar/           SolarRuleset, PlanetEconomyService, BondService, LotteryService, PirateService
+  Arcadia/         ArcadiaRuleset, CalendarService, ActionQueueService
+src/Controllers/, src/Views/   web pages; Views may be overridden per ruleset (src/Rulesets/<Name>/Views)
+config/config.php              server settings (database, cron key, ruleset name)
+config/rulesets/<name>.php     all game numbers and text keys for that ruleset
+database/migrations/           engine tables, then ruleset tables (prefixed: falcon_, solar_, arcadia_)
+lang/<ruleset>/en.php          all player-facing text, so each game has its own voice
+```
+
+**RulesetInterface** (first draft; refine while building BRE):
+
+```php
+interface RulesetInterface
+{
+    public function key(): string;                      // 'barren', 'falcon', ...
+    public function landTypes(): array;                 // key => [name, produces, ...] from config
+    public function unitTypes(): array;                 // key => [name, attack, defence, upkeep, food, ...]
+    public function attackTypes(): array;               // key => handler class + settings
+    public function espionageOps(): array;
+    public function turnModel(): TurnModel;             // DailyTurns | ContinuousWithActions | WorldCalendar
+    public function onEmpireCreated(Empire $e, array $choices): void;   // e.g. race (falcon)
+    public function tick(Empire $e, TickContext $ctx): void;            // one empire-day: income, food, upkeep...
+    public function score(Empire $e): int;
+    public function dailyReset(RoundContext $ctx): void;               // e.g. award the Eye (falcon)
+    public function extraActions(): array;              // ruleset-only actions: cast spell, buy bonds, rally...
+}
+```
+
+## Shared data model
+
+| Table | Holds |
+|-------|-------|
+| `users` | Login (bcrypt), email, roles |
+| `rounds` | Ruleset, settings JSON, start/end, status |
+| `empires` | Per user per round: name, turns, gold, food, population, morale/approval, score, protection_until, ruleset-specific JSON column `extra` |
+| `empire_land` | (empire, land_type, amount) |
+| `empire_units` | (empire, unit_type, amount) |
+| `empire_buildings` | (empire, building_type, amount, in_progress) |
+| `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
+| `spy_ops` | Same for espionage |
+| `alliances`, `alliance_members`, `treaties` | Diplomacy |
+| `market_orders` | Player market |
+| `messages`, `news` | Communication and the public feed |
+| `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
+| `scheduler_tasks` | Last run times (pattern from bnt-enhanced) |
+
+Ruleset tables are prefixed (`falcon_eye_holders`, `solar_bonds`, `arcadia_action_queue`, ...).
+
+## Turn models
+
+The engine supports three, chosen by the ruleset:
+
+1. **DailyTurns** (barren, falcon). Turns accrue on a schedule (default 30-40 a day, banked to a cap). Spending a turn
+   runs one `tick()` for that empire, then allows one action. Used by most classic web empire games.
+2. **ContinuousWithActions** (solar). A scheduler task applies income, upkeep and feeding to every empire every 10
+   minutes. Separate action turns (1 an hour, banked to 10) are spent on offensive actions. Buying and selling are free.
+   Attacks travel: they resolve at an arrival time, and troops away leave home exposed. (From Amit Patel's own notes on
+   how SRE should work online.)
+3. **WorldCalendar** (arcadia). A shared in-game day passes every 2 real hours. Each empire gets exactly one action
+   per in-game day, from a queue of up to 5 planned days; empires with nothing queued are auto-played (farm if food is
+   short, otherwise mine). The day tick must be set-based SQL across all empires, not a PHP loop.
+
+## Shared systems
+
+- **Protection:** new empires are untouchable for 20 turns or 3 days (configurable).
+- **Combat:** multi-round battles; attacker and defender unit groups hit each other with a ruleset-defined
+  effectiveness matrix; morale/approval multiplies strength. Attack types are ruleset handlers (standard, raid,
+  guerrilla, nuclear, ...). Rate limit: at most 3 attacks a day on the same target; diminishing land gains on repeats.
+- **Espionage:** ops from the ruleset list; failure loses spies and reveals the sender.
+- **Diplomacy:** alliances up to 5, alliance chat, aid; treaties (non-aggression, trade) as records that post news
+  when broken.
+- **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
+- **Admin panel:** round setup, ruleset settings, bans, announcements, backup (patterns from bnt-enhanced).
+- **API:** `/api/v1/...` for every action, token auth, rate limits (pattern from bnt-enhanced).
+- **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
+  doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
+
+## Ruleset: barren (Ashen Baronies)
+
+Post-apocalyptic baronies. Turn model: DailyTurns (40 a day, cap 100).
+
+- **Land:** farmland (food), mines (gold), towns (population, taxes), barracks (troops), labs (tech bonus),
+  fortified zones (defence).
+- **Units:** infantry, armour, aircraft, missiles, with a rock-paper-scissors matrix.
+- **Attacks:** standard (takes land), raid (takes resources), guerrilla (damage scales with the target's army, so small
+  players can hurt big ones), nuclear (destroys land and population; sanctions the attacker).
+- **Espionage:** scout, sabotage morale, poison food, steal gold.
+- **Tick:** income, food, upkeep, population growth; if anything goes out of balance, popular support or military
+  morale drops.
+- **Rounds:** 4-8 weeks.
+
+## Ruleset: falcon (The Glass Falcon)
+
+Fantasy counties. Turn model: DailyTurns (30 a day, cap 90). The deepest ruleset and the owner's top pick.
+
+- **Races** (first draft; replace with values read from the Falcon's Eye Remake source and Kenny Root's GAME.DAT notes
+  where better):
+
+  | Race | Strength | Weakness |
+  |------|----------|----------|
+  | Humans | +10% gold | none |
+  | Elves | +20% spell power | -10% food |
+  | Dwarves | +25% mining, +10% defence | -20% spell power |
+  | Orcs | +20% attack | -15% approval |
+  | Halflings | +20% food, +10% population | -15% attack |
+  | Gnomes | +20% build speed | -10% army size |
+
+- **Workers:** population assigned to jobs (farmers, miners, smiths, builders, scholars, soldiers, spies); the job mix
+  drives the tick.
+- **Buildings:** farms, mines, smithies, towers (mana, spell resistance), temples (approval), barracks, walls, markets.
+- **Spells:** self (harvest, fortify, inspire), hostile (blight, plague, firestorm, confusion), scrying. Mana from
+  scholars and towers.
+- **Approval:** taxes, food, temples and wins raise it; losses, hunger and holding the Eye lower it; low approval cuts
+  output and can cause revolts.
+- **The Eye:** at the daily reset the top score holds the Eye for 24 hours: +15% production and attack, -10% approval
+  a day held. Front-page holder; Hall of Fame records most days held. Open question: cap consecutive days.
+- **Rounds:** 6 weeks.
+
+## Ruleset: solar (Sovereign Stars)
+
+Space empires. Turn model: ContinuousWithActions. Numbers are Amit Patel's published SRE design notes, as a starting
+balance.
+
+- **Planet types** (the "land"): Ore (credits), Tourism (credits; hurt by attacks), Petroleum (credits; price falls as
+  more exist, about 1 per 10 planets matches Ore), Food (46-54 megatons a turn), Population/Urban (births),
+  Education (immigration), Supply (soldiers each turn), Research (production boosts), Government and Anti-pollution
+  (stability).
+- **Production smoothing:** each planet type has long-term and short-term output; each tick the short-term value moves
+  about 10% toward the long-term one. Research boosts change only the short-term value.
+- **Units and upkeep:** soldiers 5 credits and 1 megaton food per 33; fighters 8; defence stations 8; heavy cruisers
+  12. Planets about 980 credits each, rising slowly with size.
+- **Economy mode:** non-inflationary (flat purchase prices, upkeep rises with net worth).
+- **Food market:** price from market supply plus the buyer's own holdings (stops buy-and-resell cycling).
+- **Attacks:** conventional (scales with your army), guerrilla (scales with theirs), nuclear and chemical (anger the
+  Galactic Coordinator, who cuts your funds), covert. Attacks travel and resolve on arrival.
+- **Covert ops:** spy, poison food, take hostages. **Galactic Bonds** hide money from attackers.
+- **Side systems:** daily lottery (jackpot grows by less than each ticket), Solar Bank (loan rate rises with demand),
+  NPC pirates that raid and can be attacked.
+- **Input:** number fields accept "3K" for 3,000.
+
+## Ruleset: arcadia (Shires of Arcady)
+
+Medieval counties. Turn model: WorldCalendar (1 in-game day per 2 real hours; 30-day months; a season of 12 months is
+about 30 real days).
+
+- **One action per day:** farm, mine (gems), build (one project), train, rally (morale +5%), trade (one order), spy,
+  envoy (treaty), war (resolves 2 days later; army away meanwhile).
+- **Food:** each day population changes, income shifts and people eat; without food the county declines.
+- **Morale:** +1% a day up to 100%, +5% with Rally; multiplies battle strength.
+- **Income ramp:** newcomers are less productive; income flat early, rising once population settles.
+- **Buildings:** farm, mine, barracks, market, keep, temple, walls.
+- **Growth:** land from war, settling frontier land, and treaties.
+- **Seasons:** end after 12 in-game months; largest county and strongest alliance to the Hall of Fame.
+
+## Starting from QM Promisance
+
+QM Promisance 4.81 (2014, GPL v2, PHP, MySQL; it also supports PostgreSQL) is a web descendant of Earth: 2025, which grew out of BRE.
+Its model (turns, land types, units, clans, market, attacks) is close to the `barren` ruleset already.
+
+1. Put the original in `vendor-src/qmpromisance/` (read-only reference).
+2. Read it and write `docs/PROMISANCE_NOTES.md`: file map, tables, turn processing, combat formulas, what to keep.
+3. Port into the new structure rather than patching in place: Promisance is PHP 5-era code. Keep formulas, rewrite
+   structure (strict types, prepared statements, services, transactions, CSRF).
+4. Keep its copyright notices in ported files; the project stays GPL v2.
+
+## Build phases
+
+Each phase ends with passing tests and a playable state.
+
+1. **Skeleton.** Repo layout, router, config, database layer, migrations runner, sessions, CSRF, web installer,
+   scheduler (`cron.php?key=`), admin login. Copy patterns from bnt-enhanced.
+2. **Promisance study.** `docs/PROMISANCE_NOTES.md`.
+3. **Engine core with `barren`.** Users, rounds, empires, land, units, DailyTurns, tick, explore/buy land, train,
+   protection, news. Playable solo.
+4. **Combat and espionage.** Attack types, matrix, rate limits; spy ops.
+5. **Diplomacy and market.** Alliances, treaties, aid, market orders, messages.
+6. **Rounds and Hall of Fame.** End, archive, reset. First closed test round of `barren`.
+7. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye and daily reset.
+8. **`solar` ruleset.** ContinuousWithActions turn model, planet economy, attacks in flight, bonds, bank, lottery,
+   pirates.
+9. **`arcadia` ruleset.** WorldCalendar turn model, action queue, auto-play.
+10. **API, admin polish, inter-realm play.**
+
+The owner may choose to swap phases 3-6 to build `falcon` first (it is the top pick); the engine split is the same.
+
+## Testing
+
+- Unit tests for every formula against known inputs (later: against values from the originals and Patel's notes).
+- Turn tests: a tick applies once, inside a transaction, and survives a crash halfway (rollback).
+- Combat simulations: 10,000 random battles per matrix to check no unit type dominates.
+- Calendar tests (arcadia): missed days auto-play; actions during a tick queue for the next day.
+- A seeded "bot round" script that plays 50 empires for a simulated month, to catch runaway economies.
+
+## Open questions
+
+- Keep Promisance's clan system for alliances, or replace with treaty-based diplomacy?
+- Nuclear attacks in `barren` at all, or a late-round unlock?
+- `solar`: continuous economy (Patel's online design) or classic daily turns?
+- `arcadia`: 2 real hours per in-game day, or real days?
+- `falcon`: cap how many days in a row one player can hold the Eye?
+- Build order: `barren` first (closest to Promisance) or `falcon` first (top pick)?
+
+## References
+
+Design docs: one per game plus an overview of all four (private).
+
+Code and rules sources:
+
+- QM Promisance: https://sourceforge.net/projects/qmpromisance/ (home page http://www.qmtpro.com/)
+- Solar Imperium (SRE port, PHP/Java, GPL v2): https://sourceforge.net/projects/solar/
+- Falcon's Eye Remake (Java, GPL v2): https://sourceforge.net/projects/fe2/ (https://fe2.sourceforge.io)
+- Kenny Root's Falcon's Eye notes: http://the-b.org/Falcon%27s_Eye
+- Amit Patel's SRE design notes: http://www-cs-students.stanford.edu/~amitp/Articles/SRE-Design.html
+- SRE documentation: http://www-cs-students.stanford.edu/~amitp/Articles/SRE-Documentation.html
+- NeoPromisance (TypeScript port, UI reference): https://github.com/blake365/typescript_promisance
+- Earth Empires (live reference game): https://www.earthempires.com
+- bnt-enhanced (conventions to copy): https://github.com/Dragonsys/bnt-enhanced
+- Break Into Chat wiki pages for each original game: https://breakintochat.com/wiki/

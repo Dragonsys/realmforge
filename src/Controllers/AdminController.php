@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Controllers;
+
+use Realmforge\Core\AdminAuth;
+use Realmforge\Core\Csrf;
+use Realmforge\Core\Database;
+use Realmforge\Core\Scheduler;
+use Realmforge\Core\Session;
+use Realmforge\Core\View;
+use Realmforge\Services\Migrator;
+use Realmforge\Version;
+
+/** The admin panel: sign-in, and a dashboard with the database migrations and the scheduler. */
+class AdminController
+{
+    public function __construct(
+        private View $view,
+        private AdminAuth $auth,
+        private Csrf $csrf,
+        private Session $session,
+        private Migrator $migrator,
+        private Scheduler $scheduler,
+        private array $config
+    ) {}
+
+    public function loginForm(): string
+    {
+        if ($this->auth->isAuthenticated()) {
+            return $this->redirect('/admin');
+        }
+        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => null]);
+    }
+
+    public function login(): string
+    {
+        if (!$this->csrf->validRequest()) {
+            return $this->loginError('The form expired. Please try again.', 400);
+        }
+        $outcome = $this->auth->attempt((string)($_POST['password'] ?? ''), self::clientAddress($this->config, $_SERVER));
+        return match ($outcome) {
+            'ok' => $this->redirect('/admin'),
+            'throttled' => $this->loginError('Too many failed attempts. Wait 15 minutes and try again.', 429),
+            default => $this->loginError($this->auth->isConfigured()
+                ? 'That is not the admin password.'
+                : 'No admin password is set. Run php scripts/set_admin_password.php on the server.', 401),
+        };
+    }
+
+    public function logout(): string
+    {
+        if ($this->csrf->validRequest()) {
+            $this->auth->logout();
+        }
+        return $this->redirect('/admin/login');
+    }
+
+    public function dashboard(): string
+    {
+        if (($guard = $this->guard()) !== null) {
+            return $guard;
+        }
+        $dbVersion = $this->migrator->serverVersion();
+        return $this->view->render('admin/dashboard', [
+            'title' => 'Admin',
+            'flash' => $this->session->takeFlash(),
+            'version' => Version::VERSION,
+            'migrations' => $this->migrator->status(),
+            'tasks' => $this->scheduler->status(),
+            'cronAge' => $this->scheduler->cronAge(),
+            'log' => $this->scheduler->recentLog(15),
+            'phpVersion' => PHP_VERSION,
+            'dbVersion' => $dbVersion,
+            'dbUnsupported' => Database::unsupportedServer($dbVersion),
+        ]);
+    }
+
+    public function migrate(): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $result = $this->migrator->migrate();
+        $count = count($result['applied']);
+        $this->session->flash(
+            $result['success']
+                ? ($count === 0 ? 'Nothing to apply: the database is up to date.' : "Applied $count migration(s): " . implode(', ', $result['applied']) . '.')
+                : 'Migration failed: ' . ($result['error'] ?? 'unknown error'),
+            $result['success'] ? 'ok' : 'error'
+        );
+        return $this->redirect('/admin');
+    }
+
+    public function runTask(string $name): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $result = $this->scheduler->forceRun($name);
+        $this->session->flash(
+            $result['status'] === 'success'
+                ? "Ran $name: " . (is_scalar($result['result']) ? (string)$result['result'] : json_encode($result['result']))
+                : "Could not run $name: " . ($result['error'] ?? $result['reason'] ?? $result['status']),
+            $result['status'] === 'success' ? 'ok' : 'error'
+        );
+        return $this->redirect('/admin');
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private function guard(): ?string
+    {
+        return $this->auth->isAuthenticated() ? null : $this->redirect('/admin/login');
+    }
+
+    private function guardPost(): ?string
+    {
+        if (($guard = $this->guard()) !== null) {
+            return $guard;
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash('The form expired. Please try again.', 'error');
+            return $this->redirect('/admin');
+        }
+        return null;
+    }
+
+    private function loginError(string $error, int $status): string
+    {
+        http_response_code($status);
+        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => $error]);
+    }
+
+    private function redirect(string $to): string
+    {
+        header('Location: ' . $to, true, 303);
+        return '';
+    }
+
+    /**
+     * The client's address. Behind a proxy such as Cloudflare, security.client_ip_header names the header holding the
+     * real one (HTTP_CF_CONNECTING_IP); it is off by default, because anyone can send that header to a server that
+     * is not behind the proxy.
+     */
+    public static function clientAddress(array $config, array $server): string
+    {
+        $header = (string)($config['security']['client_ip_header'] ?? '');
+        if ($header !== '') {
+            $forwarded = trim((string)($server[$header] ?? ''));
+            if (filter_var($forwarded, FILTER_VALIDATE_IP) !== false) {
+                return $forwarded;
+            }
+        }
+        return (string)($server['REMOTE_ADDR'] ?? 'unknown');
+    }
+}
