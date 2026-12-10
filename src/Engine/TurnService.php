@@ -116,7 +116,10 @@ final class TurnService
      */
     public static function sum(array $events): array
     {
-        $out = [];
+        /** @var array<string,string> $names event id => event key */
+        $names = [];
+        /** @var array<string,array<string,int|float|string>> $totals event id => added-up parameters */
+        $totals = [];
         foreach ($events as $e) {
             $id = $e['event'];
             foreach ($e['params'] as $k => $v) {
@@ -124,14 +127,18 @@ final class TurnService
                     $id .= "|$k=$v";
                 }
             }
-            if (!isset($out[$id])) {
-                $out[$id] = $e;
-                continue;
-            }
+            $names[$id] = $e['event'];
+            $params = $totals[$id] ?? [];
             foreach ($e['params'] as $k => $v) {
-                $out[$id]['params'][$k] = is_string($v) || $k === 'capacity' ? $v : ($out[$id]['params'][$k] ?? 0) + $v;
+                $before = $params[$k] ?? 0;
+                $params[$k] = is_string($v) || $k === 'capacity' || !isset($totals[$id]) || is_string($before) ? $v : $before + $v;
             }
+            $totals[$id] = $params;
         }
-        return array_values($out);
+        $out = [];
+        foreach ($totals as $id => $params) {
+            $out[] = ['event' => $names[$id], 'params' => $params];
+        }
+        return $out;
     }
 }

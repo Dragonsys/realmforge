@@ -87,7 +87,7 @@ final class App
 
         $router = new Router();
         $router->get('/', [$home, 'index']);
-        if ($game !== null && $playerAuth !== null) {
+        if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players, $csrf, $session, $lang, $this->config);
             $play = new GameController($view, $game, $playerAuth, $csrf, $session, $lang);
             $router->get('/rankings', [$home, 'rankings']);
