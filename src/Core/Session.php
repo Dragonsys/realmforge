@@ -34,7 +34,8 @@ class Session
             return;
         }
         session_name(self::COOKIE);
-        session_set_cookie_params(self::cookieParams($this->allowHttp, self::isHttps()));
+        // Secure unless the admin opted in to plain-HTTP sessions (cookieParams; tested in CoreUnitTest).
+        session_set_cookie_params(self::cookieParams($this->allowHttp, self::isHttps())); // NOSONAR php:S2092
         ini_set('session.use_strict_mode', '1');
         session_start();
     }
@@ -45,7 +46,8 @@ class Session
         $params = ['lifetime' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax'];
         if ($allowHttp && !$https) {
             // The admin's explicit opt-out for a plain-HTTP site (see the class comment); HTTPS requests stay Secure.
-            $params['secure'] = false; // NOSONAR php:S2092 - opt-in setting, off by default, documented as never for public servers
+            // Opt-in, off by default, documented as never for public servers.
+            $params['secure'] = false;
         }
         return $params;
     }
