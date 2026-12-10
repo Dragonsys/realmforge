@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * The PHP session, started on first use with safe cookie settings: Secure, HttpOnly and SameSite=Lax.

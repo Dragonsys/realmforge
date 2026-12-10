@@ -34,7 +34,7 @@ realmforge/
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
-│   ├── autoload.php       # PSR-4 autoloader for the Realmforge\ namespace
+│   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── Core/              # App (request wiring), Config, Database, Router, Session, Csrf, View, Scheduler,
 │   │                      #   GameSchedule (the task list), RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire), Admin

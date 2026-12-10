@@ -12,7 +12,7 @@ declare(strict_types=1);
 // Plain defaults only: src/Core/Config.php layers config/local.php and environment variables over them.
 return [
     'app' => [
-        'name' => 'Realmforge',
+        'name' => 'RealmForge',
         // Show error details on the 500 page. Never on a public server.
         'debug' => false,
         'timezone' => 'UTC',

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
-use Realmforge\Controllers\AdminController;
-use Realmforge\Controllers\CronController;
-use Realmforge\Controllers\GameController;
-use Realmforge\Controllers\HomeController;
-use Realmforge\Controllers\PlayerController;
-use Realmforge\Engine\Game;
-use Realmforge\Services\Migrator;
+use RealmForge\Controllers\AdminController;
+use RealmForge\Controllers\CronController;
+use RealmForge\Controllers\GameController;
+use RealmForge\Controllers\HomeController;
+use RealmForge\Controllers\PlayerController;
+use RealmForge\Engine\Game;
+use RealmForge\Services\Migrator;
 
 /**
  * Handles one web request (public/index.php calls it):
@@ -144,7 +144,7 @@ final class App
 
     private function unavailable(\Throwable $e): void
     {
-        error_log('Realmforge: ' . $e->getMessage());
+        error_log('RealmForge: ' . $e->getMessage());
         http_response_code(503);
         header('Content-Type: text/plain; charset=utf-8');
         echo "The game is unavailable right now. Please try again shortly.\n";
@@ -156,7 +156,7 @@ final class App
     /** Last-resort handler: log the error and show a plain 500 page (details only in debug mode). */
     public static function fail(\Throwable $e, bool $debug): void
     {
-        error_log('Realmforge: ' . $e);
+        error_log('RealmForge: ' . $e);
         if (!headers_sent()) {
             http_response_code(500);
             header('Content-Type: text/plain; charset=utf-8');

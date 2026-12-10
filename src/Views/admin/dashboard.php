@@ -1,7 +1,7 @@
 <?php
 /**
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
- * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \Realmforge\Core\Csrf $csrf
+ * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
  * @var bool $playable @var ?array $round
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
@@ -16,7 +16,7 @@ $changed = array_filter($migrations, static fn(array $m): bool => $m['changed'])
     <h2>Server</h2>
     <dl class="facts">
         <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)</dd>
-        <dt>Engine</dt><dd>Realmforge <?= e($version) ?></dd>
+        <dt>Engine</dt><dd>RealmForge <?= e($version) ?></dd>
         <dt>PHP</dt><dd><?= e($phpVersion) ?></dd>
         <dt>Database</dt><dd><?= e($dbVersion) ?><?php if ($dbUnsupported !== null): ?>
             <span class="notice error"><?= e($dbUnsupported) ?></span><?php endif; ?></dd>

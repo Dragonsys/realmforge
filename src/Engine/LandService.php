@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Core\Database;
-use Realmforge\Rulesets\RulesetInterface;
+use RealmForge\Core\Database;
+use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * The shared land market (ruleset section land.market). One stock per round, refilled every hour by a timed task.

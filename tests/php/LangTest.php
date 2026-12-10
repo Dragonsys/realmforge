@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Lang;
+use RealmForge\Core\Lang;
 
 /** Player-facing text: engine wording, ruleset overrides, item names and number formatting. */
 final class LangTest extends TestCase

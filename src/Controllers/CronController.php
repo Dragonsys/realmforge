@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\Scheduler;
+use RealmForge\Core\Scheduler;
 
 /**
  * /webcron.php (also /cron): runs the due tasks over HTTP, for hosts where cron cannot easily run PHP itself

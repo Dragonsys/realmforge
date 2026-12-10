@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\GameSchedule;
-use Realmforge\Core\Rulesets;
-use Realmforge\Engine\Clock;
-use Realmforge\Engine\Empire;
-use Realmforge\Engine\Game;
-use Realmforge\Engine\GameError;
-use Realmforge\Engine\TickContext;
-use Realmforge\Engine\TurnService;
+use RealmForge\Core\GameSchedule;
+use RealmForge\Core\Rulesets;
+use RealmForge\Engine\Clock;
+use RealmForge\Engine\Empire;
+use RealmForge\Engine\Game;
+use RealmForge\Engine\GameError;
+use RealmForge\Engine\TickContext;
+use RealmForge\Engine\TurnService;
 
 /**
  * The engine core against a real database, on the made-up `test` ruleset (tests/rulesets/test.php): players,

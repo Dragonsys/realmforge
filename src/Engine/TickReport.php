@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
 /**
  * What one tick did: the new state, and the events to show the player. An event is a text key from the ruleset's

@@ -14,8 +14,8 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/autoload.php';
 
-use Realmforge\Core\Config;
-use Realmforge\Core\LocalConfig;
+use RealmForge\Core\Config;
+use RealmForge\Core\LocalConfig;
 
 $config = Config::load();
 

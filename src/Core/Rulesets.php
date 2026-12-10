@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
-use Realmforge\Rulesets\ConfigRuleset;
-use Realmforge\Rulesets\InvalidRulesetException;
-use Realmforge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\ConfigRuleset;
+use RealmForge\Rulesets\InvalidRulesetException;
+use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * The rulesets this checkout ships, one config file each in config/rulesets/<key>.php. A server runs exactly one,
@@ -70,7 +70,7 @@ final class Rulesets
     {
         $config = self::load($key, $dir);
         $name = ucfirst($key);
-        $class = "Realmforge\Rulesets\$name\{$name}Ruleset";
+        $class = "RealmForge\Rulesets\$name\{$name}Ruleset";
         if (!class_exists($class)) {
             return new ConfigRuleset($config);
         }

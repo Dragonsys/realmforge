@@ -1,4 +1,4 @@
-<?php /** @var array $rows @var \Realmforge\Core\Lang $lang */ ?>
+<?php /** @var array $rows @var \RealmForge\Core\Lang $lang */ ?>
 <table>
     <thead><tr><th>#</th><th>Empire</th><th class="num">Land</th><th class="num">Population</th><th class="num">Score</th></tr></thead>
     <tbody>

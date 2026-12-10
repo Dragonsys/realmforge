@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * Player-facing text. The engine's wording is in lang/engine/en.php; a ruleset's lang/<key>/en.php overrides any of

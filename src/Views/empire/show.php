@@ -2,10 +2,10 @@
 /**
  * The empire page: its state and a form for every action.
  *
- * @var \Realmforge\Engine\Empire $empire @var \Realmforge\Rulesets\RulesetInterface $rules @var int $protected
+ * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
  * @var array $buildable @var array $trainable @var array $turnCosts @var int $maxAtOnce @var ?array $market
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
- * @var \Realmforge\Core\Csrf $csrf @var \Realmforge\Core\Lang $lang
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 $s = $empire->state;
 $cost = static function (array $price) use ($lang): string {

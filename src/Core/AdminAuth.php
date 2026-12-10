@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * The admin panel's sign-in: one admin password (a bcrypt hash in config/local.php, set by the installer or

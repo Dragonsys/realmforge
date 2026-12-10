@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Config;
-use Realmforge\Core\Database;
-use Realmforge\Services\Migrator;
+use RealmForge\Core\Config;
+use RealmForge\Core\Database;
+use RealmForge\Services\Migrator;
 
 /**
  * Base class for tests that need MySQL or MariaDB. Each test class gets its own throw-away database (rf_test_<random>)

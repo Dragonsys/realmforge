@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Services;
+namespace RealmForge\Services;
 
-use Realmforge\Core\Database;
-use Realmforge\Core\Rulesets;
+use RealmForge\Core\Database;
+use RealmForge\Core\Rulesets;
 
 /**
  * Applies the SQL files in database/migrations/: first engine/, then the server's ruleset folder (barren/, falcon/,

@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\AdminAuth;
-use Realmforge\Core\Csrf;
-use Realmforge\Core\Database;
-use Realmforge\Core\Scheduler;
-use Realmforge\Core\Session;
-use Realmforge\Core\View;
-use Realmforge\Engine\Game;
-use Realmforge\Engine\GameError;
-use Realmforge\Services\Migrator;
-use Realmforge\Version;
+use RealmForge\Core\AdminAuth;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Database;
+use RealmForge\Core\Scheduler;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Engine\Game;
+use RealmForge\Engine\GameError;
+use RealmForge\Services\Migrator;
+use RealmForge\Version;
 
 /** The admin panel: sign-in, and a dashboard with the round, the database migrations and the scheduler. */
 class AdminController

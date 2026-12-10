@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\Csrf;
-use Realmforge\Core\Lang;
-use Realmforge\Core\PlayerAuth;
-use Realmforge\Core\Session;
-use Realmforge\Core\View;
-use Realmforge\Engine\GameError;
-use Realmforge\Engine\Players;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Lang;
+use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Engine\GameError;
+use RealmForge\Engine\Players;
 
 /** Player accounts: sign-up, sign-in and sign-out. */
 class PlayerController

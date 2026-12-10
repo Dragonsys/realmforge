@@ -1,10 +1,10 @@
-# Realmforge: Design and Build Plan
+# RealmForge: Design and Build Plan
 
 Status: phase 1 (skeleton) done; phase 2 (Promisance and originals study) in review, see
 [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md). Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
-Realmforge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
+RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
 Legends, Falcon's Eye), so they share most of their systems: an empire with land, an economy, an army, spies,
 alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems.

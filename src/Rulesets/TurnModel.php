@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Rulesets;
+namespace RealmForge\Rulesets;
 
 /**
  * How time passes in a ruleset (docs/REALMFORGE_PLAN.md#turn-models). The pace numbers for each model live in the

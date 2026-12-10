@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * Fixed-window counters in the rate_limits table, for things like failed sign-ins: at most $limit hits per key in

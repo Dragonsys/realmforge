@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Core\Database;
-use Realmforge\Rulesets\RulesetInterface;
-use Realmforge\Rulesets\TurnModel;
+use RealmForge\Core\Database;
+use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\TurnModel;
 
 /**
  * The DailyTurns model: turns accrue on a schedule, banked up to a cap; spending one runs one tick of the ruleset

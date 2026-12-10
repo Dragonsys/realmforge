@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
 /**
  * Runs the game in PHP's built-in web server for end-to-end tests, with its own environment (a temporary

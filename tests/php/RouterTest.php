@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Tests;
+namespace RealmForge\Tests;
 
-use Realmforge\Core\Router;
+use RealmForge\Core\Router;
 
 final class RouterTest extends TestCase
 {

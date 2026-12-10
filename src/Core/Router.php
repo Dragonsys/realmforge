@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * Maps a method and path to a handler. Paths may hold {name} parameters, which match one path segment and are passed

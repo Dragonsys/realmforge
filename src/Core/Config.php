@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Core;
+namespace RealmForge\Core;
 
 /**
  * The server's settings: the defaults in config/config.php, then config/local.php (written by the installer), then

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Controllers;
+namespace RealmForge\Controllers;
 
-use Realmforge\Core\View;
-use Realmforge\Engine\Game;
+use RealmForge\Core\View;
+use RealmForge\Engine\Game;
 
 /** The public pages: the front page, the rankings and the news feed. */
 class HomeController

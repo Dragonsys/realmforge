@@ -44,7 +44,7 @@ foreach ($files as $file) {
     if ($filter !== '' && stripos($short, $filter) === false) {
         continue;
     }
-    $class = 'Realmforge\\Tests\\' . $short;
+    $class = 'RealmForge\\Tests\\' . $short;
     $methods = array_values(array_filter(get_class_methods($class), static fn(string $m): bool => str_starts_with($m, 'test')));
     echo "\n$short\n";
     try {

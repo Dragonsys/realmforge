@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Core\Database;
+use RealmForge\Core\Database;
 
 /**
  * The news: a public feed for the round (a new empire, later battles and treaties) and each empire's own report

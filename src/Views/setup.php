@@ -2,7 +2,7 @@
 /**
  * @var string $state form, done, manual, installed or error
  * @var ?string $error @var ?string $connectError @var array $old @var array $db @var bool $dbFromEnvironment
- * @var array $rulesets @var \Realmforge\Core\Csrf $csrf
+ * @var array $rulesets @var \RealmForge\Core\Csrf $csrf
  */
 $val = static fn(string $field, mixed $default = ''): string => e($old[$field] ?? $default);
 ?>
@@ -47,9 +47,9 @@ $val = static fn(string $field, mixed $default = ''): string => e($old[$field] ?
     <p><a class="button" href="/admin">Go to the admin page</a></p>
 
 <?php else: ?>
-    <h1>Install Realmforge</h1>
-    <p>Create an empty database (utf8mb4) on MariaDB <?= e(\Realmforge\Core\Database::MIN_MARIADB) ?>+ or
-        MySQL <?= e(\Realmforge\Core\Database::MIN_MYSQL) ?>+ and a user that owns it, then fill in this form.</p>
+    <h1>Install RealmForge</h1>
+    <p>Create an empty database (utf8mb4) on MariaDB <?= e(\RealmForge\Core\Database::MIN_MARIADB) ?>+ or
+        MySQL <?= e(\RealmForge\Core\Database::MIN_MYSQL) ?>+ and a user that owns it, then fill in this form.</p>
     <?php if ($error !== null): ?>
         <p class="notice error" role="alert"><?= e($error) ?></p>
     <?php elseif ($connectError !== null): ?>

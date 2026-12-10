@@ -1,10 +1,10 @@
 # QM Promisance 4.81: study notes
 
 Phase 2 of [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md). These notes describe how QM Promisance 4.81 (QMT Productions,
-2001-2014, GPL v2 or later) works. They are the map for porting its engine into Realmforge in phase 3. The original
+2001-2014, GPL v2 or later) works. They are the map for porting its engine into RealmForge in phase 3. The original
 lives untouched in `vendor-src/qmpromisance/`, which git ignores; every `file:line` below is relative to that folder.
 
-The notes record mechanics and formulas only. No game text is copied: Realmforge writes all its own wording.
+The notes record mechanics and formulas only. No game text is copied: RealmForge writes all its own wording.
 
 Contents:
 
@@ -27,7 +27,7 @@ Contents:
 17. [Admin tools](#17-admin-tools)
 18. [Bugs and quirks](#18-bugs-and-quirks)
 19. [Patterns not to copy](#19-patterns-not-to-copy)
-20. [What to keep: mapping to Realmforge](#20-what-to-keep-mapping-to-realmforge)
+20. [What to keep: mapping to RealmForge](#20-what-to-keep-mapping-to-realmforge)
 
 ## 1. File map
 
@@ -69,7 +69,7 @@ From `install/prom.mysql`. All integer keys, times stored as Unix seconds in `in
 | Table | Holds | Notes |
 |-------|-------|-------|
 | `user` | Account: username, bcrypt password, flags, email, preferences, last IP, career stats (kills, deaths, attacks, `u_numplays`, `u_avgrank`, `u_bestrank`). | Survives round resets. |
-| `empire` | One wide row per empire: ~75 columns. Owner `u_id` (0 = unlinked/dead) and `u_oldid`; name, race, era, rank, clan; turns, stored turns, turns used; networth, cash, food, peasants; units `e_trparm/lnd/fly/sea/wiz`; health, runes; industry split `e_indarm/lnd/fly/sea` (%); land, the seven building counts and freeland; tax; bank, loan; private-market stock `e_mkt*` and sell counters `e_mktper*`; attack counter `e_attacks`, sharing `e_sharing`, vacation, idle time, score, validation code. | Realmforge splits this into `empires` plus `empire_land`, `empire_units`, `empire_buildings` (plan, "Shared data model"). |
+| `empire` | One wide row per empire: ~75 columns. Owner `u_id` (0 = unlinked/dead) and `u_oldid`; name, race, era, rank, clan; turns, stored turns, turns used; networth, cash, food, peasants; units `e_trparm/lnd/fly/sea/wiz`; health, runes; industry split `e_indarm/lnd/fly/sea` (%); land, the seven building counts and freeland; tax; bank, loan; private-market stock `e_mkt*` and sell counters `e_mktper*`; attack counter `e_attacks`, sharing `e_sharing`, vacation, idle time, score, validation code. | RealmForge splits this into `empires` plus `empire_land`, `empire_units`, `empire_buildings` (plan, "Shared data model"). |
 | `empire_effect` | `(e_id, ef_name, ef_value)`: timers and counters, name prefix gives the kind. | Keep the idea. |
 | `empire_news` | Event log per empire: source and target empire and clan, `n_event`, nine numeric data slots `n_d0..n_d8`, flags READ/LOCK/GOTTEN. | Also carries "attachments" (goods to credit). |
 | `empire_message` | Private messages, with reply reference and flags. | |
@@ -581,14 +581,14 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   turn code.
 - Turn processing on anonymous page loads with `ignore_user_abort` and no time limit.
 
-## 20. What to keep: mapping to Realmforge
+## 20. What to keep: mapping to RealmForge
 
 **Keep (as concepts, rewritten):**
 
 - The **per-turn tick** of §5 as the `barren` ruleset's `tick()`: savings and loan interest, income, upkeep, factory
   output, food, health, population, the trouble penalty. Every number moves to `config/rulesets/barren.php`.
 - **Networth** and the **size factor** as the shared score and the brake on big empires.
-- The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. Realmforge
+- The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. RealmForge
   already has this (`src/Core/Scheduler.php`); the normal, hourly and daily jobs become tasks.
 - **Effects table** with time-based and turn-based expiry.
 - **Turn bank**: a cap plus stored overflow.
@@ -598,7 +598,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   expiry with loss, and a tax feeding the jackpot.
 - **Clans** as the base for alliances (plan open question: keep the clan model or switch to treaties).
 - **Round phases** including the closing week, unlinking idle empires, the graveyard, and the history tables.
-- **Page-wide transaction with lock rows**: Realmforge's `Database::transaction()` plus `SELECT ... FOR UPDATE` on
+- **Page-wide transaction with lock rows**: RealmForge's `Database::transaction()` plus `SELECT ... FOR UPDATE` on
   the empire rows gives the same guarantee.
 
 **Change:**
@@ -612,7 +612,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   ruleset can name its own land, units and buildings.
 - News as typed events with a JSON payload instead of nine numeric slots.
 - Real CSRF tokens, escaping on output, `password_hash`, `random_bytes` codes with `hash_equals`, session ID change at
-  login, rate-limited login and actions (Realmforge's phase 1 already provides most of this).
+  login, rate-limited login and actions (RealmForge's phase 1 already provides most of this).
 
 **Drop or postpone:**
 

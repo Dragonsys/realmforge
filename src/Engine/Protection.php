@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Realmforge\Engine;
+namespace RealmForge\Engine;
 
-use Realmforge\Rulesets\RulesetInterface;
-use Realmforge\Rulesets\TurnModel;
+use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\TurnModel;
 
 /**
  * New empires are untouchable for a while, measured the way their turn model counts time: spent turns (DailyTurns),
