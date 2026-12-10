@@ -29,7 +29,7 @@ realmforge/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
 │   ├── empire/            # the empire family's tables: empires and what they own, the land market
 │   └── <ruleset>/         # that ruleset's tables, prefixed with its name
-├── docs/                  # plans, clean-room policy, Promisance study notes, install and development guides, changelog
+├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install and development guides, changelog
 ├── lang/
 │   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
 │   └── <ruleset>/en.php   # a game's own wording and item names, overriding the engine's
@@ -59,7 +59,8 @@ realmforge/
 RealmForge is a clean-room rewrite: read [CLEAN_ROOM.md](CLEAN_ROOM.md) before writing code. Reference copies of the
 originals (QM Promisance 4.81 and the rest) live **outside** this folder, for example in `../realmforge-reference/`.
 They are opened only to write prose specs such as [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md); code is written from the
-specs and the plans, never with an original open.
+specs and the plans, never with an original open. The core's own behaviour is written down in
+[CORE_SPEC.md](CORE_SPEC.md), and [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md) records the phase 4c audit.
 
 ## How a request is handled
 

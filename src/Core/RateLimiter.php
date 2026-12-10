@@ -5,32 +5,33 @@ declare(strict_types=1);
 namespace RealmForge\Core;
 
 /**
- * Fixed-window counters in the rate_limits table, for things like failed sign-ins: at most $limit hits per key in
- * each window of $windowSeconds. The count is bumped with one atomic INSERT ... ON DUPLICATE KEY UPDATE, so
- * concurrent requests cannot slip past it.
+ * Counts hits per key in fixed time windows (docs/CORE_SPEC.md#rate-limiter), for things like failed sign-ins. A key
+ * is stored only as its SHA-256 hash. Counting is one atomic statement, so requests arriving together can't both slip
+ * under the limit.
  */
 class RateLimiter
 {
     public function __construct(private Database $db) {}
 
-    /** True while $key has fewer than $limit hits in the current window. Does not count a hit. */
+    /** True while $key has had fewer than $limit hits in this window. Counts nothing. */
     public function allowed(string $key, int $limit, int $windowSeconds): bool
     {
-        return $this->hits($key, $windowSeconds) < max(1, $limit);
+        return $this->count($key, self::windowStart($windowSeconds)) < max(1, $limit);
     }
 
-    /** Count one hit for $key and return the hits in the current window, this one included. */
+    /** Count one hit for $key. @return int the hits in this window, this one included */
     public function hit(string $key, int $windowSeconds): int
     {
-        $window = $this->window($windowSeconds);
+        $start = self::windowStart($windowSeconds);
+        // A row from an older window starts again at 1. (No VALUES() here: MySQL deprecates it, and MariaDB has no
+        // row aliases, MySQL's replacement.)
         $this->db->execute(
-            // No VALUES() in the update: MySQL deprecates it, and MariaDB lacks MySQL's replacement (row aliases).
-            'INSERT INTO rate_limits (bucket, window_start, hits) VALUES (:bucket, :window, 1)
-             ON DUPLICATE KEY UPDATE hits = IF(window_start = :same_window, hits + 1, 1),
-                                     window_start = :new_window',
-            ['bucket' => self::bucket($key), 'window' => $window, 'same_window' => $window, 'new_window' => $window]
+            'INSERT INTO rate_limits (bucket, window_start, hits) VALUES (:bucket, :start, 1)
+             ON DUPLICATE KEY UPDATE hits = CASE WHEN window_start = :current THEN hits + 1 ELSE 1 END,
+                                     window_start = :moved',
+            ['bucket' => self::bucket($key), 'start' => $start, 'current' => $start, 'moved' => $start]
         );
-        return $this->hits($key, $windowSeconds);
+        return $this->count($key, $start);
     }
 
     public function clear(string $key): void
@@ -38,21 +39,22 @@ class RateLimiter
         $this->db->execute('DELETE FROM rate_limits WHERE bucket = :bucket', ['bucket' => self::bucket($key)]);
     }
 
-    private function hits(string $key, int $windowSeconds): int
+    private function count(string $key, int $start): int
     {
         return (int)$this->db->fetchValue(
-            'SELECT hits FROM rate_limits WHERE bucket = :bucket AND window_start = :window',
-            ['bucket' => self::bucket($key), 'window' => $this->window($windowSeconds)]
+            'SELECT hits FROM rate_limits WHERE bucket = :bucket AND window_start = :start',
+            ['bucket' => self::bucket($key), 'start' => $start]
         );
     }
 
-    private function window(int $windowSeconds): int
+    /** The start of the current window: now, rounded down to a whole number of windows. */
+    private static function windowStart(int $windowSeconds): int
     {
-        $windowSeconds = max(1, $windowSeconds);
-        return intdiv(time(), $windowSeconds) * $windowSeconds;
+        $length = max(1, $windowSeconds);
+        $now = time();
+        return $now - $now % $length;
     }
 
-    /** Keys may hold addresses or names: store a fixed-length hash instead. */
     private static function bucket(string $key): string
     {
         return hash('sha256', $key);

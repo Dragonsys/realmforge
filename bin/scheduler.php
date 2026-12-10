@@ -4,10 +4,11 @@
 declare(strict_types=1);
 
 /**
- * Runs the due timed tasks once, for cron on servers with a shell:
+ * Runs the due timed tasks once, for cron on servers with a shell (docs/CORE_SPEC.md#runners):
  *   * * * * * php /path/to/realmforge/bin/scheduler.php
- * Options: --list shows the tasks; --run=<task> runs one task now. Exit code 1 when a task failed.
- * Hosts without a shell call /webcron.php instead (docs/INSTALL.md#timed-tasks).
+ *   --list         show the tasks and when each is next due
+ *   --run=<task>   run one task now
+ * Exits with 1 when a task failed. Hosts without a shell call /webcron.php instead (docs/INSTALL.md#timed-tasks).
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -28,23 +29,31 @@ if (!($config['database']['configured'] ?? false)) {
 $scheduler = GameSchedule::build(new Database($config), $config);
 $options = getopt('', ['list', 'run:']);
 
-if (isset($options['list'])) {
-    foreach ($scheduler->status() as $name => $s) {
-        printf("%-20s every %4d min  %s\n", $name, $s['interval_minutes'],
-            $s['next_run_in'] === 0 ? 'due now' : 'next in ' . round($s['next_run_in'] / 60, 1) . ' min');
+if (array_key_exists('list', $options)) {
+    foreach ($scheduler->status() as $name => $task) {
+        $next = $task['next_run_in'] === 0 ? 'due now' : sprintf('next in %s min', round($task['next_run_in'] / 60, 1));
+        printf("%-20s every %4d min  %s\n", $name, $task['interval_minutes'], $next);
     }
     exit(0);
 }
 
-$results = isset($options['run']) ? [(string)$options['run'] => $scheduler->forceRun((string)$options['run'])] : $scheduler->run();
+if (isset($options['run'])) {
+    $one = (string)$options['run'];
+    $outcomes = [$one => $scheduler->forceRun($one)];
+} else {
+    $outcomes = $scheduler->run();
+}
 $scheduler->markCronRun();
-$failed = false;
-foreach ($results as $name => $r) {
-    if ($r['status'] === 'success') {
-        printf("%s: %s (%sms)\n", $name, is_scalar($r['result']) ? (string)$r['result'] : json_encode($r['result']), $r['duration_ms']);
-    } elseif ($r['status'] === 'error') {
-        $failed = true;
-        fwrite(STDERR, "$name failed: {$r['error']}\n");
+
+$exit = 0;
+foreach ($outcomes as $name => $outcome) {
+    if ($outcome['status'] === 'error') {
+        fwrite(STDERR, "$name failed: {$outcome['error']}\n");
+        $exit = 1;
+    } elseif ($outcome['status'] === 'success') {
+        $result = $outcome['result'];
+        printf("%s: %s (%sms)\n", $name, is_scalar($result) || $result === null ? (string)$result : json_encode($result),
+            $outcome['duration_ms']);
     }
 }
-exit($failed ? 1 : 0);
+exit($exit);
