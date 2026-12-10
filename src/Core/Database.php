@@ -21,9 +21,6 @@ class Database
     public const MIN_MARIADB = '10.11';
     public const MIN_MYSQL = '8.4';
 
-    /** Bad data is an error rather than a silent change. */
-    private const SQL_MODE = 'STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
-
     private ?PDO $pdo = null;
 
     /** @param array{database: array<string,mixed>} $config host, port, database, username, password */
@@ -155,7 +152,8 @@ class Database
         } catch (PDOException $e) {
             throw new \RuntimeException('Database connection failed: ' . $e->getMessage(), 0, $e);
         }
-        $pdo->exec("SET SESSION sql_mode = '" . self::SQL_MODE . "', time_zone = '+00:00'");
+        // Strict mode, so bad data is an error rather than a silent change; times in UTC.
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE,NO_ZERO_IN_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION', time_zone = '+00:00'");
         return $pdo;
     }
 
