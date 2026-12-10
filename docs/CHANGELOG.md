@@ -30,6 +30,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scheduler, economy, markets, bank, lottery, combat, magic, races, eras, units, buildings, clans, accounts and rounds,
   with formulas and `file:line` references; its bugs and unsafe patterns; and what to keep, change or drop for
   Realmforge and the `barren` ruleset.
+- Phase 3, the engine contract ([#5](https://github.com/Dragonsys/realmforge/issues/5)):
+  - `RulesetInterface`: what the engine asks of a game. That covers its identity, turn model and pace; its resources,
+    land, buildings, units, workers, races and focus actions; its attack types, covert ops and spells, treaties and
+    unrest ladder; and the hooks for a new empire, a tick, the score and the daily reset.
+  - `RulesetSchema` checks a ruleset file and names every problem by its config path. The `pace` it needs depends on
+    the turn model.
+  - `ConfigRuleset` runs a whole game from its config file. A tick is a pure calculation on an `EmpireState`: explore,
+    produce, tax, upkeep, food, growth, decay, unrest. Modifiers come from the race, the buildings owned and the
+    turn's focus action. It also checks building prerequisites, exclusions, race-only buildings and units, and the
+    score.
+  - A `test` ruleset with made-up numbers (`tests/rulesets/test.php`) for every engine test, and unit tests that work
+    each tick formula out by hand.
+  - [docs/DEVELOPMENT.md](DEVELOPMENT.md#writing-a-ruleset) explains how to write a ruleset.
 - The plan now builds the engine first: an engine contract and a `test` ruleset, then the engine core, the three
   turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
   reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in

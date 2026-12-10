@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Tests;
+
+use Realmforge\Core\Rulesets;
+use Realmforge\Rulesets\RulesetSchema;
+use Realmforge\Rulesets\TurnModel;
+
+/** The ruleset config schema: the test ruleset passes, and each kind of mistake is named by its config path. */
+final class RulesetSchemaTest extends TestCase
+{
+    private static function testConfig(): array
+    {
+        return require __DIR__ . '/../rulesets/test.php';
+    }
+
+    /** The problems with the test ruleset after $change has edited it. */
+    private function problems(callable $change): array
+    {
+        $c = self::testConfig();
+        $change($c);
+        return (new RulesetSchema())->validate($c);
+    }
+
+    private function assertProblem(string $path, callable $change): void
+    {
+        $problems = $this->problems($change);
+        $this->assertTrue($problems !== [], "expected a problem at $path");
+        $this->assertContains($path . ' ', implode("\n", $problems) . ' ');
+    }
+
+    public function testTheTestRulesetIsValid(): void
+    {
+        $this->assertSame([], (new RulesetSchema())->validate(self::testConfig()));
+    }
+
+    public function testTheShippedRulesetsHaveAValidIdentity(): void
+    {
+        $all = Rulesets::all();
+        $this->assertSame(['arcadia', 'barren', 'falcon', 'solar'], array_keys($all));
+        foreach ($all as $key => $config) {
+            $this->assertSame([], (new RulesetSchema())->identity($config), $key);
+        }
+    }
+
+    public function testIdentityProblems(): void
+    {
+        $this->assertProblem('key', function (array &$c): void { $c['key'] = 'Bad Key'; });
+        $this->assertProblem('name', function (array &$c): void { $c['name'] = ' '; });
+        $this->assertProblem('turn_model', function (array &$c): void { $c['turn_model'] = 'Hourly'; });
+    }
+
+    public function testEachTurnModelNeedsItsOwnPace(): void
+    {
+        foreach (TurnModel::cases() as $model) {
+            $this->assertTrue($model->paceKeys() !== [], $model->value);
+        }
+        $this->assertProblem('pace.tick_minutes', function (array &$c): void { $c['turn_model'] = 'ContinuousWithActions'; });
+        $this->assertProblem('pace.day_minutes', function (array &$c): void { $c['turn_model'] = 'WorldCalendar'; });
+        $this->assertProblem('pace.turns_per_day', function (array &$c): void { $c['pace']['turns_per_day'] = 0; });
+        $this->assertProblem('pace.max_turns', function (array &$c): void { $c['pace']['max_turns'] = 10; });
+        $this->assertProblem('pace', function (array &$c): void { unset($c['pace']); });
+    }
+
+    public function testRequiredSections(): void
+    {
+        $this->assertProblem('resources', function (array &$c): void { unset($c['resources']); });
+        $this->assertProblem('units', function (array &$c): void { $c['units'] = []; });
+        $this->assertProblem('land', function (array &$c): void { unset($c['land']); });
+        $this->assertProblem('population', function (array &$c): void { unset($c['population']); });
+        $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = []; });
+        $this->assertProblem('score', function (array &$c): void { unset($c['score']); });
+    }
+
+    public function testOptionalSectionsMayBeLeftOut(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties']);
+            $c['units']['archer']['races'] = [];
+            $c['score']['buildings'] = [];
+        }));
+    }
+
+    public function testResourceProblems(): void
+    {
+        $this->assertProblem('resources', function (array &$c): void { unset($c['resources']['gold']['role']); });
+        $this->assertProblem('resources.ore.role', function (array &$c): void { $c['resources']['ore']['role'] = 'money'; });
+        $this->assertProblem('resources.ore.role', function (array &$c): void { $c['resources']['ore']['role'] = 'gems'; });
+        $this->assertProblem('resources.food.decay', function (array &$c): void { $c['resources']['food']['decay'] = 2; });
+        $this->assertProblem('resources.gold.start', function (array &$c): void { $c['resources']['gold']['start'] = -1; });
+        $this->assertProblem('resources.gold.start', function (array &$c): void { $c['resources']['gold']['start'] = '1000'; });
+    }
+
+    public function testPopulationProblems(): void
+    {
+        $this->assertProblem('population.growth', function (array &$c): void { $c['population']['growth'] = 1.5; });
+        $this->assertProblem('population.tax_rate', function (array &$c): void { $c['population']['tax_rate']['default'] = 60; });
+        $this->assertProblem('population.tax_rate.max', function (array &$c): void { $c['population']['tax_rate']['max'] = 101; });
+        $this->assertProblem('population.start', function (array &$c): void { $c['population']['start'] = 0; });
+    }
+
+    public function testCrossReferencesMustExist(): void
+    {
+        $this->assertProblem('units.soldier.cost.gems', function (array &$c): void { $c['units']['soldier']['cost']['gems'] = 5; });
+        $this->assertProblem('buildings.temple.requires', function (array &$c): void { $c['buildings']['temple']['requires'] = ['castle']; });
+        $this->assertProblem('buildings.temple.requires', function (array &$c): void { $c['buildings']['temple']['requires'] = ['temple']; });
+        $this->assertProblem('buildings.grove.races', function (array &$c): void { $c['buildings']['grove']['races'] = ['orc']; });
+        $this->assertProblem('land.types.plains.produces.mana', function (array &$c): void { $c['land']['types']['plains']['produces']['mana'] = 1; });
+        $this->assertProblem('races.elf.units', function (array &$c): void { $c['races']['elf']['units'] = ['dragon']; });
+        $this->assertProblem('actions.explore.land_type', function (array &$c): void { $c['actions']['explore']['land_type'] = 'sea'; });
+        $this->assertProblem('attack_types.volley.attackers', function (array &$c): void { $c['attack_types']['volley']['attackers'] = ['dragon']; });
+        $this->assertProblem('ops.scout.agent', function (array &$c): void { $c['ops']['scout']['agent'] = 'soldier2'; });
+        $this->assertProblem('score.units.knight', function (array &$c): void { $c['score']['units']['knight'] = 1; });
+    }
+
+    public function testModifiers(): void
+    {
+        $this->assertProblem('races.elf.modifiers.luck', function (array &$c): void { $c['races']['elf']['modifiers']['luck'] = 1.1; });
+        $this->assertProblem('races.elf.modifiers.production.mana', function (array &$c): void {
+            $c['races']['elf']['modifiers']['production.mana'] = 1.1;
+        });
+        $this->assertProblem('races.elf.modifiers.growth', function (array &$c): void { $c['races']['elf']['modifiers']['growth'] = 0; });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['races']['elf']['modifiers']['production.soldier'] = 1.1;   // units can be produced too
+            $c['races']['elf']['modifiers']['upkeep.gold'] = 0.9;
+        }));
+    }
+
+    public function testOtherSections(): void
+    {
+        $this->assertProblem('units.spy.role', function (array &$c): void { $c['units']['spy']['role'] = 'thief'; });
+        $this->assertProblem('attack_types.raid.takes', function (array &$c): void { $c['attack_types']['raid']['takes'] = 'gold'; });
+        $this->assertProblem('attack_types.raid.share', function (array &$c): void { $c['attack_types']['raid']['share'] = 1.5; });
+        $this->assertProblem('ops.bless.family', function (array &$c): void { $c['ops']['bless']['family'] = 'prayer'; });
+        $this->assertProblem('ops.bless.target', function (array &$c): void { $c['ops']['bless']['target'] = 'ally'; });
+        $this->assertProblem('treaties.peace.binding_turns', function (array &$c): void { $c['treaties']['peace']['binding_turns'] = -1; });
+        $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = ['calm', 'calm']; });
+        $this->assertProblem('buildings.grove.max', function (array &$c): void { $c['buildings']['grove']['max'] = 0; });
+        $this->assertProblem('units.Spy', function (array &$c): void { $c['units']['Spy'] = []; });
+        $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 0; });
+    }
+
+    public function testEveryProblemIsReported(): void
+    {
+        $problems = $this->problems(function (array &$c): void {
+            $c['name'] = '';
+            $c['units']['soldier']['attack'] = -1;
+            $c['resources']['food']['decay'] = 3;
+        });
+        $this->assertCount(3, $problems, implode("\n", $problems));
+    }
+}

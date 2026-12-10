@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Rulesets;
+
+use Realmforge\Engine\EmpireState;
+use Realmforge\Engine\TickContext;
+use Realmforge\Engine\TickReport;
+
+/**
+ * The contract between the engine and a game. The engine owns storage, time, transactions and every page; a ruleset
+ * owns the numbers and the rules. ConfigRuleset implements all of it from config/rulesets/<key>.php, so a ruleset
+ * with no special logic needs no PHP; one that has some extends ConfigRuleset and overrides only what differs.
+ *
+ * Every method here is a pure calculation: no database, no clock, no randomness except through what the engine
+ * passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
+ *
+ * The lists the engine asks for are the ruleset's config sections after validation (RulesetSchema). Each entry is
+ * keyed by a short lowercase key that the engine stores and the language file names.
+ */
+interface RulesetInterface
+{
+    // ---------------------------------------------------------------- identity and time
+
+    public function key(): string;
+
+    public function name(): string;
+
+    public function turnModel(): TurnModel;
+
+    /** @return array<string,int> the pace numbers for the turn model (TurnModel::paceKeys()) */
+    public function pace(): array;
+
+    // ---------------------------------------------------------------- what an empire is made of
+
+    /** @return array<string,array<string,mixed>> resource key => start, role (money/food), decay */
+    public function resources(): array;
+
+    /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
+    public function landTypes(): array;
+
+    /** @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers */
+    public function buildings(): array;
+
+    /** @return array<string,array<string,mixed>> unit key => cost, upkeep, food, attack, defence, role, races */
+    public function units(): array;
+
+    /** @return array<string,array<string,mixed>> job key => produces, wage (empty when the ruleset has no workers) */
+    public function jobs(): array;
+
+    /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
+    public function races(): array;
+
+    // ---------------------------------------------------------------- what an empire can do
+
+    /** @return array<string,array<string,mixed>> focus action key => turns, boost, explore (farm, mine, explore...) */
+    public function actions(): array;
+
+    /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
+    public function attackTypes(): array;
+
+    /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
+    public function ops(): array;
+
+    /** @return array<string,array<string,mixed>> treaty type key => limit, binding_turns, effects */
+    public function treaties(): array;
+
+    /** @return list<string> unrest levels from best to worst; an empire starts on the first */
+    public function unrestLevels(): array;
+
+    // ---------------------------------------------------------------- hooks the engine calls
+
+    /**
+     * The state a new empire starts with. $choices holds what the sign-up form asked for (newEmpireChoices()).
+     *
+     * @param array<string,string> $choices
+     * @throws \InvalidArgumentException when a choice is missing or not allowed
+     */
+    public function newEmpire(array $choices): EmpireState;
+
+    /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
+    public function newEmpireChoices(): array;
+
+    /** One tick for one empire: income, production, upkeep, food, growth, decay, unrest. */
+    public function tick(EmpireState $state, TickContext $context): TickReport;
+
+    /** The empire's score for rankings. */
+    public function score(EmpireState $state): int;
+
+    /**
+     * Once a day for the whole round, after the day's last tick: a daily prize, a calendar season, and so on.
+     *
+     * @param array<int,int> $scores empire id => score
+     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>}> news for the engine to post
+     */
+    public function dailyReset(array $scores): array;
+}
