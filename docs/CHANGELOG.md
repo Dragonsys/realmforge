@@ -25,3 +25,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Identity files for the four rulesets: Ashen Baronies, The Glass Falcon, Sovereign Stars, Shires of Arcady.
   - Test runner with unit, database and end-to-end install tests; GitHub Actions (lint on PHP 8.4 to 8.6, PHPStan,
     tests on the oldest and newest PHP against the oldest and newest MariaDB and MySQL) and SonarQube Cloud.
+- Phase 2, the Promisance study ([#3](https://github.com/Dragonsys/realmforge/issues/3)):
+  [docs/PROMISANCE_NOTES.md](PROMISANCE_NOTES.md) maps QM Promisance 4.81: files, tables, the per-turn tick, the
+  scheduler, economy, markets, bank, lottery, combat, magic, races, eras, units, buildings, clans, accounts and rounds,
+  with formulas and `file:line` references; its bugs and unsafe patterns; and what to keep, change or drop for
+  Realmforge and the `barren` ruleset.
+- The plan now builds the engine first: an engine contract and a `test` ruleset, then the engine core, the three
+  turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
+  reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in
+  the engine, each ruleset sets its own pace, and the `solar` and `arcadia` turn models are marked as new designs.
