@@ -39,7 +39,7 @@ final class RulesetSchemaTest extends TestCase
     public function testTheShippedRulesetsHaveAValidIdentity(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['arcadia', 'barren', 'falcon', 'solar'], array_keys($all));
+        $this->assertSame(['arcadia', 'barren', 'corner', 'falcon', 'solar'], array_keys($all));
         foreach ($all as $key => $config) {
             $this->assertSame([], (new RulesetSchema())->identity($config), $key);
         }
