@@ -27,7 +27,7 @@ realmforge/
 ├── database/migrations/
 │   ├── engine/            # engine tables, applied first (0001_core.sql, ...)
 │   └── <ruleset>/         # that ruleset's tables, prefixed with its name
-├── docs/                  # plan, Promisance study notes, install and development guides, changelog
+├── docs/                  # plans, clean-room policy, Promisance study notes, install and development guides, changelog
 ├── lang/
 │   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
 │   └── <ruleset>/en.php   # a game's own wording and item names, overriding the engine's
@@ -49,12 +49,12 @@ realmforge/
 │   ├── run.php            # the test runner
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
 │   └── rulesets/test.php  # the made-up ruleset every engine test runs on; never offered by the installer
-└── vendor-src/            # not in git: QM Promisance 4.81 as a read-only reference (see below)
 ```
 
-`vendor-src/qmpromisance/` holds the original QM Promisance 4.81 (`qmprom4_81.tar.bz2` from
-https://sourceforge.net/projects/qmpromisance/, unpacked). Git ignores it; download it there yourself to follow the
-`file:line` references in [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md). Never edit it: port from it into `src/`.
+RealmForge is a clean-room rewrite: read [CLEAN_ROOM.md](CLEAN_ROOM.md) before writing code. Reference copies of the
+originals (QM Promisance 4.81 and the rest) live **outside** this folder, for example in `../realmforge-reference/`.
+They are opened only to write prose specs such as [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md); code is written from the
+specs and the plans, never with an original open.
 
 ## How a request is handled
 
@@ -75,14 +75,14 @@ future JSON API and the scheduler share them.
   services.
 - **One transaction per action:** wrap every turn, tick or action in `$db->transaction(fn(Database $db) => ...)`. It
   commits when the callback returns and rolls back when it throws; a nested call joins the outer transaction.
-- **SQL:** MySQL/MariaDB only, through `Database::query()` and friends with bound parameters. Code copied from
-  bnt-enhanced (PostgreSQL) must be translated: no `ILIKE`, `RETURNING`, `::casts` or `ON CONFLICT`; use
-  `INSERT ... ON DUPLICATE KEY UPDATE` and `LAST_INSERT_ID()`.
+- **SQL:** MySQL/MariaDB only, through `Database::query()` and friends with bound parameters: no `ILIKE`,
+  `RETURNING`, `::casts` or `ON CONFLICT`; use `INSERT ... ON DUPLICATE KEY UPDATE` and `LAST_INSERT_ID()`.
 - **Views:** escape every printed value with `e()`. The pages send a strict Content-Security-Policy, so no inline
   `<script>` or `style=""`: put styles in `public/assets/css/` and scripts in `public/assets/js/`.
 - **Forms:** every POST form carries `$csrf->field()`, and every POST handler checks `$csrf->validRequest()`.
 - **No original IP:** no names, text, art or data from the original door games; all wording is new.
-- Code ported from QM Promisance keeps its copyright notice.
+- **Clean room:** no code, text or data from QM Promisance, BlackNova Traders, bnt-enhanced, LotGD or any original
+  game, not even translated or rewritten line by line ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
 
 ## Database changes
 

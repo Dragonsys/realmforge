@@ -74,9 +74,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
   reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in
   the engine, each ruleset sets its own pace, and the `solar` and `arcadia` turn models are marked as new designs.
+- Plans for the clean-room rewrite and the engine families ([#13](https://github.com/Dragonsys/realmforge/issues/13)):
+  [docs/CLEAN_ROOM.md](CLEAN_ROOM.md) (only the originals' concepts are used; the target license is CC BY-NC-SA 4.0
+  or later), [docs/SAGA_PLAN.md](SAGA_PLAN.md) (character RPGs) and [docs/TRADERS_PLAN.md](TRADERS_PLAN.md) (space
+  trading). The main plan gains the game families, phase 4b (core separation), phase 4c (clean-room audit and
+  relicense), the module system and the optional `seventh` ruleset (Seventh Day).
 
 ### Changed
 
+- The docs no longer describe porting from QM Promisance or reusing bnt-enhanced code: the originals are references
+  for prose specs only, kept outside the repository ([#13](https://github.com/Dragonsys/realmforge/issues/13)).
 - The project name is spelled **RealmForge** everywhere ([#10](https://github.com/Dragonsys/realmforge/issues/10)): the
   pages, the docs and the PHP namespace (`RealmForge\`). The lowercase `realmforge` stays in identifiers: the
   repository, database defaults, cookie and lock names.

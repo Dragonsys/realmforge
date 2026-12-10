@@ -1,0 +1,129 @@
+# RealmForge Traders: Design and Build Plan
+
+Status: planned. Written 2026-12-10. Traders is RealmForge's third engine family: browser **space trading and combat**
+games in the style of BlackNova Traders and TradeWars, built on the same core as the Empire and Saga families
+([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
+it replaces the owner's bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly the owner's, under
+CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
+
+- [Goals](#goals)
+- [Rulesets](#rulesets)
+- [Feature parity with bnt-enhanced](#feature-parity-with-bnt-enhanced)
+- [Architecture](#architecture)
+- [Data model](#data-model)
+- [Moving players from bnt-enhanced](#moving-players-from-bnt-enhanced)
+- [Build phases](#build-phases)
+- [Open questions](#open-questions)
+
+## Goals
+
+1. Everything bnt-enhanced does today, rebuilt from specs: no BlackNova Traders or bnt-enhanced code, text or data.
+2. Rounds that end, with game modes, map layouts and modifiers as data, so a round is set up in the admin panel.
+3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules.
+4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
+
+## Rulesets
+
+| Ruleset | Remake of | Working name | Notes |
+|---------|-----------|--------------|-------|
+| `traders` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
+| `frontier` | Planets: The Exploration of Space (Seth Robinson) | Frontier | Exploration rounds: star systems, an exploration modifier, encounters, daily turns |
+
+`frontier` follows the owner's Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, the owner's
+own design, so it may be reused as a design). It can also be a game mode of `traders` rather than its own ruleset;
+decide when building it.
+
+## Feature parity with bnt-enhanced
+
+Specs for each item are written from bnt-enhanced's documentation and from play (spec work), never from its code.
+Names that come from the original BlackNova Traders (its alien race, its bank, its federation) get new names; names the
+owner invented for bnt-enhanced may be kept.
+
+**Ships and captains.** Ship classes (scout, merchant, warship, balanced, stealth, detection) with their own cargo,
+combat, escape, starting resources and upgrade limits; upgrades and devices; skills earned through play (trading,
+combat, engineering, leadership).
+
+**Travel and trade.** Sectors with real positions, warps, a galaxy map, a navigation computer with autopilot; ports and
+commodities, trading routes, a bank.
+
+**Planets.** Settling, production, defences, planet economy on scheduler ticks.
+
+**Combat.** Ship and planet combat, sector defences, escape, salvage.
+
+**Alignment and the law.** A scale from paragon to pirate deciding protected space, starbase prices, Wanted status,
+fines and police pursuit; starbases; new-player protection; contraband and customs; a public bounty board with
+anonymous bounties.
+
+**A living galaxy.** NPC factions (traders, police, raiders, free captains) playing by the players' rules; an optional
+LLM driver for NPCs with prompt-injection defences and spend budgets; an NPC news writer; port rumours that may be
+true, stale or false; galactic events (plagues, storms, meteor swarms, booms, trade booms, turn surges); milestone news
+with filters.
+
+**Rounds and modes.** Winnable rounds with a Hall of Fame. Modes: Standard, Blitz, Citadel Control (king of the hill),
+a co-op swarm mode (hive planets, or a last stand against waves), Cold War (a gate or an upgrade race under a
+ceasefire), Pirate Havens (infamy or biggest bounty), Asymmetric Factions. Map layouts: random web, concentric rings,
+gauntlet, dead-end tycoon. Modifiers: Living Galaxy, Smuggling, Scarcity, Wreck Fields, Fuel-Starved, Sudden Death /
+Ironman. Teams win, rounds end.
+
+**Running a server.** Web installer, migrations, universe creation and reset, about 70 gameplay settings, bans,
+announcements, maintenance mode, performance metrics, backup and restore, all in the admin panel; a REST API for every
+action with token login and rate limits.
+
+The full checklist is kept in `docs/TRADERS_PARITY.md` (written in phase 1): one line per bnt-enhanced feature, with its
+spec and its status.
+
+## Architecture
+
+```
+src/Core/              shared (after REALMFORGE_PLAN phase 4b), including modules
+src/Traders/           the Traders engine
+  UniverseService      sectors, links, layouts (generators), regions, protected space
+  ShipService          classes, upgrades, devices, cargo, fuel
+  TravelService        moves, warp paths, autopilot, turn costs
+  TradeService         ports, commodities, prices, regeneration
+  PlanetService        settle, produce, defend, economy ticks
+  CombatService        ship, planet and sector-defence combat
+  LawService           alignment, Wanted, fines, police, bounties, contraband
+  NpcService           factions, decision loop, optional LLM driver
+  EventService         galactic events, rumours, news writer
+  ModeService          game modes, win conditions, modifiers (each a class + config)
+src/Traders/Rulesets/  TradersRulesetInterface, ConfigTradersRuleset, Traders/, Frontier/
+config/traders/<name>.php
+database/migrations/traders/
+```
+
+Game modes and modifiers are pluggable: each is a small class with config, registered like a module, so new ones can
+be added without touching the engine.
+
+## Data model
+
+Main tables: `tr_sectors`, `tr_links`, `tr_ports`, `tr_port_stock`, `tr_ships`, `tr_ship_upgrades`, `tr_planets`,
+`tr_planet_stock`, `tr_defences`, `tr_bank`, `tr_bounties`, `tr_npcs`, `tr_events`, `tr_rumours`, `tr_modes`
+(round mode and modifier state). Accounts, rounds, news, messages and teams come from the core where they can.
+
+## Moving players from bnt-enhanced
+
+Code is not shared, but **data** that players made can move: a one-off export from bnt-enhanced (PostgreSQL) to
+JSON, read by a Traders import script, for accounts and Hall of Fame entries. Rounds in progress finish on bnt-enhanced;
+the next round starts on Traders. bnt-enhanced keeps running, under its AGPL license, until Traders reaches parity.
+
+## Build phases
+
+1. **Parity checklist and specs** (spec work): `docs/TRADERS_PARITY.md` from bnt-enhanced's docs and play.
+2. **Universe:** sectors, layouts, travel, the map.
+3. **Ships, ports and trade**, bank.
+4. **Planets** and the planet economy.
+5. **Combat**, defences, salvage.
+6. **Law:** alignment, Wanted, police, bounties, contraband, protection.
+7. **NPCs, events, rumours, news writer**, optional LLM driver.
+8. **Rounds, modes, layouts and modifiers.**
+9. **`frontier`.**
+10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
+
+Traders can start once REALMFORGE_PLAN phase 4b is done; it runs alongside the Empire and Saga work.
+
+## Open questions
+
+- Working names: Starlane Traders and Frontier?
+- `frontier`: its own ruleset or a `traders` game mode?
+- Keep bnt-enhanced's invented names (its news writer, its contraband), or rename everything?
