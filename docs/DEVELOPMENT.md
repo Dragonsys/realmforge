@@ -25,7 +25,7 @@ realmforge/
 ├── database/migrations/
 │   ├── engine/            # engine tables, applied first (0001_core.sql, ...)
 │   └── <ruleset>/         # that ruleset's tables, prefixed with its name
-├── docs/
+├── docs/                  # plan, Promisance study notes, install and development guides, changelog
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
@@ -37,10 +37,15 @@ realmforge/
 │   ├── Engine/            # ruleset-agnostic game services (phase 3 on)
 │   ├── Rulesets/          # one folder per ruleset, with optional Views/ that override src/Views/
 │   └── Views/             # PHP templates
-└── tests/
-    ├── run.php            # the test runner
-    └── php/               # *Test.php, TestCase, DbTestCase, HttpServer
+├── tests/
+│   ├── run.php            # the test runner
+│   └── php/               # *Test.php, TestCase, DbTestCase, HttpServer
+└── vendor-src/            # not in git: QM Promisance 4.81 as a read-only reference (see below)
 ```
+
+`vendor-src/qmpromisance/` holds the original QM Promisance 4.81 (`qmprom4_81.tar.bz2` from
+https://sourceforge.net/projects/qmpromisance/, unpacked). Git ignores it; download it there yourself to follow the
+`file:line` references in [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md). Never edit it: port from it into `src/`.
 
 ## How a request is handled
 

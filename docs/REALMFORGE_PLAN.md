@@ -1,6 +1,8 @@
 # Realmforge: Design and Build Plan
 
-Status: phase 1 (skeleton) in progress. Written 2026-12-09 from four game design docs (see the end).
+Status: phase 1 (skeleton) done; phase 2 (Promisance and originals study) in review, see
+[PROMISANCE_NOTES.md](PROMISANCE_NOTES.md). Written 2026-12-09 from four game design docs (see the end); build order
+changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
 Realmforge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
@@ -62,7 +64,7 @@ database/migrations/           engine tables, then ruleset tables (prefixed: fal
 lang/<ruleset>/en.php          all player-facing text, so each game has its own voice
 ```
 
-**RulesetInterface** (first draft; refine while building BRE):
+**RulesetInterface** (first draft; settle it in phase 3 against all four games):
 
 ```php
 interface RulesetInterface
@@ -103,27 +105,40 @@ Ruleset tables are prefixed (`falcon_eye_holders`, `solar_bonds`, `arcadia_actio
 
 ## Turn models
 
-The engine supports three, chosen by the ruleset:
+The engine supports three, chosen by the ruleset. The pace (turns a day, cap, tick length) is always ruleset config:
+the originals ran 5 to 20 turns a day, Promisance about 144, and the engine must not assume either.
 
-1. **DailyTurns** (barren, falcon). Turns accrue on a schedule (default 30-40 a day, banked to a cap). Spending a turn
+1. **DailyTurns** (barren, falcon). Turns accrue on a schedule (rate and cap from config, banked to a cap). Spending a turn
    runs one `tick()` for that empire, then allows one action. Used by most classic web empire games.
 2. **ContinuousWithActions** (solar). A scheduler task applies income, upkeep and feeding to every empire every 10
    minutes. Separate action turns (1 an hour, banked to 10) are spent on offensive actions. Buying and selling are free.
    Attacks travel: they resolve at an arrival time, and troops away leave home exposed. (From Amit Patel's own notes on
-   how SRE should work online.)
+   how SRE should work online. SRE itself used about 5 daily turns, so this is a deliberate new design.)
 3. **WorldCalendar** (arcadia). A shared in-game day passes every 2 real hours. Each empire gets exactly one action
    per in-game day, from a queue of up to 5 planned days; empires with nothing queued are auto-played (farm if food is
-   short, otherwise mine). The day tick must be set-based SQL across all empires, not a PHP loop.
+   short, otherwise mine). The day tick must be set-based SQL across all empires, not a PHP loop. (TAL itself gave each
+   player their own daily turns, one action per in-game day, and auto-played unused turns; the shared calendar is a
+   deliberate new design.)
 
 ## Shared systems
 
 - **Protection:** new empires are untouchable for 20 turns or 3 days (configurable).
+- **Land:** two ways in, chosen per ruleset. *Exploring* (arcadia, Promisance) adds acres for turns. A *shared land
+  market* (barren, solar, falcon) is stocked at round start, refills through the day, gets dearer as an empire buys,
+  caps purchases per turn, and always lets a newcomer buy a starter amount. Both live in the engine.
 - **Combat:** multi-round battles; attacker and defender unit groups hit each other with a ruleset-defined
   effectiveness matrix; morale/approval multiplies strength. Attack types are ruleset handlers (standard, raid,
-  guerrilla, nuclear, ...). Rate limit: at most 3 attacks a day on the same target; diminishing land gains on repeats.
-- **Espionage:** ops from the ruleset list; failure loses spies and reveals the sender.
-- **Diplomacy:** alliances up to 5, alliance chat, aid; treaties (non-aggression, trade) as records that post news
-  when broken.
+  guerrilla, nuclear, ...), each with its own strength, land-taken and retreat-loss settings. Rate limits: daily
+  attack caps per empire and per target; diminishing land gains on repeats.
+- **Covert ops and magic:** one engine system. An op list from the ruleset; success from the ratio of agents (or
+  mages) per acre on each side and the op's difficulty; a failure can lose agents and reveal the sender; daily caps
+  and repeat costs from config.
+- **Unrest:** a ruleset-defined ladder (popular support and morale, insurgency levels, approval) replaces
+  Promisance's single health value; unpaid upkeep or hunger moves an empire down it.
+- **Diplomacy:** treaties between empires, not Promisance's clans. Treaty types come from the ruleset, each with a
+  per-empire limit, an optional binding length, and effects (trade income, a share of an ally's army sent to defend,
+  shared covert defence). A declaration of war can be required before attacking. Breaking a treaty posts news.
+  Optional alliance groups with chat sit on top.
 - **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
 - **Admin panel:** round setup, ruleset settings, bans, announcements, backup (patterns from bnt-enhanced).
 - **API:** `/api/v1/...` for every action, token auth, rate limits (pattern from bnt-enhanced).
@@ -146,7 +161,7 @@ Post-apocalyptic baronies. Turn model: DailyTurns (40 a day, cap 100).
 
 ## Ruleset: falcon (The Glass Falcon)
 
-Fantasy counties. Turn model: DailyTurns (30 a day, cap 90). The deepest ruleset and the owner's top pick.
+Fantasy counties. Turn model: DailyTurns (30 a day, cap 90). The deepest ruleset and my top pick.
 
 - **Races** (first draft; replace with values read from the Falcon's Eye Remake source and Kenny Root's GAME.DAT notes
   where better):
@@ -220,23 +235,30 @@ Its model (turns, land types, units, clans, market, attacks) is close to the `ba
 
 ## Build phases
 
-Each phase ends with passing tests and a playable state.
+Engine first, then the four games. The engine is finished and tested before any real ruleset is built, so no game's
+quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a playable state.
 
 1. **Skeleton.** Repo layout, router, config, database layer, migrations runner, sessions, CSRF, web installer,
    scheduler (`cron.php?key=`), admin login. Copy patterns from bnt-enhanced.
-2. **Promisance study.** `docs/PROMISANCE_NOTES.md`.
-3. **Engine core with `barren`.** Users, rounds, empires, land, units, DailyTurns, tick, explore/buy land, train,
-   protection, news. Playable solo.
-4. **Combat and espionage.** Attack types, matrix, rate limits; spy ops.
-5. **Diplomacy and market.** Alliances, treaties, aid, market orders, messages.
-6. **Rounds and Hall of Fame.** End, archive, reset. First closed test round of `barren`.
-7. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye and daily reset.
-8. **`solar` ruleset.** ContinuousWithActions turn model, planet economy, attacks in flight, bonds, bank, lottery,
-   pirates.
-9. **`arcadia` ruleset.** WorldCalendar turn model, action queue, auto-play.
-10. **API, admin polish, inter-realm play.**
+2. **Study.** `docs/PROMISANCE_NOTES.md`, plus private notes on the original games' manuals (kept out of the repo).
+3. **Engine contract.** `RulesetInterface` and the config schema, drafted against all four games at once, and a small
+   `test` ruleset (config only, made-up numbers) that every engine test runs on.
+4. **Engine core.** Users, rounds, empires, land (exploring and the shared land market), units, buildings, the tick
+   hooks, protection, news, the DailyTurns model. Playable solo with the `test` ruleset.
+5. **Other turn models.** ContinuousWithActions (scheduled economy ticks, action turns, attacks in flight) and
+   WorldCalendar (shared day, action queue, auto-play), both tested with the `test` ruleset.
+6. **Combat, covert ops and magic.** Attack-type handlers, the matrix, rate limits; the op system.
+7. **Diplomacy and markets.** Treaties and war declarations, ally aid; player market, food market, trade deals;
+   messages.
+8. **Rounds and admin.** End, archive, Hall of Fame, daily prize hook, reset; admin panel; JSON API. The engine is
+   complete here.
+9. **`barren` ruleset.** Config, lang, views; first closed test round.
+10. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
+11. **`solar` ruleset.** Planet economy, bonds, bank, lottery, pirates.
+12. **`arcadia` ruleset.** Calendar config, actions, auto-play rules.
+13. **Inter-realm play.**
 
-The owner may choose to swap phases 3-6 to build `falcon` first (it is the top pick); the engine split is the same.
+Phases 9-12 can run in any order once the engine is done; `falcon` may go first as my top pick.
 
 ## Testing
 
@@ -248,12 +270,17 @@ The owner may choose to swap phases 3-6 to build `falcon` first (it is the top p
 
 ## Open questions
 
-- Keep Promisance's clan system for alliances, or replace with treaty-based diplomacy?
+Decided 2026-12-10: treaties replace Promisance's clans; the engine is built first; the shared land market is an
+engine feature; each ruleset sets its own pace.
+
 - Nuclear attacks in `barren` at all, or a late-round unlock?
-- `solar`: continuous economy (Patel's online design) or classic daily turns?
-- `arcadia`: 2 real hours per in-game day, or real days?
-- `falcon`: cap how many days in a row one player can hold the Eye?
-- Build order: `barren` first (closest to Promisance) or `falcon` first (top pick)?
+- `solar`: continuous economy (Patel's online design) or the original's daily turns?
+- `arcadia`: shared 2-hour world day, or the original's per-player daily turns with one action each?
+- `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
+  faster instead.)
+- Order of the four rulesets once the engine is done.
+- Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing
+  the originals, take Promisance's, or balance our own.
 
 ## References
 
