@@ -45,8 +45,8 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 <?= $content ?>
 </main>
 <footer class="site-footer">
-    <span>Runs on RealmForge <?= e(\RealmForge\Version::VERSION) ?>, free software under the
-    <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GNU GPL v2</a>.</span>
+    <span>Runs on RealmForge <?= e(\RealmForge\Version::VERSION) ?>, free and non-commercial under
+    <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> or later.</span>
 </footer>
 </body>
 </html>

@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Class autoloader for the RealmForge\ namespace (PSR-4: RealmForge\Foo\Bar => src/Foo/Bar.php).
  * Replaces Composer; include this file once from every entry point.
  *
- * RealmForge is free software under the GNU General Public License, version 2 (see LICENSE).
+ * RealmForge is licensed under CC BY-NC-SA 4.0 or any later version (see LICENSE).
  */
 
 // Only PHP releases that still get security fixes are supported (https://www.php.net/supported-versions.php).

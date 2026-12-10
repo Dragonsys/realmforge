@@ -91,4 +91,4 @@ No quirk from section 18 is reproduced. The migrations share only plain words wi
 
 Nothing left in the repository was copied or translated from QM Promisance, bnt-enhanced or any original game. The
 mechanics and formulas the rulesets use are reimplemented as rules, which the policy allows. With the audit done, the
-license changes to Creative Commons BY-NC-SA 4.0 or later.
+license changed to Creative Commons BY-NC-SA 4.0 or later ([LICENSE](../LICENSE)).
