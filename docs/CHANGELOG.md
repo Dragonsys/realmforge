@@ -85,6 +85,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   core; a round's family set-up (the land market) runs through `RoundHooks`. Migrations are split into `core/`,
   `empire/` and the ruleset's own folder. Rulesets without land, units or buildings now load and play, for `corner` and
   `seventh` (tested with a new `bare` test ruleset), and a test fails if `src/Core` references the empire code.
+- Phase 4c, the clean-room audit ([#17](https://github.com/Dragonsys/realmforge/issues/17)): [CORE_SPEC.md](CORE_SPEC.md)
+  describes the router, session, database, scheduler, rate limiter, installer and admin sign-in in prose, and each was
+  rewritten from it; [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md) records the review of every file. Behaviour is
+  unchanged.
 
 ### Changed
 

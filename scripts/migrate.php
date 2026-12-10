@@ -4,9 +4,9 @@
 declare(strict_types=1);
 
 /**
- * Applies pending database migrations from the command line (Admin -> Database does the same in the browser).
- *   php scripts/migrate.php           apply what is pending
- *   php scripts/migrate.php --status  list every migration and whether it is applied
+ * Applies the pending database migrations from a terminal; Admin -> Database does the same in a browser.
+ *   php scripts/migrate.php            apply what is pending
+ *   php scripts/migrate.php --status   list every migration and its state
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -27,18 +27,23 @@ if (!($config['database']['configured'] ?? false)) {
 $migrator = new Migrator(new Database($config), (string)$config['game']['ruleset']);
 
 if (in_array('--status', $argv, true)) {
-    foreach ($migrator->status() as $m) {
-        printf("%-8s %-40s %s\n", $m['applied'] ? ($m['changed'] ? 'CHANGED' : 'applied') : 'pending', $m['name'], $m['description']);
+    foreach ($migrator->status() as $migration) {
+        $state = match (true) {
+            !$migration['applied'] => 'pending',
+            $migration['changed'] => 'CHANGED',
+            default => 'applied',
+        };
+        printf("%-8s %-40s %s\n", $state, $migration['name'], $migration['description']);
     }
     exit(0);
 }
 
-$result = $migrator->migrate();
-foreach ($result['applied'] as $name) {
+$outcome = $migrator->migrate();
+foreach ($outcome['applied'] as $name) {
     echo "applied $name\n";
 }
-if (!$result['success']) {
-    fwrite(STDERR, 'Failed: ' . ($result['error'] ?? 'unknown error') . "\n");
+if (!$outcome['success']) {
+    fwrite(STDERR, 'Failed: ' . ($outcome['error'] ?? 'unknown error') . "\n");
     exit(1);
 }
-echo $result['applied'] === [] ? "Nothing to apply: the database is up to date.\n" : "Done.\n";
+echo $outcome['applied'] === [] ? "Nothing to apply: the database is up to date.\n" : "Done.\n";

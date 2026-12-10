@@ -1,7 +1,7 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-4 and 4b done (skeleton, study, engine contract, engine core, core separation); next is 4c
-(clean-room audit and relicense). Written 2026-12-09 from four game design docs (see the end); build order
+Status: phases 1-4, 4b and the 4c audit done (skeleton, study, engine contract, engine core, core separation,
+clean-room audit); next is the 4c relicense. Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
