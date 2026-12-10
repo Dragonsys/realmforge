@@ -8,7 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../src/autoload.php';
 
 $config = \Realmforge\Core\Config::load();
-$session = new \Realmforge\Core\Session();
+$session = \Realmforge\Core\Session::fromConfig($config);
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');

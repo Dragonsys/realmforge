@@ -21,6 +21,7 @@ final class Config
         'REALMFORGE_RULESET' => ['game', 'ruleset'],
         'ADMIN_PASSWORD_HASH' => ['security', 'admin_password'],
         'CRON_KEY' => ['scheduler', 'cron_key'],
+        'ALLOW_HTTP_SESSIONS' => ['security', 'allow_http_sessions'],
     ];
 
     /** @return array<string,mixed> */
@@ -52,6 +53,7 @@ final class Config
 
         $config['database']['port'] = (int)$config['database']['port'];
         $config['app']['debug'] = filter_var($config['app']['debug'], FILTER_VALIDATE_BOOLEAN);
+        $config['security']['allow_http_sessions'] = filter_var($config['security']['allow_http_sessions'], FILTER_VALIDATE_BOOLEAN);
         foreach ([['game', 'ruleset'], ['security', 'admin_password'], ['scheduler', 'cron_key']] as [$section, $key]) {
             $config[$section][$key] = (string)$config[$section][$key];
         }

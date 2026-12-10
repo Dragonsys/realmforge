@@ -42,6 +42,36 @@ final class CoreUnitTest extends TestCase
         $this->assertContains('value="' . $token . '"', $csrf->field());
     }
 
+    // ------------------------------------------------------------------ session cookie
+
+    public function testSessionCookieIsSecureUnlessHttpIsAllowed(): void
+    {
+        $this->assertTrue(Session::cookieParams(false, false)['secure'], 'Secure even on HTTP by default');
+        $this->assertTrue(Session::cookieParams(false, true)['secure']);
+        $this->assertTrue(Session::cookieParams(true, true)['secure'], 'HTTPS stays Secure with the opt-out on');
+        $this->assertFalse(Session::cookieParams(true, false)['secure'], 'only the opt-out on plain HTTP drops it');
+        $p = Session::cookieParams(false, false);
+        $this->assertTrue($p['httponly']);
+        $this->assertSame('Lax', $p['samesite']);
+    }
+
+    public function testDetectsHttpsDirectAndBehindProxy(): void
+    {
+        $saved = $_SERVER;
+        try {
+            $_SERVER = [];
+            $this->assertFalse(Session::isHttps());
+            $_SERVER = ['HTTPS' => 'off'];
+            $this->assertFalse(Session::isHttps());
+            $_SERVER = ['HTTPS' => 'on'];
+            $this->assertTrue(Session::isHttps());
+            $_SERVER = ['HTTP_X_FORWARDED_PROTO' => 'HTTPS'];
+            $this->assertTrue(Session::isHttps());
+        } finally {
+            $_SERVER = $saved;
+        }
+    }
+
     // ------------------------------------------------------------------ config
 
     public function testLocalConfigSavesMergesAndLoads(): void

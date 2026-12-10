@@ -45,6 +45,9 @@ return [
         // $_SERVER key of the header holding the visitor's real address when a proxy is in front, for example
         // 'HTTP_CF_CONNECTING_IP' behind Cloudflare. Leave empty otherwise: the header can be forged.
         'client_ip_header' => '',
+        // Let sessions work over plain HTTP (the session cookie loses its Secure flag on HTTP requests). Only for a
+        // test site reached by its LAN address; never on a public server.
+        'allow_http_sessions' => false,
     ],
 
     'scheduler' => [

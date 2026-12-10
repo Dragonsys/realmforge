@@ -63,6 +63,10 @@ final class InstallFlowTest extends TestCase
             $this->assertSame(200, $form['status']);
             $this->assertContains('Install Realmforge', $form['body']);
             $this->assertContains('The Glass Falcon', $form['body']);
+            $cookie = strtolower($form['headers']['set-cookie'] ?? '');
+            $this->assertContains('; secure', $cookie, 'the session cookie is Secure');
+            $this->assertContains('; httponly', $cookie);
+            $this->assertContains('samesite=lax', $cookie);
             $csrf = HttpServer::csrf($form['body']);
 
             $fields = ['csrf_token' => $csrf, 'db_host' => $db['host'], 'db_port' => (string)$db['port'], 'db_name' => self::$dbName,

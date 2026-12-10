@@ -7,7 +7,7 @@
     <form method="post" action="/admin/login">
         <?= $csrf->field() ?>
         <label for="password">Admin password</label>
-        <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
         <button type="submit">Sign in</button>
     </form>
 </section>

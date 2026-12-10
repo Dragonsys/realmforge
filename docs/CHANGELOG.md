@@ -14,7 +14,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Settings in layers: defaults in `config/config.php`, this server's `config/local.php`, then environment variables.
   - MySQL/MariaDB database layer: PDO with real prepared statements, utf8mb4, strict SQL mode, UTC, and a
     `transaction()` helper that commits or rolls back a whole action.
-  - Router with path parameters, 404 and 405; sessions with safe cookie settings; CSRF tokens; templates with
+  - Router with path parameters, 404 and 405; sessions with Secure, HttpOnly, SameSite=Lax cookies (an opt-out
+    for plain-HTTP test sites); CSRF tokens; templates with
     escaping and per-ruleset overrides; security headers with a strict Content-Security-Policy.
   - Migrations runner: engine migrations, then the chosen ruleset's, recorded with checksums.
   - Web installer at `/setup/`: database, choice of game, admin password; creates a cron key; refuses a database that

@@ -5,12 +5,23 @@ declare(strict_types=1);
 namespace Realmforge\Core;
 
 /**
- * The PHP session, started on first use with safe cookie settings: HttpOnly, SameSite=Lax, and Secure when the
- * request came over HTTPS (directly or through a proxy such as Cloudflare that sets X-Forwarded-Proto).
+ * The PHP session, started on first use with safe cookie settings: Secure, HttpOnly and SameSite=Lax.
+ *
+ * Browsers keep Secure cookies only from HTTPS sites (and from http://localhost). A server reached over plain HTTP
+ * on another address, such as a test site on a home network, can opt out with security.allow_http_sessions (or
+ * ALLOW_HTTP_SESSIONS=1): then the cookie drops the Secure flag on plain-HTTP requests only. Never on a public server.
  */
 class Session
 {
     public const COOKIE = 'realmforge_session';
+
+    public function __construct(private bool $allowHttp = false) {}
+
+    /** Build from the settings (security.allow_http_sessions). */
+    public static function fromConfig(array $config): self
+    {
+        return new self((bool)($config['security']['allow_http_sessions'] ?? false));
+    }
 
     private function start(): void
     {
@@ -23,20 +34,26 @@ class Session
             return;
         }
         session_name(self::COOKIE);
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => '/',
-            'secure' => self::isHttps(),
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        session_set_cookie_params(self::cookieParams($this->allowHttp, self::isHttps()));
         ini_set('session.use_strict_mode', '1');
         session_start();
     }
 
+    /** @return array{lifetime:int, path:string, secure:bool, httponly:bool, samesite:string} */
+    public static function cookieParams(bool $allowHttp, bool $https): array
+    {
+        $params = ['lifetime' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax'];
+        if ($allowHttp && !$https) {
+            // The admin's explicit opt-out for a plain-HTTP site (see the class comment); HTTPS requests stay Secure.
+            $params['secure'] = false; // NOSONAR php:S2092 - opt-in setting, off by default, documented as never for public servers
+        }
+        return $params;
+    }
+
     public static function isHttps(): bool
     {
-        return (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off')
+        $https = (string)($_SERVER['HTTPS'] ?? '');
+        return ($https !== '' && strtolower($https) !== 'off')
             || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     }
 

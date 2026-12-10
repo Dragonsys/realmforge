@@ -95,6 +95,15 @@ last run and the latest results.
 | `ADMIN_PASSWORD_HASH` | bcrypt hash of the admin password |
 | `CRON_KEY` | Key for `/webcron.php` |
 | `APP_DEBUG` | Show error details (never on a public server) |
+| `ALLOW_HTTP_SESSIONS` | Sessions over plain HTTP (see below) |
+
+### Sessions over plain HTTP
+
+The session cookie is always marked Secure, so browsers send it only over HTTPS (and to `http://localhost`). A
+server reached over plain HTTP at any other address, such as a test site on a home network, cannot keep anyone
+signed in, and the installer's forms expire. For such a site only, set
+`'security' => ['allow_http_sessions' => true]` in `config/local.php` (or `ALLOW_HTTP_SESSIONS=1`): the cookie then
+drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Never turn this on for a public server.
 
 ## Upgrading
 

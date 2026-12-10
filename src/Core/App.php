@@ -60,7 +60,7 @@ final class App
             $scheduler->run();   // failures are logged; a page load never shows them
         }
 
-        $session = new Session();
+        $session = Session::fromConfig($this->config);
         $csrf = new Csrf($session);
         $auth = new AdminAuth($session, $this->config, new RateLimiter($db));
         $view = new View([
