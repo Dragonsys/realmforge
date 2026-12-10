@@ -7,7 +7,8 @@ changed to engine-first on 2026-12-10 after reading the original games' manuals.
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
 Legends, Falcon's Eye), so they share most of their systems: an empire with land, an economy, an army, spies,
-alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems.
+alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems. An optional
+fifth ruleset, `corner` (Corner Kings), remakes a smaller door game of the same era on the same engine.
 
 - [Goals](#goals)
 - [Architecture](#architecture)
@@ -18,6 +19,7 @@ alliances, news and rounds, played on a turn budget. Where they differ is the se
 - [Ruleset: falcon (The Glass Falcon)](#ruleset-falcon-the-glass-falcon)
 - [Ruleset: solar (Sovereign Stars)](#ruleset-solar-sovereign-stars)
 - [Ruleset: arcadia (Shires of Arcady)](#ruleset-arcadia-shires-of-arcady)
+- [Ruleset: corner (Corner Kings)](#ruleset-corner-corner-kings) (optional)
 - [Starting from QM Promisance](#starting-from-qm-promisance)
 - [Build phases](#build-phases)
 - [Testing](#testing)
@@ -245,6 +247,76 @@ about 30 real days).
 - **Growth:** land from war, settling frontier land, and treaties.
 - **Seasons:** end after 12 in-game months; largest county and strongest alliance to the Hall of Fame.
 
+## Ruleset: corner (Corner Kings)
+
+Optional fifth ruleset. A remake of PimpWars (Paul J. Martino / Ahpah Software, 1990; PimpWars II 1994; later versions
+maintained by James Coyle of Mystic BBS), a small daily business war. It is not an empire game, but it fits the
+engine's daily budget, accounts, news, scheduler and admin, so it can ship as a light fifth ruleset. The mechanics
+and numbers below come from studying and playing the original v1.52 door; the notes stay out of the repo.
+
+**Re-theme.** The original's subject matter isn't suitable for a public site. Keep the mechanics and set the game among
+rival **street-food vendors** in one city. All names and wording are new:
+
+| Original | Corner Kings |
+|----------|--------------|
+| A pimp and his workers (max 20) | A vendor and cooks (max 20) |
+| A brothel at <street> & Main | A food stand at <street> & Main (streets 1-99) |
+| A clothing shop with 10 items; the best piece decides who will work for you | Same idea: 10 style items |
+| Condoms, $10 each | Health permits, $10 each; a cook holding any is safe from the inspector |
+| An agent who puts a rival's worker out of service | A bribed health inspector who closes a rival's cook for good |
+| A police tip: the rival is fined, or it's taken as a hoax | Same |
+| Steal money (and maybe get robbed back), or steal workers | Steal cash, or poach a rival's cook |
+| Firebomb a rival's place: they move, and business is poor for days | Sabotage a stand: the rival moves; it can fizzle, or backfire and ruin one of your own style items |
+| A casino with six games | Same six games (blackjack, dice blackjack, craps, roulette, slots, a push-your-luck dice duel); cash only |
+| A famous restaurant and its signature meal, the win condition | The same goal at a diner with a new name |
+
+**The day is a clock.** Each vendor's day runs on an evening clock, from about 1 PM to about 10 PM, and every action
+spends minutes of it: looking at a screen or walking costs 5, a casino game 5, buying permits 25, a theft 35, a police
+tip 40, asking a cook to join 40-50, sabotage 65, setting up a stand 80. At nightfall the vendor is done until
+tomorrow. In engine terms this is DailyTurns with minutes as the turns: about 540 a day, with per-action costs in
+config.
+
+**Starting state.** $1,000, the first style item, no stand, no cooks, standing at 1st & Main.
+
+**Prices.**
+- A stand at street *n* costs **75 × n²** ($75 at 1st, $7,500 at 10th, $735,075 at 99th). Setting up a new one
+  sells the old one back.
+- Style items are bought strictly in order; item *n* costs **5,000 × n²** ($5,000 up to $500,000).
+- Permits cost $10, at most cash / 10 at a time, and are never used up.
+
+**Daily loop.**
+1. Hire cooks at the diner (a stand is needed first). Each try takes time. A cook refuses if your style and your
+   corner are too poor, and nobody joins after your 4th hire of the day.
+2. Each cook arrives with her own asking rate (about $320-430 an hour, drifting day to day) and hours (9 or 10); the
+   vendor sets neither.
+3. Overnight the stand runs. Each cook earns her hours × an actual rate that lands below her asking rate (35-90% in
+   the original), plus about $800-950 of odd-job money.
+4. The morning report lists the night's profit per cook and every inspector closure, theft and fine. Failed
+   inspector visits aren't reported.
+
+The rankings show "daily profit" (cash plus asking rate × hours over all cooks) and the number of cooks.
+
+**Rivals.** Every attack targets one vendor:
+- Theft: find some cash, find nothing, get noticed and run, or get caught and lose all your own cash. The victim
+  learns who tried.
+- Poaching a cook needs a stand of your own; she may refuse.
+- The inspector asks a random small bribe. You pick the rival and one cook; overnight that cook is closed for good,
+  unless she holds a permit.
+- Police tip: a fine, or a hoax.
+- Sabotage is free but slow.
+- Looking up a rival shows all their figures, cash included, and tells them.
+
+**Casino.** The largest bet is cash / 40, and the casino closes for you when you're broke.
+
+**Winning.** Hold about $5,000,000 in cash, own the top style item, have **no cooks working for you** (the owner won't
+sell to someone still running a stand), and eat at the diner. The owner then sells to you, everyone is told, and the
+round ends. The round also resets on a set day each month.
+
+**Engine fit.** It uses DailyTurns (minutes as turns) and these parts of the core: `users`, `news`, the scheduler and
+admin. It adds its own tables: `corner_cooks`, `corner_stands`, `corner_items` and `corner_casino_log`. It needs no
+units, land, treaties or combat formulas. Build it after the four main rulesets, or first as a small test of the
+engine.
+
 ## Starting from QM Promisance
 
 QM Promisance 4.81 (2014, GPL v2, PHP, MySQL; it also supports PostgreSQL) is a web descendant of Earth: 2025, which grew out of BRE.
@@ -302,6 +374,7 @@ engine feature; each ruleset sets its own pace.
 - `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
   faster instead.)
 - Order of the four rulesets once the engine is done.
+- `corner` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
 - Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing
   the originals, take Promisance's, or balance our own.
 

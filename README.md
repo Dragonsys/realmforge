@@ -12,6 +12,7 @@ Each game is a **ruleset** on top of the shared engine, and a server runs one of
 | `falcon` | The Glass Falcon | Fantasy counties with races, spells and a daily prize |
 | `solar` | Sovereign Stars | Space empires built on planets |
 | `arcadia` | Shires of Arcady | Medieval shires, one action per in-game day |
+| `corner` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
 
 **Status:** early development. The engine skeleton (installer, admin panel, scheduler, migrations) and the engine
 core are in place: accounts, rounds, empires, land, units, buildings, daily turns and news, playable on the made-up

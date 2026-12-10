@@ -66,6 +66,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The ruleset contract gains `population()`, `landMarket()`, `resourceWithRole()`, `modifier()`, `cannotBuild()`
     and `mayTrain()`, so the engine asks the ruleset instead of reading its config.
   - Tests: the engine services against a real database, and a solo game played end to end over HTTP.
+- An optional fifth ruleset, `corner` (Corner Kings), with only its identity so far
+  ([#9](https://github.com/Dragonsys/realmforge/issues/9)). It remakes the 1990 door game PimpWars as rival
+  street-food vendors in one city: the mechanics carry over, and all names and wording are new. The plan describes
+  it, with the prices, daily clock and attack rules found by playing the original.
 - The plan now builds the engine first: an engine contract and a `test` ruleset, then the engine core, the three
   turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
   reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in

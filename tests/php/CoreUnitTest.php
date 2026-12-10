@@ -122,7 +122,7 @@ final class CoreUnitTest extends TestCase
     public function testFourRulesetsShip(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['arcadia', 'barren', 'falcon', 'solar'], array_keys($all));
+        $this->assertSame(['arcadia', 'barren', 'corner', 'falcon', 'solar'], array_keys($all));
         foreach ($all as $key => $r) {
             $this->assertSame($key, $r['key']);
             $this->assertTrue($r['name'] !== '' && $r['name'] !== $key, "$key has a name");

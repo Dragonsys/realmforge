@@ -63,6 +63,7 @@ final class InstallFlowTest extends TestCase
             $this->assertSame(200, $form['status']);
             $this->assertContains('Install RealmForge', $form['body']);
             $this->assertContains('The Glass Falcon', $form['body']);
+            $this->assertContains('Corner Kings', $form['body'], 'the optional ruleset is offered too');
             $cookie = strtolower($form['headers']['set-cookie'] ?? '');
             $this->assertContains('; secure', $cookie, 'the session cookie is Secure');
             $this->assertContains('; httponly', $cookie);
