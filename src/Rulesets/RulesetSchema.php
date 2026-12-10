@@ -1,0 +1,414 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Realmforge\Rulesets;
+
+use Realmforge\Core\Rulesets;
+
+/**
+ * The shape of config/rulesets/<key>.php, and the checks that catch a bad file before a game runs on it.
+ * docs/DEVELOPMENT.md#writing-a-ruleset documents every section; this class is the authority.
+ *
+ * validate() returns a list of problems, each naming the config path ("units.knight.cost.gems"), so a mistake in a
+ * balance change shows up as one clear line rather than a broken round. An empty list means the file is good.
+ *
+ * Two levels: identity() checks only what the installer shows (key, name, tagline, turn model), which is all a
+ * ruleset holds before its build phase; validate() checks the whole game.
+ */
+final class RulesetSchema
+{
+    /** Keys inside a section: short lowercase words. */
+    public const ITEM_KEY = '/^[a-z][a-z0-9_]{0,31}$/';
+
+    /** Modifier names: multipliers that races, buildings and actions apply. */
+    public const MODIFIERS = ['income', 'food_consumption', 'growth', 'housing', 'attack', 'defence', 'covert', 'magic',
+        'build_cost', 'unit_cost', 'explore'];
+
+    /** Prefixed modifiers: production.<resource or unit>, upkeep.<resource>. */
+    public const MODIFIER_PREFIXES = ['production', 'upkeep'];
+
+    public const UNIT_ROLES = ['military', 'agent', 'mage'];
+    public const ATTACK_TAKES = ['land', 'people', 'resources', 'buildings', 'none'];
+    public const OP_FAMILIES = ['covert', 'magic'];
+
+    /** @var list<string> */
+    private array $errors = [];
+
+    /** @return list<string> problems with the identity part, which every ruleset file must have */
+    public function identity(array $c): array
+    {
+        $this->errors = [];
+        $this->checkIdentity($c);
+        return $this->errors;
+    }
+
+    /** @return list<string> every problem in a full ruleset; empty when the ruleset is playable */
+    public function validate(array $c): array
+    {
+        $this->errors = [];
+        $this->checkIdentity($c);
+        $model = TurnModel::tryFrom((string)($c['turn_model'] ?? ''));
+        if ($model !== null) {
+            $this->checkPace($c['pace'] ?? null, $model);
+        }
+
+        $resources = $this->section($c, 'resources', true);
+        $units = $this->section($c, 'units', true);
+        $buildings = $this->section($c, 'buildings', false);
+        $races = $this->section($c, 'races', false);
+        $jobs = $this->section($c, 'jobs', false);
+        $actions = $this->section($c, 'actions', false);
+        $land = is_array($c['land'] ?? null) ? $c['land'] : [];
+        if (!is_array($c['land'] ?? null)) {
+            $this->error('land', 'is missing');
+        }
+        $landTypes = $this->section($land, 'types', true, 'land.');
+
+        $resKeys = array_keys($resources);
+        $unitKeys = array_keys($units);
+        $buildingKeys = array_keys($buildings);
+        $raceKeys = array_keys($races);
+        $landKeys = array_keys($landTypes);
+        $producible = array_merge($resKeys, $unitKeys);
+
+        $this->checkResources($resources);
+        $this->checkPopulation($c['population'] ?? null);
+
+        foreach ($landTypes as $k => $t) {
+            $p = "land.types.$k";
+            $this->int($t, 'start', $p, 0);
+            $this->amounts($t['produces'] ?? [], "$p.produces", $producible);
+            $this->number($t, 'housing', $p, 0, null, false);
+            $this->amounts($t['upkeep'] ?? [], "$p.upkeep", $resKeys);
+        }
+
+        foreach ($buildings as $k => $b) {
+            $p = "buildings.$k";
+            $this->amounts($b['cost'] ?? null, "$p.cost", $resKeys);
+            $this->keyList($b['requires'] ?? [], "$p.requires", $buildingKeys, $k);
+            $this->keyList($b['excludes'] ?? [], "$p.excludes", $buildingKeys, $k);
+            $this->keyList($b['races'] ?? [], "$p.races", $raceKeys);
+            $this->modifiers($b['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
+            $this->number($b, 'housing', $p, 0, null, false);
+            $this->int($b, 'start', $p, 0, false);
+            $this->int($b, 'max', $p, 1, false);
+            $this->amounts($b['produces'] ?? [], "$p.produces", $producible);
+            $this->amounts($b['upkeep'] ?? [], "$p.upkeep", $resKeys);
+        }
+
+        foreach ($units as $k => $u) {
+            $p = "units.$k";
+            $this->amounts($u['cost'] ?? null, "$p.cost", $resKeys);
+            $this->amounts($u['upkeep'] ?? [], "$p.upkeep", $resKeys);
+            $this->number($u, 'food', $p, 0, null, false);
+            $this->number($u, 'attack', $p, 0);
+            $this->number($u, 'defence', $p, 0);
+            $this->number($u, 'sell', $p, 0, 1, false);
+            $this->int($u, 'start', $p, 0, false);
+            if (isset($u['role']) && !in_array($u['role'], self::UNIT_ROLES, true)) {
+                $this->error("$p.role", 'must be one of ' . implode(', ', self::UNIT_ROLES));
+            }
+            $this->keyList($u['races'] ?? [], "$p.races", $raceKeys);
+        }
+
+        foreach ($jobs as $k => $j) {
+            $this->amounts($j['produces'] ?? null, "jobs.$k.produces", $producible);
+            $this->amounts($j['wage'] ?? [], "jobs.$k.wage", $resKeys);
+        }
+
+        foreach ($races as $k => $r) {
+            $this->modifiers($r['modifiers'] ?? [], "races.$k.modifiers", $producible, $resKeys);
+            $this->keyList($r['units'] ?? [], "races.$k.units", $unitKeys);
+            $this->keyList($r['buildings'] ?? [], "races.$k.buildings", $buildingKeys);
+        }
+
+        foreach ($actions as $k => $a) {
+            $p = "actions.$k";
+            $this->int($a, 'turns', $p, 1);
+            $this->modifiers($a['boost'] ?? [], "$p.boost", $producible, $resKeys);
+            if (isset($a['explore'])) {
+                $this->int($a, 'explore', $p, 1);
+                if (!in_array($a['land_type'] ?? null, $landKeys, true)) {
+                    $this->error("$p.land_type", 'must name the land type that exploring adds');
+                }
+            }
+        }
+
+        foreach ($this->section($c, 'attack_types', false) as $k => $a) {
+            $p = "attack_types.$k";
+            $this->unitChoice($a['attackers'] ?? null, "$p.attackers", $unitKeys);
+            $this->unitChoice($a['defenders'] ?? null, "$p.defenders", $unitKeys);
+            $this->number($a, 'bonus', $p, 0, null, false);
+            if (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
+                $this->error("$p.takes", 'must be one of ' . implode(', ', self::ATTACK_TAKES));
+            }
+            $this->number($a, 'share', $p, 0, 1);
+        }
+
+        foreach ($this->section($c, 'ops', false) as $k => $o) {
+            $p = "ops.$k";
+            if (!in_array($o['family'] ?? null, self::OP_FAMILIES, true)) {
+                $this->error("$p.family", 'must be covert or magic');
+            }
+            if (!in_array($o['agent'] ?? null, $unitKeys, true)) {
+                $this->error("$p.agent", 'must name the unit that carries out the op');
+            }
+            $this->amounts($o['cost'] ?? [], "$p.cost", $resKeys);
+            $this->number($o, 'difficulty', $p, 0.01);
+            if (!in_array($o['target'] ?? null, ['self', 'enemy'], true)) {
+                $this->error("$p.target", 'must be self or enemy');
+            }
+            if (!is_string($o['effect'] ?? null) || preg_match(self::ITEM_KEY, $o['effect']) !== 1) {
+                $this->error("$p.effect", 'must name the effect handler');
+            }
+        }
+
+        foreach ($this->section($c, 'treaties', false) as $k => $t) {
+            $p = "treaties.$k";
+            if (($t['limit'] ?? null) !== null) {
+                $this->int($t, 'limit', $p, 0);
+            }
+            $this->int($t, 'binding_turns', $p, 0, false);
+            $this->amounts($t['effects'] ?? [], "$p.effects", null);
+        }
+
+        $this->checkUnrest($c['unrest'] ?? null);
+        $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        return $this->errors;
+    }
+
+    // ---------------------------------------------------------------- sections
+
+    private function checkIdentity(array $c): void
+    {
+        if (!is_string($c['key'] ?? null) || preg_match(Rulesets::KEY_PATTERN, $c['key']) !== 1) {
+            $this->error('key', 'must be a short lowercase word');
+        }
+        foreach (['name', 'tagline'] as $field) {
+            if (!is_string($c[$field] ?? null) || trim($c[$field]) === '') {
+                $this->error($field, 'must be text');
+            }
+        }
+        if (TurnModel::tryFrom((string)($c['turn_model'] ?? '')) === null) {
+            $this->error('turn_model', 'must be one of ' . implode(', ', array_column(TurnModel::cases(), 'value')));
+        }
+    }
+
+    private function checkPace(mixed $pace, TurnModel $model): void
+    {
+        if (!is_array($pace)) {
+            $this->error('pace', 'is missing');
+            return;
+        }
+        foreach ($model->paceKeys() as $key => [$min, $max]) {
+            $this->int($pace, $key, 'pace', $min, true, $max);
+        }
+        if ($model === TurnModel::DailyTurns && is_int($pace['max_turns'] ?? null) && is_int($pace['turns_per_day'] ?? null)
+            && $pace['max_turns'] < $pace['turns_per_day']) {
+            $this->error('pace.max_turns', 'must be at least turns_per_day');
+        }
+    }
+
+    private function checkResources(array $resources): void
+    {
+        $roles = [];
+        foreach ($resources as $k => $r) {
+            $this->int($r, 'start', "resources.$k", 0);
+            $this->number($r, 'decay', "resources.$k", 0, 1, false);
+            if (isset($r['role'])) {
+                if (!in_array($r['role'], ['money', 'food'], true)) {
+                    $this->error("resources.$k.role", 'must be money or food');
+                } elseif (isset($roles[$r['role']])) {
+                    $this->error("resources.$k.role", "only one resource may be {$r['role']}");
+                }
+                $roles[$r['role']] = true;
+            }
+        }
+        if ($resources !== [] && !isset($roles['money'])) {
+            $this->error('resources', 'one resource must have role money');
+        }
+    }
+
+    private function checkPopulation(mixed $p): void
+    {
+        if (!is_array($p)) {
+            $this->error('population', 'is missing');
+            return;
+        }
+        $this->int($p, 'start', 'population', 1);
+        $this->number($p, 'growth', 'population', 0, 1);
+        $this->number($p, 'food_per_person', 'population', 0);
+        $this->number($p, 'tax_per_person', 'population', 0);
+        $this->number($p, 'starvation_loss', 'population', 0, 1, false);
+        $this->number($p, 'overcrowd_loss', 'population', 0, 1, false);
+        $this->int($p, 'base_housing', 'population', 0, false);
+        $tax = $p['tax_rate'] ?? null;
+        if (!is_array($tax)) {
+            $this->error('population.tax_rate', 'must give default, min and max');
+            return;
+        }
+        foreach (['min', 'default', 'max'] as $k) {
+            $this->int($tax, $k, 'population.tax_rate', 0, true, 100);
+        }
+        if (is_int($tax['min'] ?? null) && is_int($tax['default'] ?? null) && is_int($tax['max'] ?? null)
+            && !($tax['min'] <= $tax['default'] && $tax['default'] <= $tax['max'])) {
+            $this->error('population.tax_rate', 'needs min <= default <= max');
+        }
+    }
+
+    private function checkUnrest(mixed $u): void
+    {
+        $levels = is_array($u) ? ($u['levels'] ?? null) : null;
+        if (!is_array($levels) || $levels === [] || !array_is_list($levels)) {
+            $this->error('unrest.levels', 'must list the levels from best to worst');
+            return;
+        }
+        foreach ($levels as $i => $level) {
+            if (!is_string($level) || preg_match(self::ITEM_KEY, $level) !== 1) {
+                $this->error("unrest.levels.$i", 'must be a short lowercase key');
+            }
+        }
+        if (count(array_unique($levels, SORT_REGULAR)) !== count($levels)) {
+            $this->error('unrest.levels', 'has a level twice');
+        }
+    }
+
+    private function checkScore(mixed $s, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if (!is_array($s)) {
+            $this->error('score', 'is missing');
+            return;
+        }
+        $this->number($s, 'land', 'score', 0, null, false);
+        $this->number($s, 'population', 'score', 0, null, false);
+        $this->amounts($s['resources'] ?? [], 'score.resources', $resKeys);
+        $this->amounts($s['units'] ?? [], 'score.units', $unitKeys);
+        $this->amounts($s['buildings'] ?? [], 'score.buildings', $buildingKeys);
+    }
+
+    // ---------------------------------------------------------------- building blocks
+
+    /** @return array<string,array<string,mixed>> the section's entries (empty when missing and optional) */
+    private function section(array $c, string $name, bool $required, string $prefix = ''): array
+    {
+        $s = $c[$name] ?? null;
+        if ($s === null) {
+            if ($required) {
+                $this->error($prefix . $name, 'is missing');
+            }
+            return [];
+        }
+        if (!is_array($s) || ($required && $s === [])) {
+            $this->error($prefix . $name, $required ? 'must list at least one entry' : 'must be a list of entries');
+            return [];
+        }
+        $out = [];
+        foreach ($s as $k => $entry) {
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($prefix . $name . '.' . $k, 'keys must be short lowercase words');
+            } elseif (!is_array($entry)) {
+                $this->error("$prefix$name.$k", 'must be a list of settings');
+            } else {
+                $out[$k] = $entry;
+            }
+        }
+        return $out;
+    }
+
+    /** A map of key => non-negative number; $allowed null accepts any key. */
+    private function amounts(mixed $map, string $path, ?array $allowed): void
+    {
+        if (!is_array($map)) {
+            $this->error($path, 'is missing');
+            return;
+        }
+        foreach ($map as $k => $v) {
+            if ($allowed !== null && !in_array($k, $allowed, true)) {
+                $this->error("$path.$k", 'is not a known key');
+            }
+            if (!is_int($v) && !is_float($v) || $v < 0) {
+                $this->error("$path.$k", 'must be a number of 0 or more');
+            }
+        }
+    }
+
+    private function modifiers(mixed $map, string $path, array $producible, array $resKeys): void
+    {
+        if (!is_array($map)) {
+            $this->error($path, 'must be a list of modifiers');
+            return;
+        }
+        foreach ($map as $name => $v) {
+            $parts = explode('.', (string)$name, 2);
+            $ok = count($parts) === 1
+                ? in_array($name, self::MODIFIERS, true)
+                : ($parts[0] === 'production' && in_array($parts[1], $producible, true))
+                    || ($parts[0] === 'upkeep' && in_array($parts[1], $resKeys, true));
+            if (!$ok) {
+                $this->error("$path.$name", 'is not a known modifier');
+            }
+            if (!is_int($v) && !is_float($v) || $v <= 0) {
+                $this->error("$path.$name", 'must be a multiplier above 0 (1.1 = +10%)');
+            }
+        }
+    }
+
+    private function keyList(mixed $list, string $path, array $allowed, ?string $self = null): void
+    {
+        if (!is_array($list) || !array_is_list($list)) {
+            $this->error($path, 'must be a list of keys');
+            return;
+        }
+        foreach ($list as $k) {
+            if (!in_array($k, $allowed, true) || $k === $self) {
+                $this->error($path, "names an unknown key '" . (is_scalar($k) ? $k : '?') . "'");
+            }
+        }
+    }
+
+    private function unitChoice(mixed $v, string $path, array $unitKeys): void
+    {
+        if ($v === 'all') {
+            return;
+        }
+        if (!is_array($v) || $v === []) {
+            $this->error($path, "must be 'all' or a list of units");
+            return;
+        }
+        $this->keyList($v, $path, $unitKeys);
+    }
+
+    private function int(array $a, string $key, string $path, int $min, bool $required = true, ?int $max = null): void
+    {
+        if (!array_key_exists($key, $a)) {
+            if ($required) {
+                $this->error("$path.$key", 'is missing');
+            }
+            return;
+        }
+        $v = $a[$key];
+        if (!is_int($v) || $v < $min || ($max !== null && $v > $max)) {
+            $this->error("$path.$key", "must be a whole number from $min" . ($max !== null ? " to $max" : ' up'));
+        }
+    }
+
+    private function number(array $a, string $key, string $path, float $min, ?float $max = null, bool $required = true): void
+    {
+        if (!array_key_exists($key, $a)) {
+            if ($required) {
+                $this->error("$path.$key", 'is missing');
+            }
+            return;
+        }
+        $v = $a[$key];
+        if (!is_int($v) && !is_float($v) || $v < $min || ($max !== null && $v > $max)) {
+            $this->error("$path.$key", "must be a number from $min" . ($max !== null ? " to $max" : ' up'));
+        }
+    }
+
+    private function error(string $path, string $message): void
+    {
+        $this->errors[] = "$path $message";
+    }
+}

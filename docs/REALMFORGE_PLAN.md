@@ -52,7 +52,7 @@ src/Engine/        Engine services (ruleset-agnostic)
   MarketService    player and world market
   NewsService, MessageService, RoundService, HallOfFameService, ProtectionService
 src/Rulesets/
-  RulesetInterface the contract each game implements
+  RulesetInterface the contract each game implements; ConfigRuleset runs one from config, RulesetSchema checks it
   Barren/          BarrenRuleset + any extra services
   Falcon/          FalconRuleset, EyeService, SpellService, WorkerService
   Solar/           SolarRuleset, PlanetEconomyService, BondService, LotteryService, PirateService
@@ -64,24 +64,40 @@ database/migrations/           engine tables, then ruleset tables (prefixed: fal
 lang/<ruleset>/en.php          all player-facing text, so each game has its own voice
 ```
 
-**RulesetInterface** (first draft; settle it in phase 3 against all four games):
+**RulesetInterface** (settled in phase 3; `src/Rulesets/RulesetInterface.php` is the authority):
 
 ```php
 interface RulesetInterface
 {
-    public function key(): string;                      // 'barren', 'falcon', ...
-    public function landTypes(): array;                 // key => [name, produces, ...] from config
-    public function unitTypes(): array;                 // key => [name, attack, defence, upkeep, food, ...]
-    public function attackTypes(): array;               // key => handler class + settings
-    public function espionageOps(): array;
+    // identity and time
+    public function key(): string;
+    public function name(): string;
     public function turnModel(): TurnModel;             // DailyTurns | ContinuousWithActions | WorldCalendar
-    public function onEmpireCreated(Empire $e, array $choices): void;   // e.g. race (falcon)
-    public function tick(Empire $e, TickContext $ctx): void;            // one empire-day: income, food, upkeep...
-    public function score(Empire $e): int;
-    public function dailyReset(RoundContext $ctx): void;               // e.g. award the Eye (falcon)
-    public function extraActions(): array;              // ruleset-only actions: cast spell, buy bonds, rally...
+    public function pace(): array;                      // the turn model's pace numbers, from config
+    // what an empire is made of, and what it can do (each a config section, keyed by short lowercase keys)
+    public function resources(): array;                 // money, food and the ruleset's other stores
+    public function landTypes(): array;
+    public function buildings(): array;                 // cost, requires, excludes, races, max, modifiers
+    public function units(): array;                     // cost, upkeep, food, attack, defence, role, races
+    public function jobs(): array;                      // workers (falcon)
+    public function races(): array;                     // modifiers, race units and buildings (falcon)
+    public function actions(): array;                   // focus actions a turn is spent on: farm, mine, explore...
+    public function attackTypes(): array;
+    public function ops(): array;                       // covert ops and spells
+    public function treaties(): array;
+    public function unrestLevels(): array;              // morale/approval ladder, best to worst
+    // hooks; all pure calculations on plain state, so the engine can run them inside its own transaction
+    public function newEmpireChoices(): array;          // what sign-up must ask, e.g. race
+    public function newEmpire(array $choices): EmpireState;
+    public function tick(EmpireState $s, TickContext $ctx): TickReport;  // income, food, upkeep, growth, unrest
+    public function score(EmpireState $s): int;
+    public function dailyReset(array $scores): array;   // news to post, e.g. the daily prize (falcon)
 }
 ```
+
+`ConfigRuleset` implements all of it from the config file, checked by `RulesetSchema` when it loads. A game with
+its own rules extends it and overrides a tick step (`produce`, `feed`, `grow`, ...) or a hook. The tick takes and
+returns an `EmpireState` (plain numbers) and reports events as language keys, never finished English.
 
 ## Shared data model
 

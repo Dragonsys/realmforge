@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Ruleset "test": made-up round numbers that every engine test runs on, so engine tests never depend on a real game's
+ * balance. It lives under tests/ so the installer never offers it. It uses every config section once, so a change to
+ * the schema shows up here first.
+ *
+ * Numbers are chosen so a tick can be worked out by hand: see tests/php/ConfigRulesetTest.php.
+ */
+return [
+    'key' => 'test',
+    'name' => 'Test Realm',
+    'tagline' => 'A small realm with round numbers, for the engine tests.',
+    'turn_model' => 'DailyTurns',
+    'pace' => [
+        'turns_per_day' => 24,
+        'max_turns' => 100,
+        'start_turns' => 50,
+        'protection_turns' => 20,
+    ],
+
+    'resources' => [
+        'gold' => ['start' => 1000, 'role' => 'money'],
+        'food' => ['start' => 500, 'role' => 'food', 'decay' => 0.1],
+        'ore' => ['start' => 0],
+    ],
+
+    'population' => [
+        'start' => 100,
+        'growth' => 0.1,           // 10% a turn toward capacity
+        'overcrowd_loss' => 0.5,   // half the people above capacity leave each turn
+        'food_per_person' => 1,
+        'tax_per_person' => 1,     // gold per person at a 100% tax rate
+        'tax_rate' => ['min' => 0, 'default' => 20, 'max' => 50],
+        'starvation_loss' => 0.2,  // a turn with no food at all loses 20% of the people
+        'base_housing' => 0,
+    ],
+
+    'land' => [
+        'types' => [
+            'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
+            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1]],
+        ],
+    ],
+
+    'buildings' => [
+        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0],
+        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
+        'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
+            'modifiers' => ['growth' => 1.5]],
+        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1],
+            'modifiers' => ['attack' => 1.1]],
+        'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
+    ],
+
+    'units' => [
+        'soldier' => ['cost' => ['gold' => 50], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 2, 'defence' => 1,
+            'sell' => 0.5, 'start' => 10],
+        'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
+            'races' => ['elf']],
+        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
+        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage'],
+    ],
+
+    'jobs' => [
+        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1]],
+    ],
+
+    'races' => [
+        'human' => ['modifiers' => []],
+        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2], 'units' => ['archer'],
+            'buildings' => ['grove']],
+        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5]],
+    ],
+
+    'actions' => [
+        'farm' => ['turns' => 1, 'boost' => ['production.food' => 1.5]],
+        'tax' => ['turns' => 1, 'boost' => ['income' => 2]],
+        'explore' => ['turns' => 1, 'explore' => 5, 'land_type' => 'plains'],
+    ],
+
+    'attack_types' => [
+        'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
+        'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
+            'takes' => 'people', 'share' => 0.05],
+    ],
+
+    'ops' => [
+        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal'],
+        'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
+            'target' => 'self', 'effect' => 'modifier'],
+    ],
+
+    'treaties' => [
+        'peace' => ['limit' => 3, 'binding_turns' => 10, 'effects' => []],
+    ],
+
+    'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
+
+    'score' => [
+        'land' => 10,
+        'population' => 1,
+        'units' => ['soldier' => 2, 'archer' => 2],
+        'buildings' => ['house' => 5],
+    ],
+];

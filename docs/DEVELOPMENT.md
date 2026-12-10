@@ -33,13 +33,15 @@ realmforge/
 │   ├── Core/              # App (request wiring), Config, Database, Router, Session, Csrf, View, Scheduler,
 │   │                      #   GameSchedule (the task list), RateLimiter, AdminAuth, Rulesets
 │   ├── Controllers/       # web pages
-│   ├── Services/          # Migrator; the engine services arrive in phase 3
-│   ├── Engine/            # ruleset-agnostic game services (phase 3 on)
-│   ├── Rulesets/          # one folder per ruleset, with optional Views/ that override src/Views/
+│   ├── Services/          # Migrator
+│   ├── Engine/            # ruleset-agnostic game code: EmpireState, TickContext, TickReport; services from phase 4
+│   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel; one folder per ruleset
+│   │                      #   with its own classes and optional Views/ that override src/Views/
 │   └── Views/             # PHP templates
 ├── tests/
 │   ├── run.php            # the test runner
-│   └── php/               # *Test.php, TestCase, DbTestCase, HttpServer
+│   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
+│   └── rulesets/test.php  # the made-up ruleset every engine test runs on; never offered by the installer
 └── vendor-src/            # not in git: QM Promisance 4.81 as a read-only reference (see below)
 ```
 
@@ -99,6 +101,57 @@ $scheduler->register('turns', function (int $cycles) use ($db): string {
 
 A task runs inside one transaction with its clock update, holding its row lock, so two runners never run it at
 once and a failure leaves no half-done work.
+
+## Writing a ruleset
+
+A ruleset is one config file, `config/rulesets/<key>.php`, and only as much PHP as its own rules need. The engine
+talks to it through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements the whole interface from the
+config file, so a ruleset with no special logic needs no class at all.
+
+**The config file** returns an array. `Rulesets\RulesetSchema` documents and checks every section. Until a ruleset's
+build phase, the file holds only its identity, which `RulesetSchema::identity()` checks: `key`, `name`, `tagline` and
+`turn_model`. The full game adds these sections:
+
+| Section | What it holds |
+|---------|---------------|
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap, the tick length, or the day length and actions a day |
+| `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
+| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
+| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
+| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races` |
+| `jobs` | Workers: `produces` and `wage` |
+| `races` | `modifiers`, plus the race-only `units` and `buildings` |
+| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share` |
+| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `effect` handler |
+| `treaties` | `limit` (null for none), `binding_turns`, `effects` |
+| `unrest` | `levels`, from best to worst |
+| `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
+
+Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
+unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
+Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_consumption`, `attack`, `defence`,
+`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `production.<resource or unit>` and `upkeep.<resource>`.
+Those that apply (race, each building type owned, this turn's action) multiply together.
+
+`new ConfigRuleset($config)` refuses a file with problems and lists them all, each with its path (for example
+`units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
+
+**The tick** is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
+loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs eight steps in
+order (explore, produce, collect tax, pay upkeep, feed, grow, decay, unrest); the class comment gives each formula.
+`TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are stated.
+Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
+finished English, so each game words them in its own voice.
+
+**Own rules:** create `src/Rulesets/<Name>/<Name>Ruleset.php`, extend `ConfigRuleset`, and override only the step or
+hook that differs. For example, override `grow()` for a different growth curve, or `dailyReset()` for a daily prize.
+
+**Tests:** engine tests use the `test` ruleset in `tests/rulesets/test.php`, which has made-up round numbers. It
+lives under `tests/` so the installer never offers it, and it uses every section once. When you add to the schema,
+add the new setting there too and work the expected numbers out by hand in the test's comments
+(`tests/php/ConfigRulesetTest.php`).
 
 ## Tests
 
