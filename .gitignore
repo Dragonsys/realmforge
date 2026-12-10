@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+storage/
+config/local.php
+config/local.php.*.tmp
+phpstan.neon
+test-output.txt
+# Local reference copies of upstream code (QM Promisance and others): read-only, never committed
+vendor-src/
