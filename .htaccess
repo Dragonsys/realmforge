@@ -1,0 +1,7 @@
+# For hosts where the project folder itself is the web root, such as Synology Web Station: serve every request from
+# public/, so nothing outside it (.git, config, src, docs) can be reached. Where the document root is public/ itself
+# (the usual setup), this file is never read.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
+</IfModule>

@@ -1,0 +1,15 @@
+# Static analysis (run by .github/workflows/check.yml): phpstan analyse
+# A local phpstan.neon (git-ignored) can override this file.
+parameters:
+    level: 5
+    paths:
+        - src
+        - bin
+        - scripts
+        - public
+        - config
+    excludePaths:
+        - public/assets
+        - src/Views   # templates: their variables come from the controller that renders them
+    bootstrapFiles:
+        - src/autoload.php
