@@ -1,0 +1,177 @@
+<?php
+/**
+ * The markets: the world market's prices, the players' market, and trade deals between two empires.
+ *
+ * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var array $prices
+ * @var ?array $trade @var array $listings @var array $myListings @var array $deals @var ?string $money
+ * @var list<array{empire_id:int, name:string}> $others @var list<array{text:string, at:int}> $recent
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ */
+include dirname(__DIR__) . '/partials/items.php';
+$when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
+$moneyName = $lang->name((string)$money, 'resource');
+$s = $empire->state;
+$goods = [];
+foreach (array_keys($rules->resources()) as $k) {
+    $goods[$k] = $lang->name($k, 'resource');
+}
+$tradeable = array_diff_key($goods, [(string)$money => true]);
+$button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
+    $hidden = '';
+    foreach ($fields as $k => $v) {
+        $hidden .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
+    }
+    return '<form method="post" action="/empire/act/' . e($action) . '" class="inline">' . $csrf->field()
+        . '<input type="hidden" name="back" value="/empire/market">' . $hidden
+        . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
+};
+?>
+<h1>Market</h1>
+<?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
+<?php $offered = array_filter($deals, static fn(array $d): bool => !$d['mine']); ?>
+<?php if ($offered !== []): ?>
+<section class="card waiting">
+    <h2>Waiting for your answer</h2>
+    <ul>
+        <?php foreach ($offered as $d): ?>
+            <li><strong><?= e($d['other']) ?></strong> offers <?= e($items($d['gives'], 'resource')) ?> for your
+                <?= e($items($d['wants'], 'resource')) ?> (until <?= e($when($d['expires_at'])) ?>)
+                <?= $button('accept_deal', ['deal' => $d['deal_id']], 'Accept') ?>
+                <?= $button('decline_deal', ['deal' => $d['deal_id']], 'Decline', true) ?></li>
+        <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>
+<?php include dirname(__DIR__) . '/partials/recent.php'; ?>
+<p>You have <?= e($lang->number($s->resource((string)$money))) ?> <?= e($moneyName) ?>.</p>
+
+<?php if ($prices !== []): ?>
+<section class="card">
+    <h2>World market</h2>
+    <p class="muted">Prices are in <?= e($moneyName) ?> a unit. They rise as stock runs low and fall as it refills.</p>
+    <table>
+        <thead><tr><th>Goods</th><th class="num">In stock</th><th class="num">You have</th><th class="num">Buy at</th><th class="num">Sell at</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($prices as $k => $p): ?>
+            <tr>
+                <td><?= e($goods[$k] ?? $k) ?></td>
+                <td class="num"><?= e($lang->number($p['stock'])) ?> / <?= e($lang->number($p['max_stock'])) ?></td>
+                <td class="num"><?= e($lang->number($s->resource($k))) ?></td>
+                <td class="num"><?= e($lang->number($p['buy'])) ?></td>
+                <td class="num"><?= $p['sell'] > 0 ? e($lang->number($p['sell'])) : '<span class="muted">not bought</span>' ?></td>
+                <td>
+                    <form method="post" action="/empire/act/market_buy" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire/market">
+                        <input type="hidden" name="resource" value="<?= e($k) ?>">
+                        <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to buy">
+                        <button type="submit" class="small">Buy</button>
+                    </form>
+                    <?php if ($p['sell'] > 0): ?>
+                        <form method="post" action="/empire/act/market_sell" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="back" value="/empire/market">
+                            <input type="hidden" name="resource" value="<?= e($k) ?>">
+                            <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to sell">
+                            <button type="submit" class="small secondary">Sell</button>
+                        </form>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+<?php endif; ?>
+
+<?php if ($trade !== null): ?>
+<section class="card">
+    <h2>Players' market</h2>
+    <p class="muted">Listings stay up for <?= e($trade['listing_hours']) ?> hours; you may have <?= e($trade['max_listings']) ?> at a time.
+        The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.</p>
+    <?php if ($listings === []): ?>
+        <p>Nothing is for sale.</p>
+    <?php else: ?>
+        <table>
+            <thead><tr><th>Seller</th><th>Goods</th><th class="num">Amount</th><th class="num">Price each</th><th>Until</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($listings as $l): ?>
+                <tr>
+                    <td><?= e($l['seller']) ?></td><td><?= e($goods[$l['resource']] ?? $l['resource']) ?></td>
+                    <td class="num"><?= e($lang->number($l['amount'])) ?></td><td class="num"><?= e($lang->number($l['price'])) ?></td>
+                    <td><?= e($when($l['expires_at'])) ?></td>
+                    <td>
+                        <?php if ($l['seller_id'] === $empire->id): ?>
+                            <?= $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) ?>
+                        <?php else: ?>
+                            <form method="post" action="/empire/act/buy_listing" class="row">
+                                <?= $csrf->field() ?>
+                                <input type="hidden" name="back" value="/empire/market">
+                                <input type="hidden" name="order" value="<?= e($l['order_id']) ?>">
+                                <input name="amount" type="number" min="1" max="<?= e($l['amount']) ?>" value="<?= e($l['amount']) ?>" aria-label="How much to buy">
+                                <button type="submit" class="small">Buy</button>
+                            </form>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+    <?php if ($tradeable !== []): ?>
+        <form method="post" action="/empire/act/list_goods" class="row">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="back" value="/empire/market">
+            <label for="list-resource">Sell</label>
+            <select id="list-resource" name="resource">
+                <?php foreach ($tradeable as $k => $label): ?><option value="<?= e($k) ?>"><?= e($label) ?></option><?php endforeach; ?>
+            </select>
+            <label for="list-amount">amount</label>
+            <input id="list-amount" name="amount" type="number" min="1" value="1">
+            <label for="list-price">at <?= e($moneyName) ?> each</label>
+            <input id="list-price" name="price" type="number" min="1" value="1">
+            <button type="submit" class="small">List</button>
+        </form>
+    <?php endif; ?>
+</section>
+
+<section class="card">
+    <h2>Trade deals</h2>
+    <p class="muted">Offer goods for goods to one empire. What you give is held until the deal is taken, declined or runs
+        out after <?= e($trade['deal_hours']) ?> hours. You may have <?= e($trade['max_deals']) ?> offers out at a time.</p>
+    <?php $sent = array_filter($deals, static fn(array $d): bool => $d['mine']); ?>
+    <?php if ($sent !== []): ?>
+        <h3>Your offers</h3>
+        <table>
+            <thead><tr><th>To</th><th>You give</th><th>You get</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($sent as $d): ?>
+                <tr>
+                    <td><?= e($d['other']) ?></td>
+                    <td><?= e($items($d['gives'], 'resource')) ?></td>
+                    <td><?= e($items($d['wants'], 'resource')) ?></td>
+                    <td>waiting for their answer, until <?= e($when($d['expires_at'])) ?></td>
+                    <td><?= $button('withdraw_deal', ['deal' => $d['deal_id']], 'Withdraw', true) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+    <?php if ($others !== []): ?>
+        <form method="post" action="/empire/act/offer_deal" class="stack">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="back" value="/empire/market">
+            <?php $name = 'target'; $id = 'deal-target'; $label = 'Offer to'; $optional = false; $options = $others; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
+            <fieldset>
+                <legend>You give</legend>
+                <?php $group = 'gives'; $labels = $goods; $have = $s->resources; $prefix = 'deal'; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
+            </fieldset>
+            <fieldset>
+                <legend>You want</legend>
+                <?php $group = 'wants'; $have = []; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
+            </fieldset>
+            <button type="submit">Offer the deal</button>
+        </form>
+    <?php endif; ?>
+</section>
+<?php endif; ?>

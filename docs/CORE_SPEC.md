@@ -117,9 +117,13 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Messages
 
-- Players write to each other: a subject (up to 100 characters) and a body (up to 5,000). Each side sees its own copy,
-  in the inbox or among the sent messages, and deletes it on its own; the message is gone once both have.
-- Opening a received message marks it read; the sender sees whether it was read, and the inbox shows the unread count.
+- Players write to each other in conversations (threads): a first message with a subject (up to 100 characters) and
+  replies, each with a body of up to 5,000. A thread sorts by its last reply. Each side sees its own copy of every
+  message and deletes a whole thread on its own; a message is gone once both have deleted it. A reply to a thread the
+  other side deleted brings it back to them.
+- Opening a thread marks its received messages read; the mailbox shows the unread count.
+- Notices from the game have no sender: each player's gather in one thread, which can be read and deleted but not
+  answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
 - A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
 
 ## Rate limiter

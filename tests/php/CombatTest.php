@@ -167,6 +167,26 @@ final class CombatTest extends DbTestCase
 
     // ------------------------------------------------------------------ attacks
 
+    public function testTheDefenderIsSentANotice(): void
+    {
+        $this->play(self::ruleset());
+        $a = $this->newEmpire('alice');
+        $d = $this->newEmpire('bob');
+        $m = $this->game->messages;
+        $notices = function () use ($m, $d): array {
+            $t = $m->threads($d->userId)[0] ?? null;
+            return $t === null || !$t['notices'] ? [] : array_column($m->thread($d->userId, $t['thread_id'])['messages'], 'body');
+        };
+        $this->game->combat->attack($a->id, $d->id, 'raid', ['soldier' => 10]);
+        $this->assertSame(1, $m->unread($d->userId), 'a new notice');
+        $this->assertSame(['Aliceria attacked you with a Raid and broke through. You lost 3 Soldier; they took 1 Hills, 5 Plains.'],
+            $notices());
+
+        $report = $this->game->combat->attack($a->id, $d->id, 'raid', ['soldier' => 1]);
+        $this->assertTrue($report !== null && !$report['won']);
+        $this->assertSame('Aliceria attacked you with a Raid, and your defences held. You lost nothing.', $notices()[1]);
+    }
+
     public function testAnAttackIsFoughtAtOnceAndTakesLand(): void
     {
         $this->play(self::ruleset());
@@ -198,7 +218,7 @@ final class CombatTest extends DbTestCase
         $this->refusal('unknown', fn() => $this->game->combat->attack($a->id, $d->id, 'siege', ['soldier' => 1]));
         $this->refusal('wrong_unit', fn() => $this->game->combat->attack($a->id, $d->id, 'raid', ['spy' => 1]));
         $this->refusal('wrong_unit', fn() => $this->game->combat->attack($a->id, $d->id, 'volley', ['soldier' => 1]));
-        $this->refusal('bad_count', fn() => $this->game->combat->attack($a->id, $d->id, 'raid', []));
+        $this->refusal('no_units', fn() => $this->game->combat->attack($a->id, $d->id, 'raid', []));
         $this->refusal('too_few', fn() => $this->game->combat->attack($a->id, $d->id, 'raid', ['soldier' => 11]));
         $this->refusal('protected_target', fn() => $this->game->combat->attack($a->id, $fresh->id, 'raid', ['soldier' => 1]));
         $this->refusal('you_protected', fn() => $this->game->combat->attack($fresh->id, $a->id, 'raid', ['soldier' => 1]));
@@ -284,7 +304,7 @@ final class CombatTest extends DbTestCase
         $this->play(self::ruleset());
         $a = $this->newEmpire('alice');
         $d = $this->newEmpire('bob');
-        $this->refusal('too_few', fn() => $this->game->ops->cast($a->id, 'scout', $d->id));
+        $this->refusal('no_agent', fn() => $this->game->ops->cast($a->id, 'scout', $d->id));
         $this->game->military->train($a->id, 'spy', 5);
         $r = $this->game->ops->cast($a->id, 'scout', $d->id);
         $this->assertTrue($r['success']);

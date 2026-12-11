@@ -129,3 +129,24 @@ tr.muted td { color: var(--muted); }
 /* Modules */
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
 details > summary { cursor: pointer; margin: 0.5rem 0; }
+
+/* Empire pages */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.tabs a[aria-current="page"] { font-weight: bold; text-decoration: none; }
+.badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; font-size: 0.8em; text-align: center; background: var(--bad); color: var(--bg); }
+form.stack { display: grid; gap: 0.4rem; max-width: 36rem; }
+form.stack label { margin: 0.3rem 0 0; }
+form.stack button { justify-self: start; margin-top: 0.4rem; }
+.counts { display: grid; grid-template-columns: max-content 8rem; gap: 0.3rem 0.75rem; align-items: center; }
+.counts label { margin: 0; }
+fieldset { margin: 0.4rem 0; }
+.message-body { white-space: normal; margin: 1rem 0; }
+.report dl.facts { margin-top: 0.5rem; }
+form.stack.wide { max-width: 48rem; }
+form.stack textarea { width: 100%; min-height: 12rem; box-sizing: border-box; font: inherit; }
+.message.mine { border-left: 3px solid var(--accent); }
+.waiting { border-color: var(--accent); }
+.waiting ul, ul.recent { margin: 0.25rem 0 0; padding-left: 1.2rem; }
+.waiting li { margin: 0.3rem 0; }
+details.skipped { margin: 0.4rem 0; color: var(--muted); }
+details.skipped ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }

@@ -19,9 +19,7 @@ $tax = $rules->population()['tax_rate'];
 ?>
 <h1><?= e($empire->name) ?></h1>
 
-<?php if ($flash !== null): ?>
-    <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
-<?php endif; ?>
+<?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?php if ($report !== []): ?>
     <section class="card report">
         <h2>Turn report</h2>
@@ -61,6 +59,19 @@ $tax = $rules->population()['tax_rate'];
 </section>
 </div>
 
+<?php if ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::ContinuousWithActions): ?>
+<section class="card">
+    <h2>Turns</h2>
+    <p>Your economy runs on its own. Your turns pay for attacks, covert ops and expeditions on the
+        <a href="/empire/war">War</a> page.</p>
+</section>
+<?php elseif ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar): ?>
+<section class="card">
+    <h2>Your days</h2>
+    <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
+        <a href="/empire/plans">Day plans</a> page.</p>
+</section>
+<?php else: ?>
 <section class="card">
     <h2>Spend turns</h2>
     <form method="post" action="/empire/turns" class="row">
@@ -77,6 +88,7 @@ $tax = $rules->population()['tax_rate'];
         <button type="submit" class="small"<?= $empire->turns < 1 ? ' disabled' : '' ?>>Go</button>
     </form>
 </section>
+<?php endif; ?>
 
 <section class="card">
     <h2>Land</h2>

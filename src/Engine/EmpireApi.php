@@ -114,6 +114,9 @@ final class EmpireApi
             'join_alliance' => self::done(['alliance'], static function (int $u, array $p) use ($g, $e): void {
                 $g->alliances->join($e($u)->id, self::int($p, 'alliance'));
             }),
+            'decline_invite' => self::done(['alliance'], static function (int $u, array $p) use ($g, $e): void {
+                $g->alliances->decline($e($u)->id, self::int($p, 'alliance'));
+            }),
             'leave_alliance' => self::done([], static function (int $u, array $p) use ($g, $e): void {
                 $g->alliances->leave($e($u)->id);
             }),
@@ -151,6 +154,15 @@ final class EmpireApi
             }),
             'inbox' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
                 ['inbox' => $g->messages->inbox($u), 'sent' => $g->messages->sent($u)]],
+            'threads' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
+                ['threads' => $g->messages->threads($u)]],
+            'read_thread' => ['params' => ['thread'], 'run' => static fn(int $u, array $p): array =>
+                ['thread' => $g->messages->thread($u, self::int($p, 'thread'))]],
+            'reply_message' => ['params' => ['thread', 'body'], 'run' => static fn(int $u, array $p): array =>
+                ['message_id' => $g->messages->reply($u, self::int($p, 'thread'), self::text($p, 'body'))]],
+            'delete_thread' => self::done(['thread'], static function (int $u, array $p) use ($g): void {
+                $g->messages->deleteThread($u, self::int($p, 'thread'));
+            }),
         ];
     }
 

@@ -14,7 +14,7 @@ final class NewsService
 {
     public function __construct(private Database $db, private Clock $clock, private ?Hooks $hooks = null) {}
 
-    /** @param array<string,int|float|string> $params */
+    /** @param array<string,int|float|string|array<int|string,int|string>> $params lists and maps are worded by Lang */
     public function post(int $roundId, ?int $subjectId, string $event, array $params = [], bool $public = false,
         ?string $subjectName = null): void
     {

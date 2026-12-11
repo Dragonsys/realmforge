@@ -1,0 +1,439 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Controllers;
+
+use RealmForge\Core\Csrf;
+use RealmForge\Core\GameError;
+use RealmForge\Core\Lang;
+use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Engine\Empire;
+use RealmForge\Engine\EmpireApi;
+use RealmForge\Engine\Game;
+
+/**
+ * The empire's other pages: war (attacks, covert ops and spells, expeditions), the day plans of a calendar game,
+ * diplomacy and alliances, the markets and trade deals, and messages. Every form posts to act(), which runs the same
+ * action as the JSON API (EmpireApi), so the web and the API refuse and do exactly the same things.
+ */
+final class EmpirePagesController
+{
+    /** The pages an action may send the player back to. */
+    private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages'];
+
+    /** Actions with pages of their own, not run through act(). */
+    private const NOT_HERE = ['found', 'inbox', 'read_message', 'threads', 'read_thread'];
+
+    public function __construct(
+        private View $view,
+        private Game $game,
+        private PlayerAuth $auth,
+        private Csrf $csrf,
+        private Session $session,
+        private Lang $lang,
+    ) {}
+
+    // ------------------------------------------------------------------ pages
+
+    public function war(): string
+    {
+        return $this->page('war', 'War', function (Empire $e): array {
+            $g = $this->game;
+            $calendar = $g->calendar->enabled();
+            $attack = $g->combat->enabled() && !$calendar
+                ? $this->eligible($e, fn(Empire $d) => $g->combat->check($e, $d)) : [[], []];
+            $op = $g->ops->enabled() && !$calendar
+                ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t)) : [[], []];
+            return [
+                'combat' => $g->combat->enabled(),
+                'ops' => $g->ops->enabled() ? $g->ruleset->ops() : [],
+                'orders' => $g->orders->enabled() ? $g->ruleset->orders() : [],
+                'attackTypes' => $g->ruleset->attackTypes(),
+                'outgoing' => $g->combat->enabled() ? $g->combat->outgoing($e->id) : [],
+                'expeditions' => $g->orders->enabled() ? $g->orders->outgoing($e->id) : [],
+                'calendar' => $calendar,
+                'attackTargets' => $attack[0], 'attackSkipped' => $attack[1],
+                'opTargets' => $op[0], 'opSkipped' => $op[1],
+                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back']),
+            ];
+        });
+    }
+
+    public function plans(): string
+    {
+        if (!$this->game->calendar->enabled()) {
+            return $this->redirect('/empire');
+        }
+        return $this->page('plans', 'Day plans', function (Empire $e): array {
+            $g = $this->game;
+            $pace = $g->ruleset->pace();
+            return [
+                'plans' => $g->calendar->plans($e->id),
+                'openDay' => (int)$e->worldDay + 1,
+                'slots' => (int)$pace['actions_per_day'],
+                'queueDays' => max(1, (int)$pace['queue_days']),
+                'choices' => [
+                    'Focus' => $g->ruleset->actions(),
+                    'Expeditions' => $g->ruleset->orders(),
+                    'Attacks' => $g->ruleset->attackTypes(),
+                    'Covert ops and spells' => $g->ruleset->ops(),
+                ],
+            ];
+        });
+    }
+
+    public function diplomacy(): string
+    {
+        return $this->page('diplomacy', 'Diplomacy', function (Empire $e): array {
+            $g = $this->game;
+            $alliance = $g->alliances->of($e->id);
+            $treaties = $g->diplomacy->enabled() ? $g->diplomacy->treaties($e->id) : [];
+            $wars = $g->diplomacy->wars($e->id);
+            $leader = $alliance !== null && $alliance['leader_id'] === $e->id;
+            $invited = $leader ? $g->alliances->invited($alliance['alliance_id']) : [];
+            $invitedIds = array_column($invited, 'empire_id');
+            $withTreaty = array_column($treaties, 'other_id');
+            $atWar = array_column(array_filter($wars, static fn(array $w): bool => $w['declared_by_me']), 'other_id');
+            $aidTypes = array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid']));
+            $aid = $aidTypes !== [] && !$g->calendar->enabled()
+                ? $this->eligible($e, fn(Empire $r) => $g->diplomacy->checkAid($e, $r)) : [[], []];
+            return [
+                'treatyTypes' => $g->ruleset->treaties(),
+                'treaties' => $treaties,
+                'wars' => $wars,
+                'alliance' => $alliance,
+                'members' => $alliance === null ? [] : $g->alliances->members($alliance['alliance_id']),
+                'invitations' => $alliance === null ? $g->alliances->invitations($e->id) : [],
+                'invited' => $invited,
+                'allianceRankings' => $g->alliances->rankings($e->roundId, 20),
+                'allianceSize' => $g->ruleset->diplomacy()['alliance_size'],
+                'aidTypes' => $aidTypes,
+                'aidTargets' => $aid[0], 'aidSkipped' => $aid[1],
+                'inviteTargets' => !$leader ? [] : $this->eligible($e, function (Empire $o) use ($g, $invitedIds): void {
+                    if (in_array($o->id, $invitedIds, true)) {
+                        throw new GameError('invited', ['name' => $o->name]);
+                    }
+                    if ($g->alliances->of($o->id) !== null) {
+                        throw new GameError('in_alliance', ['name' => $o->name]);
+                    }
+                })[0],
+                'treatyTargets' => $this->eligible($e, function (Empire $o) use ($withTreaty): void {
+                    if (in_array($o->id, $withTreaty, true)) {
+                        throw new GameError('treaty_exists', ['name' => $o->name]);
+                    }
+                })[0],
+                'warTargets' => $this->eligible($e, function (Empire $o) use ($g, $e, $treaties, $atWar): void {
+                    foreach ($treaties as $t) {
+                        if ($t['other_id'] === $o->id && $t['status'] === 'active') {
+                            throw new GameError('treaty_in_force', ['name' => $o->name]);
+                        }
+                    }
+                    if ($g->alliances->together($o->id, $e->id)) {
+                        throw new GameError('allied', ['name' => $o->name]);
+                    }
+                    if (in_array($o->id, $atWar, true)) {
+                        throw new GameError('at_war', ['name' => $o->name]);
+                    }
+                })[0],
+                'recent' => $this->recent($e, ['treaty_accepted', 'treaty_declined', 'treaty_ended', 'invite_declined',
+                    'member_left', 'alliance_removed', 'war_on_you', 'aid_received']),
+            ];
+        });
+    }
+
+    public function market(): string
+    {
+        if (!$this->game->market->enabled()) {
+            return $this->redirect('/empire');
+        }
+        return $this->page('market', 'Market', function (Empire $e): array {
+            $g = $this->game;
+            $trade = $g->ruleset->trade();
+            return [
+                'prices' => $g->ruleset->worldMarket() === [] ? [] : $g->market->prices($e),
+                'trade' => $trade,
+                'listings' => $trade === null ? [] : $g->market->listings($e->roundId),
+                'myListings' => $trade === null ? [] : $g->market->myListings($e->id),
+                'deals' => $trade === null ? [] : $g->trade->deals($e->id),
+                'recent' => $this->recent($e, ['deal_accepted', 'deal_declined', 'deal_expired', 'listing_sold', 'listing_expired']),
+            ];
+        });
+    }
+
+    public function messages(): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        $userId = $player['user_id'];
+        return $this->view->render('empire/messages', [
+            'title' => 'Messages',
+            'flash' => $this->session->takeFlash(),
+            'threads' => $this->game->messages->threads($userId),
+            'names' => $this->names(),
+            'recipients' => array_values(array_filter($this->directory(), static fn(array $d): bool => $d['user_id'] !== $userId)),
+        ] + $this->tabs());
+    }
+
+    public function message(string $id): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        try {
+            $thread = $this->game->messages->thread($player['user_id'], (int)$id);
+        } catch (GameError) {
+            http_response_code(404);
+            return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no such conversation in your mailbox.']);
+        }
+        return $this->view->render('empire/message', [
+            'title' => $thread['notices'] ? 'Notices' : $thread['subject'],
+            'flash' => $this->session->takeFlash(),
+            'thread' => $thread,
+            'names' => $this->names(),
+            'me' => $player['username'],
+        ] + $this->tabs());
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    /**
+     * Run one action from a form, as the JSON API runs it, and go back to the page it came from with what happened.
+     * Form fields are the action's parameters; a group of fields such as units[soldier] is a map, and its blank and
+     * zero entries are left out.
+     */
+    public function act(string $action): string
+    {
+        $back = (string)($_POST['back'] ?? '');
+        if (!in_array($back, self::PAGES, true) && preg_match('#^/messages/\d{1,18}$#', $back) !== 1) {
+            $back = '/empire';
+        }
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash($this->lang->t('error.form_expired'), 'error');
+            return $this->redirect($back);
+        }
+        $actions = $this->game->apiActions();
+        if (!isset($actions[$action]) || in_array($action, self::NOT_HERE, true)) {
+            http_response_code(404);
+            return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no such action.']);
+        }
+        $params = self::params($actions[$action]['params'], $_POST);
+        try {
+            $result = ($actions[$action]['run'])($player['user_id'], $params);
+            $this->session->set('_outcome', ['action' => $action, 'result' => $result]);
+            $sent = $action === 'attack' && is_array($result) && ($result['battle'] ?? null) === null;
+            $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ''),
+                $this->words($params, is_array($result) ? $result : [])));
+        } catch (GameError $e) {
+            $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
+        }
+        return $this->redirect($back);
+    }
+
+    /**
+     * The action's parameters from a form: text as it came, groups of fields as maps without their blank or zero
+     * entries, and blank fields left out (so an optional target stays unset).
+     * @param list<string> $names @param array<string,mixed> $form @return array<string,mixed>
+     */
+    public static function params(array $names, array $form): array
+    {
+        $params = [];
+        foreach ($names as $name) {
+            $v = $form[$name] ?? null;
+            if (is_array($v)) {
+                $params[$name] = array_filter(array_map(static fn(mixed $x): string => is_scalar($x) ? trim((string)$x) : '', $v),
+                    static fn(string $x): bool => $x !== '' && $x !== '0');
+            } elseif (is_scalar($v) && trim((string)$v) !== '') {
+                $params[$name] = trim((string)$v);
+            }
+        }
+        return $params;
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * A page about the player's empire, or the empire page when there is none to show (signed out, no open round,
+     * no empire yet).
+     * @param callable(Empire):array<string,mixed> $data
+     */
+    private function page(string $template, string $title, callable $data): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        $round = $this->game->rounds->current();
+        $empire = $round === null || !$this->game->rounds->isOpen($round) ? null
+            : $this->game->store->forPlayer($round['round_id'], $player['user_id']);
+        if ($empire === null) {
+            return $this->redirect('/empire');
+        }
+        $outcome = $this->session->get('_outcome');
+        $this->session->remove('_outcome');
+        return $this->view->render('empire/' . $template, $data($empire) + [
+            'title' => $title,
+            'flash' => $this->session->takeFlash(),
+            'outcome' => is_array($outcome) ? $outcome : null,
+            'empire' => $empire,
+            'rules' => $this->game->ruleset,
+            'others' => array_values(array_filter($this->directory(), static fn(array $d): bool => $d['empire_id'] !== $empire->id)),
+            'money' => $this->game->ruleset->resourceWithRole('money'),
+        ] + $this->tabs());
+    }
+
+    /**
+     * The empire pages' tabs, the ones this ruleset has, with how many things wait for the player on each: unread
+     * messages, trade deals offered to them, and alliance invitations and treaty offers.
+     * @return array{tabs:array<string,string>, counts:array<string,int>}
+     */
+    public function tabs(): array
+    {
+        $g = $this->game;
+        $tabs = ['/empire' => 'Empire'];
+        if ($g->combat->enabled() || $g->ops->enabled() || $g->orders->enabled()) {
+            $tabs['/empire/war'] = 'War';
+        }
+        if ($g->calendar->enabled()) {
+            $tabs['/empire/plans'] = 'Day plans';
+        }
+        $tabs['/empire/diplomacy'] = 'Diplomacy';
+        if ($g->market->enabled()) {
+            $tabs['/empire/market'] = 'Market';
+        }
+        $tabs['/messages'] = 'Messages';
+        $id = $this->auth->id();
+        $counts = ['/messages' => $id === null ? 0 : $g->messages->unread($id)];
+        $round = $id === null ? null : $g->rounds->current();
+        $e = $round === null ? null : $g->store->forPlayer($round['round_id'], (int)$id);
+        if ($e !== null) {
+            $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(
+                $g->diplomacy->treaties($e->id), static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']));
+            if ($g->ruleset->trade() !== null) {
+                $counts['/empire/market'] = count(array_filter($g->trade->deals($e->id), static fn(array $d): bool => !$d['mine']));
+            }
+        }
+        return ['tabs' => $tabs, 'counts' => $counts];
+    }
+
+    /**
+     * Split the round's other empires into those $check lets the empire act on and those it refuses, with the
+     * refusal's wording, so a form offers only real choices and says why the rest are missing.
+     * @param callable(Empire):mixed $check throws a GameError to refuse
+     * @return array{0:list<array{empire_id:int, name:string}>, 1:list<array{name:string, reason:string}>}
+     */
+    private function eligible(Empire $e, callable $check): array
+    {
+        $ok = [];
+        $skipped = [];
+        foreach ($this->directory() as $d) {
+            if ($d['empire_id'] === $e->id) {
+                continue;
+            }
+            $other = $this->game->store->load($d['empire_id']);
+            if ($other === null) {
+                continue;
+            }
+            try {
+                $check($other);
+                $ok[] = ['empire_id' => $d['empire_id'], 'name' => $d['name']];
+            } catch (GameError $err) {
+                $skipped[] = ['name' => $d['name'], 'reason' => $this->lang->t('error.' . $err->key, $err->params)];
+            }
+        }
+        return [$ok, $skipped];
+    }
+
+    /**
+     * The empire's latest news of some kinds, worded, for a page's "Lately" list.
+     * @param list<string> $events @return list<array{text:string, at:int}>
+     */
+    private function recent(Empire $e, array $events, int $limit = 6): array
+    {
+        $out = [];
+        foreach ($this->game->news->forSubject($e->roundId, $e->id, 100) as $n) {
+            if (in_array($n['event'], $events, true)) {
+                $out[] = ['text' => $this->lang->t('news.' . $n['event'], $n['params']), 'at' => $n['created_at']];
+                if (count($out) >= $limit) {
+                    break;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** @return list<array{empire_id:int, name:string, user_id:int}> the current round's empires */
+    private function directory(): array
+    {
+        $round = $this->game->rounds->current();
+        return $round === null ? [] : $this->game->store->directory($round['round_id']);
+    }
+
+    /** @return array<int,string> user id => the name of their empire in the current round */
+    private function names(): array
+    {
+        return array_column($this->directory(), 'name', 'user_id');
+    }
+
+    /**
+     * The words a success message may use: the result's numbers, and the form's choices with their names.
+     * @param array<string,mixed> $params @param array<string,mixed> $result @return array<string,mixed>
+     */
+    private function words(array $params, array $result): array
+    {
+        $words = [];
+        foreach ($params + $result as $k => $v) {
+            if (is_int($v) || (is_string($v) && preg_match('/^\d{1,12}$/', $v) === 1)) {
+                $words[$k] = (int)$v;
+            } elseif (is_string($v)) {
+                $words[$k] = $v;
+            }
+        }
+        $r = $this->game->ruleset;
+        foreach (['type' => 'attack_type', 'op' => 'op', 'order' => 'order', 'resource' => 'resource'] as $k => $kind) {
+            if (isset($params[$k]) && is_string($params[$k])) {
+                $words[$k] = $this->lang->name($params[$k], $kind);
+            }
+        }
+        if (isset($params['type']) && is_string($params['type']) && isset($r->treaties()[$params['type']])) {
+            $words['type'] = $this->lang->name($params['type'], 'treaty');
+        }
+        foreach (['target', 'empire', 'to'] as $k) {
+            if (isset($params[$k]) && is_string($params[$k])) {
+                $words[$k] = $this->nameOf($k === 'to' ? 'user' : 'empire', (int)$params[$k]);
+            }
+        }
+        $words['money'] = $this->lang->name((string)$r->resourceWithRole('money'), 'resource');
+        if (($result['day'] ?? null) !== null) {
+            $words['day'] = (int)$result['day'] + 1;
+        }
+        return $words;
+    }
+
+    private function nameOf(string $kind, int $id): string
+    {
+        foreach ($this->directory() as $d) {
+            if (($kind === 'user' ? $d['user_id'] : $d['empire_id']) === $id) {
+                return $d['name'];
+            }
+        }
+        return '?';
+    }
+
+    private function redirect(string $to): string
+    {
+        if (!headers_sent()) {
+            header('Location: ' . $to, true, 303);
+        }
+        return '';
+    }
+}

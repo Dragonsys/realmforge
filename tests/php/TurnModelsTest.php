@@ -267,7 +267,7 @@ final class TurnModelsTest extends DbTestCase
         $this->refusal('unknown', fn() => $this->game->orders->send($e->id, 'invasion', ['soldier' => 1]));
         $this->refusal('wrong_unit', fn() => $this->game->orders->send($e->id, 'expedition', ['spy' => 1]));
         $this->refusal('bad_count', fn() => $this->game->orders->send($e->id, 'expedition', ['soldier' => -1]));
-        $this->refusal('bad_count', fn() => $this->game->orders->send($e->id, 'expedition', []));
+        $this->refusal('no_units', fn() => $this->game->orders->send($e->id, 'expedition', []));
         $this->refusal('too_few', fn() => $this->game->orders->send($e->id, 'expedition', ['soldier' => 11]));
         $this->game->orders->send($e->id, 'expedition', ['soldier' => 1]);
         $this->game->orders->send($e->id, 'expedition', ['soldier' => 1]);

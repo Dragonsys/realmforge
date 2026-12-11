@@ -66,7 +66,7 @@ final class OrderService
      * Check an order and its units before sending or planning it.
      * @param array<string,mixed> $units unit key => count
      * @return array<string,int> the units, with the empty ones left out
-     * @throws GameError unknown, bad_count, wrong_unit
+     * @throws GameError unknown, bad_count, wrong_unit, no_units
      */
     public function checkUnits(string $order, array $units): array
     {
@@ -82,12 +82,12 @@ final class OrderService
                 throw new GameError('bad_count');
             }
             if (!in_array($unit, $allowed, true)) {
-                throw new GameError('wrong_unit', ['unit' => (string)$unit]);
+                throw new GameError('wrong_unit', ['unit' => (string)$unit, 'action' => $order, 'units' => array_values($allowed)]);
             }
             $out[(string)$unit] = $count;
         }
         if ($out === []) {
-            throw new GameError('bad_count');
+            throw new GameError('no_units', ['action' => $order, 'units' => array_values($allowed)]);
         }
         return $out;
     }

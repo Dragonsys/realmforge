@@ -98,7 +98,7 @@ final class CombatService
      * Check an attack type and the units for it.
      * @param array<string,mixed> $units
      * @return array<string,int> the units, without the empty ones
-     * @throws GameError unknown, bad_count, wrong_unit
+     * @throws GameError unknown, bad_count, wrong_unit, no_units
      */
     public function checkUnits(string $type, array $units): array
     {
@@ -115,14 +115,23 @@ final class CombatService
             $unit = (string)$unit;
             $role = $this->ruleset->units()[$unit]['role'] ?? (isset($this->ruleset->units()[$unit]) ? 'military' : null);
             if ($role !== 'military' || ($def['attackers'] !== 'all' && !in_array($unit, $def['attackers'], true))) {
-                throw new GameError('wrong_unit', ['unit' => $unit]);
+                throw new GameError('wrong_unit', ['unit' => $unit, 'action' => $type, 'units' => $this->attackers($def)]);
             }
             $out[$unit] = $count;
         }
         if ($out === []) {
-            throw new GameError('bad_count');
+            throw new GameError('no_units', ['action' => $type, 'units' => $this->attackers($def)]);
         }
         return $out;
+    }
+
+    /** @param array<string,mixed> $def an attack type @return list<string> the units it may send */
+    private function attackers(array $def): array
+    {
+        if ($def['attackers'] !== 'all') {
+            return array_values($def['attackers']);
+        }
+        return array_keys(array_filter($this->ruleset->units(), static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
     }
 
     /**
@@ -148,7 +157,8 @@ final class CombatService
         $combat = $this->ruleset->combat();
         $min = (int)ceil($a->score * $combat['min_score_ratio']);
         if (!$war && $d->score < $min) {
-            throw new GameError('out_of_range', ['min' => $min]);
+            throw new GameError('out_of_range', ['name' => $d->name, 'score' => $d->score, 'min' => $min,
+                'share' => (int)round($combat['min_score_ratio'] * 100)]);
         }
         $since = $this->clock->now() - $this->window();
         if ($combat['max_attacks'] !== null && $this->count('attacker_id', $a->id, $since) >= $combat['max_attacks']) {
@@ -365,8 +375,10 @@ final class CombatService
         $this->news->post($a->roundId, $a->id, 'attack_result', ['target' => $d->name, 'type' => $type,
             'won' => (int)$battle['won'], 'lost' => array_sum($battle['attacker_losses']), 'killed' => array_sum($battle['defender_losses']),
             'taken' => $taken], false, $a->name);
-        $this->news->post($d->roundId, $d->id, 'attacked', ['attacker' => $a->name, 'type' => $type,
-            'held' => (int)!$battle['won'], 'lost' => array_sum($battle['defender_losses']), 'taken' => $taken], false, $d->name);
+        // the defender's news, also sent as a notice: broken through (attacked) or held (attack_held)
+        $this->news->post($d->roundId, $d->id, $battle['won'] ? 'attacked' : 'attack_held', ['attacker' => $a->name,
+            'type' => $type, 'held' => (int)!$battle['won'], 'lost' => array_sum($battle['defender_losses']), 'taken' => $taken,
+            'units' => array_filter($battle['defender_losses']), 'gains' => $gains], false, $d->name);
         $this->hooks?->fire('empire.attack_resolved', ['attack_id' => $attackId, 'attacker_id' => $a->id, 'defender_id' => $d->id,
             'type' => $type, 'won' => (bool)$battle['won'], 'report' => $report]);
         return $report;

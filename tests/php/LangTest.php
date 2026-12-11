@@ -18,7 +18,10 @@ final class LangTest extends TestCase
         mkdir(self::$dir . '/demo');
         file_put_contents(self::$dir . '/engine/en.php', "<?php return ['news.founded' => 'The realm of {empire} was founded.',"
             . " 'event.produced' => 'Made {amount} {target}.', 'error.cannot_build' => 'No {building}: {reason}.',"
-            . " 'reason.max' => 'too many', 'greeting' => 'Hello'];");
+            . " 'reason.max' => 'too many', 'greeting' => 'Hello',"
+            . " 'error.wrong_unit' => '{unit} cannot go on the {action}: only {units} can.',"
+            . " 'news.aid_received' => '{empire} sent you aid: {goods}.',"
+            . " 'error.treaty_binding' => 'That treaty is binding until {until}; you cannot end it before then.'];");
         file_put_contents(self::$dir . '/demo/en.php', "<?php return ['greeting' => 'Hail', 'name.plains' => 'Grasslands',"
             . " 'building.hall' => 'Great Hall'];");
     }
@@ -46,6 +49,14 @@ final class LangTest extends TestCase
         $this->assertSame('The realm of iron_keep was founded.', $lang->t('news.founded', ['empire' => 'iron_keep']), 'names stay as typed');
         $this->assertSame('No Great Hall: too many.', $lang->t('error.cannot_build', ['building' => 'hall', 'reason' => 'max']));
         $this->assertSame('Made {amount} Gold.', $lang->t('event.produced', ['target' => 'gold']), 'a missing parameter stays visible');
+        $this->assertSame('Spy cannot go on the Raid: only Soldier, Archer or Grasslands can.', $lang->t('error.wrong_unit',
+            ['unit' => 'spy', 'action' => 'raid', 'units' => ['soldier', 'archer', 'plains']]), 'a list names each item');
+        $this->assertSame('Spy cannot go on the Raid: only Soldier can.', $lang->t('error.wrong_unit',
+            ['unit' => 'spy', 'action' => 'raid', 'units' => ['soldier']]));
+        $this->assertSame('Kai sent you aid: 1,000 Gold, 5 Grasslands.', $lang->t('news.aid_received',
+            ['empire' => 'Kai', 'goods' => ['gold' => 1000, 'plains' => 5]]), 'a map counts each item');
+        $this->assertSame('That treaty is binding until 15 Jan 08:00 UTC; you cannot end it before then.',
+            $lang->t('error.treaty_binding', ['until' => 1_800_000_000]), 'a time is a date');
     }
 
     public function testUnknownKeysAndNames(): void
@@ -72,6 +83,9 @@ final class LangTest extends TestCase
         }
         foreach (['explored', 'produced', 'taxes', 'upkeep', 'unpaid', 'fed', 'famine', 'population', 'decay', 'unrest_worse', 'unrest_better'] as $event) {
             $this->assertTrue($lang->has("event.$event"), "lang/engine/en.php lacks event.$event");
+        }
+        foreach (\RealmForge\Engine\Notices::EVENTS as $event) {
+            $this->assertTrue($lang->has("news.$event"), "lang/engine/en.php lacks news.$event, a notice");
         }
     }
 }

@@ -1,0 +1,43 @@
+<?php
+/**
+ * One conversation, oldest message first, with a reply form at the end. The notices thread has no reply form.
+ *
+ * @var array{thread_id:int, other_id:?int, other:string, subject:string, notices:bool,
+ *     messages:list<array{message_id:int, mine:bool, body:string, sent_at:int}>} $thread
+ * @var array<int,string> $names user id => empire name @var string $me @var \RealmForge\Core\Csrf $csrf
+ */
+$other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thread['other']);
+?>
+<h1><?= e($thread['notices'] ? 'Notices' : $thread['subject']) ?></h1>
+<?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
+<p class="muted"><?= $thread['notices'] ? 'What happened to your empire that needs your eye.' : 'A conversation with ' . e($other) . '.' ?>
+    <a href="/messages">Back to messages</a></p>
+
+<section class="thread">
+    <?php foreach ($thread['messages'] as $m): ?>
+        <article class="card message<?= $m['mine'] ? ' mine' : '' ?>">
+            <p class="muted"><?= e($m['mine'] ? 'You' : $other) ?>, <?= e(gmdate('j M Y H:i', $m['sent_at'])) ?> UTC</p>
+            <div class="message-body"><?= nl2br(e($m['body'])) ?></div>
+        </article>
+    <?php endforeach; ?>
+</section>
+
+<?php if (!$thread['notices']): ?>
+<section class="card">
+    <form method="post" action="/empire/act/reply_message" class="stack wide">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/messages/<?= e($thread['thread_id']) ?>">
+        <input type="hidden" name="thread" value="<?= e($thread['thread_id']) ?>">
+        <label for="reply-body">Reply</label>
+        <textarea id="reply-body" name="body" rows="8" maxlength="5000" required></textarea>
+        <button type="submit">Send</button>
+    </form>
+</section>
+<?php endif; ?>
+
+<form method="post" action="/empire/act/delete_thread">
+    <?= $csrf->field() ?>
+    <input type="hidden" name="back" value="/messages">
+    <input type="hidden" name="thread" value="<?= e($thread['thread_id']) ?>">
+    <button type="submit" class="small secondary">Delete this conversation</button>
+</form>

@@ -1,0 +1,14 @@
+<?php
+/**
+ * Why some empires are not offered as a choice.
+ * @var list<array{name:string, reason:string}> $skipped
+ */
+?>
+<?php if ($skipped !== []): ?>
+    <details class="skipped">
+        <summary><?= count($skipped) === 1 ? 'Why is 1 empire not listed?' : 'Why are ' . e(count($skipped)) . ' empires not listed?' ?></summary>
+        <ul>
+            <?php foreach ($skipped as $s): ?><li><strong><?= e($s['name']) ?>:</strong> <?= e($s['reason']) ?></li><?php endforeach; ?>
+        </ul>
+    </details>
+<?php endif; ?>

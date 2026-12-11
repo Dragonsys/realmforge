@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Controllers\EmpirePagesController;
 use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
+use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
@@ -85,6 +87,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
+        $this->hooks->add('news.posted', new Notices($db, $this->messages, new Lang($ruleset->key())), 10, 'engine');
     }
 
     /** A new round: the land market's and the world market's opening stock. */
@@ -294,7 +297,8 @@ final class Game implements FamilyGame, RoundHooks
 
     public function routes(Router $router, Web $web): void
     {
-        $play = new GameController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
+        $pages = new EmpirePagesController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
+        $play = new GameController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang, $pages);
         $router->get('/empire', [$play, 'show']);
         $router->post('/empire/new', [$play, 'create']);
         $router->post('/empire/turns', [$play, 'turns']);
@@ -303,5 +307,12 @@ final class Game implements FamilyGame, RoundHooks
         $router->post('/empire/release', [$play, 'release']);
         $router->post('/empire/land', [$play, 'buyLand']);
         $router->post('/empire/tax', [$play, 'tax']);
+        $router->get('/empire/war', [$pages, 'war']);
+        $router->get('/empire/plans', [$pages, 'plans']);
+        $router->get('/empire/diplomacy', [$pages, 'diplomacy']);
+        $router->get('/empire/market', [$pages, 'market']);
+        $router->get('/messages', [$pages, 'messages']);
+        $router->get('/messages/{id}', [$pages, 'message']);
+        $router->post('/empire/act/{action}', [$pages, 'act']);
     }
 }
