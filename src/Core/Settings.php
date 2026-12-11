@@ -27,11 +27,47 @@ final class Settings
         'backups.interval_hours' => ['int', 1, 720, 'Hours between backups'],
         'backups.keep' => ['int', 1, 100, 'Finished backups to keep'],
         'modules.verify' => ['bool', 0, 1, 'Install only modules whose files match a tested version'],
+        'rulesets.verify' => ['bool', 0, 1, 'Install or switch to only rulesets whose files match a tested version'],
         'api.enabled' => ['bool', 0, 1, 'Answer the JSON API'],
         'api.per_minute' => ['int', 1, 10000, 'API requests one token may make in a minute'],
     ];
 
+    /** The ruleset the admin switched to (RulesetSwitch); it wins over config game.ruleset. */
+    public const RULESET = 'game.ruleset';
+
     public function __construct(private Database $db, private Clock $clock) {}
+
+    /** The ruleset the admin switched to, or null (none stored, or the table is not there yet). */
+    public function ruleset(): ?string
+    {
+        try {
+            $value = $this->db->fetchValue('SELECT value FROM settings WHERE name = :n', ['n' => self::RULESET]);
+        } catch (\PDOException) {
+            return null;
+        }
+        $key = $value === null ? null : json_decode((string)$value, true);
+        return is_string($key) && preg_match(Rulesets::KEY_PATTERN, $key) === 1 ? $key : null;
+    }
+
+    /**
+     * The ruleset the server runs: REALMFORGE_RULESET when set (test servers), else the one the admin switched to,
+     * else config game.ruleset.
+     * @param array<string,mixed> $config
+     */
+    public static function serverRuleset(Database $db, array $config): string
+    {
+        $stored = getenv('REALMFORGE_RULESET') === false ? (new self($db, new Clock()))->ruleset() : null;
+        return $stored ?? (string)($config['game']['ruleset'] ?? '');
+    }
+
+    public function setRuleset(string $key): void
+    {
+        $this->db->execute(
+            'INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',
+            ['n' => self::RULESET, 'v' => json_encode($key), 't' => $this->clock->now(), 'v2' => json_encode($key),
+                't2' => $this->clock->now()]
+        );
+    }
 
     /**
      * The stored settings; none when the table is not there yet (before the migration).
@@ -109,9 +145,9 @@ final class Settings
         return [];
     }
 
-    /** Forget every stored setting, so config/config.php and config/local.php apply again. */
+    /** Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset stays. */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings');
+        $this->db->execute('DELETE FROM settings WHERE name <> :n', ['n' => self::RULESET]);
     }
 }

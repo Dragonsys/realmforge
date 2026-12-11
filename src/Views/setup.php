@@ -76,12 +76,18 @@ $val = static fn(string $field, mixed $default = ''): string => e($old[$field] ?
         </fieldset>
         <fieldset>
             <legend>Game</legend>
-            <p>A server runs one game. This cannot be changed later without a new database.</p>
+            <p>A server runs one game. The admin panel can switch to another later, which recreates the game world.</p>
+            <?php if ($rulesets === []): ?>
+                <p class="notice error">There is no ruleset package to install: add one to <code>rulesets/</code>.</p>
+            <?php endif; ?>
             <?php foreach ($rulesets as $key => $r): ?>
                 <label class="choice">
                     <input type="radio" name="ruleset" value="<?= e($key) ?>" <?= ($old['ruleset'] ?? '') === $key ? 'checked' : '' ?> required>
                     <strong><?= e($r['name']) ?></strong> <span class="muted"><?= e($r['tagline'] ?? '') ?></span>
                 </label>
+            <?php endforeach; ?>
+            <?php foreach ($rulesetProblems ?? [] as $key => $why): ?>
+                <p class="muted small-note"><code><?= e($key) ?></code> cannot be installed: <?= e(implode('; ', $why)) ?>.</p>
             <?php endforeach; ?>
         </fieldset>
         <fieldset>

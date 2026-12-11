@@ -78,7 +78,7 @@ final class DatabaseTest extends DbTestCase
 
     public function testMigrationsAppliedAndRecorded(): void
     {
-        $m = new Migrator($this->db(), 'barren');
+        $m = new Migrator($this->db(), 'demo');
         $this->assertTrue($m->schemaInstalled());
         $this->assertSame([], $m->pending());
         $status = $m->status();
@@ -90,16 +90,16 @@ final class DatabaseTest extends DbTestCase
         $this->assertSame([], $again['applied'], 're-running applies nothing');
     }
 
-    public function testMigratorAppliesRulesetFolderAndDetectsChanges(): void
+    public function testMigratorAppliesTheRulesetPackagesMigrationsAndDetectsChanges(): void
     {
         $root = sys_get_temp_dir() . '/rf_mig_' . bin2hex(random_bytes(4));
         mkdir($root . '/database/migrations/core', 0777, true);
-        mkdir($root . '/database/migrations/falcon', 0777, true);
+        mkdir($root . '/rulesets/falcon/migrations', 0777, true);
         copy(dirname(__DIR__, 2) . '/database/migrations/core/0001_core.sql', $root . '/database/migrations/core/0001_core.sql');
-        file_put_contents($root . '/database/migrations/falcon/0001_probe.sql', "-- A falcon table\nCREATE TABLE IF NOT EXISTS falcon_probe (id INT PRIMARY KEY);\n");
-        file_put_contents($root . '/database/migrations/falcon/0002_broken.sql', "-- Broken on purpose\nCREATE TABLE falcon_broken (;\n");
+        file_put_contents($root . '/rulesets/falcon/migrations/0001_probe.sql', "-- A falcon table\nCREATE TABLE IF NOT EXISTS falcon_probe (id INT PRIMARY KEY);\n");
+        file_put_contents($root . '/rulesets/falcon/migrations/0002_broken.sql', "-- Broken on purpose\nCREATE TABLE falcon_broken (;\n");
         try {
-            $m = new Migrator($this->db(), 'falcon', $root);
+            $m = new Migrator($this->db(), 'falcon', $root, 'empire');
             $this->assertSame(['falcon/0001_probe', 'falcon/0002_broken'], $m->pending());
             $result = $m->migrate();
             $this->assertFalse($result['success']);
@@ -107,15 +107,18 @@ final class DatabaseTest extends DbTestCase
             $this->assertContains('falcon/0002_broken', $result['error']);
             $this->assertSame(['falcon/0002_broken'], $m->pending());
 
-            file_put_contents($root . '/database/migrations/falcon/0001_probe.sql', "-- edited\nSELECT 1;\n");
+            file_put_contents($root . '/rulesets/falcon/migrations/0001_probe.sql', "-- edited\nSELECT 1;\n");
             $changed = array_values(array_filter($m->status(), fn($s) => $s['changed']));
             $this->assertSame('falcon/0001_probe', $changed[0]['name']);
         } finally {
             $this->db()->execute('DROP TABLE IF EXISTS falcon_probe');
             $this->db()->execute("DELETE FROM schema_migrations WHERE name LIKE 'falcon/%'");
             array_map('unlink', glob($root . '/database/migrations/*/*.sql') ?: []);
+            array_map('unlink', glob($root . '/rulesets/falcon/migrations/*.sql') ?: []);
+            @rmdir($root . '/rulesets/falcon/migrations');
+            @rmdir($root . '/rulesets/falcon');
+            @rmdir($root . '/rulesets');
             @rmdir($root . '/database/migrations/core');
-            @rmdir($root . '/database/migrations/falcon');
             @rmdir($root . '/database/migrations');
             @rmdir($root . '/database');
             @rmdir($root);
@@ -213,7 +216,8 @@ final class DatabaseTest extends DbTestCase
     public function testCronRunnerClockAndEngineTasks(): void
     {
         $s = GameSchedule::build($this->db(), static::$config);
-        $this->assertSame(['housekeeping', 'backup'], $s->taskNames());
+        $this->assertSame(['housekeeping', 'backup'], array_slice($s->taskNames(), 0, 2), 'the engine tasks come first');
+        $this->assertTrue(in_array('rounds', $s->taskNames(), true), 'then the game tasks');
         $this->assertNull($s->cronAge());
         $s->markCronRun();
         $this->assertTrue($s->cronAge() <= 1);

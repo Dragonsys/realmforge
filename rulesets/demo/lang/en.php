@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Hearthvale's wording. It overrides any line of the engine's lang/engine/en.php and names the ruleset's items
+ * ('name.<key>'); an item without a name here is shown as its key, capitalised.
+ */
+return [
+    // resources
+    'name.gold' => 'Silver',
+    'name.food' => 'Grain',
+    'name.ore' => 'Iron',
+    // land
+    'name.plains' => 'Meadows',
+    'name.hills' => 'Hills',
+    // buildings
+    'name.house' => 'Cottage',
+    'name.farm' => 'Farmstead',
+    'name.temple' => 'Shrine',
+    'name.barracks' => 'Muster hall',
+    'name.grove' => 'Elder grove',
+    // units and jobs
+    'name.soldier' => 'Spearman',
+    'name.archer' => 'Longbow',
+    'name.spy' => 'Sneak',
+    'name.mage' => 'Hedge-witch',
+    'name.miner' => 'Miner',
+    // peoples
+    'name.human' => 'Valefolk',
+    'name.elf' => 'Woodkin',
+    'name.dwarf' => 'Hillkin',
+    // what a turn is spent on, and orders
+    'action.farm' => 'Work the fields',
+    'name.tax' => 'Collect rents',
+    'name.explore' => 'Walk the borders',
+    'name.expedition' => 'Border march',
+    // attacks, covert ops and spells
+    'name.raid' => 'Raid',
+    'name.volley' => 'Arrow storm',
+    'name.scout' => 'Scout',
+    'name.pilfer' => 'Pilfer',
+    'name.bless' => 'Harvest blessing',
+    'name.blight' => 'Blight',
+    // treaties
+    'name.peace' => 'Peace',
+    'name.pact' => 'Shield pact',
+    // moods
+    'level.calm' => 'Content',
+    'level.uneasy' => 'Grumbling',
+    'level.angry' => 'Angry',
+    'level.revolt' => 'In revolt',
+    // honours
+    'hall.honour.largest' => 'Widest lands',
+    'hall.honour.richest' => 'Deepest coffers',
+    'hall.honour.mightiest' => 'Strongest muster',
+];

@@ -81,7 +81,8 @@ No quirk from section 18 is reproduced. The migrations share only plain words wi
 | `src/Views/**` | RealmForge's own pages and wording; plain HTML forms and tables |
 | `public/index.php`, `public/router.php`, `public/setup/index.php`, `public/.htaccess`, `.htaccess`, `public/assets/css/site.css` | Standard front-controller wiring and a stylesheet written for RealmForge |
 | `config/config.php`, `config/families.php` | RealmForge's own settings |
-| `config/rulesets/*.php`, `tests/rulesets/*.php` | Identity only (key, family, name, tagline, turn model) in original wording; no names, text or data tables from the originals |
+| `tests/rulesets/*.php` | Made-up numbers and an identity in original wording; no names, text or data tables from the originals. The five identity-only game rulesets audited here moved to the add-ons repository in phase 8b |
+| `rulesets/demo/**`, `config/rulesets.php` | Added in phase 8b: RealmForge's own example ruleset, its numbers from `tests/rulesets/test.php` and its wording written new; the tested-version list |
 | `lang/engine/en.php` | RealmForge's own wording |
 | `database/migrations/**` | RealmForge's own schema; see the engine section for the comparison with Promisance's tables |
 | `tests/**` | Tests and the test runner were written for RealmForge's own behaviour |

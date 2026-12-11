@@ -52,7 +52,7 @@ include __DIR__ . '/nav.php';
         <h3>Past rounds</h3>
         <ul>
             <?php foreach ($past as $p): ?>
-                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e($p['name']) ?></a>, ended
+                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e($p['name']) ?></a> (<?= e($p['ruleset_name']) ?>), ended
                     <?= e(gmdate('Y-m-d H:i', $p['ended_at'])) ?> UTC</li>
             <?php endforeach; ?>
         </ul>

@@ -12,6 +12,7 @@ use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\ModulesController;
 use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
+use RealmForge\Controllers\RulesetController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
 
@@ -41,6 +42,7 @@ final class App
         }
         $db = new Database($this->config);
         try {
+            $this->config['game']['ruleset'] = Settings::serverRuleset($db, $this->config);
             $ruleset = Rulesets::load((string)$this->config['game']['ruleset']);
             $family = GameFamilies::forRuleset($ruleset);
             $migrator = new Migrator($db, $ruleset['key'], null, $family->key());
@@ -163,6 +165,11 @@ final class App
         $router->post('/admin/modules/{name}/uninstall', [$mods, 'uninstall']);
         $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
         $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
+        $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config),
+            new BackupService($db, $clock, (array)($this->config['backups'] ?? [])), $this->config, $ruleset,
+            $game instanceof RoundHooks ? $game : null);
+        $router->get('/admin/ruleset', [$rulesetPage, 'index']);
+        $router->post('/admin/ruleset', [$rulesetPage, 'switch']);
 
         $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
             'title' => $status === 405 ? 'Not allowed' : 'Not found',

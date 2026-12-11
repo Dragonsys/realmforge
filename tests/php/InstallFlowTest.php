@@ -62,8 +62,7 @@ final class InstallFlowTest extends TestCase
             $form = $http->request('GET', '/setup/');
             $this->assertSame(200, $form['status']);
             $this->assertContains('Install RealmForge', $form['body']);
-            $this->assertContains('The Glass Falcon', $form['body']);
-            $this->assertContains('Corner Kings', $form['body'], 'the optional ruleset is offered too');
+            $this->assertContains('Hearthvale', $form['body']);
             $cookie = strtolower($form['headers']['set-cookie'] ?? '');
             $this->assertContains('; secure', $cookie, 'the session cookie is Secure');
             $this->assertContains('; httponly', $cookie);
@@ -71,7 +70,7 @@ final class InstallFlowTest extends TestCase
             $csrf = HttpServer::csrf($form['body']);
 
             $fields = ['csrf_token' => $csrf, 'db_host' => $db['host'], 'db_port' => (string)$db['port'], 'db_name' => self::$dbName,
-                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'falcon',
+                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'demo',
                 'password' => 'admin-pass-123', 'password_confirm' => 'admin-pass-123'];
 
             $bad = $http->request('POST', '/setup/', ['csrf_token' => 'nope'] + $fields);
@@ -83,10 +82,10 @@ final class InstallFlowTest extends TestCase
             $done = $http->request('POST', '/setup/', $fields);
             $this->assertSame(200, $done['status']);
             $this->assertContains('Installed', $done['body']);
-            $this->assertContains('The Glass Falcon', $done['body']);
+            $this->assertContains('Hearthvale', $done['body']);
 
             $saved = require self::$localConfig;
-            $this->assertSame('falcon', $saved['game']['ruleset']);
+            $this->assertSame('demo', $saved['game']['ruleset']);
             $this->assertSame(self::$dbName, $saved['database']['database']);
             $this->assertTrue(password_verify('admin-pass-123', $saved['security']['admin_password']));
             $this->assertSame(32, strlen($saved['scheduler']['cron_key']));
@@ -102,7 +101,7 @@ final class InstallFlowTest extends TestCase
 
             $home = $http->request('GET', '/');
             $this->assertSame(200, $home['status']);
-            $this->assertContains('The Glass Falcon', $home['body']);
+            $this->assertContains('Hearthvale', $home['body']);
             $this->assertContains("default-src 'self'", $home['headers']['content-security-policy'] ?? '');
             $this->assertSame(404, $http->request('GET', '/no-such-page')['status']);
             $this->assertSame(405, $http->request('POST', '/')['status']);

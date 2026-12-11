@@ -1,7 +1,8 @@
 <?php /** The admin pages' menu. @var string $title */ ?>
 <nav class="admin-nav" aria-label="Admin pages">
     <?php foreach (['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements',
-        '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules']
+        '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
+        '/admin/ruleset' => 'Ruleset']
         + array_column($adminLinks ?? [], 1, 0) as $href => $name): ?>
         <a href="<?= e($href) ?>"<?= $name === $title ? ' aria-current="page"' : '' ?>><?= e($name) ?></a>
     <?php endforeach; ?>

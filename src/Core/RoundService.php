@@ -156,18 +156,23 @@ final class RoundService
         return $this->start($name, (int)($this->settings['days'] ?? 42));
     }
 
+    /** The ruleset this server's rounds are started with. */
+    public function ruleset(): string
+    {
+        return $this->ruleset;
+    }
+
     /**
-     * This ruleset's ended rounds, latest first.
-     * @return list<array{round_id:int, name:string, starts_at:int, ended_at:int}>
+     * The ended rounds, latest first, of this ruleset and of any the server ran before a switch (each names its own).
+     * @return list<array{round_id:int, name:string, ruleset:string, starts_at:int, ended_at:int}>
      */
     public function past(int $limit = 50): array
     {
         return array_map(static fn(array $r): array => ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'],
-            'starts_at' => (int)$r['starts_at'], 'ended_at' => (int)$r['ended_at']],
+            'ruleset' => (string)$r['ruleset'], 'starts_at' => (int)$r['starts_at'], 'ended_at' => (int)$r['ended_at']],
             $this->db->fetchAll(
-                "SELECT round_id, name, starts_at, ended_at FROM rounds WHERE ruleset = :ruleset AND status = 'ended'
-                 ORDER BY ended_at DESC, round_id DESC LIMIT " . max(1, min(500, $limit)),
-                ['ruleset' => $this->ruleset]
+                "SELECT round_id, name, ruleset, starts_at, ended_at FROM rounds WHERE status = 'ended'
+                 ORDER BY ended_at DESC, round_id DESC LIMIT " . max(1, min(500, $limit))
             ));
     }
 

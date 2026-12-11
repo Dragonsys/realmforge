@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The engine's own wording, in plain English. A ruleset overrides any line in lang/<ruleset>/en.php and names its
+ * The engine's own wording, in plain English. A ruleset overrides any line in rulesets/<key>/lang/en.php and names its
  * items there ('name.plains' => 'Grasslands'). See src/Core/Lang.php for how {parameters} are filled in.
  */
 return [

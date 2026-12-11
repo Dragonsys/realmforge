@@ -119,16 +119,17 @@ final class CoreUnitTest extends TestCase
 
     // ------------------------------------------------------------------ rulesets
 
-    public function testFourRulesetsShip(): void
+    public function testTheDemoRulesetShips(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['arcadia', 'barren', 'corner', 'falcon', 'solar'], array_keys($all));
+        $this->assertSame(['demo'], array_keys($all), 'the game rulesets are add-ons (rf-modules)');
+        $this->assertSame([], Rulesets::problems());
         foreach ($all as $key => $r) {
             $this->assertSame($key, $r['key']);
             $this->assertTrue($r['name'] !== '' && $r['name'] !== $key, "$key has a name");
             $this->assertTrue(in_array($r['turn_model'], ['DailyTurns', 'ContinuousWithActions', 'WorldCalendar'], true), "$key turn model");
         }
-        $this->assertTrue(Rulesets::exists('falcon'));
+        $this->assertTrue(Rulesets::exists('demo'));
         $this->assertFalse(Rulesets::exists('../config'));
         $this->assertFalse(Rulesets::exists('nope'));
     }
@@ -143,7 +144,7 @@ final class CoreUnitTest extends TestCase
 
     public function testEngineMigrationsAreOrderedAndDescribed(): void
     {
-        $m = new Migrator(new Database(['database' => []]), 'barren');
+        $m = new Migrator(new Database(['database' => []]), 'demo');
         $files = $m->files();
         $this->assertTrue(array_key_first($files) === 'core/0001_core', 'core migrations come first');
         $this->assertContains('scheduler', Migrator::describe($files['core/0001_core']));

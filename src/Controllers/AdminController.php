@@ -10,6 +10,7 @@ use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Scheduler;
+use RealmForge\Core\Rulesets;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Services\Migrator;
@@ -84,7 +85,8 @@ class AdminController extends AdminPage
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
             'playable' => $this->game !== null,
             'round' => $this->game?->rounds()->current(),
-            'past' => $this->game?->rounds()->past(5) ?? [],
+            'past' => array_map(static fn(array $r): array => $r + ['ruleset_name' => Rulesets::name($r['ruleset'])],
+                $this->game?->rounds()->past(5) ?? []),
         ]);
     }
 

@@ -37,12 +37,13 @@ final class RulesetSchemaTest extends TestCase
         $this->assertSame([], (new RulesetSchema())->validate(self::testConfig()));
     }
 
-    public function testTheShippedRulesetsHaveAValidIdentity(): void
+    public function testTheShippedRulesetsAreWholeGames(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['arcadia', 'barren', 'corner', 'falcon', 'solar'], array_keys($all));
+        $this->assertSame(['demo'], array_keys($all));
         foreach ($all as $key => $config) {
-            $this->assertSame([], (new RulesetSchema())->identity($config), $key);
+            $this->assertSame([], (new RulesetSchema())->validate($config), $key);
+            $this->assertSame($key, EmpireFamily::ruleset($key)->key());
         }
     }
 
@@ -208,7 +209,6 @@ final class RulesetSchemaTest extends TestCase
         $this->assertFalse(Rulesets::exists('test'), 'the installer never offers it');
         $this->assertSame('Test Realm', Rulesets::load('test')['name']);
         $this->assertSame('test', EmpireFamily::ruleset('test')->key());
-        $this->assertNull(EmpireFamily::playable('barren'), 'an identity-only ruleset is not playable yet');
         $this->assertThrows(\RuntimeException::class, fn() => Rulesets::load('nope'));
     }
 

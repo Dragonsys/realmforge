@@ -8,7 +8,7 @@ use RealmForge\Core\Rulesets;
 use RealmForge\Engine\EmpireFamily;
 
 /**
- * The shape of config/rulesets/<key>.php, and the checks that catch a bad file before a game runs on it.
+ * The shape of a ruleset's config (rulesets/<key>/config.php), and the checks that catch a bad file before a game runs on it.
  * docs/DEVELOPMENT.md#writing-a-ruleset documents every section; this class is the authority.
  *
  * validate() returns a list of problems, each naming the config path ("units.knight.cost.gems"), so a mistake in a

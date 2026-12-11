@@ -150,7 +150,7 @@ class SetupController
             return $this->formError($post, $db);
         }
         $ruleset = (string)($post['ruleset'] ?? '');
-        if (!Rulesets::exists($ruleset, $this->rulesetDir)) {
+        if (!isset($this->offered()[0][$ruleset])) {
             return $this->formError($post, 'Choose the game this server will run.');
         }
         $password = (string)($post['password'] ?? '');
@@ -243,7 +243,8 @@ class SetupController
         $view = new View(['csrf' => $this->csrf, 'config' => $this->config, 'gameName' => 'RealmForge', 'admin' => false]);
         $defaults = [
             'title' => 'Install RealmForge',
-            'rulesets' => Rulesets::all($this->rulesetDir),
+            'rulesets' => $this->offered()[0],
+            'rulesetProblems' => $this->offered()[1],
             'dbFromEnvironment' => $this->dbFromEnvironment(),
             'db' => $this->configuredDb(),
             'error' => null,
@@ -251,6 +252,16 @@ class SetupController
             'connectError' => null,
         ];
         return $view->render('setup', $data + $defaults);
+    }
+
+    /**
+     * The ruleset packages the installer offers (sound, and a tested version unless rulesets.verify is off), and
+     * what is wrong with the others.
+     * @return array{0:array<string,array<string,mixed>>,1:array<string,list<string>>}
+     */
+    private function offered(): array
+    {
+        return Rulesets::offered((bool)($this->config['rulesets']['verify'] ?? true), null, $this->rulesetDir);
     }
 
     /** A driver message on one line, without the SQLSTATE prefixes. */

@@ -10,6 +10,8 @@ use RealmForge\Core\GameFamily;
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\EmpireFamily;
 
+require_once __DIR__ . '/RulesetPackagesTest.php';
+
 /**
  * Phase 4b: the core serves every engine family, so it must not depend on any of them (docs/REALMFORGE_PLAN.md,
  * "Game families"). Families are found through config/families.php and each ruleset's `family`.
@@ -52,21 +54,18 @@ final class CoreSeparationTest extends TestCase
 
     public function testARulesetWithoutAFamilyIsAnEmpire(): void
     {
-        $dir = sys_get_temp_dir() . '/rf_rulesets_' . bin2hex(random_bytes(4));
-        mkdir($dir);
-        file_put_contents($dir . '/plain.php', "<?php return ['key' => 'plain', 'name' => 'Plain'];\n");
+        $dir = RulesetPackagesTest::package('plain', ['family' => null], ['turn_model' => 'DailyTurns']);
         try {
             $this->assertSame(Rulesets::DEFAULT_FAMILY, Rulesets::load('plain', $dir)['family']);
+            $this->assertNull(EmpireFamily::playable('plain', $dir), 'an identity-only ruleset is not playable yet');
         } finally {
-            unlink($dir . '/plain.php');
-            rmdir($dir);
+            RulesetPackagesTest::remove($dir);
         }
     }
 
-    public function testAnIdentityOnlyRulesetStartsNoGame(): void
+    public function testARulesetWithoutTemplatesHasNoViewFolder(): void
     {
-        $db = new Database(['database' => []]);
-        $this->assertNull((new EmpireFamily())->start($db, Rulesets::load('corner'), []));
-        $this->assertNull((new EmpireFamily())->viewDir('corner'), 'corner has no own templates yet');
+        $this->assertNull((new EmpireFamily())->viewDir('demo'), 'demo uses the engine\'s templates');
+        $this->assertNull((new EmpireFamily())->viewDir('test'));
     }
 }

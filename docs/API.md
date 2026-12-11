@@ -48,7 +48,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings` |
 | `GET /api/v1/news` | The running round's public `news` |
-| `GET /api/v1/rounds` | Past `rounds`, latest first |
+| `GET /api/v1/rounds` | Past `rounds`, latest first, each with the `ruleset` it was played with (a server may have switched since) |
 | `GET /api/v1/rounds/{id}/results` | A past round's final standings (`results`) |
 | `GET /api/v1/rounds/{id}/hall-of-fame` | A past round's `hall_of_fame`, by category |
 | `GET /api/v1/actions` | Every action's name and the parameters it reads |

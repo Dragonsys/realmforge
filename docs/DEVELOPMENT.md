@@ -88,8 +88,8 @@ without a new controller method.
 ## Rules for the code
 
 - `declare(strict_types=1)` in every PHP file; typed properties, parameters and returns.
-- **Rules are data:** formulas, unit stats, land types, spells and prices go in `config/rulesets/<name>.php`, never in
-  services.
+- **Rules are data:** formulas, unit stats, land types, spells and prices go in the ruleset's config file
+  (`rulesets/<key>/config.php`), never in services.
 - **One transaction per action:** wrap every turn, tick or action in `$db->transaction(fn(Database $db) => ...)`. It
   commits when the callback returns and rolls back when it throws; a nested call joins the outer transaction.
 - **SQL:** MySQL/MariaDB only, through `Database::query()` and friends with bound parameters: no `ILIKE`,
@@ -107,8 +107,8 @@ Add a new file; never edit one that has been released (servers record each file'
 that changed after it was applied).
 
 - Tables every family uses: `database/migrations/core/NNNN_what.sql`. A family's tables:
-  `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables: `database/migrations/<ruleset>/NNNN_what.sql`,
-  with table names prefixed by the ruleset (`falcon_eye_holders`). The Migrator applies core, then the family, then
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables come with the ruleset's package
+  (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`falcon_eye_holders`). The Migrator applies core, then the family, then
   the ruleset.
 - The first comment line is the summary Admin shows.
 - End each statement with `;` at the end of a line. MySQL commits DDL at once, so a migration cannot roll back as a
@@ -164,74 +164,18 @@ once never spend the same turns or gold. A refusal is a `GameError` carrying a l
 its numbers. It rolls the transaction back, and the page shows it through `Core\Lang`.
 
 **Text:** pages never print English the engine made up. Tick events, news and refusals are keys, worded in
-`lang/engine/en.php`. A ruleset's `lang/<key>/en.php` overrides any line and names its items (`'name.plains' =>
+`lang/engine/en.php`. A ruleset's `rulesets/<key>/lang/en.php` overrides any line and names its items (`'name.plains' =>
 'Grasslands'`). Without a name, an item shows as its key, capitalised.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. The installer never offers it. A
-server whose ruleset is still identity-only shows "being forged", with no game pages.
+server whose ruleset is not a whole game yet shows "being forged", with no game pages.
 
 ## Writing a ruleset
 
-A ruleset is one config file, `config/rulesets/<key>.php`, and only as much PHP as its own rules need. The engine
-talks to it through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements the whole interface from the
-config file, so a ruleset with no special logic needs no class at all.
-
-**The config file** returns an array. `Rulesets\RulesetSchema` documents and checks every section. Until a ruleset's
-build phase, the file holds only its identity, which `RulesetSchema::identity()` checks: `key`, `family` (`empire`),
-`name`, `tagline` and `turn_model`. The full game adds these sections; `land`, `buildings` and `units` may be left out
-for a game without them (`corner`, `seventh`):
-
-| Section | What it holds |
-|---------|---------------|
-| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
-| `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
-| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
-| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
-| `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
-| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
-| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it) |
-| `jobs` | Workers: `produces` and `wage` |
-| `races` | `modifiers`, plus the race-only `units` and `buildings` |
-| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
-| `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
-| `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
-| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
-| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
-| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
-| `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
-| `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
-| `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
-| `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
-| `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
-| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
-| `unrest` | `levels`, from best to worst |
-| `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
-
-Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
-unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
-Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_consumption`, `attack`, `defence`,
-`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `production.<resource or unit>` and `upkeep.<resource>`.
-Those that apply (race, each building type owned, this turn's action) multiply together.
-
-`new ConfigRuleset($config)` refuses a file with problems and lists them all, each with its path (for example
-`units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
-
-**The tick** is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
-loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs eight steps in
-order (explore, produce, collect tax, pay upkeep, feed, grow, decay, unrest); the class comment gives each formula.
-`TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are stated.
-Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
-finished English, so each game words them in its own voice.
-
-**Own rules:** create `src/Rulesets/<Name>/<Name>Ruleset.php`, extend `ConfigRuleset`, and override only the step or
-hook that differs. For example, override `grow()` for a different growth curve, or `dailyReset()` for a daily prize.
-
-**Tests:** engine tests use the `test` ruleset in `tests/rulesets/test.php`, which has made-up round numbers. It
-lives under `tests/` so the installer never offers it, and it uses every section once. `tests/rulesets/bare.php` has
-no land, units or buildings, the shape of `corner` and `seventh`. When you add to the schema,
-add the new setting there too and work the expected numbers out by hand in the test's comments
-(`tests/php/ConfigRulesetTest.php`).
+A ruleset is an add-on package in `rulesets/<key>/`: a manifest, a config file with every game number, and
+optionally its wording, templates, classes and tables. [RULESETS.md](RULESETS.md) is the guide, with every config
+section; `rulesets/demo` is the working example.
 
 ## Tests
 

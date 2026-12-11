@@ -13,7 +13,10 @@ use RealmForge\Rulesets\ConfigRuleset;
 use RealmForge\Rulesets\InvalidRulesetException;
 use RealmForge\Rulesets\RulesetInterface;
 
-/** The empire family: barren, falcon, solar, arcadia, corner and seventh (docs/REALMFORGE_PLAN.md). */
+/**
+ * The empire family: the demo ruleset, and the add-ons barren, falcon, solar, arcadia, corner and seventh
+ * (docs/REALMFORGE_PLAN.md).
+ */
 final class EmpireFamily implements GameFamily
 {
     public const KEY = 'empire';
@@ -31,29 +34,51 @@ final class EmpireFamily implements GameFamily
 
     public function viewDir(string $ruleset): ?string
     {
-        $dir = dirname(__DIR__) . '/Rulesets/' . ucfirst($ruleset) . '/Views';
-        return is_dir($dir) ? $dir : null;
+        $dir = Rulesets::path($ruleset) . '/views';
+        return Rulesets::path($ruleset) !== null && is_dir($dir) ? $dir : null;
     }
 
     /**
-     * The playable ruleset: its own class (src/Rulesets/<Name>/<Name>Ruleset.php) when it has one, otherwise
-     * ConfigRuleset straight from the config file.
+     * The playable ruleset: the class its manifest names (rulesets/<key>/src/<Class>.php, namespace
+     * RealmForge\Rulesets\<Key>) when it has one, otherwise ConfigRuleset straight from its config.
      *
      * @throws InvalidRulesetException when the config file is not a whole game yet (only its identity is filled in)
      */
     public static function ruleset(string $key, ?string $dir = null): RulesetInterface
     {
         $config = Rulesets::load($key, $dir);
-        $name = ucfirst($key);
-        $class = "RealmForge\\Rulesets\\$name\\{$name}Ruleset";
-        if (!class_exists($class)) {
+        if (!is_string($config['class'] ?? null)) {
             return new ConfigRuleset($config);
+        }
+        $namespace = 'RealmForge\\Rulesets\\' . ucfirst($key) . '\\';
+        self::autoload($namespace, Rulesets::path($key, $dir) . '/src');
+        $class = $namespace . $config['class'];
+        if (!class_exists($class)) {
+            throw new \LogicException("$class is not in the ruleset's src/{$config['class']}.php");
         }
         $ruleset = new $class($config);
         if (!$ruleset instanceof RulesetInterface) {
             throw new \LogicException("$class must implement RulesetInterface");
         }
         return $ruleset;
+    }
+
+    /** Load a ruleset package's classes, in $namespace, from its src/ folder. */
+    private static function autoload(string $namespace, string $src): void
+    {
+        static $registered = [];
+        if (isset($registered[$src]) || !is_dir($src)) {
+            return;
+        }
+        $registered[$src] = true;
+        spl_autoload_register(static function (string $class) use ($namespace, $src): void {
+            if (str_starts_with($class, $namespace)) {
+                $file = $src . '/' . str_replace('\\', '/', substr($class, strlen($namespace))) . '.php';
+                if (is_file($file)) {
+                    require $file;
+                }
+            }
+        });
     }
 
     /** The playable ruleset, or null while its config file is not a whole game yet. */

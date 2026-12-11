@@ -107,7 +107,7 @@ final class RoundsTest extends DbTestCase
         }
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM empire_resources'), 'items go with their empire');
         $this->assertSame(['alliance_founded', 'round_ended'], $this->publicEvents($this->round));
-        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY]],
+        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'ruleset' => 'test', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY]],
             $this->game->rounds->past());
     }
 
