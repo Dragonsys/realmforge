@@ -214,6 +214,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Page loads are faster: due timed tasks run after the page has been sent (PHP-FPM), and checking whether any is
+  due takes one query instead of a transaction per task.
 - The empire page offered to spend turns in games that don't spend them (ContinuousWithActions, WorldCalendar);
   it now points to the War or Day plans page instead.
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built

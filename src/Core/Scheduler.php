@@ -48,11 +48,30 @@ class Scheduler
         return array_keys($this->tasks);
     }
 
-    /** Try every task; the ones that are due run. @return array<string, array<string,mixed>> outcome per task */
+    /**
+     * Try every task; the ones that are due run. One query reads every clock first, so a run with nothing due (most
+     * page loads) costs a single round trip; a task that looks due is checked again under its lock.
+     * @return array<string, array<string,mixed>> outcome per task
+     */
     public function run(): array
     {
+        $clocks = [];
+        $rows = $this->db->fetchAll('SELECT task_name, last_run, enabled, UNIX_TIMESTAMP() AS server_now FROM scheduler_tasks');
+        foreach ($rows as $row) {
+            $clocks[(string)$row['task_name']] = $row;
+        }
         $outcomes = [];
         foreach ($this->taskNames() as $name) {
+            $clock = $clocks[$name] ?? null;
+            if ($clock !== null && (int)$clock['enabled'] !== 1) {
+                $outcomes[$name] = ['status' => 'skipped', 'reason' => 'disabled'];
+                continue;
+            }
+            $wait = $clock === null ? 0 : $this->tasks[$name]['seconds'] - ((int)$clock['server_now'] - (int)$clock['last_run']);
+            if ($wait > 0) {
+                $outcomes[$name] = ['status' => 'skipped', 'next_run_in' => $wait];
+                continue;
+            }
             $outcomes[$name] = $this->attempt($name, false);
         }
         return $outcomes;
