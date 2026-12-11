@@ -6,6 +6,7 @@ namespace RealmForge\Engine;
 
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * Loads and saves empires: the `empires` row plus one row per owned item in empire_resources, empire_land,
@@ -23,7 +24,11 @@ final class EmpireStore
         'workers' => 'empire_workers',
     ];
 
-    public function __construct(private Database $db, private ?Clock $clock = null) {}
+    public function __construct(
+        private Database $db,
+        private ?Clock $clock = null,
+        private ?RulesetInterface $ruleset = null,
+    ) {}
 
     /** @param bool $lock take the row lock (SELECT ... FOR UPDATE); only inside a transaction */
     public function load(int $empireId, bool $lock = false): ?Empire
@@ -116,8 +121,11 @@ final class EmpireStore
         }
     }
 
-    /** @param array<string,mixed> $row */
-    /** @return array<string,float> the empire's timed effects that have not expired, multiplied together per modifier */
+    /**
+     * The empire's timed effects that have not expired and the modifiers of its active treaties (with a ruleset),
+     * multiplied together per modifier.
+     * @return array<string,float>
+     */
     private function effects(int $empireId): array
     {
         $out = [];
@@ -127,9 +135,21 @@ final class EmpireStore
         ) as $r) {
             $out[(string)$r['modifier']] = ($out[(string)$r['modifier']] ?? 1.0) * (float)$r['value'];
         }
+        $treaties = array_filter($this->ruleset?->treaties() ?? [], static fn(array $t): bool => ($t['modifiers'] ?? []) !== []);
+        if ($treaties !== []) {
+            foreach ($this->db->fetchAll(
+                "SELECT treaty_type FROM treaties WHERE status = 'active' AND (empire_a = :id OR empire_b = :id2)",
+                ['id' => $empireId, 'id2' => $empireId]
+            ) as $r) {
+                foreach ($treaties[$r['treaty_type']]['modifiers'] ?? [] as $name => $value) {
+                    $out[(string)$name] = ($out[(string)$name] ?? 1.0) * (float)$value;
+                }
+            }
+        }
         return $out;
     }
 
+    /** @param array<string,mixed> $row */
     private function hydrate(array $row): Empire
     {
         $id = (int)$row['empire_id'];

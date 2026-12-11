@@ -80,13 +80,24 @@ interface RulesetInterface
      */
     public function combat(): array;
 
+    /**
+     * Diplomacy settings with their defaults filled in.
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int}
+     */
+    public function diplomacy(): array;
+
     /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
     public function autoAction(EmpireState $state): ?string;
 
     /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
     public function ops(): array;
 
-    /** @return array<string,array<string,mixed>> treaty type key => limit, binding_turns, effects */
+    /**
+     * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
+     * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
+     * that count against hostile ops), aid (may send aid).
+     * @return array<string,array<string,mixed>>
+     */
     public function treaties(): array;
 
     /** @return list<string> unrest levels from best to worst; an empire starts on the first */

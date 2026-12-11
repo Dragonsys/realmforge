@@ -137,6 +137,18 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function diplomacy(): array
+    {
+        $d = $this->config['diplomacy'] ?? [];
+        return [
+            'require_war' => (bool)($d['require_war'] ?? false),
+            'aid_turns' => (int)($d['aid_turns'] ?? 1),
+            'aid_daily' => (int)($d['aid_daily'] ?? 3),
+            'aid_share' => (float)($d['aid_share'] ?? 0.5),
+            'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
+        ];
+    }
+
     public function autoAction(EmpireState $state): ?string
     {
         foreach ($this->config['autoplay'] ?? [] as $rule) {

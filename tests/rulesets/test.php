@@ -140,8 +140,20 @@ return [
             'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
     ],
 
+    // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
+    // agents help defend
     'treaties' => [
-        'peace' => ['limit' => 3, 'binding_turns' => 10, 'effects' => []],
+        'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
+        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5],
+    ],
+
+    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3
+    'diplomacy' => [
+        'require_war' => false,
+        'aid_turns' => 1,
+        'aid_daily' => 2,
+        'aid_share' => 0.5,
+        'alliance_size' => 3,
     ],
 
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],

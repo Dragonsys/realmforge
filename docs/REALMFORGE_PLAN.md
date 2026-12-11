@@ -1,8 +1,8 @@
 # RealmForge: Design and Build Plan
 
 Status: phases 1-6, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
-audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic); next is phase 7
-(diplomacy and markets).
+audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic); phase 7
+(diplomacy and markets) is under way: diplomacy, alliances and messages are built, and the markets are next.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -257,6 +257,15 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   per-empire limit, an optional binding length, and effects (trade income, a share of an ally's army sent to defend,
   shared covert defence). A declaration of war can be required before attacking. Breaking a treaty posts news.
   Optional alliance groups with chat sit on top.
+- **As built in phase 7, part 1** (decided 2026-12-10): two empires hold at most one treaty, pending or active, at a
+  time. Each treaty type sets `limit`, `binding_hours` (hours rather than turns, so it reads the same in every turn
+  model), `peace` (no attacks or hostile ops between the two; the default), `modifiers` for both while it lasts,
+  `defend` (the share of the partner's army that fights beside a defender and shares its losses), `covert` (the
+  share of the partner's agents that counts against hostile ops) and `aid`. With `diplomacy.require_war` an attack
+  needs a war between the two; a war also lifts the score range, and signing a treaty ends it. Aid costs
+  `diplomacy.aid_turns`, with a daily cap and a share of what the sender holds. Alliance groups (a name, a tag, a
+  leader, invitations, `diplomacy.alliance_size`) rule out attacks and ops between members and are ranked by their
+  members' total score; the alliance chat comes with the pages. Player messages are a core service.
 - **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
 - **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.

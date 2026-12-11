@@ -144,6 +144,8 @@ every family shares:
 | `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
 | `CombatService` | Attacks: who may attack whom, the daily caps, sending (at once or in flight), the batched task that fights arrived attacks, and what a win takes. The maths is in `Battle`, which has no database |
 | `OpService` | Covert ops and spells: the caster's agents and costs, success against the target's agents, the four effects, timed effects, and the batched task for ops planned in WorldCalendar |
+| `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid, and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
+| `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 
@@ -188,7 +190,8 @@ for a game without them (`corner`, `seventh`):
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
 | `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
 | `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
-| `treaties` | `limit` (null for none), `binding_turns`, `effects` |
+| `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
+| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
 | `unrest` | `levels`, from best to worst |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 

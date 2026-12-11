@@ -56,4 +56,9 @@ return [
         // Run due tasks during page loads too (handy without cron; turn off once cron calls webcron.php).
         'run_on_page_load' => true,
     ],
+
+    'messages' => [
+        // Messages one player may send to others in any hour.
+        'per_hour' => 20,
+    ],
 ];

@@ -104,6 +104,13 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Game dice come through a small interface: a number from a lowest to a highest value, evenly spread. The live source
   uses the system's secure generator; tests pass a source with known numbers, so every outcome can be checked.
 
+## Messages
+
+- Players write to each other: a subject (up to 100 characters) and a body (up to 5,000). Each side sees its own copy,
+  in the inbox or among the sent messages, and deletes it on its own; the message is gone once both have.
+- Opening a received message marks it read; the sender sees whether it was read, and the inbox shows the unread count.
+- A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
+
 ## Rate limiter
 
 - Counts hits per key in fixed windows (window start = now rounded down to a multiple of the window length). Keys are
