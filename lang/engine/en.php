@@ -56,6 +56,8 @@ return [
     'news.deal_accepted' => '{empire} accepted your trade deal.',
     'news.deal_declined' => '{empire} turned down your trade deal; your goods came back.',
     'news.deal_expired' => 'Your trade deal with {empire} ran out; your goods came back.',
+    'news.round_ended' => '{round} has ended. {winner} takes first place.',
+    'news.daily_prize' => 'You took place {rank} today and won the daily prize.',
     'news.days' => 'Days {first} to {last} passed; {auto} actions were auto-played.',
     'action.' => 'no focus',
 

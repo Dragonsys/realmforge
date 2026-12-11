@@ -57,6 +57,17 @@ return [
         'run_on_page_load' => true,
     ],
 
+    'rounds' => [
+        // Start the next round on its own, pause_hours after the last one ended (the first is always started by hand).
+        'auto_start' => false,
+        'pause_hours' => 24,
+        // Length in days and name of rounds started on their own; {n} is the round's number.
+        'days' => 42,
+        'name' => 'Round {n}',
+        // Places kept in the Hall of Fame for empires and for alliances.
+        'hall_of_fame' => 10,
+    ],
+
     'messages' => [
         // Messages one player may send to others in any hour.
         'per_hour' => 20,

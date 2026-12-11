@@ -161,10 +161,18 @@ interface RulesetInterface
     public function score(EmpireState $state): int;
 
     /**
-     * Once a day for the whole round, after the day's last tick: a daily prize, a calendar season, and so on.
+     * Once a day for the whole round: a daily prize, a calendar season, and so on.
      *
      * @param array<int,int> $scores empire id => score
-     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>}> news for the engine to post
+     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>,resources?:array<string,int>}>
+     *     news for the engine to post, each with resources to give that empire if any
      */
     public function dailyReset(array $scores): array;
+
+    /**
+     * Hall of Fame honours: key => what is measured, one of land, population, military (all military units),
+     * resource.<key>, unit.<key> or building.<key>. The empire with the most wins each.
+     * @return array<string,string>
+     */
+    public function honours(): array;
 }

@@ -228,6 +228,8 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
+        $this->checkHonours($c['honours'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys);
 
         $this->checkUnrest($c['unrest'] ?? null);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -410,6 +412,53 @@ final class RulesetSchema
                 $this->error("$p.stock", 'must not be above max_stock');
             }
         }
+    }
+
+    /**
+     * Hall of Fame honours (optional): key => land, population, military, resource.<key>, unit.<key> or building.<key>.
+     * @param list<string> $resKeys
+     * @param list<string> $unitKeys
+     * @param list<string> $buildingKeys
+     */
+    private function checkHonours(mixed $h, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($h === null) {
+            return;
+        }
+        if (!is_array($h)) {
+            $this->error('honours', 'must be a list of honours');
+            return;
+        }
+        foreach ($h as $key => $measure) {
+            [$kind, $item] = array_pad(explode('.', is_string($measure) ? $measure : '', 2), 2, null);
+            $ok = match ($kind) {
+                'land', 'population', 'military' => $item === null,
+                'resource' => in_array($item, $resKeys, true),
+                'unit' => in_array($item, $unitKeys, true),
+                'building' => in_array($item, $buildingKeys, true),
+                default => false,
+            };
+            if (!$ok || preg_match('/^[a-z][a-z0-9_]{0,31}$/', (string)$key) !== 1) {
+                $this->error("honours.$key", 'must be land, population, military, resource.<key>, unit.<key> or building.<key>');
+            }
+        }
+    }
+
+    /**
+     * The daily prize (optional): the top empires by score each get the resources.
+     * @param list<string> $resKeys
+     */
+    private function checkDailyPrize(mixed $p, array $resKeys): void
+    {
+        if ($p === null) {
+            return;
+        }
+        if (!is_array($p)) {
+            $this->error('daily_prize', 'must be a list of settings');
+            return;
+        }
+        $this->int($p, 'top', 'daily_prize', 1, false, 100);
+        $this->amounts($p['resources'] ?? null, 'daily_prize.resources', $resKeys);
     }
 
     /** Player listings and trade deals (optional): fee, listing_hours, max_listings, deal_hours, max_deals. */

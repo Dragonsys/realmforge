@@ -130,6 +130,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - **Trade deals**: goods for goods between two empires, held back until accepted, declined, withdrawn or expired.
   - A `market` task every hour refills stock and closes expired listings and deals.
   - New tables `world_market`, `market_orders` and `trade_deals`.
+- Phase 8 part 1, the round lifecycle ([#27](https://github.com/Dragonsys/realmforge/issues/27)):
+  - Rounds end when their time is up (a `rounds` task every minute) or early from the admin side. Ending stores the
+    final standings and the Hall of Fame (top empires, top alliances, and ruleset honours), then clears the round's
+    play data, in one transaction.
+  - The next round can start on its own after a pause (`rounds.auto_start`, `pause_hours`, `days`, `name`).
+  - A daily task runs the ruleset's daily reset; the config can give a `daily_prize` to the top empires.
+  - New tables `round_results` and `hall_of_fame`; rounds record when they ended.
 
 ### Changed
 

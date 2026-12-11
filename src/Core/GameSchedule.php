@@ -8,6 +8,7 @@ namespace RealmForge\Core;
  * The list of timed tasks. bin/scheduler.php, /webcron.php and page loads all build the scheduler through this.
  *
  * - housekeeping: hourly clean-up, for every server.
+ * - rounds: every minute, ends rounds whose time is up and starts the next one when rounds.auto_start says so.
  * - the game family's own tasks (FamilyGame::schedule()), while the server's ruleset is a whole game.
  */
 final class GameSchedule
@@ -22,6 +23,14 @@ final class GameSchedule
         }, 60);
 
         $game ??= GameFamilies::start($db, $config);
+        if ($game !== null) {
+            $rounds = $game->rounds();
+            $scheduler->register('rounds', static function () use ($rounds): string {
+                $ended = $rounds->endDue();
+                $started = $rounds->startDue();
+                return "ended $ended round(s)" . ($started !== null ? ", started round $started" : '');
+            }, 1);
+        }
         $game?->schedule($scheduler);
         return $scheduler;
     }

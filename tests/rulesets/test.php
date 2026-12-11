@@ -175,6 +175,10 @@ return [
 
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
+    // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
+    'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
+    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100]],
+
     'score' => [
         'land' => 10,
         'population' => 1,

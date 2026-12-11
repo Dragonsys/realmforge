@@ -2,7 +2,8 @@
 
 Status: phases 1-7, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets); next is phase 8 (rounds and admin).
+markets); phase 8 (rounds and admin) is under way: the round lifecycle is built, and the admin panel, the JSON API
+and the module system are next.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -281,6 +282,10 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   - *Trade deals* offer goods for goods to one empire, held back until accepted, declined, withdrawn or expired
     (`deal_hours`).
 - **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
+- **As built in phase 8, part 1** (decided 2026-12-10): ending a round stores every empire's final place
+  (`round_results`) and the Hall of Fame (`hall_of_fame`: top empires, top alliances, and the ruleset's `honours`),
+  then deletes the round's empires, alliances and markets. The next round starts by hand or on its own after a pause
+  (`rounds` settings). The daily task gives the ruleset's `daily_prize`.
 - **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
