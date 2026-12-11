@@ -2,7 +2,9 @@
 
 Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets, rounds and admin with the module system): the engine is complete. Phase 9, the `barren` ruleset, is next.
+markets, rounds and admin with the module system). Next is the 0.1.0 engine release (phase 8b): game pages for every
+feature, rulesets as add-on packages with a playable `demo` ruleset, and switching rulesets from the admin panel. The
+game rulesets follow as add-ons, `barren` first.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -17,9 +19,13 @@ RealmForge is also the base for two more engine families on the same core, **Sag
 **Traders** (space trading); see [Game families](#game-families), [SAGA_PLAN.md](SAGA_PLAN.md) and
 [TRADERS_PLAN.md](TRADERS_PLAN.md).
 
+Decided 2026-12-11: RealmForge is released as an **engine**, and every game ruleset is an **add-on** released on its
+own, so new rulesets never need engine changes; see [Engine releases and add-ons](#engine-releases-and-add-ons).
+
 - [Goals](#goals)
 - [Architecture](#architecture)
 - [Game families](#game-families)
+- [Engine releases and add-ons](#engine-releases-and-add-ons)
 - [Shared data model](#shared-data-model)
 - [Turn models](#turn-models)
 - [Shared systems](#shared-systems)
@@ -37,7 +43,8 @@ RealmForge is also the base for two more engine families on the same core, **Sag
 
 ## Goals
 
-1. One codebase, four games: a server runs one ruleset, chosen at install.
+1. One engine, many games: a server runs one ruleset add-on, chosen at install. The admin can switch to another
+   ruleset, which resets the game world.
 2. Short daily sessions: a player spends their turns in 10-20 minutes.
 3. Rounds that end: 4-8 week rounds, a Hall of Fame, then a reset.
 4. Balance in config: every number a designer might tune lives in the ruleset config.
@@ -45,8 +52,8 @@ RealmForge is also the base for two more engine families on the same core, **Sag
    still maintained upstream are supported.
 6. A JSON API for every action, so a mobile client is possible later.
 
-Non-goals for version 1: real-time combat, graphics beyond simple maps and icons, inter-realm play (designed for, built
-later).
+Non-goals for version 1: real-time combat, graphics beyond simple maps and icons, inter-realm play, and several
+rulesets or realms on one server at once (designed for, built later as a feature upgrade).
 
 ## Architecture
 
@@ -63,17 +70,22 @@ src/Engine/        Engine services (ruleset-agnostic)
   MarketService    player and world market
   TradeService     trade deals between two empires
   NewsService, MessageService, RoundService, HallOfFameService, ProtectionService
-src/Rulesets/
-  RulesetInterface the contract each game implements; ConfigRuleset runs one from config, RulesetSchema checks it
-  Barren/          BarrenRuleset + any extra services
-  Falcon/          FalconRuleset, EyeService, SpellService, WorkerService
-  Solar/           SolarRuleset, PlanetEconomyService, BondService, LotteryService, PirateService
-  Arcadia/         ArcadiaRuleset, CalendarService, ActionQueueService
-src/Controllers/, src/Views/   web pages; Views may be overridden per ruleset (src/Rulesets/<Name>/Views)
+src/Rulesets/     RulesetInterface, the contract each game implements; ConfigRuleset runs one from config,
+                  RulesetSchema checks it
+src/Controllers/, src/Views/   web pages for every engine feature; a ruleset may override any view
 config/config.php              server settings (database, cron key, ruleset name)
-config/rulesets/<name>.php     all game numbers and text keys for that ruleset
-database/migrations/           engine tables, then ruleset tables (prefixed: falcon_, solar_, arcadia_)
-lang/<ruleset>/en.php          all player-facing text, so each game has its own voice
+database/migrations/           core tables, then the family's (empire/)
+lang/engine/en.php             the engine's player-facing text
+modules/<name>/                module add-ons (see Modules)
+rulesets/<key>/                ruleset add-ons, one self-contained package each (planned in phase 8b; today
+                               config/rulesets/<name>.php, src/Rulesets/<Name>/, lang/<ruleset>/ and
+                               database/migrations/<ruleset>/):
+  ruleset.json                 manifest: key, name, version, family, engine version needed, author, license
+  config.php                   all game numbers and text keys
+  lang/en.php                  all player-facing text, so each game has its own voice
+  views/                       templates that override the engine's
+  src/                         the ruleset's own classes (FalconRuleset, EyeService, PlanetEconomyService, ...)
+  migrations/                  its own tables, prefixed with its key (falcon_, solar_, arcadia_)
 ```
 
 **RulesetInterface** (settled in phase 3; `src/Rulesets/RulesetInterface.php` is the authority):
@@ -120,7 +132,7 @@ returns an `EmpireState` (plain numbers) and reports events as language keys, ne
 
 ## Game families
 
-Decided by the owner on 2026-12-10: RealmForge is the shared base for three engine families. A server still runs one
+Decided 2026-12-10: RealmForge is the shared base for three engine families. A server still runs one
 ruleset, and each ruleset belongs to one family.
 
 | Layer | Code | Games |
@@ -184,6 +196,36 @@ A new install starts switched off, and a module whose files are a newer version 
 until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
 `empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
 [MODULES.md](MODULES.md).
+
+## Engine releases and add-ons
+
+Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship as add-ons.
+
+- **The engine release** holds everything a ruleset needs to work completely, for every family the release supports.
+  It has the core, the family's services, a web page and an API action for every feature, the admin panel and
+  modules, and the docs for writing rulesets and modules. 0.1.0 supports the empire family; Traders and Saga join
+  in later releases, each with its own complete family.
+- **Ruleset add-ons** are self-contained packages in `rulesets/<key>/` (see [Architecture](#architecture)). The
+  installer reads the folder and offers every ruleset whose manifest is valid, whose family this engine has and whose
+  engine version matches; it names the problems of any other. A ruleset is trusted PHP, like a module. Where it fits,
+  the same tested-version check (every file's SHA-256) applies.
+- **Switching rulesets.** An admin option moves the server to another ruleset and recreates the game world, the way
+  BlackNova Traders recreates its universe. It asks for confirmation and suggests a backup first.
+  - Kept: player accounts, admin settings, announcements, API tokens, and the Hall of Fame and results of past
+    rounds, labelled with their ruleset.
+  - Deleted: every round's game data, including the old ruleset's own tables.
+  - Modules that do not support the new ruleset switch off.
+- **The `demo` ruleset** ships with the engine: the made-up `test` ruleset turned into a real add-on package. A fresh
+  install has something to play, and ruleset authors have a working example. The example module `chronicle` ships
+  with the engine too. The tests keep using their own copy, `tests/rulesets/test.php`.
+- **The add-ons repository.** The game rulesets (`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) and
+  the extra modules live in one separate repository, each package versioned and released on its own with the
+  engine version it needs. The five identity files in `config/rulesets/` move there; the repository is created when
+  the first game ruleset is built.
+- **Versions.** The engine follows Semantic Versioning; a ruleset's or module's manifest names the engine (or module
+  API) version it needs, so a breaking engine change shows up as a refused add-on, not a broken game.
+- **Later, not 0.1.0:** inter-realm play, and running several rulesets or realms on one server at once. Both are
+  feature upgrades of the engine.
 
 ## Shared data model
 
@@ -500,8 +542,8 @@ model (turns, land types, units, clans, market, attacks) is close to the `barren
 
 ## Build phases
 
-Engine first, then the four games. The engine is finished and tested before any real ruleset is built, so no game's
-quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a playable state.
+Engine first, then the games as add-ons. The engine is finished, tested and released before any real ruleset is
+built, so no game's quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a playable state.
 
 1. **Skeleton.** Repo layout, router, config, database layer, migrations runner, sessions, CSRF, web installer,
    scheduler (`cron.php?key=`), admin login.
@@ -519,19 +561,24 @@ quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a 
 6. **Combat, covert ops and magic.** Attack-type handlers, the matrix, rate limits; the op system.
 7. **Diplomacy and markets.** Treaties and war declarations, ally aid; player market, food market, trade deals;
    messages.
-8. **Rounds and admin.** End, archive, Hall of Fame, daily prize hook, reset; admin panel; JSON API; the module system ([Modules](#modules)). The engine is
-   complete here.
-9. **`barren` ruleset.** Config, lang, views; first closed test round.
+8. **Rounds and admin.** End, archive, Hall of Fame, daily prize hook, reset; admin panel; JSON API; the module system
+   ([Modules](#modules)).
+   **8b. Engine release 0.1.0.** Decided 2026-12-11, see [Engine releases and add-ons](#engine-releases-and-add-ons):
+   web pages for every engine feature (attacks, covert ops and spells, diplomacy, alliances, messages, markets and
+   trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
+   admin panel; then a review of every doc and the release. The engine is complete here.
+9. **`barren` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
+   released as an add-on in the add-ons repository.
 10. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
 11. **`solar` ruleset.** Planet economy, bonds, bank, lottery, pirates.
 12. **`arcadia` ruleset.** Calendar config, actions, auto-play rules.
-13. **Inter-realm play.**
+13. **Inter-realm play and several realms on one server.** A feature upgrade of the engine.
 
 The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAGA_PLAN.md),
 [TRADERS_PLAN.md](TRADERS_PLAN.md)); each can start once phase 4b is done and runs alongside phases 5-13 or after
 them.
 
-Phases 9-12 can run in any order once the engine is done; `falcon` may go first as my top pick.
+Phases 9-12 can run in any order once the engine is released; `falcon` may go first as my top pick.
 
 ## Testing
 
@@ -552,7 +599,9 @@ engine feature; each ruleset sets its own pace.
 - `arcadia`: shared 2-hour world day, or the original's per-player daily turns with one action each?
 - `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
   faster instead.)
-- Order of the four rulesets once the engine is done.
+- Order of the four rulesets once the engine is released.
+- The add-ons repository's name, and whether ruleset add-ons use the same tested-version list as modules or one of
+  their own (settled in phase 8b).
 - `seventh` (Seventh Day): build it, and when? It is small and tests rulesets without land or units.
 - `corner` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
 - Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing
