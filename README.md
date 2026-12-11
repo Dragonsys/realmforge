@@ -54,8 +54,9 @@ php -S localhost:8000 -t public public/router.php
 ## License
 
 RealmForge is a clean-room rewrite ([docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md)): only the concepts of the original
-games are used. The repository is still marked [GPL v2](LICENSE); after the clean-room audit it moves to Creative
-Commons BY-NC-SA 4.0 or later, free and non-commercial.
+games are used, and the [audit](docs/CLEAN_ROOM_AUDIT.md) checked every file. Everything in it (code, text, art, data
+and docs) is licensed under [Creative Commons BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) or any
+later version with the same terms: free and non-commercial. See [LICENSE](LICENSE).
 
 The games are new works inspired by the classic SRGames door games. They use none of the originals' names, text,
 art or data.

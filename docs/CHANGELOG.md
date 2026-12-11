@@ -92,6 +92,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- RealmForge is now licensed under Creative Commons BY-NC-SA 4.0 or any later version, in place of GPL v2, after the
+  clean-room audit: `LICENSE` holds the notice and the full legal code, and the README, the page footer and the file
+  headers say so ([#17](https://github.com/Dragonsys/realmforge/issues/17)).
 - News items keep the name of what they are about when posted (`subject_name`), so the core news needs no empire
   table ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 - The docs no longer describe porting from QM Promisance or reusing bnt-enhanced code: the originals are references

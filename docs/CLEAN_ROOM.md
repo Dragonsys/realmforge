@@ -4,7 +4,7 @@ Decided by the owner on 2026-12-10: RealmForge is a complete rewrite. Only the *
 taken; every line of code, every piece of text and every piece of art in this repository is written new for it. That
 makes the owner the sole author, so the project can carry the license of the owner's choosing.
 
-## License (target)
+## License
 
 - **Everything** (code, text, art, data and docs): Creative Commons Attribution-NonCommercial-ShareAlike 4.0
   International, or (at your option) any later version of that license with the same license elements
@@ -14,8 +14,8 @@ makes the owner the sole author, so the project can carry the license of the own
 - The owner, as the sole copyright holder, may grant separate written permissions (for example for a paid server)
   without changing the public license. Outside contributions need the contributor's agreement to these terms.
 
-The repository is still marked GPL v2 until the clean-room audit (below) is done. The license files change only after
-the audit.
+The repository switched from GPL v2 to this license on 2026-12-10, after the clean-room audit (below). `LICENSE` holds
+the notice and the full legal code.
 
 ## What may be taken from the originals
 
@@ -63,4 +63,5 @@ Before the license changes, every file in `src/`, `config/`, `database/`, `publi
   is rewritten from `PROMISANCE_NOTES.md`.
 - The audit and its outcome are recorded in `docs/CLEAN_ROOM_AUDIT.md`.
 
-Then `LICENSE`, `README.md` and file headers switch to CC BY-NC-SA 4.0 or later.
+Then `LICENSE`, `README.md` and file headers switch to CC BY-NC-SA 4.0 or later. Done on 2026-12-10; the record is
+[CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md).
