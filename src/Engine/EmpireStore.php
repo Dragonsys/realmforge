@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 
 /**
@@ -22,7 +23,7 @@ final class EmpireStore
         'workers' => 'empire_workers',
     ];
 
-    public function __construct(private Database $db) {}
+    public function __construct(private Database $db, private ?Clock $clock = null) {}
 
     /** @param bool $lock take the row lock (SELECT ... FOR UPDATE); only inside a transaction */
     public function load(int $empireId, bool $lock = false): ?Empire
@@ -116,6 +117,19 @@ final class EmpireStore
     }
 
     /** @param array<string,mixed> $row */
+    /** @return array<string,float> the empire's timed effects that have not expired, multiplied together per modifier */
+    private function effects(int $empireId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll(
+            'SELECT modifier, value FROM empire_effects WHERE empire_id = :id AND expires_at > :now ORDER BY effect_id',
+            ['id' => $empireId, 'now' => ($this->clock ?? new Clock())->now()]
+        ) as $r) {
+            $out[(string)$r['modifier']] = ($out[(string)$r['modifier']] ?? 1.0) * (float)$r['value'];
+        }
+        return $out;
+    }
+
     private function hydrate(array $row): Empire
     {
         $id = (int)$row['empire_id'];
@@ -138,6 +152,7 @@ final class EmpireStore
             unrest: (string)$row['unrest'],
             taxRate: (int)$row['tax_rate'],
             extra: is_array($extra) ? $extra : [],
+            effects: $this->effects($id),
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,

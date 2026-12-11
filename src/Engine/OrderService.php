@@ -31,6 +31,7 @@ final class OrderService
         private Database $db,
         private RulesetInterface $ruleset,
         private EmpireService $empires,
+        private TurnService $turns,
         private NewsService $news,
         private Clock $clock,
     ) {}
@@ -41,7 +42,8 @@ final class OrderService
     }
 
     /**
-     * Send an order now, paying its turns (DailyTurns) or action turns (ContinuousWithActions). In WorldCalendar an
+     * Send an order now, paying its turns (DailyTurns, each running an economy tick) or action turns
+     * (ContinuousWithActions). In WorldCalendar an
      * order is planned as a day's action instead (CalendarService::plan).
      *
      * @param array<string,int> $units unit key => count
@@ -55,11 +57,7 @@ final class OrderService
         $units = $this->checkUnits($order, $units);
         $cost = (int)($this->ruleset->orders()[$order]['turns'] ?? 1);
         return $this->empires->change($empireId, function (Empire $e) use ($order, $units, $cost): void {
-            if ($e->turns < $cost) {
-                throw new GameError('no_turns', ['need' => $cost, 'have' => $e->turns]);
-            }
-            $e->turns -= $cost;
-            $e->turnsUsed += $cost;
+            $this->turns->pay($e, $cost);
             $this->dispatch($e, $order, $units, $this->clock->now());
         });
     }

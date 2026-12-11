@@ -99,6 +99,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
   500 when any task failed.
 - **Page loads** can also run due tasks, when the settings ask for it; failures stay in the log.
 
+## Random
+
+- Game dice come through a small interface: a number from a lowest to a highest value, evenly spread. The live source
+  uses the system's secure generator; tests pass a source with known numbers, so every outcome can be checked.
+
 ## Rate limiter
 
 - Counts hits per key in fixed windows (window start = now rounded down to a multiple of the window length). Keys are

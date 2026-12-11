@@ -10,9 +10,11 @@ use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
+use RealmForge\Core\Random;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Router;
 use RealmForge\Core\Scheduler;
+use RealmForge\Core\SystemRandom;
 use RealmForge\Core\Web;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
@@ -34,6 +36,8 @@ final class Game implements FamilyGame
     public readonly TurnService $turns;
     public readonly OrderService $orders;
     public readonly CalendarService $calendar;
+    public readonly CombatService $combat;
+    public readonly OpService $ops;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -41,8 +45,9 @@ final class Game implements FamilyGame
         public readonly RulesetInterface $ruleset,
         array $config = [],
         public readonly Clock $clock = new Clock(),
+        ?Random $random = null,
     ) {
-        $this->store = new EmpireStore($db);
+        $this->store = new EmpireStore($db, $clock);
         $this->news = new NewsService($db, $clock);
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
@@ -51,9 +56,14 @@ final class Game implements FamilyGame
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock);
-        $this->orders = new OrderService($db, $ruleset, $this->empires, $this->news, $clock);
-        $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->turns, $this->protection,
-            $this->news, $clock);
+        $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
+        $random ??= new SystemRandom();
+        $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
+            $this->news, $clock, $random);
+        $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
+            $this->news, $clock, $random);
+        $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
+            $this->turns, $this->protection, $this->news, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->land);
     }
 
@@ -88,6 +98,8 @@ final class Game implements FamilyGame
      * - economy (ContinuousWithActions): ticks every empire that is due; checked every minute, in batches.
      * - world_day (WorldCalendar): applies finished in-game days; checked every minute, in batches.
      * - orders (rulesets with orders): resolves the orders that have arrived; every minute, in batches.
+     * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
+     * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
      */
     public function schedule(Scheduler $scheduler): void
@@ -104,6 +116,12 @@ final class Game implements FamilyGame
         }
         if ($this->orders->enabled()) {
             $scheduler->register('orders', fn(): string => 'resolved ' . $this->orders->resolve() . ' order(s)', 1, true);
+        }
+        if ($this->combat->enabled()) {
+            $scheduler->register('attacks', fn(): string => 'fought ' . $this->combat->resolve() . ' attack(s)', 1, true);
+        }
+        if ($this->ops->enabled()) {
+            $scheduler->register('ops', fn(): string => 'resolved ' . $this->ops->resolve() . ' op(s)', 1, true);
         }
         if ($this->land->enabled()) {
             $scheduler->register('land_market', fn(int $cycles): string =>

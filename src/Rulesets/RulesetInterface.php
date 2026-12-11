@@ -72,6 +72,14 @@ interface RulesetInterface
      */
     public function orders(): array;
 
+    /**
+     * Combat settings with their defaults filled in: rounds, luck [min, max], loss_rate, turns, max_attacks (null: no
+     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier).
+     * @return array{rounds:int, luck:array{0:float,1:float}, loss_rate:float, turns:int, max_attacks:?int,
+     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>}
+     */
+    public function combat(): array;
+
     /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
     public function autoAction(EmpireState $state): ?string;
 

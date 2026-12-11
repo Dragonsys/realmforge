@@ -30,8 +30,8 @@ use RealmForge\Engine\TickReport;
  * Every per-turn amount is multiplied by TickContext::$scale. Amounts are rounded to whole numbers at each step;
  * food needs round up, everything else rounds to the nearest whole number.
  *
- * Modifiers (RulesetSchema::MODIFIERS) multiply together from three places: the empire's race, each building type
- * it owns at least one of, and the focus action of this turn (`boost`).
+ * Modifiers (RulesetSchema::MODIFIERS) multiply together from four places: the empire's race, each building type
+ * it owns at least one of, the focus action of this turn (`boost`), and the timed effects on the empire (ops).
  */
 class ConfigRuleset implements RulesetInterface
 {
@@ -117,6 +117,24 @@ class ConfigRuleset implements RulesetInterface
     public function orders(): array
     {
         return $this->config['orders'] ?? [];
+    }
+
+    public function combat(): array
+    {
+        $c = $this->config['combat'] ?? [];
+        $levels = $this->config['unrest']['levels'];
+        $morale = $c['morale'] ?? array_fill(0, count($levels), 1.0);
+        return [
+            'rounds' => (int)($c['rounds'] ?? 3),
+            'luck' => [(float)($c['luck'][0] ?? 0.8), (float)($c['luck'][1] ?? 1.2)],
+            'loss_rate' => (float)($c['loss_rate'] ?? 0.05),
+            'turns' => (int)($c['turns'] ?? 2),
+            'max_attacks' => isset($c['max_attacks']) ? (int)$c['max_attacks'] : null,
+            'max_hits' => isset($c['max_hits']) ? (int)$c['max_hits'] : null,
+            'repeat_gain' => (float)($c['repeat_gain'] ?? 1.0),
+            'min_score_ratio' => (float)($c['min_score_ratio'] ?? 0.0),
+            'morale' => array_combine($levels, array_map('floatval', $morale)),
+        ];
     }
 
     public function autoAction(EmpireState $state): ?string
@@ -247,7 +265,7 @@ class ConfigRuleset implements RulesetInterface
         if ($action !== null) {
             $m *= $this->actions()[$action]['boost'][$name] ?? 1.0;
         }
-        return $m;
+        return $m * ($state->effects[$name] ?? 1.0);
     }
 
     // ---------------------------------------------------------------- the tick

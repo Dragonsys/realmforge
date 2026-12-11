@@ -16,7 +16,7 @@ use RealmForge\Rulesets\TurnModel;
  * round; day 0 starts with the round. Each empire gets actions_per_day actions a day, which players plan ahead (up
  * to queue_days days). When a day is over, a timed task applies it to every empire, each in its own transaction:
  * one tick per action slot, with the planned action or, when nothing was planned, the ruleset's auto-play choice.
- * A planned order is sent instead of a tick. world_day records the last day applied, so a day is never applied twice
+ * A planned order, attack or op is sent (or cast) at the end of its day instead of a tick. world_day records the last day applied, so a day is never applied twice
  * and missed days are caught up.
  */
 final class CalendarService
@@ -32,6 +32,8 @@ final class CalendarService
         private RulesetInterface $ruleset,
         private EmpireService $empires,
         private OrderService $orders,
+        private CombatService $combat,
+        private OpService $ops,
         private TurnService $turns,
         private Protection $protection,
         private NewsService $news,
@@ -69,13 +71,14 @@ final class CalendarService
     }
 
     /**
-     * Plan an action (or an order with its units) for a day slot. A day that has already been applied moves to the
-     * next open day. Returns the day the plan went to.
+     * Plan an action, an order or attack (with its units), or an op for a day slot; an attack or a hostile op names
+     * its target. A day that has already been applied moves to the next open day. Returns the day the plan went to.
+     * Whether the attack or op may go ahead (caps, protection, agents, cost) is checked when it is sent.
      *
-     * @param array<string,mixed> $units an order's units; empty for an action
-     * @throws GameError not_calendar, bad_slot, unknown, bad_count, wrong_unit, too_far
+     * @param array<string,mixed> $units an order's or attack's units; empty otherwise
+     * @throws GameError not_calendar, bad_slot, unknown, bad_count, wrong_unit, no_target, too_far
      */
-    public function plan(int $empireId, int $day, int $slot, string $action, array $units = []): int
+    public function plan(int $empireId, int $day, int $slot, string $action, array $units = [], ?int $target = null): int
     {
         if (!$this->enabled()) {
             throw new GameError('not_calendar');
@@ -86,20 +89,38 @@ final class CalendarService
         }
         if (isset($this->ruleset->orders()[$action])) {
             $units = $this->orders->checkUnits($action, $units);
+            $target = null;
+        } elseif (isset($this->ruleset->attackTypes()[$action])) {
+            $units = $this->combat->checkUnits($action, $units);
+            if ($target === null) {
+                throw new GameError('no_target');
+            }
+        } elseif (isset($this->ruleset->ops()[$action])) {
+            $units = [];
+            if ($this->ruleset->ops()[$action]['target'] === 'self') {
+                $target = null;
+            } elseif ($target === null) {
+                throw new GameError('no_target');
+            }
         } elseif (isset($this->ruleset->actions()[$action])) {
             $units = [];
+            $target = null;
         } else {
             throw new GameError('unknown', ['item' => $action]);
         }
+        if ($target === $empireId) {
+            throw new GameError('self_target');
+        }
         $planned = $day;
-        $this->empires->change($empireId, function (Empire $e) use (&$planned, $slot, $action, $units, $pace): void {
+        $this->empires->change($empireId, function (Empire $e) use (&$planned, $slot, $action, $units, $target, $pace): void {
             $open = (int)$e->worldDay + 1;
             $planned = max($planned, $open);
             $ahead = max(1, (int)$pace['queue_days']);
             if ($planned > $open + $ahead - 1) {
                 throw new GameError('too_far', ['days' => $ahead]);
             }
-            $params = (string)json_encode($units === [] ? new \stdClass() : $units, JSON_THROW_ON_ERROR);
+            $params = (string)json_encode(['units' => $units === [] ? new \stdClass() : $units, 'target' => $target],
+                JSON_THROW_ON_ERROR);
             $this->db->execute(
                 'INSERT INTO empire_plans (empire_id, day, slot, action_key, params) VALUES (:e, :d, :s, :a, :p)
                  ON DUPLICATE KEY UPDATE action_key = :a2, params = :p2',
@@ -120,7 +141,7 @@ final class CalendarService
 
     /**
      * The empire's plans, soonest first.
-     * @return list<array{day:int, slot:int, action:string, units:array<string,int>}>
+     * @return list<array{day:int, slot:int, action:string, units:array<string,int>, target:?int}>
      */
     public function plans(int $empireId): array
     {
@@ -129,9 +150,11 @@ final class CalendarService
             'SELECT day, slot, action_key, params FROM empire_plans WHERE empire_id = :e ORDER BY day, slot',
             ['e' => $empireId]
         ) as $row) {
-            $units = json_decode((string)$row['params'], true);
+            $params = json_decode((string)$row['params'], true);
+            $units = is_array($params['units'] ?? null) ? $params['units'] : [];
             $out[] = ['day' => (int)$row['day'], 'slot' => (int)$row['slot'], 'action' => (string)$row['action_key'],
-                'units' => is_array($units) ? array_map('intval', $units) : []];
+                'units' => array_map('intval', $units),
+                'target' => isset($params['target']) ? (int)$params['target'] : null];
         }
         return $out;
     }
@@ -173,6 +196,25 @@ final class CalendarService
         return $advanced;
     }
 
+    /**
+     * Send a planned order or attack, or cast a planned op, at the end of its day.
+     * @param array{action:string, units:array<string,int>, target:?int} $plan
+     * @throws GameError when it can't go
+     */
+    private function send(Empire $e, array $plan, int $at): void
+    {
+        $key = $plan['action'];
+        if (isset($this->ruleset->orders()[$key])) {
+            $this->orders->dispatch($e, $key, $plan['units'], $at);
+        } elseif (isset($this->ruleset->attackTypes()[$key])) {
+            $this->combat->sendPlanned($e, $key, $plan['units'], (int)$plan['target'], $at);
+        } elseif (isset($this->ruleset->ops()[$key])) {
+            $this->ops->castPlanned($e, $key, $plan['target'], $at);
+        } else {
+            throw new GameError('unknown', ['item' => $key]);
+        }
+    }
+
     /** Inside the empire's change: apply its days up to $finished (at most MAX_DAYS of them). */
     private function applyDays(Empire $e, int $roundStart, int $finished): void
     {
@@ -193,14 +235,14 @@ final class CalendarService
             $end = $roundStart + ($day + 1) * $this->dayLength();
             for ($slot = 0; $slot < $slots; $slot++) {
                 $plan = $plans[$day][$slot] ?? null;
-                if ($plan !== null && isset($this->ruleset->orders()[$plan['action']])) {
+                if ($plan !== null && !isset($this->ruleset->actions()[$plan['action']])) {
                     try {
-                        $this->orders->dispatch($e, $plan['action'], $plan['units'], $end);
+                        $this->send($e, $plan, $end);
                         continue;
                     } catch (GameError $refused) {
-                        // Not enough units left: the slot is auto-played instead.
+                        // It can't go (too few units, a cap, a protected target...): the slot is auto-played instead.
                         $this->news->post($e->roundId, $e->id, 'plan_failed',
-                            ['order' => $plan['action'], 'day' => $day + 1], false, $e->name);
+                            ['plan' => $plan['action'], 'day' => $day + 1, 'reason' => $refused->key], false, $e->name);
                         $plan = null;
                     }
                 }

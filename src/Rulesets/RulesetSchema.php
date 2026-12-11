@@ -32,8 +32,12 @@ final class RulesetSchema
     public const UNIT_ROLES = ['military', 'agent', 'mage'];
     public const ATTACK_TAKES = ['land', 'people', 'resources', 'buildings', 'none'];
     public const OP_FAMILIES = ['covert', 'magic'];
-    /** What an order does when it arrives. Phase 6 adds attacks. */
+    /** What an order does when it arrives. */
     public const ORDER_EFFECTS = ['explore'];
+    /** What a covert op or spell does when it succeeds. */
+    public const OP_EFFECTS = ['reveal', 'steal', 'destroy', 'modifier'];
+    /** What a destroy op destroys. */
+    public const DESTROYS = ['units', 'buildings', 'resources'];
 
     /** @var list<string> */
     private array $errors = [];
@@ -118,6 +122,7 @@ final class RulesetSchema
                 $this->error("$p.role", 'must be one of ' . implode(', ', self::UNIT_ROLES));
             }
             $this->keyList($u['races'] ?? [], "$p.races", $raceKeys);
+            $this->multipliers($u['vs'] ?? [], "$p.vs", $unitKeys);
         }
 
         foreach ($jobs as $k => $j) {
@@ -145,9 +150,6 @@ final class RulesetSchema
 
         foreach ($this->section($c, 'orders', false) as $k => $o) {
             $p = "orders.$k";
-            if (isset($actions[$k])) {
-                $this->error($p, 'must not share its key with an action');
-            }
             $this->int($o, 'travel_minutes', $p, 1);
             $this->int($o, 'turns', $p, 0, false);
             $this->unitChoice($o['units'] ?? null, "$p.units", $unitKeys);
@@ -162,6 +164,17 @@ final class RulesetSchema
             }
         }
         $this->checkAutoplay($c['autoplay'] ?? null, array_keys($actions), $resKeys);
+        // A WorldCalendar plan names an action, order, attack type or op by its key alone.
+        $seen = [];
+        foreach (['actions', 'orders', 'attack_types', 'ops'] as $name) {
+            foreach (array_keys(is_array($c[$name] ?? null) ? $c[$name] : []) as $k) {
+                if (isset($seen[$k])) {
+                    $this->error("$name.$k", 'must not share its key with ' . $seen[$k]);
+                }
+                $seen[$k] ??= "$name.$k";
+            }
+        }
+        $this->checkCombat($c['combat'] ?? null, count(is_array($c['unrest']['levels'] ?? null) ? $c['unrest']['levels'] : []));
 
         foreach ($this->section($c, 'attack_types', false) as $k => $a) {
             $p = "attack_types.$k";
@@ -172,6 +185,8 @@ final class RulesetSchema
                 $this->error("$p.takes", 'must be one of ' . implode(', ', self::ATTACK_TAKES));
             }
             $this->number($a, 'share', $p, 0, 1);
+            $this->int($a, 'turns', $p, 0, false);
+            $this->int($a, 'travel_minutes', $p, 0, false, 43200);
         }
 
         foreach ($this->section($c, 'ops', false) as $k => $o) {
@@ -187,9 +202,12 @@ final class RulesetSchema
             if (!in_array($o['target'] ?? null, ['self', 'enemy'], true)) {
                 $this->error("$p.target", 'must be self or enemy');
             }
-            if (!is_string($o['effect'] ?? null) || preg_match(self::ITEM_KEY, $o['effect']) !== 1) {
-                $this->error("$p.effect", 'must name the effect handler');
-            }
+            $this->int($o, 'turns', $p, 0, false);
+            $this->number($o, 'loss', $p, 0, 1, false);
+            $this->number($o, 'exposure', $p, 0, 1, false);
+            $this->int($o, 'daily', $p, 1, false);
+            $this->number($o, 'repeat_cost', $p, 1, null, false);
+            $this->checkOpEffect($o, $p, $resKeys, $unitKeys, $buildingKeys, $producible);
         }
 
         foreach ($this->section($c, 'treaties', false) as $k => $t) {
@@ -310,6 +328,76 @@ final class RulesetSchema
         $this->number($m, 'price_per_acre', 'land.market', 0);
         if (is_int($m['stock'] ?? null) && is_int($m['max_stock'] ?? null) && $m['stock'] > $m['max_stock']) {
             $this->error('land.market.stock', 'must not be above max_stock');
+        }
+    }
+
+    private function checkOpEffect(array $o, string $p, array $resKeys, array $unitKeys, array $buildingKeys, array $producible): void
+    {
+        $effect = $o['effect'] ?? null;
+        if (!in_array($effect, self::OP_EFFECTS, true)) {
+            $this->error("$p.effect", 'must be one of ' . implode(', ', self::OP_EFFECTS));
+            return;
+        }
+        if ($effect === 'steal') {
+            if (!in_array($o['resource'] ?? null, $resKeys, true)) {
+                $this->error("$p.resource", 'must name the resource taken');
+            }
+            $this->number($o, 'share', $p, 0, 1);
+        } elseif ($effect === 'destroy') {
+            $what = $o['destroys'] ?? null;
+            if (!in_array($what, self::DESTROYS, true)) {
+                $this->error("$p.destroys", 'must be one of ' . implode(', ', self::DESTROYS));
+            } elseif (array_key_exists('keys', $o)) {
+                $this->keyList($o['keys'], "$p.keys", match ($what) { 'units' => $unitKeys, 'buildings' => $buildingKeys, default => $resKeys });
+            }
+            $this->number($o, 'share', $p, 0, 1);
+        } elseif ($effect === 'modifier') {
+            if (!is_array($o['modifiers'] ?? null) || $o['modifiers'] === []) {
+                $this->error("$p.modifiers", 'must list the modifiers the op sets');
+            } else {
+                $this->modifiers($o['modifiers'], "$p.modifiers", $producible, $resKeys);
+            }
+            $this->int($o, 'minutes', $p, 1);
+        }
+    }
+
+    /**
+     * Combat settings (optional; each has a default, see ConfigRuleset::combat()): rounds of a battle, the dice range
+     * `luck` [min, max], `loss_rate`, the default attack `turns`, the daily caps `max_attacks` (sent) and `max_hits`
+     * (received), `repeat_gain`, `min_score_ratio`, and `morale`: a strength multiplier per unrest level.
+     */
+    private function checkCombat(mixed $c, int $unrestLevels): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c)) {
+            $this->error('combat', 'must be a list of settings');
+            return;
+        }
+        $this->int($c, 'rounds', 'combat', 1, false, 10);
+        if (array_key_exists('luck', $c)) {
+            $l = $c['luck'];
+            if (!is_array($l) || !array_is_list($l) || count($l) !== 2 || !is_numeric($l[0]) || !is_numeric($l[1])
+                || $l[0] <= 0 || $l[0] > $l[1]) {
+                $this->error('combat.luck', 'must be [lowest, highest], above 0');
+            }
+        }
+        $this->number($c, 'loss_rate', 'combat', 0, 0.5, false);
+        $this->int($c, 'turns', 'combat', 0, false);
+        foreach (['max_attacks', 'max_hits'] as $cap) {
+            if (($c[$cap] ?? null) !== null) {
+                $this->int($c, $cap, 'combat', 1);
+            }
+        }
+        $this->number($c, 'repeat_gain', 'combat', 0, 1, false);
+        $this->number($c, 'min_score_ratio', 'combat', 0, 1, false);
+        if (array_key_exists('morale', $c)) {
+            $m = $c['morale'];
+            if (!is_array($m) || !array_is_list($m) || count($m) !== $unrestLevels
+                || array_filter($m, static fn(mixed $v): bool => !is_int($v) && !is_float($v) || $v <= 0) !== []) {
+                $this->error('combat.morale', 'must give a multiplier above 0 for each unrest level');
+            }
         }
     }
 
@@ -435,6 +523,23 @@ final class RulesetSchema
             }
             if (!is_int($v) && !is_float($v) || $v <= 0) {
                 $this->error("$path.$name", 'must be a multiplier above 0 (1.1 = +10%)');
+            }
+        }
+    }
+
+    /** A map of key => multiplier above 0 (the unit matrix). */
+    private function multipliers(mixed $map, string $path, array $allowed): void
+    {
+        if (!is_array($map)) {
+            $this->error($path, 'must map keys to multipliers');
+            return;
+        }
+        foreach ($map as $k => $v) {
+            if (!in_array($k, $allowed, true)) {
+                $this->error("$path.$k", 'is not a known key');
+            }
+            if (!is_int($v) && !is_float($v) || $v <= 0) {
+                $this->error("$path.$k", 'must be a multiplier above 0');
             }
         }
     }
