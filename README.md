@@ -19,9 +19,10 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** early development. The engine skeleton (installer, admin panel, scheduler, migrations) and the engine
-core are in place: accounts, rounds, empires, land, units, buildings, daily turns and news, playable on the made-up
-test ruleset. The four games come after the rest of the engine, phase by phase, following
+**Status:** early development. The engine is in place and playable on the made-up test ruleset: accounts, empires,
+land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances, messages,
+markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, and a JSON API.
+The module system comes next; the four games follow, phase by phase, following
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
 Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
