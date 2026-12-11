@@ -97,7 +97,7 @@ final class App
             'announcements' => (new Announcements($db, $clock))->active(),
         ], $family->viewDir($ruleset['key']));
         $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
-            ['player' => $playerAuth?->player()])));
+            ['player' => $playerAuth->player()])));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
         $home = new HomeController($view, $game);
