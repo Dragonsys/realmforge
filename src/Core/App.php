@@ -71,7 +71,11 @@ final class App
             return;
         }
         if (GameSchedule::runOnPageLoad($this->config)) {
-            $scheduler->run();   // failures are logged; a page load never shows them
+            // Due tasks run once the page has been sent, so no visitor waits for them; failures are logged.
+            register_shutdown_function(static function () use ($scheduler): void {
+                self::finishResponse();
+                $scheduler->run();
+            });
         }
 
         if (str_starts_with($path, '/api/') || $path === '/api') {
@@ -194,6 +198,27 @@ final class App
         $router = new Router();
         $api->routes($router);
         $router->dispatch($method, $uri, [$api, 'notFound']);
+    }
+
+    /**
+     * Send the page to the visitor and let the request go on without them: PHP-FPM ends the response; elsewhere the
+     * output is flushed. The session is saved first, so its lock does not wait for the work that follows.
+     */
+    private static function finishResponse(): void
+    {
+        ignore_user_abort(true);
+        @set_time_limit(300);   // as long as a cron run gets: a round end or a backup batch must not stop halfway
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+            return;
+        }
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
     }
 
     private function securityHeaders(): void

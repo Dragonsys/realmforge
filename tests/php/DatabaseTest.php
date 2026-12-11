@@ -176,6 +176,40 @@ final class DatabaseTest extends DbTestCase
         $this->assertSame('error', $s->forceRun('nope')['status']);
     }
 
+    public function testARunWithNothingDueIsOneQuery(): void
+    {
+        $counting = new class (static::$config) extends Database {
+            public int $queries = 0;
+            public int $transactions = 0;
+
+            public function query(string $sql, array $params = []): \PDOStatement
+            {
+                $this->queries++;
+                return parent::query($sql, $params);
+            }
+
+            public function transaction(callable $work): mixed
+            {
+                $this->transactions++;
+                return parent::transaction($work);
+            }
+        };
+        $s = new Scheduler($counting);
+        foreach (['quiet_a', 'quiet_b', 'quiet_c'] as $name) {
+            $s->register($name, fn() => 'ran', 5);
+        }
+        $this->db()->execute("INSERT INTO scheduler_tasks (task_name, last_run, interval_minutes) VALUES
+            ('quiet_a', UNIX_TIMESTAMP() - 60, 5), ('quiet_b', UNIX_TIMESTAMP(), 5), ('quiet_c', 0, 5)");
+        $this->db()->execute("UPDATE scheduler_tasks SET enabled = 0 WHERE task_name = 'quiet_c'");
+        $out = $s->run();
+        $this->assertSame(1, $counting->queries, 'one query reads every clock');
+        $this->assertSame(0, $counting->transactions, 'no task was due, so no transaction');
+        $this->assertSame('skipped', $out['quiet_a']['status']);
+        $this->assertTrue($out['quiet_a']['next_run_in'] > 200 && $out['quiet_a']['next_run_in'] <= 240);
+        $this->assertSame('disabled', $out['quiet_c']['reason']);
+        $counting->disconnect();
+    }
+
     public function testCronRunnerClockAndEngineTasks(): void
     {
         $s = GameSchedule::build($this->db(), static::$config);
