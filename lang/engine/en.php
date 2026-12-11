@@ -28,6 +28,10 @@ return [
     'news.unpaid' => 'You could not pay {short} {resource} of upkeep.',
     'news.unrest_worse' => 'Your people grew restless: they are now {level}.',
     'news.unrest_better' => 'Your people settled down: they are now {level}.',
+    'news.order_sent' => 'Your {order} set out with {units} units; it arrives in {minutes} minutes.',
+    'news.order_back' => 'Your {order} returned: {acres} acres claimed, {lost} units lost.',
+    'news.plan_failed' => 'Your {order} planned for day {day} could not set out, so that action was auto-played.',
+    'news.days' => 'Days {first} to {last} passed; {auto} actions were auto-played.',
     'action.' => 'no focus',
 
     // ---------------------------------------------------------------- refusals (error.<key>)
@@ -64,5 +68,10 @@ return [
     'error.market_empty' => 'Only {acres} acres are for sale.',
     'error.no_turns' => 'That takes {need} turns and you have {have}.',
     'error.not_daily' => 'This game does not use daily turns.',
+    'error.not_calendar' => 'This game has no world calendar.',
+    'error.bad_slot' => 'A day has no such action slot.',
+    'error.too_far' => 'You can plan only {days} days ahead.',
+    'error.plan_orders' => 'In this game, an order is planned as one of your day\'s actions.',
+    'error.wrong_unit' => '{unit} cannot go on that order.',
     'error.form_expired' => 'The form expired. Please try again.',
 ];

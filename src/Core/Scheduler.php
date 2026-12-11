@@ -11,6 +11,10 @@ namespace RealmForge\Core;
  * A task is tried in a transaction that locks its clock row without waiting: a second runner at the same moment skips
  * it, so no task runs twice. The task's work and the move of its clock commit together, or neither does. A task that
  * missed intervals (cron was down) is called once with how many it owes, up to MAX_CYCLES.
+ *
+ * A task registered with $ownTransactions works in batches with its own transactions (the economy tick, the world
+ * day): its clock is claimed and moved in a short transaction first, then the handler runs outside it. Such a task
+ * must keep its own progress (per empire, say), so a failure halfway is simply picked up on the next run.
  */
 class Scheduler
 {
@@ -18,13 +22,16 @@ class Scheduler
     private const LOG_KEEP = 1000;
     private const NAME_PATTERN = '/^[a-z0-9_]{1,64}$/';
 
-    /** @var array<string, array{handler: callable, seconds: int}> */
+    /** @var array<string, array{handler: callable, seconds: int, own: bool}> */
     private array $tasks = [];
 
     public function __construct(private Database $db) {}
 
-    /** @param callable(int $cycles): mixed $handler gets how many intervals are due and returns a short result */
-    public function register(string $name, callable $handler, int $intervalMinutes): void
+    /**
+     * @param callable(int $cycles): mixed $handler gets how many intervals are due and returns a short result
+     * @param bool $ownTransactions run the handler outside the clock's transaction (see the class comment)
+     */
+    public function register(string $name, callable $handler, int $intervalMinutes, bool $ownTransactions = false): void
     {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw new \InvalidArgumentException("Bad task name: $name");
@@ -32,7 +39,7 @@ class Scheduler
         if ($intervalMinutes < 1) {
             throw new \InvalidArgumentException('Task interval must be at least one minute');
         }
-        $this->tasks[$name] = ['handler' => $handler, 'seconds' => $intervalMinutes * 60];
+        $this->tasks[$name] = ['handler' => $handler, 'seconds' => $intervalMinutes * 60, 'own' => $ownTransactions];
     }
 
     /** @return list<string> */
@@ -115,6 +122,18 @@ class Scheduler
             $this->record($name, 'error', $e->getMessage(), 0.0);
             return ['status' => 'error', 'error' => $e->getMessage()];
         }
+        if ($outcome['status'] === 'claimed') {
+            // The clock has moved; the task keeps its own progress, so a failure here is retried on the next run.
+            $started = hrtime(true);
+            try {
+                $result = ($task['handler'])($outcome['cycles']);
+            } catch (\Throwable $e) {
+                $this->record($name, 'error', $e->getMessage(), 0.0);
+                return ['status' => 'error', 'error' => $e->getMessage()];
+            }
+            $outcome = ['status' => 'success', 'result' => $result, 'cycles' => $outcome['cycles'],
+                'duration_ms' => round((hrtime(true) - $started) / 1e6, 2)];
+        }
         if ($outcome['status'] === 'success') {
             $this->record($name, 'success', $outcome['result'], $outcome['duration_ms']);
         }
@@ -123,7 +142,7 @@ class Scheduler
 
     /**
      * Inside the task's transaction: lock its clock, decide, run and move the clock.
-     * @param array{handler: callable, seconds: int} $task
+     * @param array{handler: callable, seconds: int, own: bool} $task
      * @return array<string,mixed>
      */
     private function runLocked(Database $db, string $name, array $task, bool $force): array
@@ -150,16 +169,22 @@ class Scheduler
         }
 
         $cycles = $force ? 1 : min(self::MAX_CYCLES, intdiv($since, $seconds));
-        $started = hrtime(true);
-        $result = ($task['handler'])($cycles);
-        $ms = round((hrtime(true) - $started) / 1e6, 2);
+        $result = null;
+        $ms = 0.0;
+        if (!$task['own']) {
+            $started = hrtime(true);
+            $result = ($task['handler'])($cycles);
+            $ms = round((hrtime(true) - $started) / 1e6, 2);
+        }
 
         // Keep the unused part of the interval (none when forced), so frequent runs lose no time.
         $db->execute(
             'UPDATE scheduler_tasks SET last_run = :last, interval_minutes = :minutes WHERE task_name = :name',
             ['last' => $force ? $now : $now - $since % $seconds, 'minutes' => intdiv($seconds, 60), 'name' => $name]
         );
-        return ['status' => 'success', 'result' => $result, 'cycles' => $cycles, 'duration_ms' => $ms];
+        return $task['own']
+            ? ['status' => 'claimed', 'cycles' => $cycles]
+            : ['status' => 'success', 'result' => $result, 'cycles' => $cycles, 'duration_ms' => $ms];
     }
 
     /** Add a log entry and drop the oldest beyond LOG_KEEP. A failing log write is ignored. */

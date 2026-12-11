@@ -89,8 +89,23 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   describes the router, session, database, scheduler, rate limiter, installer and admin sign-in in prose, and each was
   rewritten from it; [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md) records the review of every file. Behaviour is
   unchanged.
+- Phase 5, the other turn models ([#20](https://github.com/Dragonsys/realmforge/issues/20)):
+  - **ContinuousWithActions:** an `economy` task ticks each due empire every `tick_minutes`, in batches with one
+    transaction per empire, scaling the ruleset's per-turn numbers by `tick_minutes / turn_minutes`; missed ticks are
+    caught up. Action turns accrue like daily turns.
+  - **WorldCalendar:** a shared in-game day counted from the round's start. A `world_day` task applies each finished
+    day to each empire: its planned actions, or the ruleset's `autoplay` choice. Players plan up to `queue_days`
+    ahead; a plan for a day already applied moves to the next open day.
+  - **Orders that travel** (the ruleset's `orders`): units leave home now and the order takes effect when it arrives;
+    an `orders` task resolves them. The first effect is `explore`; attacks come in phase 6.
+  - The scheduler can run a task outside its clock's transaction, for work in batches.
+  - New pace keys `turn_minutes` and `start_action_turns`; new `empires` columns `ticked_at` and `world_day`; new
+    tables `empire_plans` and `empire_orders`.
 
 ### Changed
+
+- The shared economy tick and world day run the ruleset's tick for each empire in batches, not as set-based SQL as
+  the plan first said: the formulas stay in one place ([#20](https://github.com/Dragonsys/realmforge/issues/20)).
 
 - RealmForge is now licensed under Creative Commons BY-NC-SA 4.0 or any later version, in place of GPL v2, after the
   clean-room audit: `LICENSE` holds the notice and the full legal code, and the README, the page footer and the file

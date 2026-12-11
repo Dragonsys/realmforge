@@ -77,7 +77,8 @@ final class RulesetSchemaTest extends TestCase
     public function testOptionalSectionsMayBeLeftOut(): void
     {
         $this->assertSame([], $this->problems(function (array &$c): void {
-            unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties']);
+            unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties'],
+                $c['orders'], $c['autoplay']);
             $c['units']['archer']['races'] = [];
             $c['score']['buildings'] = [];
         }));
@@ -91,7 +92,8 @@ final class RulesetSchemaTest extends TestCase
             $c['units'] = [];
             $c['buildings'] = ['house' => $c['buildings']['house']];
             $c['land']['types'] = [];
-            unset($c['land']['market'], $c['actions']['explore'], $c['attack_types'], $c['ops'], $c['races']['elf']);
+            unset($c['land']['market'], $c['actions']['explore'], $c['attack_types'], $c['ops'], $c['races']['elf'],
+                $c['orders']);
             $c['score'] = ['population' => 1, 'buildings' => ['house' => 5]];
         }), 'empty sections are allowed too');
         $this->assertProblem('family', function (array &$c): void { $c['family'] = 'saga'; });

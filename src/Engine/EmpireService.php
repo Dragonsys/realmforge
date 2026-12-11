@@ -44,15 +44,28 @@ final class EmpireService
         } catch (\InvalidArgumentException) {
             throw new GameError('bad_choice');
         }
-        $turns = $this->ruleset->turnModel() === TurnModel::DailyTurns ? $this->ruleset->pace()['start_turns'] : 0;
-        return $this->db->transaction(function (Database $db) use ($roundId, $userId, $name, $state, $turns): Empire {
+        $pace = $this->ruleset->pace();
+        $model = $this->ruleset->turnModel();
+        $turns = match ($model) {
+            TurnModel::DailyTurns => (int)$pace['start_turns'],
+            TurnModel::ContinuousWithActions => (int)$pace['start_action_turns'],
+            TurnModel::WorldCalendar => 0,
+        };
+        return $this->db->transaction(function (Database $db) use ($roundId, $userId, $name, $state, $turns, $pace, $model): Empire {
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND user_id = :u FOR UPDATE', ['r' => $roundId, 'u' => $userId]) !== null) {
                 throw new GameError('has_empire');
             }
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND name = :n', ['r' => $roundId, 'n' => $name]) !== null) {
                 throw new GameError('name_taken');
             }
-            $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $this->clock->now());
+            $now = $this->clock->now();
+            $start = (int)$db->fetchValue('SELECT starts_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+            // Where the new empire's clock starts: its first economy tick, or today as its first in-game day.
+            $tickedAt = $model === TurnModel::ContinuousWithActions ? max($now, $start) : null;
+            $worldDay = $model === TurnModel::WorldCalendar
+                ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null;
+            $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
+                $tickedAt, $worldDay);
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
             return $empire;
         });

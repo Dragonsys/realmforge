@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 /**
- * One stored empire: its row in `empires` plus its game state. EmpireStore loads and saves it; services change
+ * One stored empire: its row in `empires` plus its game state. $turns are the model's turns: daily turns, or action
+ * turns in ContinuousWithActions (WorldCalendar has none). EmpireStore loads and saves it; services change
  * $state and the bookkeeping fields, then save it inside the same transaction.
  */
 final class Empire
@@ -24,5 +25,9 @@ final class Empire
         public int $starterBought = 0,
         public int $createdAt = 0,
         public ?int $lastTurnAt = null,
+        /** ContinuousWithActions: economy ticks are applied up to this time */
+        public ?int $tickedAt = null,
+        /** WorldCalendar: in-game days up to this one are applied */
+        public ?int $worldDay = null,
     ) {}
 }

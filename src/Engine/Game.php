@@ -32,6 +32,8 @@ final class Game implements FamilyGame
     public readonly MilitaryService $military;
     public readonly LandService $land;
     public readonly TurnService $turns;
+    public readonly OrderService $orders;
+    public readonly CalendarService $calendar;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -49,6 +51,9 @@ final class Game implements FamilyGame
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock);
+        $this->orders = new OrderService($db, $ruleset, $this->empires, $this->news, $clock);
+        $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->turns, $this->protection,
+            $this->news, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->land);
     }
 
@@ -78,14 +83,27 @@ final class Game implements FamilyGame
     }
 
     /**
-     * - turns (DailyTurns): one turn for every empire each day / turns_per_day, up to max_turns.
+     * - turns (DailyTurns and ContinuousWithActions): one turn (or action turn) for every empire each day / turns per
+     *   day, up to the cap.
+     * - economy (ContinuousWithActions): ticks every empire that is due; checked every minute, in batches.
+     * - world_day (WorldCalendar): applies finished in-game days; checked every minute, in batches.
+     * - orders (rulesets with orders): resolves the orders that have arrived; every minute, in batches.
      * - land_market (rulesets with a land market): the hourly refill.
      */
     public function schedule(Scheduler $scheduler): void
     {
-        if ($this->ruleset->turnModel() === TurnModel::DailyTurns) {
+        if ($this->turns->accrues()) {
             $scheduler->register('turns', fn(int $cycles): string =>
                 'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s)', $this->turns->accrualMinutes());
+        }
+        if ($this->ruleset->turnModel() === TurnModel::ContinuousWithActions) {
+            $scheduler->register('economy', fn(): string => 'ticked ' . $this->turns->economy() . ' empire(s)', 1, true);
+        }
+        if ($this->calendar->enabled()) {
+            $scheduler->register('world_day', fn(): string => 'advanced ' . $this->calendar->advance() . ' empire(s)', 1, true);
+        }
+        if ($this->orders->enabled()) {
+            $scheduler->register('orders', fn(): string => 'resolved ' . $this->orders->resolve() . ' order(s)', 1, true);
         }
         if ($this->land->enabled()) {
             $scheduler->register('land_market', fn(int $cycles): string =>

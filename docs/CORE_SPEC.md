@@ -77,6 +77,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
   - When the handler throws, its work and the clock change roll back together, and the error is reported; it runs
     again next time.
   - Outcomes: success (with the handler's result, the cycles and the time taken in milliseconds), skipped, or error.
+- A task may be registered as managing its own transactions, for work done in batches (one transaction per empire,
+  say). Its clock is locked, checked and moved in a short transaction of its own, which commits before the handler
+  runs; the handler then runs outside any transaction. If the handler throws, the error is logged and reported but
+  the clock stays moved: such a task must keep its own progress, so the next run picks up what is left.
 - Every success and error is logged in `scheduler_log` (result as text, JSON for non-scalars, cut to 1000 characters);
   only the newest 1000 entries are kept. A failing log write never hides the task's own error.
 - Status lists every registered task: interval, last run (or none), seconds until due (0 when never run) and enabled.
