@@ -61,6 +61,9 @@ return [
     'news.daily_prize' => 'You took place {rank} today and won the daily prize.',
     'news.days' => 'Days {first} to {last} passed; {auto} actions were auto-played.',
     'action.' => 'no focus',
+    // the first line of a turn report
+    'report.focus' => 'Focus: {action} ({turns} turns).',
+    'report.no_focus' => 'No focus ({turns} turns).',
 
     'word.none' => 'nothing',
 

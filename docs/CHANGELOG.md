@@ -187,6 +187,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The turn report opens with the focus the turns were spent on, for example "Focus: Farm (2 turns)." (keys
+  `report.focus` and `report.no_focus`).
 - Some refusals have new keys ([#31](https://github.com/Dragonsys/realmforge/issues/31)): `no_units` (nothing chosen to
   send, was `bad_count`), `no_agent` (an op with no agents, was `too_few`), `you_in_alliance` (founding or joining while
   in one, was `in_alliance`) and `no_alliance` (leaving none, was `not_in_alliance`). `wrong_unit` and `out_of_range`

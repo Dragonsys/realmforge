@@ -82,8 +82,11 @@ class GameController
             // Tick events name their items; the money resource is added for the ones that leave it implicit (taxes).
             $money = (string)$this->game->ruleset->resourceWithRole('money');
             $lines = array_map(fn(array $ev): string => $this->lang->t('event.' . $ev['event'], $ev['params'] + ['resource' => $money]), $events);
-            $this->session->set('_report', $lines);
             $turns = $times * $this->game->turns->cost($action === '' ? null : $action);
+            // The report opens with the focus the turns were spent on.
+            array_unshift($lines, $action === '' ? $this->lang->t('report.no_focus', ['turns' => $turns])
+                : $this->lang->t('report.focus', ['action' => $action, 'turns' => $turns]));
+            $this->session->set('_report', $lines);
             $this->session->flash("You spent $turns turn" . ($turns === 1 ? '' : 's') . '.');
         });
     }

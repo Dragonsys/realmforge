@@ -96,6 +96,7 @@ final class GamePagesTest extends TestCase
         $this->submit($http, '/empire', '/empire/train', ['unit' => 'spy', 'count' => '5']);
         $page = $this->submit($http, '/empire', '/empire/turns', ['action' => '', 'times' => '20']);
         $this->assertContains('You spent 20 turns', $page['body']);
+        $this->assertContains('<li>No focus (20 turns).</li>', $page['body']);
     }
 
     /** The id of the empire named $name, from a page's empire choices. */
