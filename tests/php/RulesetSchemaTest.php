@@ -78,7 +78,7 @@ final class RulesetSchemaTest extends TestCase
     {
         $this->assertSame([], $this->problems(function (array &$c): void {
             unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties'],
-                $c['orders'], $c['autoplay'], $c['combat'], $c['market'], $c['trade'], $c['diplomacy']);
+                $c['orders'], $c['autoplay'], $c['combat'], $c['market'], $c['trade'], $c['diplomacy'], $c['honours'], $c['daily_prize']);
             $c['units']['archer']['races'] = [];
             $c['score']['buildings'] = [];
         }));
@@ -179,6 +179,10 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('market.mithril', function (array &$c): void { $c['market']['mithril'] = $c['market']['ore']; });
         $this->assertProblem('market.food.stock', function (array &$c): void { $c['market']['food']['stock'] = 5000; });
         $this->assertProblem('market.food.sell_share', function (array &$c): void { $c['market']['food']['sell_share'] = 2; });
+        $this->assertProblem('honours.loudest', function (array &$c): void { $c['honours']['loudest'] = 'noise'; });
+        $this->assertProblem('honours.richest', function (array &$c): void { $c['honours']['richest'] = 'resource.mithril'; });
+        $this->assertProblem('daily_prize.top', function (array &$c): void { $c['daily_prize']['top'] = 0; });
+        $this->assertProblem('daily_prize.resources.mithril', function (array &$c): void { $c['daily_prize']['resources'] = ['mithril' => 5]; });
         $this->assertProblem('trade.fee', function (array &$c): void { $c['trade']['fee'] = 0.9; });
         $this->assertProblem('trade.max_deals', function (array &$c): void { $c['trade']['max_deals'] = 0; });
         $this->assertProblem('diplomacy.alliance_size', function (array &$c): void { $c['diplomacy']['alliance_size'] = 1; });

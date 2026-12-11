@@ -228,7 +228,9 @@ final class ConfigRulesetTest extends TestCase
         // 60 acres x 10 + 100 people + 10 soldiers x 2
         $this->assertSame(720, $this->r->score($this->human()));
         $this->assertSame(730, $this->r->score($this->human()->with(['buildings' => ['house' => 2]])));
-        $this->assertSame([], $this->r->dailyReset([1 => 720]));
+        $this->assertSame([], $this->r->dailyReset([]));
+        $this->assertSame([2, 3], array_column($this->r->dailyReset([1 => 50, 2 => 720, 3 => 720]), 'empire'), 'top two, ties to the older');
+        $this->assertSame(['gold' => 100], $this->r->dailyReset([1 => 720])[0]['resources']);
     }
 
     public function testARulesetWithNoLandUnitsOrBuildingsTicks(): void

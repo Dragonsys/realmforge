@@ -45,6 +45,7 @@ final class Game implements FamilyGame, RoundHooks
     public readonly Messages $messages;
     public readonly MarketService $market;
     public readonly TradeService $trade;
+    private int $hallOfFameSize;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -77,7 +78,8 @@ final class Game implements FamilyGame, RoundHooks
             $this->turns, $this->protection, $this->news, $clock);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
-        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this);
+        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []));
+        $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
     }
 
     /** A new round: the land market's and the world market's opening stock. */
@@ -107,6 +109,110 @@ final class Game implements FamilyGame, RoundHooks
         return $this->store->rankings($roundId, $limit);
     }
 
+    /** Every empire's final place, with its player, land, population, race and alliance tag. */
+    public function finalStandings(Database $db, int $roundId): array
+    {
+        $rows = $db->fetchAll(
+            'SELECT e.empire_id, e.name, e.score, e.population, e.race, u.username, a.tag,
+                    (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
+             FROM empires e JOIN users u ON u.user_id = e.user_id
+             LEFT JOIN alliance_members m ON m.empire_id = e.empire_id LEFT JOIN alliances a ON a.alliance_id = m.alliance_id
+             WHERE e.round_id = :r ORDER BY e.score DESC, e.empire_id',
+            ['r' => $roundId]
+        );
+        return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
+            'player' => (string)$r['username'], 'score' => (int)$r['score'],
+            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'race' => $r['race'],
+                'alliance' => $r['tag']]], $rows);
+    }
+
+    /**
+     * The top empires and alliances by score (rounds.hall_of_fame places each), and the empire with the most of each
+     * of the ruleset's honours (ties to the higher score, then the older empire; none when nobody has any).
+     */
+    public function hallOfFame(Database $db, int $roundId): array
+    {
+        $out = [];
+        $standings = $this->finalStandings($db, $roundId);
+        foreach (array_slice($standings, 0, $this->hallOfFameSize) as $s) {
+            $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'], 'value' => $s['score'],
+                'details' => $s['details']];
+        }
+        foreach ($this->alliances->rankings($roundId, $this->hallOfFameSize) as $a) {
+            $out[] = ['category' => 'alliance', 'name' => $a['name'], 'player' => null, 'value' => $a['score'],
+                'details' => ['tag' => $a['tag'], 'members' => $a['members']]];
+        }
+        foreach ($this->ruleset->honours() as $key => $measure) {
+            $best = null;
+            $bestValue = 0;
+            foreach ($standings as $s) {
+                $e = $this->store->load($s['subject_id']);
+                $value = $e === null ? 0 : $this->measure($e->state, $measure);
+                if ($value > $bestValue) {
+                    [$best, $bestValue] = [$s, $value];
+                }
+            }
+            if ($best !== null) {
+                $out[] = ['category' => "honour.$key", 'name' => $best['name'], 'player' => $best['player'],
+                    'value' => $bestValue, 'details' => ['measure' => $measure]];
+            }
+        }
+        return $out;
+    }
+
+    /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances and markets. */
+    public function roundPurge(Database $db, int $roundId): void
+    {
+        foreach (['empires', 'alliances', 'land_market', 'world_market'] as $table) {
+            $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
+        }
+    }
+
+    /**
+     * The daily reset for the active round: the ruleset's dailyReset() news, and the resources it gives.
+     * @return int news posted
+     */
+    public function daily(): int
+    {
+        $round = $this->rounds->current();
+        if ($round === null) {
+            return 0;
+        }
+        $scores = [];
+        foreach ($this->db->fetchAll('SELECT empire_id, score FROM empires WHERE round_id = :r', ['r' => $round['round_id']]) as $r) {
+            $scores[(int)$r['empire_id']] = (int)$r['score'];
+        }
+        $posted = 0;
+        foreach ($this->ruleset->dailyReset($scores) as $item) {
+            $empire = $item['empire'];
+            if ($empire !== null && ($item['resources'] ?? []) !== []) {
+                $this->empires->change($empire, static function (Empire $e) use ($item): void {
+                    $e->state = Costs::receive($e->state, $item['resources']);
+                });
+            }
+            $name = $empire === null ? null : $this->store->load($empire)?->name;
+            $this->news->post($round['round_id'], $empire, $item['event'], $item['params'], $empire === null, $name);
+            $posted++;
+        }
+        return $posted;
+    }
+
+    /** How much of a Hall of Fame measure the state has (see RulesetInterface::honours()). */
+    private function measure(EmpireState $s, string $measure): int
+    {
+        [$kind, $item] = array_pad(explode('.', $measure, 2), 2, '');
+        return match ($kind) {
+            'land' => $s->totalLand(),
+            'population' => $s->population,
+            'military' => array_sum(array_filter($s->units, fn(int $n, string $u): bool =>
+                ($this->ruleset->units()[$u]['role'] ?? 'military') === 'military', ARRAY_FILTER_USE_BOTH)),
+            'resource' => $s->resources[$item] ?? 0,
+            'unit' => $s->units[$item] ?? 0,
+            'building' => $s->buildings[$item] ?? 0,
+            default => 0,
+        };
+    }
+
     public function homePath(): string
     {
         return '/empire';
@@ -121,6 +227,7 @@ final class Game implements FamilyGame, RoundHooks
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
+     * - daily (every ruleset): the ruleset's daily reset, such as a daily prize; once a day.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
      */
     public function schedule(Scheduler $scheduler): void
@@ -148,6 +255,7 @@ final class Game implements FamilyGame, RoundHooks
             $scheduler->register('land_market', fn(int $cycles): string =>
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
         }
+        $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440);
         if ($this->market->enabled()) {
             $scheduler->register('market', fn(int $cycles): string =>
                 'refilled ' . $this->market->refill($cycles, $this->clock->now()) . ' good(s), closed '

@@ -58,6 +58,17 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Transactions: run a piece of work; commit when it returns (passing its result back), roll back and rethrow when it
   throws. Work started while a transaction is open joins it instead: the outermost call decides.
 
+## Rounds
+
+- At most one round is active. An admin starts one with a name and a length in days; with `rounds.auto_start`, the
+  next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
+  number) and lasting `rounds.days`. The first round is always started by hand.
+- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
+  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, and
+  the honours), stored by category; the family clears the round's play data; the round is marked ended and the news
+  says who won. The round's row, results, Hall of Fame and news stay.
+
 ## Scheduler
 
 - Timed tasks are registered by name (lowercase letters, digits and `_`, up to 64), handler and interval in whole

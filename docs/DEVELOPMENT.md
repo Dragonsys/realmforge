@@ -134,7 +134,7 @@ every family shares:
 | Service | What it does |
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
-| `RoundService` | The active round; starting one (from Admin). The family's `RoundHooks` set the round up: `LandService` stocks the land market |
+| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up or early, past rounds, final standings and the Hall of Fame. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
@@ -194,6 +194,8 @@ for a game without them (`corner`, `seventh`):
 | `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
 | `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
+| `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
+| `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
 | `unrest` | `levels`, from best to worst |

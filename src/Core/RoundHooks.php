@@ -4,9 +4,27 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
-/** What a game family does at the fixed points of a round's life. Phase 8 adds the round end and the Hall of Fame. */
+/**
+ * What a game family does at the fixed points of a round's life. Each runs inside the core's transaction, so a round
+ * starts or ends whole or not at all.
+ */
 interface RoundHooks
 {
-    /** Set up a new round's own tables; runs inside the transaction that creates the round. */
+    /** Set up a new round's own tables. */
     public function roundStarted(Database $db, int $roundId, int $now): void;
+
+    /**
+     * Every subject's final place, best first; the core stores it as the round's archive.
+     * @return list<array{subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>}>
+     */
+    public function finalStandings(Database $db, int $roundId): array;
+
+    /**
+     * The round's honours, by category (empire, alliance, honour.<key>, ...), each category best first.
+     * @return list<array{category:string, name:string, player:?string, value:int, details:array<string,mixed>}>
+     */
+    public function hallOfFame(Database $db, int $roundId): array;
+
+    /** Clear the round's play data once its results are stored. */
+    public function roundPurge(Database $db, int $roundId): void;
 }

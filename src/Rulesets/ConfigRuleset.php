@@ -536,8 +536,26 @@ class ConfigRuleset implements RulesetInterface
         return (int)round($score);
     }
 
+    /**
+     * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
+     */
     public function dailyReset(array $scores): array
     {
-        return [];
+        $prize = $this->config['daily_prize'] ?? null;
+        if ($prize === null || $scores === []) {
+            return [];
+        }
+        uksort($scores, static fn(int $a, int $b): int => [$scores[$b], $a] <=> [$scores[$a], $b]);
+        $out = [];
+        foreach (array_slice(array_keys($scores), 0, (int)($prize['top'] ?? 1)) as $i => $empire) {
+            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
+                'resources' => array_map('intval', $prize['resources'])];
+        }
+        return $out;
+    }
+
+    public function honours(): array
+    {
+        return array_map('strval', $this->config['honours'] ?? []);
     }
 }
