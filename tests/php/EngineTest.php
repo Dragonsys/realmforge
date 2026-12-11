@@ -306,7 +306,7 @@ final class EngineTest extends DbTestCase
     {
         $e = $this->newEmpire();
         $scheduler = GameSchedule::build($this->db(), static::$config, $this->game);
-        $this->assertSame(['housekeeping', 'turns', 'orders', 'attacks', 'ops', 'land_market'], $scheduler->taskNames());
+        $this->assertSame(['housekeeping', 'turns', 'orders', 'attacks', 'ops', 'land_market', 'market'], $scheduler->taskNames());
         $result = $scheduler->forceRun('turns');
         $this->assertSame('success', $result['status'], json_encode($result));
         $this->assertSame(51, $this->reload($e)->turns);

@@ -123,6 +123,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     rankings by total score.
   - **Messages** between players (core): inbox, sent, read marks, deletion per side, unread count, hourly limit.
   - New tables `treaties`, `wars`, `aid_log`, `alliances`, `alliance_members`, `alliance_invites` and `messages`.
+- Phase 7 part 2, markets ([#24](https://github.com/Dragonsys/realmforge/issues/24)):
+  - **World market** from the ruleset's `market`: a stock per good and round, refilled hourly; prices rise as the
+    stock falls and, optionally, with the buyer's own holdings; selling pays a share of the price.
+  - **Player market**: listings held away from the seller, bought in parts, with a fee, cancelling and expiry.
+  - **Trade deals**: goods for goods between two empires, held back until accepted, declined, withdrawn or expired.
+  - A `market` task every hour refills stock and closes expired listings and deals.
+  - New tables `world_market`, `market_orders` and `trade_deals`.
 
 ### Changed
 

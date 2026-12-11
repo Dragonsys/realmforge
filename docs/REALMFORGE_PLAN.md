@@ -1,8 +1,8 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-6, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
-audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic); phase 7
-(diplomacy and markets) is under way: diplomacy, alliances and messages are built, and the markets are next.
+Status: phases 1-7, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
+audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
+markets); next is phase 8 (rounds and admin).
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -61,6 +61,7 @@ src/Engine/        Engine services (ruleset-agnostic)
   EspionageService spy operations from the ruleset's op list
   DiplomacyService alliances, treaties, aid
   MarketService    player and world market
+  TradeService     trade deals between two empires
   NewsService, MessageService, RoundService, HallOfFameService, ProtectionService
 src/Rulesets/
   RulesetInterface the contract each game implements; ConfigRuleset runs one from config, RulesetSchema checks it
@@ -186,8 +187,12 @@ ruleset needs it most.
 | `land_market` | The shared land market's stock per round |
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
 | `spy_ops` | Same for espionage |
-| `alliances`, `alliance_members`, `treaties` | Diplomacy |
-| `market_orders` | Player market |
+| `empire_effects` | Timed effects of spells and ops |
+| `treaties`, `wars`, `aid_log` | Diplomacy |
+| `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
+| `world_market` | The world market's stock per good and round |
+| `market_orders` | Player market listings |
+| `trade_deals` | Goods-for-goods offers between two empires |
 | `messages` | Communication |
 | `news` | The public feed and each empire's own news, as language keys with parameters |
 | `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
@@ -266,6 +271,15 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   `diplomacy.aid_turns`, with a daily cap and a share of what the sender holds. Alliance groups (a name, a tag, a
   leader, invitations, `diplomacy.alliance_size`) rule out attacks and ops between members and are ranked by their
   members' total score; the alliance chat comes with the pages. Player messages are a core service.
+- **Markets, as built in phase 7, part 2** (decided 2026-12-10): three ways to trade, none costing turns.
+  - The *world market* (the ruleset's `market`) buys and sells goods from a stock per round, refilled hourly. A unit
+    costs `price` x (1 + `scarcity` x the share of `max_stock` missing) x (1 + `holdings` x the buyer's own amount
+    over `max_stock`), priced at the middle of a purchase, so buying in one go costs about what buying one at a time
+    would. `holdings` is solar's food rule. Selling pays `sell_share` of the scarcity price.
+  - The *player market* (the ruleset's `trade`) holds listed goods away from the seller until sold, cancelled or
+    expired (`listing_hours`); buyers take any part, and the seller pays a `fee`.
+  - *Trade deals* offer goods for goods to one empire, held back until accepted, declined, withdrawn or expired
+    (`deal_hours`).
 - **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
 - **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.

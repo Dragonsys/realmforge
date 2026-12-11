@@ -86,6 +86,21 @@ interface RulesetInterface
      */
     public function diplomacy(): array;
 
+    /**
+     * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
+     * stock), stock, max_stock, refill_per_day, scarcity (how much dearer at empty stock: price x (1 + scarcity)),
+     * holdings (how much the buyer's own holdings raise its price), sell_share (the share of the price paid when an
+     * empire sells; 0: buying only). Empty: no world market.
+     * @return array<string,array{price:float, stock:int, max_stock:int, refill_per_day:int, scarcity:float, holdings:float, sell_share:float}>
+     */
+    public function worldMarket(): array;
+
+    /**
+     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither.
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}|null
+     */
+    public function trade(): ?array;
+
     /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
     public function autoAction(EmpireState $state): ?string;
 

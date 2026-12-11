@@ -12,6 +12,7 @@ use RealmForge\Core\Messages;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
+use RealmForge\Core\RoundHooks;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Router;
 use RealmForge\Core\Scheduler;
@@ -24,7 +25,7 @@ use RealmForge\Rulesets\TurnModel;
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
  * tasks and, later, the JSON API.
  */
-final class Game implements FamilyGame
+final class Game implements FamilyGame, RoundHooks
 {
     public readonly EmpireStore $store;
     public readonly NewsService $news;
@@ -42,6 +43,8 @@ final class Game implements FamilyGame
     public readonly AllianceService $alliances;
     public readonly DiplomacyService $diplomacy;
     public readonly Messages $messages;
+    public readonly MarketService $market;
+    public readonly TradeService $trade;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -72,7 +75,16 @@ final class Game implements FamilyGame
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
             $this->turns, $this->protection, $this->news, $clock);
-        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->land);
+        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
+        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
+        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this);
+    }
+
+    /** A new round: the land market's and the world market's opening stock. */
+    public function roundStarted(Database $db, int $roundId, int $now): void
+    {
+        $this->land->roundStarted($db, $roundId, $now);
+        $this->market->roundStarted($db, $roundId, $now);
     }
 
     public function players(): Players
@@ -109,6 +121,7 @@ final class Game implements FamilyGame
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
+     * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
      */
     public function schedule(Scheduler $scheduler): void
     {
@@ -134,6 +147,11 @@ final class Game implements FamilyGame
         if ($this->land->enabled()) {
             $scheduler->register('land_market', fn(int $cycles): string =>
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
+        }
+        if ($this->market->enabled()) {
+            $scheduler->register('market', fn(int $cycles): string =>
+                'refilled ' . $this->market->refill($cycles, $this->clock->now()) . ' good(s), closed '
+                . $this->market->expire() . ' listing(s) and ' . $this->trade->expire() . ' deal(s)', 60);
         }
     }
 

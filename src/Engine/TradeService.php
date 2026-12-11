@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+use RealmForge\Core\Clock;
+use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\NewsService;
+use RealmForge\Rulesets\RulesetInterface;
+
+/**
+ * Trade deals (the ruleset's `trade`): one empire offers another some resources for others. What the proposer gives
+ * leaves it at once; the other side accepts (paying what is asked and receiving the goods), declines, or lets it run
+ * out after deal_hours, and the proposer may withdraw it. Declined, withdrawn and expired deals give the goods back.
+ * An empire may have max_deals offers open. Deals cost no turns and no fee.
+ */
+final class TradeService
+{
+    /** Most expired deals one run closes; the rest wait for the next run. */
+    public const BATCH = 200;
+
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private EmpireStore $store,
+        private EmpireService $empires,
+        private NewsService $news,
+        private Clock $clock,
+    ) {}
+
+    /**
+     * Offer goods for goods.
+     * @param array<string,mixed> $gives
+     * @param array<string,mixed> $wants
+     * @return int the deal's id
+     * @throws GameError no_trade, self_target, no_target, bad_deal, unknown, bad_count, deal_limit, not_enough
+     */
+    public function offer(int $fromId, int $toId, array $gives, array $wants): int
+    {
+        $trade = $this->trade();
+        if ($fromId === $toId) {
+            throw new GameError('self_target');
+        }
+        $gives = $this->goods($gives);
+        $wants = $this->goods($wants);
+        if ($gives === [] || $wants === []) {
+            throw new GameError('bad_deal');
+        }
+        $id = 0;
+        $this->empires->change($fromId, function (Empire $from) use ($toId, $gives, $wants, $trade, &$id): void {
+            $to = $this->store->load($toId);
+            if ($to === null || $to->roundId !== $from->roundId) {
+                throw new GameError('no_target');
+            }
+            $open = (int)$this->db->fetchValue("SELECT COUNT(*) FROM trade_deals WHERE from_id = :f AND status = 'pending'",
+                ['f' => $from->id]);
+            if ($open >= $trade['max_deals']) {
+                throw new GameError('deal_limit', ['max' => $trade['max_deals']]);
+            }
+            $from->state = Costs::pay($from->state, $gives);
+            $now = $this->clock->now();
+            $this->db->execute(
+                "INSERT INTO trade_deals (round_id, from_id, to_id, gives, wants, status, created_at, expires_at)
+                 VALUES (:r, :f, :t, :gives, :wants, 'pending', :now, :until)",
+                ['r' => $from->roundId, 'f' => $from->id, 't' => $to->id, 'now' => $now,
+                    'until' => $now + $trade['deal_hours'] * 3600,
+                    'gives' => (string)json_encode($gives, JSON_THROW_ON_ERROR),
+                    'wants' => (string)json_encode($wants, JSON_THROW_ON_ERROR)]
+            );
+            $id = $this->db->lastInsertId();
+            $this->news->post($to->roundId, $to->id, 'deal_offered', ['empire' => $from->name], false, $to->name);
+        });
+        return $id;
+    }
+
+    /** The other side takes the deal. @throws GameError no_deal, not_enough */
+    public function accept(int $empireId, int $dealId): void
+    {
+        $fromId = $this->proposer($dealId);
+        if ($fromId === $empireId) {
+            throw new GameError('no_deal');
+        }
+        $this->empires->changeBoth($fromId, $empireId, function (Empire $from, Empire $to) use ($dealId): void {
+            $d = $this->lockPending($dealId);
+            if ((int)$d['to_id'] !== $to->id || (int)$d['expires_at'] <= $this->clock->now()) {
+                throw new GameError('no_deal');
+            }
+            $gives = self::decode((string)$d['gives']);
+            $wants = self::decode((string)$d['wants']);
+            $to->state = Costs::receive(Costs::pay($to->state, $wants), $gives);
+            $from->state = Costs::receive($from->state, $wants);
+            $this->closeDeal($dealId, 'accepted');
+            $this->news->post($from->roundId, $from->id, 'deal_accepted', ['empire' => $to->name], false, $from->name);
+        });
+    }
+
+    /** The other side turns the deal down; the goods go back. @throws GameError no_deal */
+    public function decline(int $empireId, int $dealId): void
+    {
+        $this->giveBack($dealId, 'declined', $empireId, 'to_id');
+    }
+
+    /** The proposer takes the deal back. @throws GameError no_deal */
+    public function withdraw(int $empireId, int $dealId): void
+    {
+        $this->giveBack($dealId, 'withdrawn', $empireId, 'from_id');
+    }
+
+    /**
+     * The empire's open deals, both ways, newest first.
+     * @return list<array{deal_id:int, from_id:int, to_id:int, other:string, mine:bool, gives:array<string,int>,
+     *     wants:array<string,int>, expires_at:int}>
+     */
+    public function deals(int $empireId): array
+    {
+        $rows = $this->db->fetchAll(
+            "SELECT d.*, e.name AS other FROM trade_deals d
+             JOIN empires e ON e.empire_id = IF(d.from_id = :me, d.to_id, d.from_id)
+             WHERE (d.from_id = :me2 OR d.to_id = :me3) AND d.status = 'pending' ORDER BY d.deal_id DESC",
+            ['me' => $empireId, 'me2' => $empireId, 'me3' => $empireId]
+        );
+        return array_map(static fn(array $r): array => ['deal_id' => (int)$r['deal_id'], 'from_id' => (int)$r['from_id'],
+            'to_id' => (int)$r['to_id'], 'other' => (string)$r['other'], 'mine' => (int)$r['from_id'] === $empireId,
+            'gives' => self::decode((string)$r['gives']), 'wants' => self::decode((string)$r['wants']),
+            'expires_at' => (int)$r['expires_at']], $rows);
+    }
+
+    /**
+     * Close deals that ran out of time, giving the goods back, each in its own transaction. One failing doesn't stop
+     * the others; the run then reports the failures.
+     * @return int deals closed
+     */
+    public function expire(int $limit = self::BATCH): int
+    {
+        $due = $this->db->fetchAll(
+            "SELECT deal_id FROM trade_deals WHERE status = 'pending' AND expires_at <= :now
+             ORDER BY expires_at, deal_id LIMIT " . max(1, min(1000, $limit)),
+            ['now' => $this->clock->now()]
+        );
+        $done = 0;
+        $failed = [];
+        foreach ($due as $row) {
+            try {
+                $this->giveBack((int)$row['deal_id'], 'expired');
+                $done++;
+            } catch (GameError) {
+                $done++; // closed by someone else meanwhile
+            } catch (\Throwable $ex) {
+                $failed[] = "deal {$row['deal_id']}: {$ex->getMessage()}";
+            }
+        }
+        if ($failed !== []) {
+            throw new \RuntimeException('closed ' . $done . ', failed ' . implode('; ', $failed));
+        }
+        return $done;
+    }
+
+    /**
+     * Close a pending deal and give the proposer its goods back. With $side, only that party may do it.
+     * @throws GameError no_deal
+     */
+    private function giveBack(int $dealId, string $status, ?int $empireId = null, ?string $side = null): void
+    {
+        $this->empires->change($this->proposer($dealId), function (Empire $from) use ($dealId, $status, $empireId, $side): void {
+            $d = $this->lockPending($dealId);
+            if ($side !== null && (int)$d[$side] !== $empireId) {
+                throw new GameError('no_deal');
+            }
+            $from->state = Costs::receive($from->state, self::decode((string)$d['gives']));
+            $this->closeDeal($dealId, $status);
+            if ($status !== 'withdrawn') {
+                $to = $this->store->load((int)$d['to_id']);
+                $this->news->post($from->roundId, $from->id, 'deal_' . $status, ['empire' => $to->name ?? ''], false, $from->name);
+            }
+        });
+    }
+
+    /** @throws GameError no_deal */
+    private function proposer(int $dealId): int
+    {
+        $from = (int)$this->db->fetchValue('SELECT from_id FROM trade_deals WHERE deal_id = :id', ['id' => $dealId]);
+        return $from === 0 ? throw new GameError('no_deal') : $from;
+    }
+
+    /**
+     * @return array<string,mixed>
+     * @throws GameError no_deal
+     */
+    private function lockPending(int $dealId): array
+    {
+        $d = $this->db->fetchOne('SELECT * FROM trade_deals WHERE deal_id = :id FOR UPDATE', ['id' => $dealId]);
+        if ($d === null || $d['status'] !== 'pending') {
+            throw new GameError('no_deal');
+        }
+        return $d;
+    }
+
+    private function closeDeal(int $dealId, string $status): void
+    {
+        $this->db->execute('UPDATE trade_deals SET status = :s, closed_at = :now WHERE deal_id = :id',
+            ['s' => $status, 'now' => $this->clock->now(), 'id' => $dealId]);
+    }
+
+    /**
+     * @param array<string,mixed> $items
+     * @return array<string,int> without the empty ones
+     * @throws GameError unknown, bad_count
+     */
+    private function goods(array $items): array
+    {
+        $out = [];
+        foreach ($items as $key => $count) {
+            $count = is_int($count) ? $count : (is_string($count) && ctype_digit($count) ? (int)$count : -1);
+            if ($count === 0) {
+                continue;
+            }
+            if (!isset($this->ruleset->resources()[$key])) {
+                throw new GameError('unknown', ['item' => (string)$key]);
+            }
+            EmpireService::checkCount($count);
+            $out[(string)$key] = $count;
+        }
+        return $out;
+    }
+
+    /** @return array<string,int> */
+    private static function decode(string $json): array
+    {
+        $out = [];
+        foreach ((array)json_decode($json, true, 4, JSON_THROW_ON_ERROR) as $k => $v) {
+            $out[(string)$k] = (int)$v;
+        }
+        return $out;
+    }
+
+    /**
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}
+     * @throws GameError no_trade
+     */
+    private function trade(): array
+    {
+        return $this->ruleset->trade() ?? throw new GameError('no_trade');
+    }
+}
