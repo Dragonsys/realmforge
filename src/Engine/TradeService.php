@@ -172,7 +172,7 @@ final class TradeService
             $this->closeDeal($dealId, $status);
             if ($status !== 'withdrawn') {
                 $to = $this->store->load((int)$d['to_id']);
-                $this->news->post($from->roundId, $from->id, 'deal_' . $status, ['empire' => $to?->name ?? ''], false, $from->name);
+                $this->news->post($from->roundId, $from->id, 'deal_' . $status, ['empire' => $to->name ?? ''], false, $from->name);
             }
         });
     }

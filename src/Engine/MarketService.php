@@ -36,7 +36,6 @@ final class MarketService
     public function __construct(
         private Database $db,
         private RulesetInterface $ruleset,
-        private EmpireStore $store,
         private EmpireService $empires,
         private NewsService $news,
         private Clock $clock,

@@ -75,7 +75,7 @@ final class Game implements FamilyGame, RoundHooks
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
             $this->turns, $this->protection, $this->news, $clock);
-        $this->market = new MarketService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
+        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this);
     }
