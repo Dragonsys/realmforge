@@ -1,0 +1,510 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Core;
+
+/**
+ * The modules in modules/<name>/ (docs/MODULES.md): reading and checking their manifests, installing (after checking
+ * every file against the SHA-256 list of a tested version, unless modules.verify is off), switching them on and off,
+ * removing them, their settings and players' preferences, and loading the switched-on ones into a game.
+ *
+ * A module's migrations (modules/<name>/migrations/*.sql) may only create, change and fill its own tables, named
+ * mod_<name>_...; they are recorded in schema_migrations as module/<name>/<file>.
+ */
+final class Modules
+{
+    /** The module API this core offers; a manifest's "api" must be between 1 and this. */
+    public const API = 1;
+    public const NAME_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/';
+    private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
+
+    private string $dir;
+    private bool $verify;
+    /** @var array<string,array<string,array<string,string>>> name => version => file => sha256 */
+    private array $verified;
+
+    /**
+     * @param array<string,mixed> $config the server settings (modules.dir, modules.verify)
+     * @param array<string,array<string,array<string,string>>>|null $verified the tested versions; null reads
+     *     config/modules.php
+     */
+    public function __construct(
+        private Database $db,
+        private Clock $clock,
+        array $config,
+        private string $family,
+        private string $ruleset,
+        ?array $verified = null,
+    ) {
+        $root = dirname(__DIR__, 2);
+        $dir = (string)($config['modules']['dir'] ?? '');
+        $this->dir = rtrim($dir === '' ? "$root/modules" : $dir, '/\\');
+        $this->verify = (bool)($config['modules']['verify'] ?? true);
+        $this->verified = $verified ?? (is_file("$root/config/modules.php") ? (array)require "$root/config/modules.php" : []);
+    }
+
+    // ------------------------------------------------------------------ reading
+
+    /**
+     * Every module folder, with its manifest (null when it cannot be read), its problems, and whether it is
+     * installed and switched on.
+     * @return list<array{name:string, manifest:?array<string,mixed>, problems:list<string>, installed:?string,
+     *     enabled:bool, verified:bool}>
+     */
+    public function available(): array
+    {
+        $installed = $this->installed();
+        $out = [];
+        foreach (is_dir($this->dir) ? (scandir($this->dir) ?: []) : [] as $name) {
+            if ($name[0] === '.' || !is_dir("$this->dir/$name")) {
+                continue;
+            }
+            [$manifest, $problems] = $this->manifest($name);
+            $out[] = ['name' => $name, 'manifest' => $manifest, 'problems' => $problems,
+                'installed' => $installed[$name]['version'] ?? null, 'enabled' => $installed[$name]['enabled'] ?? false,
+                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === []];
+        }
+        return $out;
+    }
+
+    /**
+     * The installed modules; none before the modules table exists.
+     * @return array<string,array{version:string, enabled:bool}>
+     */
+    public function installed(): array
+    {
+        try {
+            $rows = $this->db->fetchAll('SELECT name, version, enabled FROM modules ORDER BY name');
+        } catch (\PDOException) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string)$r['name']] = ['version' => (string)$r['version'], 'enabled' => (int)$r['enabled'] === 1];
+        }
+        return $out;
+    }
+
+    /**
+     * A module's manifest, checked, and what is wrong with it or with running it on this server.
+     * @return array{0:?array<string,mixed>, 1:list<string>}
+     */
+    public function manifest(string $name): array
+    {
+        if (preg_match(self::NAME_PATTERN, $name) !== 1) {
+            return [null, ['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter']];
+        }
+        $file = "$this->dir/$name/module.json";
+        $m = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
+        if (!is_array($m)) {
+            return [null, ['module.json is missing or is not a JSON object']];
+        }
+        $problems = [];
+        $text = static fn(string $k, int $max): bool => is_string($m[$k] ?? null) && $m[$k] !== '' && mb_strlen($m[$k]) <= $max;
+        if (($m['name'] ?? null) !== $name) {
+            $problems[] = "name must be \"$name\", the folder's name";
+        }
+        foreach (['title' => 64, 'author' => 100, 'license' => 64] as $k => $max) {
+            if (!$text($k, $max)) {
+                $problems[] = "$k must be 1 to $max characters";
+            }
+        }
+        if (!is_string($m['version'] ?? null) || preg_match(self::VERSION_PATTERN, $m['version']) !== 1) {
+            $problems[] = 'version must look like 1.2.3';
+        }
+        if (!is_int($m['api'] ?? null) || $m['api'] < 1 || $m['api'] > self::API) {
+            $problems[] = 'api must be a module API version from 1 to ' . self::API;
+        }
+        if (!is_string($m['class'] ?? null) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $m['class']) !== 1) {
+            $problems[] = 'class must name the module\'s class';
+        } elseif (!is_file("$this->dir/$name/{$m['class']}.php")) {
+            $problems[] = "{$m['class']}.php is missing";
+        }
+        foreach (['families' => $this->family, 'rulesets' => $this->ruleset] as $k => $here) {
+            $list = $m[$k] ?? null;
+            if (!is_array($list) || $list === [] || !array_is_list($list) || array_filter($list, 'is_string') !== $list) {
+                $problems[] = "$k must be a list of names, or [\"*\"] for all";
+            } elseif (!in_array('*', $list, true) && !in_array($here, $list, true)) {
+                $problems[] = "it does not support this server's " . ($k === 'families' ? "family ($here)" : "ruleset ($here)");
+            }
+        }
+        $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? []), ...self::fieldProblems($m, 'settings'),
+            ...self::fieldProblems($m, 'preferences')];
+        return [$problems === [] ? $m : null, $problems];
+    }
+
+    // ------------------------------------------------------------------ installing
+
+    /**
+     * Install a module, or upgrade an installed one to the version in its folder: check it, apply its new
+     * migrations, and record it. A new install starts switched off.
+     * @throws ModuleError
+     */
+    public function install(string $name): string
+    {
+        [$manifest, $problems] = $this->manifest($name);
+        if ($manifest === null) {
+            throw new ModuleError("$name cannot be installed: " . implode('; ', $problems) . '.');
+        }
+        $version = (string)$manifest['version'];
+        $this->checkFiles($name, $version);
+        $this->migrate($name);
+        $this->db->execute(
+            'INSERT INTO modules (name, version, enabled, installed_at) VALUES (:n, :v, 0, :now)
+             ON DUPLICATE KEY UPDATE version = :v2',
+            ['n' => $name, 'v' => $version, 'now' => $this->clock->now(), 'v2' => $version]
+        );
+        return $version;
+    }
+
+    /** @throws ModuleError */
+    public function enable(string $name): void
+    {
+        $installed = $this->installed()[$name] ?? throw new ModuleError("$name is not installed.");
+        [$manifest, $problems] = $this->manifest($name);
+        if ($manifest === null) {
+            throw new ModuleError("$name cannot be switched on: " . implode('; ', $problems) . '.');
+        }
+        if ($manifest['version'] !== $installed['version']) {
+            throw new ModuleError("$name's files are version {$manifest['version']} but {$installed['version']} is installed: install it again to upgrade.");
+        }
+        $this->checkFiles($name, $installed['version']);
+        $this->db->execute('UPDATE modules SET enabled = 1 WHERE name = :n', ['n' => $name]);
+    }
+
+    public function disable(string $name): void
+    {
+        $this->db->execute('UPDATE modules SET enabled = 0 WHERE name = :n', ['n' => $name]);
+    }
+
+    /**
+     * Remove a module: its record, settings and preferences go. With $keepData its tables stay (and installing it
+     * again finds them); otherwise they are dropped.
+     */
+    public function uninstall(string $name, bool $keepData): void
+    {
+        if (preg_match(self::NAME_PATTERN, $name) !== 1) {
+            return;
+        }
+        $this->db->execute('DELETE FROM modules WHERE name = :n', ['n' => $name]);
+        if ($keepData) {
+            return;
+        }
+        $tables = $this->db->fetchAll(
+            "SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE :p",
+            ['p' => 'mod\\_' . str_replace('_', '\\_', $name) . '\\_%']
+        );
+        $pdo = $this->db->connection();
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            foreach ($tables as $t) {
+                $pdo->exec('DROP TABLE IF EXISTS `' . str_replace('`', '``', (string)$t['t']) . '`');
+            }
+        } finally {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        }
+        $this->db->execute('DELETE FROM schema_migrations WHERE name LIKE :p',
+            ['p' => 'module/' . str_replace('_', '\\_', $name) . '/%']);
+    }
+
+    /**
+     * What is wrong with a module's files against the tested version's SHA-256 list (none when they match).
+     * @return list<string>
+     */
+    public function fileProblems(string $name, string $version): array
+    {
+        $expected = $this->verified[$name][$version] ?? null;
+        if ($expected === null) {
+            return ["$name $version is not on the list of tested modules (config/modules.php)"];
+        }
+        $actual = self::hashes("$this->dir/$name");
+        $problems = [];
+        foreach ($expected as $file => $sum) {
+            if (!isset($actual[$file])) {
+                $problems[] = "$file is missing";
+            } elseif (!hash_equals($sum, $actual[$file])) {
+                $problems[] = "$file has been changed";
+            }
+        }
+        foreach (array_diff_key($actual, $expected) as $file => $_) {
+            $problems[] = "$file is not part of the tested version";
+        }
+        return $problems;
+    }
+
+    /**
+     * Every file in a folder and its SHA-256, by path inside the folder (scripts/module_hashes.php prints this).
+     * @return array<string,string>
+     */
+    public static function hashes(string $dir): array
+    {
+        $out = [];
+        if (!is_dir($dir)) {
+            return $out;
+        }
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file instanceof \SplFileInfo && $file->isFile()) {
+                $path = str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
+                $out[$path] = (string)hash_file('sha256', $file->getPathname());
+            }
+        }
+        ksort($out);
+        return $out;
+    }
+
+    // ------------------------------------------------------------------ settings and preferences
+
+    /** A module's settings: stored values over the manifest's defaults. @return array<string,bool|int|string> */
+    public function settings(string $name): array
+    {
+        return $this->values($name, 'settings', 'SELECT name, value FROM module_settings WHERE module = :m', ['m' => $name]);
+    }
+
+    /**
+     * Store a module's settings from a form; nothing is stored unless every value is good.
+     * @param array<string,mixed> $input @return array<string,string> problems by setting
+     */
+    public function saveSettings(string $name, array $input): array
+    {
+        return $this->save($name, 'settings', $input, function (Database $db, string $key, string $json) use ($name): void {
+            $db->execute('INSERT INTO module_settings (module, name, value) VALUES (:m, :k, :v) ON DUPLICATE KEY UPDATE value = :v2',
+                ['m' => $name, 'k' => $key, 'v' => $json, 'v2' => $json]);
+        });
+    }
+
+    /** A player's preferences for a module, over the manifest's defaults. @return array<string,bool|int|string> */
+    public function preferences(string $name, int $userId): array
+    {
+        return $this->values($name, 'preferences', 'SELECT name, value FROM module_preferences WHERE module = :m AND user_id = :u',
+            ['m' => $name, 'u' => $userId]);
+    }
+
+    /** @param array<string,mixed> $input @return array<string,string> problems by preference */
+    public function savePreferences(string $name, int $userId, array $input): array
+    {
+        return $this->save($name, 'preferences', $input, function (Database $db, string $key, string $json) use ($name, $userId): void {
+            $db->execute('INSERT INTO module_preferences (module, user_id, name, value) VALUES (:m, :u, :k, :v)
+                          ON DUPLICATE KEY UPDATE value = :v2',
+                ['m' => $name, 'u' => $userId, 'k' => $key, 'v' => $json, 'v2' => $json]);
+        });
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    /**
+     * Load every switched-on module into the game: build its class and add its hook handlers. A module whose files no
+     * longer load is logged and left out.
+     * @return array<string,Module> the loaded modules by name
+     */
+    public function boot(FamilyGame $game): array
+    {
+        $loaded = [];
+        foreach ($this->installed() as $name => $row) {
+            if (!$row['enabled']) {
+                continue;
+            }
+            try {
+                $loaded[$name] = $this->load($name, $row['version'], $game);
+            } catch (\Throwable $e) {
+                error_log("RealmForge: module $name is not loaded: " . $e->getMessage());
+            }
+        }
+        return $loaded;
+    }
+
+    /**
+     * Add the loaded modules' pages, each under /m/<name>/.
+     * @param array<string,Module> $loaded
+     */
+    public static function routes(array $loaded, Router $router, Web $web): void
+    {
+        foreach ($loaded as $name => $module) {
+            $views = dirname((string)(new \ReflectionClass($module))->getFileName()) . '/views';
+            $module->routes(new ModuleRoutes($router, $name), new Web($web->view->withDir($views), $web->csrf,
+                $web->session, $web->lang, $web->players, $web->config));
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private function load(string $name, string $version, FamilyGame $game): Module
+    {
+        [$manifest, $problems] = $this->manifest($name);
+        if ($manifest === null) {
+            throw new ModuleError(implode('; ', $problems));
+        }
+        if ($manifest['version'] !== $version) {
+            throw new ModuleError("its files are version {$manifest['version']}, but $version is installed");
+        }
+        foreach ($manifest['hooks'] ?? [] as $h) {
+            if (!isset($game->hooks()->points()[$h['hook']])) {
+                throw new ModuleError("this game has no hook point {$h['hook']}");
+            }
+        }
+        require_once "$this->dir/$name/{$manifest['class']}.php";
+        $class = 'RealmForge\\Modules\\' . str_replace('_', '', ucwords($name, '_')) . '\\' . $manifest['class'];
+        if (!is_a($class, Module::class, true)) {
+            throw new ModuleError("$class is not a Module");
+        }
+        $module = new $class(new ModuleContext($name, $manifest, $this->db, $this->clock, $game, $this));
+        foreach ($manifest['hooks'] ?? [] as $h) {
+            $handler = [$module, $h['method']];
+            if (!is_callable($handler)) {
+                throw new ModuleError("$class has no public method {$h['method']}");
+            }
+            $game->hooks()->add($h['hook'], $handler, (int)($h['priority'] ?? 10), $name);
+        }
+        return $module;
+    }
+
+    /** @throws ModuleError when the files do not match the tested version (and the check is on) */
+    private function checkFiles(string $name, string $version): void
+    {
+        if (!$this->verify) {
+            return;
+        }
+        $problems = $this->fileProblems($name, $version);
+        if ($problems !== []) {
+            throw new ModuleError("$name's files do not match a tested version: " . implode('; ', $problems) . '.');
+        }
+    }
+
+    /** Apply the module's migrations not yet applied, each checked first. @throws ModuleError */
+    private function migrate(string $name): void
+    {
+        $files = glob("$this->dir/$name/migrations/*.sql") ?: [];
+        sort($files);
+        foreach ($files as $file) {
+            $key = "module/$name/" . basename($file, '.sql');
+            if ($this->db->fetchValue('SELECT 1 FROM schema_migrations WHERE name = :n', ['n' => $key]) !== null) {
+                continue;
+            }
+            $statements = \RealmForge\Services\Migrator::statements((string)file_get_contents($file));
+            foreach ($statements as $sql) {
+                $problem = self::statementProblem($name, $sql);
+                if ($problem !== null) {
+                    throw new ModuleError(basename($file) . ": $problem");
+                }
+            }
+            foreach ($statements as $sql) {
+                $this->db->connection()->exec($sql);
+            }
+            $this->db->execute('INSERT INTO schema_migrations (name, checksum, applied_at) VALUES (:n, :c, UTC_TIMESTAMP())',
+                ['n' => $key, 'c' => (string)sha1_file($file)]);
+        }
+    }
+
+    /** Why a module's migration statement is not allowed, or null: it may only touch the module's own tables. */
+    public static function statementProblem(string $name, string $sql): ?string
+    {
+        $prefix = "mod_{$name}_";
+        $ok = preg_match('/^\s*(CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|'
+            . 'CREATE\s+(?:UNIQUE\s+)?INDEX\s+`?\w+`?\s+ON|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?(\w+)`?\s*(.?)/is', $sql, $m);
+        if ($ok !== 1) {
+            return 'a module migration may only create, change, fill or drop its own tables';
+        }
+        if (!str_starts_with(strtolower($m[2]), $prefix) || $m[3] === ',') {
+            return "it touches {$m[2]}, but a module's tables are named {$prefix}...";
+        }
+        if (preg_match('/^\s*ALTER\b/i', $sql) === 1 && preg_match('/\bRENAME\b/i', $sql) === 1) {
+            return 'a module migration may not rename tables';
+        }
+        return null;
+    }
+
+    /** @return list<string> */
+    private function hookProblems(mixed $hooks): array
+    {
+        if (!is_array($hooks) || !array_is_list($hooks)) {
+            return ['hooks must be a list of {"hook", "method", "priority"}'];
+        }
+        $problems = [];
+        foreach ($hooks as $i => $h) {
+            if (!is_array($h) || !is_string($h['hook'] ?? null) || preg_match('/^[a-z_]+\.[a-z_]+$/', $h['hook']) !== 1
+                || !is_string($h['method'] ?? null) || preg_match('/^[a-z][A-Za-z0-9]{0,63}$/', $h['method']) !== 1
+                || (isset($h['priority']) && !is_int($h['priority']))) {
+                $problems[] = "hooks[$i] needs a hook point, a method name and maybe a whole-number priority";
+            }
+        }
+        return $problems;
+    }
+
+    /** @param array<string,mixed> $m @return list<string> */
+    private static function fieldProblems(array $m, string $section): array
+    {
+        $fields = $m[$section] ?? [];
+        if (!is_array($fields) || ($fields !== [] && array_is_list($fields))) {
+            return ["$section must be an object of fields"];
+        }
+        $problems = [];
+        foreach ($fields as $key => $f) {
+            $type = is_array($f) ? ($f['type'] ?? null) : null;
+            $min = (int)($f['min'] ?? 0);
+            $max = (int)($f['max'] ?? ($type === 'int' ? PHP_INT_MAX : 255));
+            if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', (string)$key) !== 1 || !in_array($type, Field::TYPES, true)
+                || !is_string($f['label'] ?? null) || !Field::fits($type, $min, $max, $f['default'] ?? null)) {
+                $problems[] = "$section.$key needs a type (bool, int or string), a label and a default that fits";
+            }
+        }
+        return $problems;
+    }
+
+    /** @return array<string,array{0:string, 1:int, 2:int, 3:mixed}> key => [type, min, max, default] */
+    private function fields(string $name, string $section): array
+    {
+        [$manifest] = $this->manifest($name);
+        $out = [];
+        foreach ((array)($manifest[$section] ?? []) as $key => $f) {
+            $out[$key] = [(string)$f['type'], (int)($f['min'] ?? 0), (int)($f['max'] ?? ($f['type'] === 'int' ? PHP_INT_MAX : 255)),
+                $f['default']];
+        }
+        return $out;
+    }
+
+    /** @return array<string,bool|int|string> */
+    private function values(string $name, string $section, string $sql, array $params): array
+    {
+        $fields = $this->fields($name, $section);
+        $values = array_map(static fn(array $f): mixed => $f[3], $fields);
+        try {
+            foreach ($this->db->fetchAll($sql, $params) as $r) {
+                $key = (string)$r['name'];
+                $value = json_decode((string)$r['value'], true);
+                if (isset($fields[$key]) && Field::fits($fields[$key][0], $fields[$key][1], $fields[$key][2], $value)) {
+                    $values[$key] = $value;
+                }
+            }
+        } catch (\PDOException) {
+            // before the modules migration: the defaults
+        }
+        return $values;
+    }
+
+    /** @param array<string,mixed> $input @return array<string,string> */
+    private function save(string $name, string $section, array $input, callable $store): array
+    {
+        if (!isset($this->installed()[$name])) {
+            return ['' => "$name is not installed"];
+        }
+        $values = [];
+        $problems = [];
+        foreach ($this->fields($name, $section) as $key => [$type, $min, $max]) {
+            [$value, $problem] = Field::parse($type, $min, $max, $input[$key] ?? null);
+            if ($problem !== null) {
+                $problems[$key] = $problem;
+            } else {
+                $values[$key] = $value;
+            }
+        }
+        if ($problems === []) {
+            $this->db->transaction(function (Database $db) use ($values, $store): void {
+                foreach ($values as $key => $value) {
+                    $store($db, $key, (string)json_encode($value));
+                }
+            });
+        }
+        return $problems;
+    }
+}

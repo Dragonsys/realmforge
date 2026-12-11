@@ -8,6 +8,7 @@ use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
@@ -45,6 +46,7 @@ final class Game implements FamilyGame, RoundHooks
     public readonly Messages $messages;
     public readonly MarketService $market;
     public readonly TradeService $trade;
+    public readonly Hooks $hooks;
     private int $hallOfFameSize;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
@@ -55,15 +57,17 @@ final class Game implements FamilyGame, RoundHooks
         public readonly Clock $clock = new Clock(),
         ?Random $random = null,
     ) {
+        $this->hooks = new Hooks();
+        $this->hooks->declare(self::HOOKS);
         $this->store = new EmpireStore($db, $clock, $ruleset);
-        $this->news = new NewsService($db, $clock);
+        $this->news = new NewsService($db, $clock, $this->hooks);
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->protection = new Protection($ruleset, $clock);
-        $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock);
+        $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
-        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock);
+        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
@@ -71,14 +75,15 @@ final class Game implements FamilyGame, RoundHooks
             $this->news, $clock);
         $random ??= new SystemRandom();
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
-            $this->news, $clock, $random, $this->diplomacy);
+            $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
             $this->turns, $this->protection, $this->news, $clock);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
-        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []));
+        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
+            $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
     }
 
@@ -87,6 +92,20 @@ final class Game implements FamilyGame, RoundHooks
     {
         $this->land->roundStarted($db, $roundId, $now);
         $this->market->roundStarted($db, $roundId, $now);
+    }
+
+    /**
+     * The empire family's hook points, besides the core's (Hooks::CORE). All listen.
+     */
+    public const HOOKS = [
+        'empire.founded' => 'listen',          // {round_id, empire_id, user_id, name}
+        'empire.turns_spent' => 'listen',      // {empire_id, action, turns, events}
+        'empire.attack_resolved' => 'listen',  // {attack_id, attacker_id, defender_id, type, won, report}
+    ];
+
+    public function hooks(): Hooks
+    {
+        return $this->hooks;
     }
 
     public function players(): Players

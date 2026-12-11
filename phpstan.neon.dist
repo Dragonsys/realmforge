@@ -8,8 +8,10 @@ parameters:
         - scripts
         - public
         - config
+        - modules
     excludePaths:
         - public/assets
         - src/Views   # templates: their variables come from the controller that renders them
+        - modules/*/views
     bootstrapFiles:
         - src/autoload.php

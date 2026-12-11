@@ -3,7 +3,7 @@
  * @var array $editable @var array $values @var array $stored @var array $problems @var \RealmForge\Core\Csrf $csrf
  */
 include __DIR__ . '/nav.php';
-$sections = ['rounds' => 'Rounds', 'messages' => 'Messages', 'scheduler' => 'Scheduler', 'backups' => 'Backups', 'api' => 'JSON API'];
+$sections = ['rounds' => 'Rounds', 'messages' => 'Messages', 'scheduler' => 'Scheduler', 'backups' => 'Backups', 'modules' => 'Modules', 'api' => 'JSON API'];
 ?>
 <h1>Settings</h1>
 <?php if ($problems !== []): ?>

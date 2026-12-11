@@ -23,6 +23,7 @@ realmforge/
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
+│   ├── modules.php        # the tested module versions: every file's SHA-256
 │   ├── local.php          # this server's settings, written by the installer; not in git
 │   └── rulesets/          # one file per game: every game number lives there
 ├── database/migrations/
@@ -33,14 +34,16 @@ realmforge/
 ├── lang/
 │   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
 │   └── <ruleset>/en.php   # a game's own wording and item names, overriding the engine's
+├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
-├── scripts/               # migrate.php, set_admin_password.php
+├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
-│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError
+│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
+│   │                      #   Modules, Module, ModuleContext
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire), Admin
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the

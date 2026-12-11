@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Random;
 use RealmForge\Rulesets\RulesetInterface;
@@ -42,6 +43,7 @@ final class CombatService
         private Clock $clock,
         private Random $random,
         private ?DiplomacyService $diplomacy = null,
+        private ?Hooks $hooks = null,
     ) {}
 
     public function enabled(): bool
@@ -365,6 +367,8 @@ final class CombatService
             'taken' => $taken], false, $a->name);
         $this->news->post($d->roundId, $d->id, 'attacked', ['attacker' => $a->name, 'type' => $type,
             'held' => (int)!$battle['won'], 'lost' => array_sum($battle['defender_losses']), 'taken' => $taken], false, $d->name);
+        $this->hooks?->fire('empire.attack_resolved', ['attack_id' => $attackId, 'attacker_id' => $a->id, 'defender_id' => $d->id,
+            'type' => $type, 'won' => (bool)$battle['won'], 'report' => $report]);
         return $report;
     }
 

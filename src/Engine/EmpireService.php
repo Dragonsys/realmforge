@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
@@ -26,6 +27,7 @@ final class EmpireService
         private EmpireStore $store,
         private NewsService $news,
         private Clock $clock,
+        private ?Hooks $hooks = null,
     ) {}
 
     /**
@@ -67,6 +69,8 @@ final class EmpireService
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
                 $tickedAt, $worldDay);
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
+            $this->hooks?->fire('empire.founded', ['round_id' => $roundId, 'empire_id' => $empire->id, 'user_id' => $userId,
+                'name' => $name]);
             return $empire;
         });
     }

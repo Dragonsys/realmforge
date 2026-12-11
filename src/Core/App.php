@@ -9,7 +9,9 @@ use RealmForge\Controllers\AdminToolsController;
 use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\HomeController;
+use RealmForge\Controllers\ModulesController;
 use RealmForge\Controllers\PlayerController;
+use RealmForge\Controllers\PreferencesController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
 
@@ -54,6 +56,8 @@ final class App
         $clock = new Clock();
         $this->config = (new Settings($db, $clock))->apply($this->config);
         $game = $family->start($db, $ruleset, $this->config);
+        $modules = GameFamilies::modules($db, $this->config, $ruleset, $family, $clock);
+        $loaded = $game === null ? [] : $modules->boot($game);
         $scheduler = GameSchedule::build($db, $this->config, $game);
         if ($path === '/webcron.php' || $path === '/cron') {
             header('Content-Type: text/plain; charset=utf-8');
@@ -92,6 +96,9 @@ final class App
             'gameOpen' => $game !== null,
             'announcements' => (new Announcements($db, $clock))->active(),
         ], $family->viewDir($ruleset['key']));
+        $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
+            ['player' => $playerAuth->player()])));
+        $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
         $home = new HomeController($view, $game);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
@@ -103,7 +110,7 @@ final class App
         $router->get('/', [$home, 'index']);
         if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
-                $game->homePath());
+                $game->homePath(), $game->hooks());
             $router->get('/rankings', [$home, 'rankings']);
             $router->get('/news', [$home, 'news']);
             $router->get('/hall-of-fame', [$home, 'hallOfFame']);
@@ -117,7 +124,12 @@ final class App
             $router->get('/login', [$players, 'loginForm']);
             $router->post('/login', [$players, 'login']);
             $router->post('/logout', [$players, 'logout']);
-            $game->routes($router, new Web($view, $csrf, $session, $lang, $playerAuth, $this->config));
+            $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
+            $game->routes($router, $web);
+            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session);
+            $router->get('/account/preferences', [$prefs, 'index']);
+            $router->post('/account/preferences/{name}', [$prefs, 'save']);
+            Modules::routes($loaded, $router, $web);
         }
         $router->get('/admin/login', [$admin, 'loginForm']);
         $router->post('/admin/login', [$admin, 'login']);
@@ -139,11 +151,34 @@ final class App
         $router->post('/admin/backups', [$tools, 'startBackup']);
         $router->get('/admin/backups/{name}', [$tools, 'download']);
         $router->post('/admin/backups/{name}/delete', [$tools, 'deleteBackup']);
+        $mods = new ModulesController($view, $auth, $csrf, $session, $modules);
+        $router->get('/admin/modules', [$mods, 'index']);
+        $router->post('/admin/modules/{name}/install', [$mods, 'install']);
+        $router->post('/admin/modules/{name}/enable', [$mods, 'enable']);
+        $router->post('/admin/modules/{name}/disable', [$mods, 'disable']);
+        $router->post('/admin/modules/{name}/uninstall', [$mods, 'uninstall']);
+        $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
+        $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
 
         $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
             'title' => $status === 405 ? 'Not allowed' : 'Not found',
             'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
         ]));
+    }
+
+    /**
+     * The links a filter returned, kept only when they are [local path, label] pairs.
+     * @return list<array{0:string,1:string}>
+     */
+    private static function links(mixed $links): array
+    {
+        $out = [];
+        foreach (is_array($links) ? $links : [] as $l) {
+            if (is_array($l) && is_string($l[0] ?? null) && is_string($l[1] ?? null) && preg_match('#^/[^/\\\\]#', $l[0]) === 1) {
+                $out[] = [$l[0], $l[1]];
+            }
+        }
+        return $out;
     }
 
     /** The JSON API (ApiController); there is none while the ruleset is not a whole game. */

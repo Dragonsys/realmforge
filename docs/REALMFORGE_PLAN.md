@@ -1,9 +1,8 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-7, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
+Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets); phase 8 (rounds and admin) is under way: the round lifecycle, the admin panel and the JSON API are built,
-and the module system is next.
+markets, rounds and admin with the module system): the engine is complete. Phase 9, the `barren` ruleset, is next.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -176,6 +175,15 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
 
 The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrm`
 ruleset needs it most.
+
+**As built in phase 8, part 3** (decided 2026-12-11): the manifest is `module.json`; hooks are listed in it by point,
+method and priority, and a handler that throws is logged and skipped. A module migration may only create, change,
+fill or drop `mod_<name>_` tables, and is checked before any statement runs. The tested-version list is
+`config/modules.php` (file => SHA-256, printed by `scripts/module_hashes.php`); `modules.verify` turns the check off.
+A new install starts switched off, and a module whose files are a newer version than the one installed is not loaded
+until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
+`empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
+[MODULES.md](MODULES.md).
 
 ## Shared data model
 
