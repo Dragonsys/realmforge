@@ -41,7 +41,7 @@ final class Rulesets
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
     private const RANGE_PATTERN = '/^\^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/';
 
-    /** @var array<string,array{0:?array<string,mixed>,1:list<string>}> folder => [config, problems], per folder */
+    /** @var array<string,array<string,array{0:?array<string,mixed>,1:list<string>}>> root => folder => [config, problems] */
     private static array $cache = [];
 
     /** The folder holding the packages. */
