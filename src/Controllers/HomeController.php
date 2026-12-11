@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Rulesets;
 use RealmForge\Core\View;
 
 /** The public pages: the front page, the rankings, the news feed, and the Hall of Fame of past rounds. */
@@ -40,7 +41,8 @@ class HomeController
         $latest = $past[0] ?? null;
         return $this->view->render('hall_of_fame', [
             'title' => 'Hall of Fame',
-            'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null], $past),
+            'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null,
+                'ruleset_name' => Rulesets::name($r['ruleset'])], $past),
             'latest' => $latest,
             'fame' => $latest === null ? [] : ($this->game?->rounds()->hallOfFame($latest['round_id']) ?? []),
         ]);
@@ -62,7 +64,7 @@ class HomeController
         }
         return $this->view->render('past_round', [
             'title' => $round['name'],
-            'round' => $round,
+            'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
             'fame' => $game->rounds()->hallOfFame($round['round_id']),
             'results' => $game->rounds()->results($round['round_id'], 500),
         ]);

@@ -32,7 +32,8 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
-   The choice of game is permanent for that database.
+   The installer offers every ruleset package in `rulesets/` that can run on this engine (a fresh copy has the
+   `demo` ruleset); the admin panel can switch to another later.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
 5. It signs you in to **`/admin`** and deletes the `public/setup/` folder. If the web server may not delete it, the
@@ -94,7 +95,7 @@ Environment variables override the files:
 | Variable | Setting |
 |----------|---------|
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | The database (when any is set, the installer does not ask for it) |
-| `REALMFORGE_RULESET` | The game this server runs |
+| `REALMFORGE_RULESET` | The game this server runs; it wins over the admin panel's ruleset switch |
 | `ADMIN_PASSWORD_HASH` | bcrypt hash of the admin password |
 | `CRON_KEY` | Key for `/webcron.php` |
 | `APP_DEBUG` | Show error details (never on a public server) |
@@ -127,6 +128,14 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 [API.md](API.md). Each token may make `api.per_minute` calls a minute; `api.enabled` turns the API off. On Apache,
 `public/.htaccess` passes the Authorization header on to PHP; on nginx with PHP-FPM it arrives as it is.
 
+## Rulesets
+
+A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. To add one, copy its package into
+`rulesets/`. The admin panel's **Ruleset** page lists it, and switches the server to it between rounds: the game
+world is recreated, while accounts, messages and past rounds' Hall of Fame stay. Make a backup first. Only versions
+listed in `config/rulesets.php` as tested are accepted, unless `rulesets.verify` is off. Rulesets are trusted PHP:
+install only rulesets you trust.
+
 ## Modules
 
 Modules add features to the game; [MODULES.md](MODULES.md) lists what they can do. Copy a module's folder into
@@ -137,7 +146,7 @@ modules you trust.
 ## Upgrading
 
 1. Back up the database (Admin, **Backups**, **Start a backup now**, then download it).
-2. Replace the code, keeping `config/local.php` and any modules you added to `modules/`.
+2. Replace the code, keeping `config/local.php` and any rulesets and modules you added to `rulesets/` and `modules/`.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 
 ## Command-line tools

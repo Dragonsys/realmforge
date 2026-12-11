@@ -2,9 +2,9 @@
 
 Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets, rounds and admin with the module system). Next is the 0.1.0 engine release (phase 8b): game pages for every
-feature (in progress), rulesets as add-on packages with a playable `demo` ruleset, and switching rulesets from the admin panel. The
-game rulesets follow as add-ons, `barren` first.
+markets, rounds and admin with the module system). Phase 8b, the 0.1.0 engine release, is under way: game pages for
+every feature and rulesets as add-on packages (with the playable `demo` ruleset and the admin's ruleset switch) are
+built; the doc review and the release remain. The game rulesets follow as add-ons, `barren` first.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -77,11 +77,9 @@ config/config.php              server settings (database, cron key, ruleset name
 database/migrations/           core tables, then the family's (empire/)
 lang/engine/en.php             the engine's player-facing text
 modules/<name>/                module add-ons (see Modules)
-rulesets/<key>/                ruleset add-ons, one self-contained package each (planned in phase 8b; today
-                               config/rulesets/<name>.php, src/Rulesets/<Name>/, lang/<ruleset>/ and
-                               database/migrations/<ruleset>/):
-  ruleset.json                 manifest: key, name, version, family, engine version needed, author, license
-  config.php                   all game numbers and text keys
+rulesets/<key>/                ruleset add-ons, one self-contained package each (docs/RULESETS.md):
+  ruleset.json                 manifest: key, name, tagline, version, family, engine range, author, license
+  config.php                   all game numbers
   lang/en.php                  all player-facing text, so each game has its own voice
   views/                       templates that override the engine's
   src/                         the ruleset's own classes (FalconRuleset, EyeService, PlanetEconomyService, ...)
@@ -214,14 +212,16 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   - Kept: player accounts, admin settings, announcements, API tokens, and the Hall of Fame and results of past
     rounds, labelled with their ruleset.
   - Deleted: every round's game data, including the old ruleset's own tables.
+  - Refused while a round is running, so every round ends with its results (decided 2026-12-11).
   - Modules that do not support the new ruleset switch off.
 - **The `demo` ruleset** ships with the engine: the made-up `test` ruleset turned into a real add-on package. A fresh
   install has something to play, and ruleset authors have a working example. The example module `chronicle` ships
   with the engine too. The tests keep using their own copy, `tests/rulesets/test.php`.
-- **The add-ons repository.** The game rulesets (`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) and
-  the extra modules live in one separate repository, each package versioned and released on its own with the
-  engine version it needs. The five identity files in `config/rulesets/` move there; the repository is created when
-  the first game ruleset is built.
+- **The add-ons repository**, [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
+  (`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) and the extra modules live there, each package
+  versioned and released on its own with the engine version it needs. The five identity-only rulesets moved there in
+  phase 8b, each on its own branch until it is built. Ruleset add-ons use a tested-version list like the modules',
+  `config/rulesets.php` (decided 2026-12-11).
 - **Versions.** The engine follows Semantic Versioning; a ruleset's or module's manifest names the engine (or module
   API) version it needs, so a breaking engine change shows up as a refused add-on, not a broken game.
 - **Later, not 0.1.0:** inter-realm play, and running several rulesets or realms on one server at once. Both are
@@ -600,8 +600,6 @@ engine feature; each ruleset sets its own pace.
 - `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
   faster instead.)
 - Order of the four rulesets once the engine is released.
-- The add-ons repository's name, and whether ruleset add-ons use the same tested-version list as modules or one of
-  their own (settled in phase 8b).
 - `seventh` (Seventh Day): build it, and when? It is small and tests rulesets without land or units.
 - `corner` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
 - Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing

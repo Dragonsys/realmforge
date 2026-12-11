@@ -10,7 +10,7 @@ use RealmForge\Engine\TickReport;
 
 /**
  * The contract between the engine and a game. The engine owns storage, time, transactions and every page; a ruleset
- * owns the numbers and the rules. ConfigRuleset implements all of it from config/rulesets/<key>.php, so a ruleset
+ * owns the numbers and the rules. ConfigRuleset implements all of it from rulesets/<key>/config.php, so a ruleset
  * with no special logic needs no PHP; one that has some extends ConfigRuleset and overrides only what differs.
  *
  * Every method here is a pure calculation: no database, no clock, no randomness except through what the engine

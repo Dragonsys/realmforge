@@ -6,7 +6,7 @@ namespace RealmForge\Core;
 
 /**
  * Renders PHP templates. A ruleset can override any template by putting a file with the same name in
- * src/Rulesets/<Name>/Views/; otherwise src/Views/ is used. Templates escape every value with e().
+ * rulesets/<key>/views/; otherwise src/Views/ is used. Templates escape every value with e().
  */
 class View
 {

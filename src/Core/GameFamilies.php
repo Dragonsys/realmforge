@@ -37,7 +37,7 @@ final class GameFamilies
     /** The server's running game, or null while its ruleset is only an identity. */
     public static function start(Database $db, array $config, ?Clock $clock = null): ?FamilyGame
     {
-        $ruleset = Rulesets::load((string)($config['game']['ruleset'] ?? ''));
+        $ruleset = Rulesets::load(Settings::serverRuleset($db, $config));
         $family = self::forRuleset($ruleset);
         $game = $family->start($db, $ruleset, $config, $clock);
         if ($game !== null) {

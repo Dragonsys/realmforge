@@ -1,10 +1,13 @@
 # RealmForge
 
-One PHP engine for four browser empire games in the style of the 1990s BBS door games: build up an empire of land,
-people and armies on a daily budget of turns, spy on your neighbours, form alliances, and fight your way to the top
-of the Hall of Fame before the round ends.
+A PHP engine for browser games in the style of the 1990s BBS door games. Its first family is the empire games: build
+up an empire of land, people and armies on a daily budget of turns, spy on your neighbours, form alliances, and fight
+your way to the top of the Hall of Fame before the round ends.
 
-Each game is a **ruleset** on top of the shared engine, and a server runs one of them:
+RealmForge ships as an engine. Each game is a **ruleset**, an add-on package that runs on it; a server runs one at a
+time and the admin can switch to another between rounds. The engine comes with the `demo` ruleset, Hearthvale, a
+small realm that uses every feature. The game rulesets are released on their own in
+[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
 | Ruleset | Game | Setting |
 |---------|------|---------|
@@ -19,10 +22,11 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** early development. The engine is in place and playable on the made-up test ruleset: accounts, empires,
+**Status:** early development, working toward the 0.1.0 engine release. The engine is in place and playable on the
+demo ruleset: accounts, empires,
 land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances, messages,
 markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API, and
-modules that add features without changing the engine. The four games come next, phase by phase, following
+modules that add features without changing the engine. The game rulesets come next, one at a time, following
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
 Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
@@ -45,7 +49,8 @@ drops it.
 
 [docs/INSTALL.md](docs/INSTALL.md) has the details; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains the code
 layout and the tests; [docs/API.md](docs/API.md) describes the JSON API for players' own tools, and
-[docs/MODULES.md](docs/MODULES.md) how to install and write modules.
+[docs/RULESETS.md](docs/RULESETS.md) and [docs/MODULES.md](docs/MODULES.md) how to install and write rulesets and
+modules.
 
 To try it locally:
 

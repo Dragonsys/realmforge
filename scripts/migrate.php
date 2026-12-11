@@ -17,6 +17,7 @@ require_once __DIR__ . '/../src/autoload.php';
 
 use RealmForge\Core\Config;
 use RealmForge\Core\Database;
+use RealmForge\Core\Settings;
 use RealmForge\Services\Migrator;
 
 $config = Config::load();
@@ -24,7 +25,8 @@ if (!($config['database']['configured'] ?? false)) {
     fwrite(STDERR, "No database settings yet: run the web installer (/setup/) or set the DB_* environment variables.\n");
     exit(1);
 }
-$migrator = new Migrator(new Database($config), (string)$config['game']['ruleset']);
+$db = new Database($config);
+$migrator = new Migrator($db, Settings::serverRuleset($db, $config));
 
 if (in_array('--status', $argv, true)) {
     foreach ($migrator->status() as $migration) {

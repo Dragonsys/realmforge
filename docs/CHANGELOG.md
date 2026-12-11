@@ -42,7 +42,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     score.
   - A `test` ruleset with made-up numbers (`tests/rulesets/test.php`) for every engine test, and unit tests that work
     each tick formula out by hand.
-  - [docs/DEVELOPMENT.md](DEVELOPMENT.md#writing-a-ruleset) explains how to write a ruleset.
+  - [docs/DEVELOPMENT.md](DEVELOPMENT.md#writing-a-ruleset) explains how to write a ruleset (now
+    [docs/RULESETS.md](RULESETS.md)).
 - Phase 4, the engine core ([#7](https://github.com/Dragonsys/realmforge/issues/7)):
   - Player accounts: sign-up, sign-in by name or email, and sign-out. Passwords are bcrypt; sign-in and sign-up are
     rate-limited per address, and a sign-in gives the session a new id.
@@ -184,6 +185,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `core/0007_message_threads`.
   - Each page shows only when the ruleset has its feature. Every form runs the same action as the JSON API, through
     `POST /empire/act/{action}`, so the web and the API refuse and do the same things.
+- Phase 8b part 2, rulesets as add-on packages ([#32](https://github.com/Dragonsys/realmforge/issues/32)):
+  - A ruleset is a package in `rulesets/<key>/`: a manifest (`ruleset.json`: key, name, tagline, version, family,
+    engine range, author, license, optional class), its config, and optionally its wording, templates, classes and
+    migrations. The installer offers every package that can run on this engine and names what is wrong with the
+    others.
+  - Tested versions, as for modules: `config/rulesets.php` lists every tested file's SHA-256, printed by
+    `scripts/ruleset_hashes.php`; the admin setting `rulesets.verify` turns the check off while writing a ruleset.
+    Ruleset keys that name engine tables are refused.
+  - The `demo` ruleset, Hearthvale: a small realm that uses every engine feature, with its own wording. It is the
+    default for a new install.
+  - The admin panel's **Ruleset** page switches the server to another ruleset between rounds. It keeps accounts,
+    messages, settings, announcements, API tokens and the past rounds' results and Hall of Fame; it deletes the play
+    data, the news and the old ruleset's tables, and switches off modules that do not support the new one. The Hall of
+    Fame shows the ruleset each round was played with.
+  - [docs/RULESETS.md](RULESETS.md), the guide for admins and ruleset authors.
 
 ### Changed
 
@@ -193,6 +209,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   send, was `bad_count`), `no_agent` (an op with no agents, was `too_few`), `you_in_alliance` (founding or joining while
   in one, was `in_alliance`) and `no_alliance` (leaving none, was `not_in_alliance`). `wrong_unit` and `out_of_range`
   carry more parameters, and aid news carries its `goods` instead of an `amount`.
+- The game rulesets (`barren`, `falcon`, `solar`, `arcadia`, `corner`) left the engine for the add-ons repository,
+  [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) ([#32](https://github.com/Dragonsys/realmforge/issues/32)).
+  A ruleset's files moved into its package: `config/rulesets/<key>.php` is now `rulesets/<key>/config.php` with a
+  manifest, and its wording, templates, classes and migrations live in the package too.
+- The Hall of Fame and the JSON API's `rounds` list every past round, each with its `ruleset`.
 - The plan releases RealmForge as an engine, with every game ruleset as an add-on package released on its own; the
   0.1.0 engine release adds game pages for every feature, a `demo` ruleset and switching rulesets
   ([#32](https://github.com/Dragonsys/realmforge/issues/32)).

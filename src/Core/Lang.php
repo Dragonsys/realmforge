@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Core;
 
 /**
- * Player-facing text. The engine's wording is in lang/engine/en.php; a ruleset's lang/<key>/en.php overrides any of
+ * Player-facing text. The engine's wording is in lang/engine/en.php; a ruleset's rulesets/<key>/lang/en.php overrides any of
  * it and names its own items, so each game speaks in its own voice. The engine stores language keys with parameters
  * (news, tick events, refusals) and only turns them into text here.
  *
@@ -24,9 +24,11 @@ final class Lang
 
     public function __construct(string $ruleset, string $locale = 'en', ?string $dir = null)
     {
-        $dir ??= dirname(__DIR__, 2) . '/lang';
-        foreach (["$dir/engine/$locale.php", "$dir/$ruleset/$locale.php"] as $file) {
-            if (preg_match('#/[a-z0-9]+/[a-z]{2}\.php$#', $file) === 1 && is_file($file)) {
+        $files = $dir === null
+            ? [dirname(__DIR__, 2) . "/lang/engine/$locale.php", dirname(__DIR__, 2) . "/rulesets/$ruleset/lang/$locale.php"]
+            : ["$dir/engine/$locale.php", "$dir/$ruleset/$locale.php"];
+        foreach ($files as $file) {
+            if (preg_match('#^[a-z0-9]+$#', $ruleset) === 1 && preg_match('#^[a-z]{2}$#', $locale) === 1 && is_file($file)) {
                 $data = require $file;
                 if (is_array($data)) {
                     $this->strings = $data + $this->strings;

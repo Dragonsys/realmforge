@@ -1,0 +1,217 @@
+# Rulesets
+
+A ruleset is a game that runs on the RealmForge engine: its numbers, its wording, and any rules of its own. Each
+ruleset is an add-on package in `rulesets/<key>/`, released on its own, so a new game never needs a change to the
+engine. A server runs one ruleset at a time. The design is in
+[REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
+and for people who write them.
+
+The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every engine
+feature, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
+(`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) live in the add-ons repository,
+[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
+
+## Contents
+
+- [For admins](#for-admins)
+- [Switching rulesets](#switching-rulesets)
+- [A ruleset's package](#a-rulesets-package)
+- [The manifest](#the-manifest)
+- [The config file](#the-config-file)
+- [Wording](#wording)
+- [Templates](#templates)
+- [Own rules](#own-rules)
+- [Tables](#tables)
+- [Tested versions](#tested-versions)
+- [Testing a ruleset](#testing-a-ruleset)
+- [Trust](#trust)
+
+## For admins
+
+To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
+its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
+file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
+wrong with each, for example `it needs engine ^0.2, and this engine is 0.1.0`.
+
+After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
+switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
+version** in the admin panel's Settings, or set `rulesets.verify` to `false` in `config/local.php`. Turn it back on
+afterwards.
+
+To upgrade the running ruleset, replace its folder with the new version's files and apply its new migrations on the
+Admin page, between rounds.
+
+## Switching rulesets
+
+The **Ruleset** page moves the server to another ruleset and recreates the game world for it. The switch waits until
+no round is running, so every round ends with its results and Hall of Fame recorded. It asks for a confirmation and
+shows when the latest backup was made: make one first.
+
+- **Kept:** player accounts, messages, admin settings, announcements, API tokens, and every past round with its
+  results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
+- **Deleted:** what is left of every round's empires, alliances and markets, the news, and the old ruleset's own
+  tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
+- **Modules** that do not support the new ruleset are switched off. Their data stays.
+
+Then the new ruleset's migrations run, and the server runs it from the next page load. The choice is stored in the
+`settings` table, where it wins over `game.ruleset` in `config/local.php`. Only `REALMFORGE_RULESET` wins over it.
+Start a round on the Admin page when you are ready.
+
+## A ruleset's package
+
+```
+rulesets/<key>/
+  ruleset.json      the manifest (required)
+  config.php        every game number (required)
+  lang/en.php       the ruleset's wording
+  views/            templates that replace the engine's
+  src/              the ruleset's own classes
+  migrations/       its own tables
+```
+
+The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
+ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
+`round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required; the demo
+ruleset has a manifest, a config file and its wording.
+
+## The manifest
+
+`ruleset.json`:
+
+```json
+{
+    "key": "demo",
+    "name": "Hearthvale",
+    "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
+    "version": "1.0.0",
+    "family": "empire",
+    "engine": "^0.1",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0"
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `key` | The folder's name |
+| `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
+| `tagline` | One line about the game, up to 200 characters, shown under its name |
+| `version` | The package's version, `1.2.3` (Semantic Versioning) |
+| `family` | The engine family it runs on (`empire`; the default) |
+| `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x |
+| `author`, `license` | Who wrote it, and its license |
+| `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
+
+The manifest's identity (key, name, tagline, family, version) is laid over the config file, so the config file does
+not repeat it.
+
+## The config file
+
+`config.php` returns an array with every game number. `Rulesets\RulesetSchema` documents and checks every section.
+While a ruleset is being written, the file may hold only `turn_model`: the installer offers it, but the server shows
+"being forged", with no game pages, until the whole game is there. The whole game adds these sections; `land`,
+`buildings` and `units` may be left out for a game without them (`corner`, `seventh`):
+
+| Section | What it holds |
+|---------|---------------|
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
+| `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
+| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
+| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
+| `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
+| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it) |
+| `jobs` | Workers: `produces` and `wage` |
+| `races` | `modifiers`, plus the race-only `units` and `buildings` |
+| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
+| `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
+| `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
+| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
+| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
+| `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
+| `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
+| `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
+| `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
+| `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
+| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
+| `unrest` | `levels`, from best to worst |
+| `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
+
+Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
+unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
+Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_consumption`, `attack`, `defence`,
+`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `production.<resource or unit>` and `upkeep.<resource>`.
+Those that apply (race, each building type owned, this turn's action) multiply together.
+
+`new ConfigRuleset($config)` refuses a file with problems and lists them all, each with its path (for example
+`units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
+
+The tick is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
+loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs eight steps in
+order (explore, produce, collect tax, pay upkeep, feed, grow, decay, unrest); the class comment gives each formula.
+`TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are stated.
+Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
+finished English, so each game words them in its own voice.
+
+## Wording
+
+Pages never print English the engine made up: tick events, news and refusals are language keys, worded in
+`lang/engine/en.php`. The ruleset's `lang/en.php` returns an array that overrides any of those lines and names its
+items, so each game speaks in its own voice. An item's name is looked up as `<kind>.<key>` (`action.farm`,
+`building.farm`), then `name.<key>`; without either it shows as its key, capitalised. The demo ruleset's
+[`lang/en.php`](../rulesets/demo/lang/en.php) names every item it has.
+
+## Templates
+
+A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces
+`src/Views/empire/show.php`). Templates escape every printed value with `e()`, and the pages' Content-Security-Policy
+allows no inline scripts or styles.
+
+## Own rules
+
+The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
+the config file, so a ruleset with no special logic needs no class. For rules of its own, name a class in the
+manifest (`"class": "FalconRuleset"`) and put it in `src/FalconRuleset.php`, in the namespace
+`RealmForge\Rulesets\<Key>` (`RealmForge\Rulesets\Falcon`). It extends `ConfigRuleset` and overrides only the step or
+hook that differs: for example `grow()` for a different growth curve, or `dailyReset()` for a daily prize. Other
+classes in `src/` load from the same namespace.
+
+## Tables
+
+Most rulesets need no tables of their own. A ruleset that does puts its migrations in `migrations/NNNN_what.sql`,
+recorded as `<key>/NNNN_what`; the Migrator applies the core's, then the family's, then the ruleset's. Name every
+table `<key>_...` (`falcon_eye_holders`): the switch drops all of them when the server moves to another ruleset. The
+rules for migration files are in [DEVELOPMENT.md](DEVELOPMENT.md#database-changes).
+
+## Tested versions
+
+`config/rulesets.php` lists the tested ruleset versions: for each, every file's SHA-256. When a version has been
+tested, print its entry and add it to the list:
+
+```
+php scripts/ruleset_hashes.php rulesets/demo
+```
+
+The tests check that the demo ruleset matches the list. A ruleset's author publishes the entry with each release, so
+admins can add it after reviewing the package.
+
+## Testing a ruleset
+
+Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
+under `tests/`, is no package, and uses every config section once; `tests/rulesets/bare.php` has no land, units or
+buildings, the shape of `corner` and `seventh`. When you add to the schema, add the new setting there too and work
+the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
+the `test` ruleset: set `'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
+
+A ruleset package is checked by loading it: `new ConfigRuleset($config)` lists every problem in the config file,
+and the installer and the Ruleset page list every problem in the package.
+
+## Trust
+
+Rulesets are trusted PHP, like modules: a config file is PHP, and a ruleset's class can do anything the game can. The
+tested-version check makes sure the files are the ones that were reviewed, but it does not make untrusted code safe.
+Install only rulesets you have read or whose author you trust.
+
+The demo ruleset is written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
+own license in its manifest.

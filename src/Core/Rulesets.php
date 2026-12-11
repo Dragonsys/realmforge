@@ -4,41 +4,73 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
+use RealmForge\Version;
+
 /**
- * The rulesets this checkout ships, one config file each in config/rulesets/<key>.php. A server runs exactly one,
- * chosen at install (config game.ruleset). Each names its engine family (`family`, empire when left out); the family
- * turns the config into a running game (GameFamily::start()).
+ * The ruleset add-ons in rulesets/<key>/ (docs/RULESETS.md). Each is a package: a ruleset.json manifest, a config.php
+ * with the game's rules, and optionally lang/, views/, src/ and migrations/. A server runs exactly one, chosen at
+ * install or switched in the admin panel (config game.ruleset). Its family turns the config into a running game
+ * (GameFamily::start()).
  *
- * The made-up `test` ruleset (tests/rulesets/test.php) is never listed, so the installer never offers it, but a test
- * server may still run it by setting game.ruleset to "test" (or REALMFORGE_RULESET=test).
+ * all() lists the packages whose manifest is sound, whose family this engine has and whose engine range takes this
+ * version; problems() names what is wrong with the others. Whether a package's files are a tested version is a
+ * separate check (fileProblems()), made where a server takes a ruleset on: the installer and the admin's switch.
+ *
+ * The made-up `test` ruleset (tests/rulesets/test.php) is no package and is never listed, but a test server may run it
+ * by setting game.ruleset to "test" (or REALMFORGE_RULESET=test).
  */
 final class Rulesets
 {
-    /** Ruleset keys are short lowercase words; they also name the ruleset's migration folder and table prefix. */
+    /** Ruleset keys are short lowercase words; they also name the ruleset's folder and its tables' prefix. */
     public const KEY_PATTERN = '/^[a-z][a-z0-9]{1,19}$/';
+
+    /**
+     * Keys a ruleset may not take: the first word of an engine table (and mod_ for modules, schema_ for the migration
+     * records), because a ruleset's tables are named <key>_... and the switch drops them all.
+     */
+    public const RESERVED = ['aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup',
+        'empire', 'empires', 'hall', 'land', 'market', 'messages', 'mod', 'module', 'modules', 'news', 'rate',
+        'round', 'rounds', 'scheduler', 'schema', 'settings', 'spy', 'trade', 'treaties', 'users', 'wars', 'world'];
 
     /** The ruleset only tests and test servers run. */
     public const TEST = 'test';
 
-    /** The family of a ruleset whose config does not name one. */
+    /** The family of a ruleset whose manifest does not name one. */
     public const DEFAULT_FAMILY = 'empire';
 
-    /** @return array<string,array<string,mixed>> key => that ruleset's config, in name order */
+    private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
+    private const RANGE_PATTERN = '/^\^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/';
+
+    /** @var array<string,array<string,array{0:?array<string,mixed>,1:list<string>}>> root => folder => [config, problems] */
+    private static array $cache = [];
+
+    /** The folder holding the packages. */
+    public static function root(?string $dir = null): string
+    {
+        return $dir ?? dirname(__DIR__, 2) . '/rulesets';
+    }
+
+    /** @return array<string,array<string,mixed>> key => config of every usable package, in key order */
     public static function all(?string $dir = null): array
     {
-        $dir ??= dirname(__DIR__, 2) . '/config/rulesets';
         $out = [];
-        foreach (glob($dir . '/*.php') ?: [] as $file) {
-            $key = basename($file, '.php');
-            if (!preg_match(self::KEY_PATTERN, $key)) {
-                continue;
-            }
-            $data = require $file;
-            if (is_array($data)) {
-                $out[$key] = self::withDefaults($data, $key);
+        foreach (self::scan($dir) as $key => [$config, $problems]) {
+            if ($config !== null && $problems === []) {
+                $out[$key] = $config;
             }
         }
-        ksort($out);
+        return $out;
+    }
+
+    /** @return array<string,list<string>> folder => what is wrong, for every package that cannot be used */
+    public static function problems(?string $dir = null): array
+    {
+        $out = [];
+        foreach (self::scan($dir) as $key => [, $problems]) {
+            if ($problems !== []) {
+                $out[$key] = $problems;
+            }
+        }
         return $out;
     }
 
@@ -47,7 +79,10 @@ final class Rulesets
         return preg_match(self::KEY_PATTERN, $key) === 1 && isset(self::all($dir)[$key]);
     }
 
-    /** @return array<string,mixed> the ruleset's config */
+    /**
+     * The ruleset's config, with its manifest's identity (key, name, tagline, family, version, class) on top.
+     * @return array<string,mixed>
+     */
     public static function load(string $key, ?string $dir = null): array
     {
         $all = self::all($dir);
@@ -55,9 +90,21 @@ final class Rulesets
             return $all[$key];
         }
         if ($key === self::TEST && $dir === null) {
-            return self::withDefaults(require dirname(__DIR__, 2) . '/tests/rulesets/test.php', $key);
+            $data = require dirname(__DIR__, 2) . '/tests/rulesets/test.php';
+            return $data + ['key' => $key, 'name' => $key, 'family' => self::DEFAULT_FAMILY];
         }
-        throw new \RuntimeException("Unknown ruleset: $key");
+        $why = self::problems($dir)[$key] ?? [];
+        throw new \RuntimeException("Unknown ruleset: $key" . ($why === [] ? '' : ' (' . implode('; ', $why) . ')'));
+    }
+
+    /** A ruleset's name, for labels such as a past round's; its key when this server no longer has that ruleset. */
+    public static function name(string $key, ?string $dir = null): string
+    {
+        try {
+            return (string)self::load($key, $dir)['name'];
+        } catch (\RuntimeException) {
+            return $key;
+        }
     }
 
     /** The key of the ruleset's family. */
@@ -66,9 +113,169 @@ final class Rulesets
         return (string)self::load($key, $dir)['family'];
     }
 
-    /** @return array<string,mixed> */
-    private static function withDefaults(array $data, string $key): array
+    /** The package's folder, or null for the test ruleset and unknown keys. */
+    public static function path(string $key, ?string $dir = null): ?string
     {
-        return $data + ['key' => $key, 'name' => $key, 'family' => self::DEFAULT_FAMILY];
+        if (preg_match(self::KEY_PATTERN, $key) !== 1) {
+            return null;
+        }
+        $path = self::root($dir) . '/' . $key;
+        return is_file("$path/ruleset.json") ? $path : null;
+    }
+
+    /** Forget what was read, after packages change on disk (tests, the switch). */
+    public static function forget(): void
+    {
+        self::$cache = [];
+    }
+
+    /**
+     * What a server may take on (the installer, the admin's switch): the usable packages whose files are a tested
+     * version, and what is wrong with every other package.
+     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
+     * @return array{0:array<string,array<string,mixed>>,1:array<string,list<string>>}
+     */
+    public static function offered(bool $verify = true, ?array $tested = null, ?string $dir = null): array
+    {
+        $ok = [];
+        $problems = self::problems($dir);
+        foreach (self::all($dir) as $key => $config) {
+            $files = self::fileProblems($key, $verify, $tested, $dir);
+            if ($files === []) {
+                $ok[$key] = $config;
+            } else {
+                $problems[$key] = $files;
+            }
+        }
+        ksort($problems);
+        return [$ok, $problems];
+    }
+
+    // ------------------------------------------------------------------ tested versions
+
+    /** @return array<string,array<string,array<string,string>>> key => version => file => SHA-256 (config/rulesets.php) */
+    public static function tested(?string $file = null): array
+    {
+        $list = require $file ?? dirname(__DIR__, 2) . '/config/rulesets.php';
+        return is_array($list) ? $list : [];
+    }
+
+    /**
+     * What is wrong with a package's files against its tested version (none when they match, or when $verify is off).
+     * The test ruleset is no package and has nothing to check.
+     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
+     * @return list<string>
+     */
+    public static function fileProblems(string $key, bool $verify = true, ?array $tested = null, ?string $dir = null): array
+    {
+        $path = self::path($key, $dir);
+        if (!$verify || $path === null) {
+            return [];
+        }
+        $version = (string)(self::all($dir)[$key]['version'] ?? '');
+        $expected = ($tested ?? self::tested())[$key][$version] ?? null;
+        if ($expected === null) {
+            return ["$key $version is not on the list of tested rulesets (config/rulesets.php)"];
+        }
+        $actual = Modules::hashes($path);
+        $problems = [];
+        foreach ($expected as $file => $sum) {
+            if (!isset($actual[$file])) {
+                $problems[] = "$file is missing";
+            } elseif (!hash_equals($sum, $actual[$file])) {
+                $problems[] = "$file has been changed";
+            }
+        }
+        foreach (array_diff_key($actual, $expected) as $file => $_) {
+            $problems[] = "$file is not part of the tested version";
+        }
+        return $problems;
+    }
+
+    /** Does the engine range (^MAJOR.MINOR or ^MAJOR.MINOR.PATCH, as in Composer) take this engine version? */
+    public static function engineFits(string $range, string $version = Version::VERSION): bool
+    {
+        if (preg_match(self::RANGE_PATTERN, $range, $r) !== 1
+            || preg_match('/^(\d+)\.(\d+)\.(\d+)/', $version, $v) !== 1) {
+            return false;
+        }
+        [$major, $minor, $patch] = [(int)$r[1], (int)$r[2], (int)($r[3] ?? 0)];
+        [$vMajor, $vMinor, $vPatch] = [(int)$v[1], (int)$v[2], (int)$v[3]];
+        if ($vMajor !== $major) {
+            return false;
+        }
+        if ($major === 0) {
+            return $vMinor === $minor && $vPatch >= $patch;
+        }
+        return $vMinor > $minor || ($vMinor === $minor && $vPatch >= $patch);
+    }
+
+    // ------------------------------------------------------------------ reading packages
+
+    /** @return array<string,array{0:?array<string,mixed>,1:list<string>}> folder => [config or null, problems] */
+    private static function scan(?string $dir): array
+    {
+        $root = self::root($dir);
+        if (isset(self::$cache[$root])) {
+            return self::$cache[$root];
+        }
+        $out = [];
+        foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $folder) {
+            $out[basename($folder)] = self::read(basename($folder), $folder);
+        }
+        ksort($out);
+        return self::$cache[$root] = $out;
+    }
+
+    /** @return array{0:?array<string,mixed>,1:list<string>} the package's config, and what is wrong with it */
+    private static function read(string $key, string $folder): array
+    {
+        if (preg_match(self::KEY_PATTERN, $key) !== 1) {
+            return [null, ['the folder name must be 2 to 20 lower-case letters or digits, starting with a letter']];
+        }
+        if (in_array($key, self::RESERVED, true)) {
+            return [null, ["$key is the name of engine tables, so a ruleset cannot use it"]];
+        }
+        $m = is_file("$folder/ruleset.json") ? json_decode((string)file_get_contents("$folder/ruleset.json"), true) : null;
+        if (!is_array($m)) {
+            return [null, ['ruleset.json is missing or is not a JSON object']];
+        }
+        $problems = [];
+        $text = static fn(string $k, int $max): bool => is_string($m[$k] ?? null) && $m[$k] !== '' && mb_strlen($m[$k]) <= $max;
+        if (($m['key'] ?? null) !== $key) {
+            $problems[] = "key must be \"$key\", the folder's name";
+        }
+        foreach (['name' => 64, 'tagline' => 200, 'author' => 100, 'license' => 64] as $k => $max) {
+            if (!$text($k, $max)) {
+                $problems[] = "$k must be 1 to $max characters";
+            }
+        }
+        if (!is_string($m['version'] ?? null) || preg_match(self::VERSION_PATTERN, $m['version']) !== 1) {
+            $problems[] = 'version must look like 1.2.3';
+        }
+        $family = $m['family'] ?? self::DEFAULT_FAMILY;
+        if (!is_string($family) || !isset(GameFamilies::all()[$family])) {
+            $problems[] = 'family must be one this engine has (' . implode(', ', array_keys(GameFamilies::all())) . ')';
+        }
+        if (!is_string($m['engine'] ?? null) || preg_match(self::RANGE_PATTERN, $m['engine']) !== 1) {
+            $problems[] = 'engine must be a version range such as ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION);
+        } elseif (!self::engineFits($m['engine'])) {
+            $problems[] = "it needs engine {$m['engine']}, and this engine is " . Version::VERSION;
+        }
+        if (isset($m['class']) && (!is_string($m['class']) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $m['class']) !== 1)) {
+            $problems[] = 'class must name a class in the package\'s src/ folder';
+        } elseif (isset($m['class']) && !is_file("$folder/src/{$m['class']}.php")) {
+            $problems[] = "src/{$m['class']}.php is missing";
+        }
+        $config = is_file("$folder/config.php") ? require "$folder/config.php" : null;
+        if (!is_array($config)) {
+            $problems[] = 'config.php is missing or does not return an array';
+        }
+        if ($problems !== []) {
+            return [null, $problems];
+        }
+        $identity = ['key' => $key, 'name' => $m['name'], 'family' => $family, 'version' => $m['version'],
+            'tagline' => $m['tagline'], 'class' => $m['class'] ?? null];
+        return [array_merge($config, $identity), []];
     }
 }

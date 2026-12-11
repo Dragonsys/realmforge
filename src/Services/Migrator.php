@@ -23,6 +23,7 @@ class Migrator
     private const LOCK_WAIT = 30;
 
     private string $dir;
+    private string $rulesetDir;
 
     /** @param ?string $family the ruleset's family; read from its config when left out */
     public function __construct(
@@ -37,6 +38,8 @@ class Migrator
             }
         }
         $this->dir = ($root ?? dirname(__DIR__, 2)) . '/database/migrations';
+        // a ruleset's own tables come with its package (docs/RULESETS.md)
+        $this->rulesetDir = ($root ?? dirname(__DIR__, 2)) . "/rulesets/$ruleset/migrations";
     }
 
     /** @return array<string,string> name (folder/file without .sql) => path, in the order they apply */
@@ -44,8 +47,10 @@ class Migrator
     {
         $this->family ??= Rulesets::family($this->ruleset);
         $files = [];
-        foreach (array_unique(['core', $this->family, $this->ruleset]) as $folder) {
-            $found = glob("$this->dir/$folder/*.sql") ?: [];
+        $folders = ['core' => "$this->dir/core", $this->family => "$this->dir/$this->family"];
+        $folders[$this->ruleset] ??= $this->rulesetDir;
+        foreach ($folders as $folder => $path) {
+            $found = glob("$path/*.sql") ?: [];
             usort($found, static fn(string $a, string $b): int => strcmp(basename($a), basename($b)));
             foreach ($found as $path) {
                 $files[$folder . '/' . basename($path, '.sql')] = $path;

@@ -1,6 +1,6 @@
 <?php /** @var array $round @var array $fame @var array $results @var \RealmForge\Core\Lang $lang */ ?>
 <h1><?= e($round['name']) ?></h1>
-<p class="muted">Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
+<p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
 <section class="card">
     <h2>Hall of Fame</h2>

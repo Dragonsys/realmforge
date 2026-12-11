@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The tested ruleset versions: ruleset => version => file => SHA-256. The installer and the admin's ruleset switch take a
+ * ruleset only when every file in its package matches one of these (unless rulesets.verify is off). Add an entry with
+ * scripts/ruleset_hashes.php once a version has been tested (docs/RULESETS.md#tested-versions).
+ */
+return [
+    'demo' => [
+        '1.0.0' => [
+            'config.php' => '402c324deefbd78a6f6e8e4217377259f8979a1e9db39f04df82d520fba92ba7',
+            'lang/en.php' => '04b318ddc35afdddb2eaa7bcb9a31b20c92d52f19d9da71beb59847e72e39621',
+            'ruleset.json' => '1397ab3170a109574f951b4f4868cd2197de5d32f750b9075499d18e3086bc64',
+        ],
+    ],
+];

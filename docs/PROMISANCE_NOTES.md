@@ -587,7 +587,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 **Keep (as concepts, rewritten):**
 
 - The **per-turn tick** of §5 as the `barren` ruleset's `tick()`: savings and loan interest, income, upkeep, factory
-  output, food, health, population, the trouble penalty. Every number moves to `config/rulesets/barren.php`.
+  output, food, health, population, the trouble penalty. Every number moves to `rulesets/barren/config.php`.
 - **Networth** and the **size factor** as the shared score and the brake on big empires.
 - The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. RealmForge
   already has this (`src/Core/Scheduler.php`); the normal, hourly and daily jobs become tasks.

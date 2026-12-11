@@ -82,7 +82,7 @@ src/Saga/Rulesets/
 config/saga/<name>.php        stats, formulas, items, monsters, places, turn budgets
 content/saga/<name>/          maps, events, quests (JSON), loaded and checked at install and on admin upload
 database/migrations/saga/     Saga tables, then ruleset tables (prefixed: ff_, nr_, honor_, wastes_, clans_, us_)
-lang/<ruleset>/en.php         all player-facing text
+rulesets/<key>/lang/en.php    all player-facing text (each Saga ruleset is a package, docs/RULESETS.md)
 ```
 
 The engine never names a game. Anything one game needs that no other does lives in that ruleset's folder.

@@ -11,7 +11,7 @@ use RealmForge\Engine\TickReport;
 
 /**
  * A ruleset that runs entirely from its config file. Most games need nothing more; one with its own rules extends
- * this class (src/Rulesets/<Name>/<Name>Ruleset.php) and overrides a tick step or a hook.
+ * this class (rulesets/<key>/src/<Class>.php, named by the manifest's "class") and overrides a tick step or a hook.
  *
  * One tick runs these steps in order, each a protected method:
  *
