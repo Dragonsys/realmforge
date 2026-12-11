@@ -208,6 +208,103 @@ final class CombatTest extends DbTestCase
         $this->assertSame('battle', $this->game->news->feed($this->round)[0]['event'], 'public news');
     }
 
+    // ------------------------------------------------------------------ the ruleset's battle hooks
+
+    public function testARulesetCanScaleAnAttacksPower(): void
+    {
+        // A guerrilla-style ruleset: the attack grows with the defender's army, here x(1 + soldiers / 10) = x2.
+        $ruleset = new class (require __DIR__ . '/../rulesets/test.php') extends ConfigRuleset {
+            public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float
+            {
+                return $power * (1 + ($defender->units['soldier'] ?? 0) / 10);
+            }
+        };
+        $r = (new Battle($ruleset, new FixedRandom()))->fight(self::army([]), ['soldier' => 10], self::army(['soldier' => 10]), 'raid');
+        // 40 a round against defence 10, 8, 6 (the defender loses 20%, 25%, then a third: two soldiers each round)
+        $this->assertSame(120.0, $r['attack'], 'twice the 60 of an ordinary raid');
+        $this->assertSame(24.0, $r['defence']);
+        $this->assertSame(['soldier' => 6], $r['defender_losses']);
+    }
+
+    public function testARulesetCanDestroyRatherThanTakeAndSetEffects(): void
+    {
+        // A nuclear-style ruleset: a won strike destroys a fifth of every land type and half the people, the attacker
+        // gains nothing and pays with sanctions on its income; the target's growth suffers for longer.
+        $ruleset = new class (require __DIR__ . '/../rulesets/test.php') extends ConfigRuleset {
+            public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array
+            {
+                if (!$battle['won']) {
+                    return parent::battleOutcome($type, $battle, $share, $attacker, $defender);
+                }
+                $land = $defender->land;
+                $destroyed = [];
+                foreach ($land as $k => $acres) {
+                    $destroyed[$k] = intdiv($acres, 5);
+                    $land[$k] -= $destroyed[$k];
+                }
+                $people = intdiv($defender->population, 2);
+                return ['attacker' => $attacker, 'gains' => [],
+                    'defender' => $defender->with(['land' => $land, 'population' => $defender->population - $people]),
+                    'destroyed' => $destroyed + ['population' => $people],
+                    'effects' => [
+                        ['side' => 'attacker', 'modifier' => 'income', 'value' => 0.5, 'minutes' => 60],
+                        ['side' => 'defender', 'modifier' => 'growth', 'value' => 0.8, 'minutes' => 120],
+                    ]];
+            }
+        };
+        $this->play($ruleset);
+        $a = $this->newEmpire('alice');
+        $d = $this->newEmpire('bob');
+        $people = $d->state->population;
+        $report = $this->game->combat->attack($a->id, $d->id, 'raid', ['soldier' => 10]);
+        $this->assertTrue($report !== null && $report['won']);
+        $this->assertSame([], $report['gains']);
+        $this->assertSame(['hills' => 2, 'plains' => 10, 'population' => intdiv($people, 2)], $report['destroyed']);
+        $this->assertSame([
+            ['side' => 'attacker', 'modifier' => 'income', 'value' => 0.5, 'until' => self::T0 + 3600],
+            ['side' => 'defender', 'modifier' => 'growth', 'value' => 0.8, 'until' => self::T0 + 7200],
+        ], $report['effects']);
+
+        $a = $this->reload($a);
+        $d = $this->reload($d);
+        $this->assertSame(['hills' => 10, 'plains' => 50], $a->state->land, 'the attacker gained nothing');
+        $this->assertSame(['hills' => 8, 'plains' => 40], $d->state->land);
+        $this->assertSame($people - intdiv($people, 2), $d->state->population);
+        $this->assertSame(0.5, $a->state->effects['income'] ?? null, 'the sanctions are live');
+        $this->assertSame(0.8, $d->state->effects['growth'] ?? null);
+        $this->assertSame(2, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM empire_effects WHERE source = 'attack:raid'"));
+        $this->assertTrue(in_array('attack_destroyed', $this->events($d), true), 'the target hears what was destroyed');
+
+        $this->clock->advance(3601);
+        $this->assertSame([], $this->reload($a)->state->effects, 'the sanctions end after their hour');
+    }
+
+    public function testTheDefaultOutcomeTakesOnAWinAndDestroysBuildings(): void
+    {
+        $ruleset = self::ruleset(['attack_types' => [
+            'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
+            'burn' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'buildings', 'share' => 0.5],
+        ]]);
+        $att = new EmpireState(land: ['plains' => 10]);
+        $def = new EmpireState(land: ['plains' => 50], buildings: ['farm' => 4]);
+        $won = ['won' => true, 'rounds' => 1, 'attack' => 1.0, 'defence' => 0.0, 'attacker_losses' => [],
+            'defender_losses' => [], 'defenders' => []];
+
+        $lost = $ruleset->battleOutcome('raid', ['won' => false] + $won, 0.1, $att, $def);
+        $this->assertSame([$att, $def, [], [], []], [$lost['attacker'], $lost['defender'], $lost['gains'], $lost['destroyed'], $lost['effects']]);
+
+        $raid = $ruleset->battleOutcome('raid', $won, 0.1, $att, $def);
+        $this->assertSame(['plains' => 5], $raid['gains']);
+        $this->assertSame(['plains' => 15], $raid['attacker']->land);
+        $this->assertSame(['plains' => 45], $raid['defender']->land);
+
+        $burn = $ruleset->battleOutcome('burn', $won, 0.5, $att, $def);
+        $this->assertSame([], $burn['gains']);
+        $this->assertSame(['farm' => 2], $burn['destroyed'], 'buildings are destroyed, not taken');
+        $this->assertSame(['farm' => 2], $burn['defender']->buildings);
+        $this->assertSame([], $burn['attacker']->buildings);
+    }
+
     public function testAnAttackIsRefusedWhenItMayNotGo(): void
     {
         $this->play(self::ruleset());

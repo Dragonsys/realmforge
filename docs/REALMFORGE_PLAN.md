@@ -306,7 +306,8 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   is in flight until it arrives, its units away; otherwise it is fought at once with both empires locked. The engine
   ships four op effects: reveal, steal, destroy and modifier (a timed effect in `empire_effects`). In DailyTurns the
   turns an attack, op or order costs run the economy tick like any spent turn. Special attack types (guerrilla,
-  nuclear) are left to the rulesets that need them, as ConfigRuleset subclasses.
+  nuclear) are left to the rulesets that need them, as ConfigRuleset subclasses that override the battle hooks
+  `attackPower()` and `battleOutcome()` (added in phase 8b).
 - **Unrest:** a ruleset-defined ladder (popular support and morale, insurgency levels, approval) replaces
   Promisance's single health value; unpaid upkeep or hunger moves an empire down it.
 - **Diplomacy:** treaties between empires, not Promisance's clans. Treaty types come from the ruleset, each with a

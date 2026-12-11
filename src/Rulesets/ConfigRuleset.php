@@ -294,6 +294,55 @@ class ConfigRuleset implements RulesetInterface
         return ($u['races'] ?? []) === [] || in_array($state->race, $u['races'], true);
     }
 
+    /** An ordinary attack's power is left as the battle worked it out. */
+    public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float
+    {
+        return $power;
+    }
+
+    /**
+     * A won attack takes the attack type's `takes`, `share` of it: people and resources move to the attacker, each
+     * land type's acres too, and buildings are destroyed. A lost attack does nothing more.
+     */
+    public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array
+    {
+        $out = ['attacker' => $attacker, 'defender' => $defender, 'gains' => [], 'destroyed' => [], 'effects' => []];
+        if (!$battle['won']) {
+            return $out;
+        }
+        $takes = (string)($this->attackTypes()[$type]['takes'] ?? '');
+        if ($takes === 'people') {
+            $n = (int)floor($defender->population * $share);
+            if ($n > 0) {
+                $out['defender'] = $defender->with(['population' => $defender->population - $n]);
+                $out['attacker'] = $attacker->with(['population' => $attacker->population + $n]);
+                $out['gains'] = ['population' => $n];
+            }
+            return $out;
+        }
+        if (!in_array($takes, ['land', 'resources', 'buildings'], true)) {
+            return $out;
+        }
+        $from = $defender->{$takes};
+        $to = $attacker->{$takes};
+        $moved = [];
+        foreach ($from as $key => $amount) {
+            $n = (int)floor($amount * $share);
+            if ($n < 1) {
+                continue;
+            }
+            $from[$key] = $amount - $n;
+            $moved[$key] = $n;
+            if ($takes !== 'buildings') {
+                $to[$key] = ($to[$key] ?? 0) + $n;
+            }
+        }
+        $out['defender'] = $defender->with([$takes => $from]);
+        $out['attacker'] = $attacker->with([$takes => $to]);
+        $out[$takes === 'buildings' ? 'destroyed' : 'gains'] = $moved;
+        return $out;
+    }
+
     /** The product of every modifier with this name that applies to the empire this turn (1.0 when none). */
     public function modifier(EmpireState $state, string $name, ?string $action = null): float
     {

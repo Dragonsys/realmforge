@@ -177,6 +177,18 @@ manifest (`"class": "FalconRuleset"`) and put it in `src/FalconRuleset.php`, in 
 hook that differs: for example `grow()` for a different growth curve, or `dailyReset()` for a daily prize. Other
 classes in `src/` load from the same namespace.
 
+Attacks that an attack type's settings cannot describe use two battle hooks:
+
+- `attackPower($type, $power, $attacker, $defender)` gets each battle round's attack power, after the units, the
+  modifiers, morale, the type's bonus and the dice, and returns it, changed or not. A guerrilla strike might multiply
+  it by the size of the defender's army.
+- `battleOutcome($type, $battle, $share, $attacker, $defender)` runs once the battle is over, won or lost, with the
+  battle's numbers and the type's `share` after cuts for repeat attacks. It returns `attacker` and `defender` (the new
+  states), `gains` (moved to the attacker), `destroyed` (lost by the defender for nobody) and `effects`: timed effects,
+  each a `side` (attacker or defender), `modifier`, `value` (a multiplier) and `minutes`. A nuclear strike might
+  destroy land and people and put a sanction on the attacker's income. `ConfigRuleset`'s version applies `takes` and
+  `share` on a win; call it with `parent::` for the attack types you leave alone.
+
 ## Tables
 
 Most rulesets need no tables of their own. A ruleset that does puts its migrations in `migrations/NNNN_what.sql`,

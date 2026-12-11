@@ -35,6 +35,7 @@ return [
     'news.battle' => '{attacker} struck {target} with a {type}.',
     'news.attack_result' => 'Your {type} on {target} ended: you lost {lost} units, they lost {killed}, and you took {taken}.',
     'news.attacked' => '{attacker} attacked you with a {type} and broke through. You lost {units}; they took {gains}.',
+    'news.attack_destroyed' => '{attacker}\'s {type} destroyed {destroyed}.',
     'news.attack_held' => '{attacker} attacked you with a {type}, and your defences held. You lost {units}.',
     'news.op_result' => 'Your {op} on {target}: {lost} agents lost.',
     'news.op_hit' => 'Someone used {op} against you.',
