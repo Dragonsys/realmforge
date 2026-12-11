@@ -49,21 +49,22 @@ class HomeController
     /** One past round: its Hall of Fame and its final standings. */
     public function pastRound(string $id): string
     {
+        $game = $this->game;
         $round = null;
-        foreach ($this->game?->rounds()->past(500) ?? [] as $r) {
+        foreach ($game === null ? [] : $game->rounds()->past(500) as $r) {
             if ((string)$r['round_id'] === $id) {
                 $round = $r;
             }
         }
-        if ($round === null || $this->game === null) {
+        if ($game === null || $round === null) {
             http_response_code(404);
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no finished round with that number.']);
         }
         return $this->view->render('past_round', [
             'title' => $round['name'],
             'round' => $round,
-            'fame' => $this->game->rounds()->hallOfFame($round['round_id']),
-            'results' => $this->game->rounds()->results($round['round_id'], 500),
+            'fame' => $game->rounds()->hallOfFame($round['round_id']),
+            'results' => $game->rounds()->results($round['round_id'], 500),
         ]);
     }
 
