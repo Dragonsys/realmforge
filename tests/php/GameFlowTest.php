@@ -116,6 +116,7 @@ final class GameFlowTest extends TestCase
             $page = $this->submit($http, '/empire', '/empire/turns', ['action' => 'farm', 'times' => '2']);
             $this->assertContains('You spent 2 turns', $page['body']);
             $this->assertContains('Turn report', $page['body']);
+            $this->assertContains('<li>Focus: Farm (2 turns).</li>', $page['body'], 'the report names the focus');
             $this->assertContains('Taxes brought in', $page['body']);
             $this->assertContains('48 of 100', $page['body']);
             $page = $this->submit($http, '/empire', '/empire/turns', ['action' => 'farm', 'times' => '99']);
