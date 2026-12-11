@@ -164,6 +164,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The plan releases RealmForge as an engine, with every game ruleset as an add-on package released on its own; the
+  0.1.0 engine release adds game pages for every feature, a `demo` ruleset and switching rulesets
+  ([#32](https://github.com/Dragonsys/realmforge/issues/32)).
 - Treaty types set `binding_hours` instead of `binding_turns`, and `modifiers` with named effects instead of `effects`.
 - In DailyTurns, the turns an order costs now run the economy tick like any spent turn, as attacks and ops do
   ([#22](https://github.com/Dragonsys/realmforge/issues/22)).
