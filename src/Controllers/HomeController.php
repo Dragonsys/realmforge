@@ -55,15 +55,15 @@ class HomeController
                 $round = $r;
             }
         }
-        if ($round === null) {
+        if ($round === null || $this->game === null) {
             http_response_code(404);
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no finished round with that number.']);
         }
         return $this->view->render('past_round', [
             'title' => $round['name'],
             'round' => $round,
-            'fame' => $this->game?->rounds()->hallOfFame($round['round_id']) ?? [],
-            'results' => $this->game?->rounds()->results($round['round_id'], 500) ?? [],
+            'fame' => $this->game->rounds()->hallOfFame($round['round_id']),
+            'results' => $this->game->rounds()->results($round['round_id'], 500),
         ]);
     }
 

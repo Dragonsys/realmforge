@@ -55,7 +55,7 @@ final class ApiController
     }
 
     /** GET /api/v1: what the API is; needs no token. */
-    public function index(): ?string
+    public function index(): string
     {
         return $this->send(200, ['api' => self::VERSION, 'enabled' => $this->enabled(),
             'auth' => 'Authorization: Bearer <token>; make a token on your account page (/account/tokens)',
@@ -65,7 +65,7 @@ final class ApiController
     /** Answer a path under /api/ that no route matched. */
     public function notFound(int $status): string
     {
-        return (string)$this->send($status, ['error' => $status === 405 ? 'not_allowed' : 'not_found',
+        return $this->send($status, ['error' => $status === 405 ? 'not_allowed' : 'not_found',
             'message' => $status === 405 ? 'That address does not take this kind of request.' : 'There is no API call at this address.']);
     }
 
@@ -73,11 +73,11 @@ final class ApiController
 
     /**
      * Wrap a handler: check the API is on, the token and the rate limit, then send what the handler returns as JSON.
-     * @param callable(string...):array<string,mixed> $handler
+     * @param callable $handler takes the route's placeholder values, returns the answer's fields
      */
     private function guarded(callable $handler): callable
     {
-        return function (string ...$args) use ($handler): ?string {
+        return function (string ...$args) use ($handler): string {
             if (!$this->enabled()) {
                 return $this->send(404, ['error' => 'api_off', 'message' => 'The API is turned off on this server.']);
             }
@@ -146,13 +146,13 @@ final class ApiController
         return max(1, (int)($this->config['api']['per_minute'] ?? 60));
     }
 
-    /** @param array<string,mixed> $data */
-    private function send(int $status, array $data): ?string
+    /** Print $data as the JSON answer. @param array<string,mixed> $data @return string nothing more to print */
+    private function send(int $status, array $data): string
     {
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
-        return null;
+        return '';
     }
 }
