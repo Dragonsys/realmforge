@@ -12,7 +12,7 @@ namespace RealmForge\Core;
  */
 final class NewsService
 {
-    public function __construct(private Database $db, private Clock $clock) {}
+    public function __construct(private Database $db, private Clock $clock, private ?Hooks $hooks = null) {}
 
     /** @param array<string,int|float|string> $params */
     public function post(int $roundId, ?int $subjectId, string $event, array $params = [], bool $public = false,
@@ -24,6 +24,8 @@ final class NewsService
             ['round' => $roundId, 'subject' => $subjectId, 'name' => $subjectName, 'public' => $public, 'event' => $event,
                 'params' => (string)json_encode($params, JSON_THROW_ON_ERROR), 'now' => $this->clock->now()]
         );
+        $this->hooks?->fire('news.posted', ['round_id' => $roundId, 'subject_id' => $subjectId, 'event' => $event,
+            'params' => $params, 'public' => $public]);
     }
 
     /** @return list<array{event:string, params:array<string,mixed>, created_at:int, subject:?string}> newest first */

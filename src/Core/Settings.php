@@ -26,6 +26,7 @@ final class Settings
         'backups.enabled' => ['bool', 0, 1, 'Make backups in the background'],
         'backups.interval_hours' => ['int', 1, 720, 'Hours between backups'],
         'backups.keep' => ['int', 1, 100, 'Finished backups to keep'],
+        'modules.verify' => ['bool', 0, 1, 'Install only modules whose files match a tested version'],
         'api.enabled' => ['bool', 0, 1, 'Answer the JSON API'],
         'api.per_minute' => ['int', 1, 10000, 'API requests one token may make in a minute'],
     ];
@@ -85,23 +86,11 @@ final class Settings
         $values = [];
         $problems = [];
         foreach (self::EDITABLE as $name => [$type, $min, $max]) {
-            $field = str_replace('.', '__', $name);
-            $raw = $input[$field] ?? null;
-            if ($type === 'bool') {
-                $values[$name] = in_array($raw, ['1', 'on', 'true', true, 1], true);
-                continue;
-            }
-            $text = trim(is_scalar($raw) ? (string)$raw : '');
-            if ($type === 'int') {
-                if (preg_match('/^\d{1,9}$/', $text) !== 1 || (int)$text < $min || (int)$text > $max) {
-                    $problems[$name] = "must be a whole number from $min to $max";
-                    continue;
-                }
-                $values[$name] = (int)$text;
-            } elseif (mb_strlen($text) < $min || mb_strlen($text) > $max) {
-                $problems[$name] = "must be $min to $max characters";
+            [$value, $problem] = Field::parse($type, $min, $max, $input[str_replace('.', '__', $name)] ?? null);
+            if ($problem !== null) {
+                $problems[$name] = $problem;
             } else {
-                $values[$name] = $text;
+                $values[$name] = $value;
             }
         }
         if ($problems !== []) {

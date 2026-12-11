@@ -127,10 +127,17 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 [API.md](API.md). Each token may make `api.per_minute` calls a minute; `api.enabled` turns the API off. On Apache,
 `public/.htaccess` passes the Authorization header on to PHP; on nginx with PHP-FPM it arrives as it is.
 
+## Modules
+
+Modules add features to the game; [MODULES.md](MODULES.md) lists what they can do. Copy a module's folder into
+`modules/`, then install it and switch it on from the admin panel's **Modules** page. Only versions listed in
+`config/modules.php` as tested are accepted, unless `modules.verify` is off. Modules are trusted PHP: install only
+modules you trust.
+
 ## Upgrading
 
 1. Back up the database (Admin, **Backups**, **Start a backup now**, then download it).
-2. Replace the code, keeping `config/local.php`.
+2. Replace the code, keeping `config/local.php` and any modules you added to `modules/`.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 
 ## Command-line tools
@@ -140,3 +147,4 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 | `php bin/scheduler.php` | Runs the due timed tasks (`--list` shows them, `--run=<task>` runs one now) |
 | `php scripts/migrate.php` | Applies waiting migrations (`--status` lists them all) |
 | `php scripts/set_admin_password.php` | Sets a new admin password |
+| `php scripts/module_hashes.php modules/<name>` | Prints a module's entry for the tested list, `config/modules.php` |

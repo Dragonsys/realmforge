@@ -23,9 +23,13 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
         <a href="/rankings">Rankings</a>
         <a href="/news">News</a>
         <a href="/hall-of-fame">Hall of Fame</a>
+        <?php foreach ($moduleLinks ?? [] as [$href, $label]): ?>
+            <a href="<?= e($href) ?>"><?= e($label) ?></a>
+        <?php endforeach; ?>
         <?php if ($player !== null): ?>
             <a href="/empire">My empire</a>
             <a href="/account/tokens">API tokens</a>
+            <a href="/account/preferences">Preferences</a>
             <span class="muted"><?= e($player['username']) ?></span>
             <form method="post" action="/logout" class="inline">
                 <?= $csrf->field() ?>

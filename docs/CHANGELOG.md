@@ -149,6 +149,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Every entry point checks for the PHP extensions RealmForge needs (`ctype`, `filter`, `mbstring`, `pdo_mysql`,
     `session`, `zlib`) and names any
     that are missing, instead of failing partway through a page.
+- Phase 8 part 3, the module system ([#27](https://github.com/Dragonsys/realmforge/issues/27);
+  [MODULES.md](MODULES.md)):
+  - Modules in `modules/<name>/`: a `module.json` manifest, a class, migrations for their own `mod_<name>_` tables,
+    and pages under `/m/<name>/`.
+  - Hook points that listen or filter, by priority: sign-up, login, news, round end, the site and admin menus, and
+    the empire family's founding, turns and attacks. A failing handler is logged and skipped.
+  - The admin panel's Modules page installs, upgrades, switches on and off, and removes modules (keeping or dropping
+    their tables), and edits their settings; players set their preferences on a new Preferences page.
+  - Only tested versions are installed: every file must match `config/modules.php` (`scripts/module_hashes.php`
+    prints an entry), unless `modules.verify` is off.
+  - The example module, `chronicle`, keeps a public page of the round's battles.
+  - New tables `modules`, `module_settings` and `module_preferences`.
 
 ### Changed
 

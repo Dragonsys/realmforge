@@ -81,6 +81,13 @@ return [
         'dir' => '',
     ],
 
+    'modules' => [
+        // Where modules live; '' means modules/ in the project folder.
+        'dir' => '',
+        // Install and switch on a module only if every file matches a tested version in config/modules.php. Turn
+        // this off only while writing a module.
+        'verify' => true,
+    ],
     'api' => [
         // Answer the JSON API at /api/v1/ (players sign requests with a personal token).
         'enabled' => true,

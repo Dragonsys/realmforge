@@ -1,0 +1,220 @@
+# Modules
+
+A module adds a feature to a RealmForge game without changing the engine: a new page, an event, a rule tweak, an
+admin page. Every game family shares the module system. The design is in
+[REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#modules); this page is for admins who install modules and for people who
+write them.
+
+The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
+every part described below.
+
+## Contents
+
+- [For admins](#for-admins)
+- [A module's folder](#a-modules-folder)
+- [The manifest](#the-manifest)
+- [The class and its hooks](#the-class-and-its-hooks)
+- [Hook points](#hook-points)
+- [Settings and preferences](#settings-and-preferences)
+- [Tables](#tables)
+- [Pages](#pages)
+- [Tested versions](#tested-versions)
+- [Trust](#trust)
+
+## For admins
+
+Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if you set it). To add one, copy its
+folder there. The admin panel's **Modules** page then lists it:
+
+- **Install** checks the module, creates its tables and records it. A module starts switched off.
+- **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays.
+- **Settings** appears for a module that has any.
+- **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
+  (`mod_<name>_...`) are kept, so that installing it again finds its data, or dropped, which cannot be undone.
+- To **upgrade**, replace the folder with the new version's files. The page then offers "Upgrade to x.y.z", which
+  runs the new version's migrations. Until then the module is not loaded, so old data never meets new code.
+
+A module is installed and switched on only when every file in its folder matches a version listed in
+`config/modules.php` (see [Tested versions](#tested-versions)). An edited or added file stops it. To try a module
+you are writing, turn off **Install only modules whose files match a tested version** in the admin panel's
+Settings, or set `modules.verify` to `false` in `config/local.php`. Turn it back on afterwards.
+
+Players set a switched-on module's preferences on their **Preferences** page.
+
+## A module's folder
+
+```
+modules/chronicle/
+    module.json                 the manifest
+    Chronicle.php               the class the manifest names
+    migrations/0001_battles.sql its tables, applied in name order
+    views/chronicle.php         its page templates
+```
+
+The folder's name is the module's name: 2 to 32 lower-case letters, digits or `_`, starting with a letter. The class
+is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module name in StudlyCase (`war_log` gives
+`RealmForge\Modules\WarLog`). A module may have more PHP files; its class loads them itself.
+
+## The manifest
+
+`module.json`:
+
+```json
+{
+    "name": "chronicle",
+    "title": "War chronicle",
+    "description": "A public page of the round's latest battles, with a link in the menu.",
+    "version": "1.0.0",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0",
+    "api": 1,
+    "class": "Chronicle",
+    "families": ["empire"],
+    "rulesets": ["*"],
+    "hooks": [
+        {"hook": "empire.attack_resolved", "method": "recordBattle"},
+        {"hook": "nav.links", "method": "menuLink", "priority": 20}
+    ],
+    "settings": {
+        "shown": {"type": "int", "label": "Battles shown on the page", "min": 5, "max": 200, "default": 25}
+    },
+    "preferences": {
+        "mine_only": {"type": "bool", "label": "Show only battles my empire fought", "default": false}
+    }
+}
+```
+
+| Key | What it is |
+|-----|------------|
+| `name` | The folder's name. |
+| `title`, `description` | Shown in the admin panel. `description` is optional. |
+| `version` | `major.minor.patch`, with an optional `-label`. |
+| `author`, `license` | Who wrote it and its license. |
+| `api` | The module API version it was written for. This core offers version 1. |
+| `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
+| `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
+| `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
+| `settings`, `preferences` | Typed fields, see [Settings and preferences](#settings-and-preferences). |
+
+The admin panel shows every problem with a manifest, and a module with any problem cannot be installed.
+
+## The class and its hooks
+
+```php
+namespace RealmForge\Modules\Chronicle;
+
+use RealmForge\Core\Module;
+
+final class Chronicle extends Module
+{
+    public function recordBattle(array $event): void { /* a listener */ }
+
+    public function menuLink(array $links, array $context): array { return $links; /* a filter */ }
+}
+```
+
+`$this->module` is a `ModuleContext`. It gives the module:
+
+- `name` and `manifest`;
+- `db` (the database) and `clock`;
+- `game`, the running game (`FamilyGame`);
+- `settings()`, `setting($key)` and `preferences($userId)`;
+- `table('battles')`, which gives `mod_chronicle_battles`;
+- `path('x')`, which gives `/m/chronicle/x`.
+
+A hook point either lets handlers **listen** or **filter**:
+
+- A listener gets the event as an array and returns nothing.
+- A filter gets the value and a context array, and returns the value, changed or not.
+
+Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
+throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
+Listeners run inside the action's database transaction, so what they write is kept or rolled back with the action.
+
+## Hook points
+
+Core points, in every family:
+
+| Point | Kind | Event or value |
+|-------|------|----------------|
+| `player.signup` | listen | `user_id`, `username` |
+| `player.login` | listen | `user_id` |
+| `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
+| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null) |
+| `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
+| `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
+
+Links must be paths on this site (starting with one `/`); anything else is dropped.
+
+The empire family's points:
+
+| Point | Kind | Event |
+|-------|------|-------|
+| `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
+| `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
+| `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
+
+A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
+own points (new day, battle rounds and so on; moves, trades and port visits).
+
+## Settings and preferences
+
+Settings are set by the admin, on the module's settings page. Preferences are set by each player, on their
+Preferences page. Both are declared in the manifest as fields:
+
+| Key | What it is |
+|-----|------------|
+| `type` | `bool`, `int` or `string`. |
+| `label` | The form's label. |
+| `min`, `max` | For `int`, the range; for `string`, the length (default 0 to 255). |
+| `default` | Used until a value is saved. It must fit the type and range. |
+| `help` | Optional text shown after the field. |
+
+Values are checked against the type on save; nothing is saved while any value is wrong. An unticked `bool` box saves
+`false`. A stored value that no longer fits the manifest (after an upgrade) falls back to the default.
+
+## Tables
+
+A module's migrations in `migrations/*.sql` run on install and on upgrade, in name order, once each. They are
+recorded in `schema_migrations` as `module/<name>/<file>`. Each statement may only create, change, fill or drop the
+module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
+`CREATE INDEX`, `INSERT`, `UPDATE` and `DELETE` are allowed; anything else stops the install before any statement
+runs. A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
+own.
+
+## Pages
+
+A module adds pages in its class's `routes()` method. Every path is put under `/m/<name>/`:
+
+```php
+public function routes(ModuleRoutes $routes, Web $web): void
+{
+    $routes->get('', fn(): string => $web->view->render('chronicle', ['title' => 'War chronicle']));
+    $routes->post('vote', fn(): string => $this->vote($web));
+}
+```
+
+`$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
+session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
+`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
+
+## Tested versions
+
+`config/modules.php` lists the tested module versions: for each, every file's SHA-256. When a version has been
+tested, print its entry and add it to the list:
+
+```
+php scripts/module_hashes.php modules/chronicle
+```
+
+The tests check that every module shipped in `modules/` matches the list. A third-party module's author should
+publish the entry with each release, so admins can add it after reviewing the module.
+
+## Trust
+
+Modules are trusted PHP, not sandboxed: a module can do anything the game can. The tested-version check makes sure
+the files are the ones that were reviewed, and the migration check keeps a module's tables apart, but neither makes
+untrusted code safe. Install only modules you have read or whose author you trust.
+
+Modules shipped with RealmForge are written new under its license, CC BY-NC-SA 4.0 or later. A third-party module
+states its own license in its manifest.

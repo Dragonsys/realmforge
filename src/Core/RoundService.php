@@ -26,6 +26,7 @@ final class RoundService
         private ?RoundHooks $hooks = null,
         private ?NewsService $news = null,
         private array $settings = [],
+        private ?Hooks $moduleHooks = null,
     ) {}
 
     /** @return array{round_id:int, name:string, ruleset:string, starts_at:int, ends_at:int}|null the active round */
@@ -113,6 +114,8 @@ final class RoundService
             $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now WHERE round_id = :id", ['now' => $now, 'id' => $roundId]);
             $this->news?->post($roundId, null, 'round_ended',
                 ['round' => (string)$round['name'], 'winner' => $standings[0]['name'] ?? ''], true);
+            $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],
+                'winner' => $standings[0]['name'] ?? null]);
             return true;
         });
     }

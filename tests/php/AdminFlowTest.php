@@ -233,4 +233,57 @@ final class AdminFlowTest extends TestCase
             $http->stop();
         }
     }
+    public function testModules(): void
+    {
+        $http = $this->server();
+        try {
+            $this->adminSignIn($http);
+            $page = $http->request('GET', '/admin/modules');
+            $this->assertContains('War chronicle', $page['body']);
+            $this->assertContains('Matches a tested version.', $page['body']);
+            $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
+
+            $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);
+            $this->assertContains('Installed chronicle 1.0.0. Switch it on when you are ready.', $page['body']);
+            $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'installed, but off');
+            $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/enable', []);
+            $this->assertContains('chronicle is on.', $page['body']);
+            $this->assertContains('href="/m/chronicle">War chronicle</a>', $page['body'], 'its menu link');
+
+            // Its settings: a bad value saves nothing; a good one renames the page.
+            $form = HttpServer::csrf($http->request('GET', '/admin/modules/chronicle')['body']);
+            $bad = $http->request('POST', '/admin/modules/chronicle', ['csrf_token' => $form, 'title' => 'Wars', 'shown' => '1', 'in_menu' => '1']);
+            $this->assertSame(422, $bad['status']);
+            $this->assertContains('must be a whole number from 5 to 200', $bad['body']);
+            $page = $this->submit($http, '/admin/modules/chronicle', '/admin/modules/chronicle', ['title' => 'Wars', 'shown' => '10', 'in_menu' => '1']);
+            $this->assertContains('Saved chronicle&#039;s settings.', $page['body']);
+            $chronicle = $http->request('GET', '/m/chronicle');
+            $this->assertSame(200, $chronicle['status']);
+            $this->assertContains('<h1>Wars</h1>', $chronicle['body']);
+
+            // A player's preference for it.
+            $this->submit($http, '/signup', '/signup', ['username' => 'mia', 'email' => 'mia@example.test',
+                'password' => 'password-123', 'password_confirm' => 'password-123']);
+            $page = $this->submit($http, '/account/preferences', '/account/preferences/chronicle', ['mine_only' => '1']);
+            $this->assertContains('Saved your preferences.', $page['body']);
+            $this->assertContains('checked', $page['body']);
+            $dash = $http->request('GET', '/admin');
+            if (preg_match('#/admin/rounds/(\d+)/end#', $dash['body']) !== 1) {
+                $this->submit($http, '/admin', '/admin/rounds', ['name' => 'Autumn Round', 'days' => '14']);
+            }
+            $this->assertContains('Your empire has fought no battles this round.', $http->request('GET', '/m/chronicle')['body']);
+
+            // Switched off, its page and link go; removed with its tables, it can be installed afresh.
+            $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/disable', []);
+            $this->assertNotContains('href="/m/chronicle"', $page['body']);
+            $this->assertSame(404, $http->request('GET', '/m/chronicle')['status']);
+            $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/uninstall', ['data' => 'drop']);
+            $this->assertContains('Tick the box to confirm that chronicle&#039;s tables should be dropped.', $page['body']);
+            $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/uninstall', ['data' => 'drop', 'confirm' => '1']);
+            $this->assertContains('Removed chronicle and dropped its tables.', $page['body']);
+            $this->assertContains('Not installed.', $page['body']);
+        } finally {
+            $http->stop();
+        }
+    }
 }

@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
@@ -43,6 +44,7 @@ final class TurnService
         private NewsService $news,
         private Protection $protection,
         private Clock $clock,
+        private ?Hooks $hooks = null,
     ) {}
 
     /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */
@@ -135,6 +137,8 @@ final class TurnService
                 false, $e->name);
             $this->postNewsworthy($e, $events);
             $events = self::sum($events);
+            $this->hooks?->fire('empire.turns_spent', ['empire_id' => $e->id, 'action' => $action, 'turns' => $cost * $times,
+                'events' => $events]);
         });
         return $events;
     }

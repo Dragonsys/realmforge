@@ -20,6 +20,16 @@ class View
         $this->dirs = $rulesetViews !== null && is_dir($rulesetViews) ? [$rulesetViews, $base] : [$base];
     }
 
+    /** A copy that looks in $dir first: a module's own views. */
+    public function withDir(string $dir): self
+    {
+        $copy = clone $this;
+        if (is_dir($dir)) {
+            $copy->dirs = [$dir, ...$this->dirs];
+        }
+        return $copy;
+    }
+
     public function share(string $name, mixed $value): void
     {
         $this->shared[$name] = $value;

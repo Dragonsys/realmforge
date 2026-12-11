@@ -148,7 +148,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin panel
 
-- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, scheduler, backups and API settings) can be
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, scheduler, backups, modules and API settings) can be
   stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
   the config files; resetting forgets them all. Database details, passwords and keys never go in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
@@ -176,6 +176,30 @@ does, not how; class and method names are RealmForge's own public interface, whi
   any of their own. A token's last use is recorded.
 - A token works only while its player is not banned.
 - The JSON API itself is described in [API.md](API.md).
+
+## Modules
+
+- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended` (listen) and `nav.links`,
+  `admin.menu` (filter); each family adds its own (`FamilyGame::hooks()`). Handlers run by priority, lowest first,
+  then in the order added. A handler that throws is logged and skipped; a filter that throws leaves the value as it
+  was. Listeners run inside the action's transaction.
+- Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
+- A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
+  `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
+  preferences whose defaults fit. Every problem is listed.
+- With `modules.verify` on, installing and switching on need every file to match a version in `config/modules.php`:
+  no file changed, missing or added.
+- Module migrations run on install and upgrade, once each, recorded as `module/<name>/<file>`. Every statement is
+  checked first: only `CREATE TABLE`, `ALTER TABLE` without `RENAME`, `DROP TABLE`, `CREATE INDEX`, `INSERT`,
+  `UPDATE` and `DELETE` on one `mod_<name>_` table.
+- Installed modules start off. Switched-on modules load on every request, API call and timed task, in name order; a
+  module that no longer loads (files changed to another version, a hook point its game lacks, a missing method) is
+  logged and left out.
+- Removing a module deletes its record, settings and preferences. Its tables are kept, or dropped together with its
+  migration records.
+- Settings and preferences are stored as JSON per module (and per player). Saving checks every field; nothing is
+  stored while any is wrong. A stored value that no longer fits the manifest reads as the default.
+- See [MODULES.md](MODULES.md).
 
 ## Installer
 

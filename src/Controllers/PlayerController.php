@@ -6,6 +6,7 @@ namespace RealmForge\Controllers;
 
 use RealmForge\Core\Csrf;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
 use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Players;
@@ -24,6 +25,7 @@ class PlayerController
         private Lang $lang,
         private array $config,
         private string $home = '/',
+        private ?Hooks $hooks = null,
     ) {}
 
     public function signupForm(): string
@@ -55,6 +57,7 @@ class PlayerController
         }
         $this->auth->countSignUp($client);
         $this->auth->signIn($id);
+        $this->hooks?->fire('player.signup', ['user_id' => $id, 'username' => $old['username']]);
         $this->session->flash('Welcome! Your account is ready.');
         return $this->redirect($this->home);
     }
@@ -74,6 +77,9 @@ class PlayerController
             return $this->loginError($this->lang->t('error.form_expired'), $login, 400);
         }
         $outcome = $this->auth->attempt($login, (string)($_POST['password'] ?? ''), AdminController::clientAddress($this->config, $_SERVER));
+        if ($outcome === 'ok') {
+            $this->hooks?->fire('player.login', ['user_id' => (int)$this->auth->id()]);
+        }
         return match ($outcome) {
             'ok' => $this->redirect($this->home),
             'throttled' => $this->loginError($this->lang->t('error.throttled'), $login, 429),

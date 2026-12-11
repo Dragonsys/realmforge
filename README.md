@@ -21,8 +21,8 @@ RealmForge is also the planned base for two more engine families on the same cor
 
 **Status:** early development. The engine is in place and playable on the made-up test ruleset: accounts, empires,
 land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances, messages,
-markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, and a JSON API.
-The module system comes next; the four games follow, phase by phase, following
+markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API, and
+modules that add features without changing the engine. The four games come next, phase by phase, following
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
 Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
@@ -44,7 +44,8 @@ drops it.
 3. Have cron call `/webcron.php` every minute with the key the installer showed you (or run `bin/scheduler.php`).
 
 [docs/INSTALL.md](docs/INSTALL.md) has the details; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains the code
-layout and the tests; [docs/API.md](docs/API.md) describes the JSON API for players' own tools.
+layout and the tests; [docs/API.md](docs/API.md) describes the JSON API for players' own tools, and
+[docs/MODULES.md](docs/MODULES.md) how to install and write modules.
 
 To try it locally:
 

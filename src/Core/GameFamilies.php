@@ -38,6 +38,17 @@ final class GameFamilies
     public static function start(Database $db, array $config, ?Clock $clock = null): ?FamilyGame
     {
         $ruleset = Rulesets::load((string)($config['game']['ruleset'] ?? ''));
-        return self::forRuleset($ruleset)->start($db, $ruleset, $config, $clock);
+        $family = self::forRuleset($ruleset);
+        $game = $family->start($db, $ruleset, $config, $clock);
+        if ($game !== null) {
+            self::modules($db, $config, $ruleset, $family, $clock)->boot($game);
+        }
+        return $game;
+    }
+
+    /** The server's modules, for the ruleset's family (docs/MODULES.md). @param array<string,mixed> $ruleset */
+    public static function modules(Database $db, array $config, array $ruleset, GameFamily $family, ?Clock $clock = null): Modules
+    {
+        return new Modules($db, $clock ?? new Clock(), $config, $family->key(), (string)$ruleset['key']);
     }
 }

@@ -12,6 +12,9 @@ interface FamilyGame
 {
     public function players(): Players;
 
+    /** The hook points modules join in: the core's (Hooks::CORE) and the family's own. */
+    public function hooks(): Hooks;
+
     public function rounds(): RoundService;
 
     public function news(): NewsService;
