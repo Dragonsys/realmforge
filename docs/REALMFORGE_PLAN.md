@@ -1,7 +1,7 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-4, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
-audit and relicense to CC BY-NC-SA 4.0 or later); next is phase 5 (other turn models).
+Status: phases 1-5, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
+audit and relicense to CC BY-NC-SA 4.0 or later, other turn models); next is phase 6 (combat, covert ops and magic).
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -207,9 +207,27 @@ the originals ran 5 to 20 turns a day, Promisance about 144, and the engine must
    how SRE should work online. SRE itself used about 5 daily turns, so this is a deliberate new design.)
 3. **WorldCalendar** (arcadia). A shared in-game day passes every 2 real hours. Each empire gets exactly one action
    per in-game day, from a queue of up to 5 planned days; empires with nothing queued are auto-played (farm if food is
-   short, otherwise mine). The day tick must be set-based SQL across all empires, not a PHP loop. (TAL itself gave each
-   player their own daily turns, one action per in-game day, and auto-played unused turns; the shared calendar is a
-   deliberate new design.)
+   short, otherwise mine). (TAL itself gave each player their own daily turns, one action per in-game day, and
+   auto-played unused turns; the shared calendar is a deliberate new design.)
+
+How the shared ticks run (decided 2026-12-10, built in phase 5): a scheduler task runs the ruleset's own `tick()` for
+each empire that is due, in batches, each empire in its own transaction with its row locked. Each empire records how
+far it has got (`ticked_at` for the economy, `world_day` for the calendar), so a tick is never applied twice and a
+crash or a missed cron run is caught up on the next run. The formulas are written once, in the ruleset, rather than
+again in SQL. Plain counters (turn and action-turn accrual) stay one set-based UPDATE.
+
+- **ContinuousWithActions** pace: `tick_minutes` (how often the economy ticks), `turn_minutes` (how much time one turn
+  of the ruleset's numbers stands for; each tick is `tick_minutes / turn_minutes` of a turn), `action_turns_per_day`,
+  `max_action_turns`, `start_action_turns`, `protection_hours`. A missed run catches up at most 144 ticks per empire
+  at a time.
+- **WorldCalendar** pace: `day_minutes`, `actions_per_day`, `queue_days` (how far ahead a player may plan),
+  `protection_days`. Day 0 starts with the round. Each finished day runs one tick per action slot, with the planned
+  action or the ruleset's `autoplay` choice. A plan for a day already applied moves to the next open day. At most 30
+  days per empire are caught up at a time.
+- **Orders** (any model; the ruleset's `orders`): units leave home when the order is sent and are away until it
+  arrives `travel_minutes` later; a scheduler task resolves arrived orders, one transaction each. DailyTurns pays turns
+  for an order, ContinuousWithActions pays action turns, and in WorldCalendar an order is a day's planned action that
+  leaves at the end of that day. Phase 5 ships one effect, `explore` (claim land); attacks plug in at phase 6.
 
 ## Shared systems
 
@@ -470,7 +488,8 @@ Phases 9-12 can run in any order once the engine is done; `falcon` may go first 
 - Unit tests for every formula against known inputs (later: against values from the originals and Patel's notes).
 - Turn tests: a tick applies once, inside a transaction, and survives a crash halfway (rollback).
 - Combat simulations: 10,000 random battles per matrix to check no unit type dominates.
-- Calendar tests (arcadia): missed days auto-play; actions during a tick queue for the next day.
+- Calendar tests: missed days auto-play; a plan for a day already applied moves to the next open day (done in phase 5,
+  on copies of the `test` ruleset; arcadia's own numbers come with its ruleset).
 - A seeded "bot round" script that plays 50 empires for a simulated month, to catch runaway economies.
 
 ## Open questions

@@ -139,7 +139,9 @@ every family shares:
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
 | `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill |
-| `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn) |
+| `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
+| `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
+| `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 
@@ -169,7 +171,7 @@ for a game without them (`corner`, `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
-| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap, the tick length, or the day length and actions a day |
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
 | `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
@@ -179,6 +181,8 @@ for a game without them (`corner`, `seventh`):
 | `jobs` | Workers: `produces` and `wage` |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
+| `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
+| `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share` |
 | `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `effect` handler |
 | `treaties` | `limit` (null for none), `binding_turns`, `effects` |

@@ -63,6 +63,18 @@ interface RulesetInterface
     /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
     public function attackTypes(): array;
 
+    /**
+     * Orders that travel: they leave now and take effect when they arrive (travel_minutes later), with the units sent
+     * away from home meanwhile. Each: travel_minutes, turns (the cost: turns or action turns; none in WorldCalendar,
+     * where an order is a day's planned action), units ('all' or a list), effect, loss (share of the units lost), and
+     * the effect's own settings (explore: acres_per_unit, land_type).
+     * @return array<string,array<string,mixed>>
+     */
+    public function orders(): array;
+
+    /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
+    public function autoAction(EmpireState $state): ?string;
+
     /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
     public function ops(): array;
 

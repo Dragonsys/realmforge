@@ -114,6 +114,25 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['attack_types'] ?? [];
     }
 
+    public function orders(): array
+    {
+        return $this->config['orders'] ?? [];
+    }
+
+    public function autoAction(EmpireState $state): ?string
+    {
+        foreach ($this->config['autoplay'] ?? [] as $rule) {
+            $short = false;
+            foreach ($rule['below'] ?? [] as $resource => $amount) {
+                $short = $short || ($state->resources[$resource] ?? 0) < $amount;
+            }
+            if ($short || !isset($rule['below'])) {
+                return $rule['action'];
+            }
+        }
+        return null;
+    }
+
     public function ops(): array
     {
         return $this->config['ops'] ?? [];

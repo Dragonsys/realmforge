@@ -32,6 +32,8 @@ final class RulesetSchema
     public const UNIT_ROLES = ['military', 'agent', 'mage'];
     public const ATTACK_TAKES = ['land', 'people', 'resources', 'buildings', 'none'];
     public const OP_FAMILIES = ['covert', 'magic'];
+    /** What an order does when it arrives. Phase 6 adds attacks. */
+    public const ORDER_EFFECTS = ['explore'];
 
     /** @var list<string> */
     private array $errors = [];
@@ -141,6 +143,26 @@ final class RulesetSchema
             }
         }
 
+        foreach ($this->section($c, 'orders', false) as $k => $o) {
+            $p = "orders.$k";
+            if (isset($actions[$k])) {
+                $this->error($p, 'must not share its key with an action');
+            }
+            $this->int($o, 'travel_minutes', $p, 1);
+            $this->int($o, 'turns', $p, 0, false);
+            $this->unitChoice($o['units'] ?? null, "$p.units", $unitKeys);
+            $this->number($o, 'loss', $p, 0, 1, false);
+            if (!in_array($o['effect'] ?? null, self::ORDER_EFFECTS, true)) {
+                $this->error("$p.effect", 'must be one of ' . implode(', ', self::ORDER_EFFECTS));
+            } elseif ($o['effect'] === 'explore') {
+                $this->number($o, 'acres_per_unit', $p, 0.0001);
+                if (!in_array($o['land_type'] ?? null, $landKeys, true)) {
+                    $this->error("$p.land_type", 'must name the land type the order claims');
+                }
+            }
+        }
+        $this->checkAutoplay($c['autoplay'] ?? null, array_keys($actions), $resKeys);
+
         foreach ($this->section($c, 'attack_types', false) as $k => $a) {
             $p = "attack_types.$k";
             $this->unitChoice($a['attackers'] ?? null, "$p.attackers", $unitKeys);
@@ -217,6 +239,10 @@ final class RulesetSchema
             && $pace['max_turns'] < $pace['turns_per_day']) {
             $this->error('pace.max_turns', 'must be at least turns_per_day');
         }
+        if ($model === TurnModel::ContinuousWithActions && is_int($pace['tick_minutes'] ?? null) && is_int($pace['turn_minutes'] ?? null)
+            && $pace['tick_minutes'] > $pace['turn_minutes']) {
+            $this->error('pace.tick_minutes', 'must be at most turn_minutes');
+        }
     }
 
     private function checkResources(array $resources): void
@@ -284,6 +310,35 @@ final class RulesetSchema
         $this->number($m, 'price_per_acre', 'land.market', 0);
         if (is_int($m['stock'] ?? null) && is_int($m['max_stock'] ?? null) && $m['stock'] > $m['max_stock']) {
             $this->error('land.market.stock', 'must not be above max_stock');
+        }
+    }
+
+    /**
+     * Auto-play (optional, for WorldCalendar): rules tried in order for a day slot with nothing planned. A rule names an
+     * action and may set `below`: resource => amount, true when the empire holds less of any of them. A rule without
+     * `below` always applies, so it belongs last. No rule applying means a plain tick.
+     */
+    private function checkAutoplay(mixed $rules, array $actionKeys, array $resKeys): void
+    {
+        if ($rules === null) {
+            return;
+        }
+        if (!is_array($rules) || !array_is_list($rules)) {
+            $this->error('autoplay', 'must be a list of rules');
+            return;
+        }
+        foreach ($rules as $i => $rule) {
+            $p = "autoplay.$i";
+            if (!is_array($rule)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            if (!in_array($rule['action'] ?? null, $actionKeys, true)) {
+                $this->error("$p.action", 'must name an action');
+            }
+            if (array_key_exists('below', $rule)) {
+                $this->amounts($rule['below'], "$p.below", $resKeys);
+            }
         }
     }
 

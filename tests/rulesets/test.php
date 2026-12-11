@@ -95,6 +95,18 @@ return [
         'explore' => ['turns' => 1, 'explore' => 5, 'land_type' => 'plains'],
     ],
 
+    // An expedition: soldiers leave for an hour and claim half an acre of plains each; a tenth of them are lost.
+    'orders' => [
+        'expedition' => ['travel_minutes' => 60, 'turns' => 2, 'units' => ['soldier'], 'loss' => 0.1, 'effect' => 'explore',
+            'acres_per_unit' => 0.5, 'land_type' => 'plains'],
+    ],
+
+    // WorldCalendar copies of this ruleset (tests/php/TurnModelsTest.php): farm while food is short, otherwise tax.
+    'autoplay' => [
+        ['action' => 'farm', 'below' => ['food' => 300]],
+        ['action' => 'tax'],
+    ],
+
     'attack_types' => [
         'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
         'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
