@@ -16,7 +16,8 @@ namespace RealmForge\Core;
 final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
-    private const LITERAL = ['empire', 'player', 'round', 'param'];
+    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
+        'caster', 'attacker', 'ally', 'buyer', 'winner'];
 
     /** @var array<string,string> */
     private array $strings = [];
@@ -62,8 +63,32 @@ final class Lang
         return is_int($n) || floor($n) === $n ? number_format((float)$n) : number_format($n, 2);
     }
 
+    /**
+     * A parameter's wording: numbers formatted, item keys named. A list names each item ("Soldier or Archer") and a
+     * map counts them ("10 Gold, 5 Soldier"), or is lang `word.none` when empty; their items' kind is the parameter's
+     * name without a final s.
+     */
     private function value(string $param, mixed $v): string
     {
+        if (is_array($v)) {
+            if ($v === []) {
+                return $this->strings['word.none'] ?? 'nothing';
+            }
+            $kind = rtrim($param, 's');
+            if (array_is_list($v)) {
+                $names = array_map(fn(mixed $x): string => $this->name((string)$x, $kind), $v);
+                $last = array_pop($names);
+                return $names === [] ? (string)$last : implode(', ', $names) . ' or ' . $last;
+            }
+            $parts = [];
+            foreach ($v as $k => $n) {
+                $parts[] = (is_int($n) || is_float($n) ? $this->number($n) : (string)$n) . ' ' . $this->name((string)$k, $kind);
+            }
+            return implode(', ', $parts);
+        }
+        if ($param === 'until' && is_int($v)) {
+            return gmdate('j M H:i', $v) . ' UTC';
+        }
         if (is_int($v) || is_float($v)) {
             return $this->number($v);
         }

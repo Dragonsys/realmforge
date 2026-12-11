@@ -96,6 +96,8 @@ final class DiplomacyService
             );
             $this->news->post($a->roundId, $a->id, 'treaty_signed',
                 ['first' => $a->name, 'second' => $b->name, 'type' => $t['treaty_type']], true, $a->name);
+            $this->news->post($a->roundId, $a->id, 'treaty_accepted', ['empire' => $b->name, 'type' => $t['treaty_type']],
+                false, $a->name);
         });
     }
 
@@ -131,6 +133,8 @@ final class DiplomacyService
             if ($me !== null && $other !== null) {
                 $this->news->post($me->roundId, $me->id, 'treaty_broken',
                     ['empire' => $me->name, 'other' => $other->name, 'type' => $t['treaty_type']], true, $me->name);
+                $this->news->post($other->roundId, $other->id, 'treaty_ended', ['empire' => $me->name, 'type' => $t['treaty_type']],
+                    false, $other->name);
             }
         });
     }
@@ -158,6 +162,15 @@ final class DiplomacyService
                 'status' => (string)$r['status'], 'proposed_at' => (int)$r['proposed_at'], 'started_at' => $started,
                 'binding_until' => $started === null ? null : $started + $hours * 3600];
         }, $rows);
+    }
+
+    /** @throws GameError no_aid unless an active treaty between the two allows aid */
+    public function checkAid(Empire $s, Empire $r): void
+    {
+        $type = $this->treatyBetween($s->id, $r->id);
+        if ($type === null || !($this->ruleset->treaties()[$type]['aid'] ?? false)) {
+            throw new GameError('no_aid', ['name' => $r->name]);
+        }
     }
 
     /** The active treaty type between two empires, or null. */
@@ -194,6 +207,7 @@ final class DiplomacyService
                 ['r' => $a->roundId, 'a' => $a->id, 'b' => $b->id, 'now' => $this->clock->now()]);
             $id = $db->lastInsertId();
             $this->news->post($a->roundId, $a->id, 'war_declared', ['empire' => $a->name, 'target' => $b->name], true, $a->name);
+            $this->news->post($b->roundId, $b->id, 'war_on_you', ['empire' => $a->name], false, $b->name);
             return $id;
         });
     }
@@ -213,6 +227,24 @@ final class DiplomacyService
                 $this->news->post($a->roundId, $a->id, 'war_ended', ['empire' => $a->name, 'target' => $b->name], true, $a->name);
             }
         });
+    }
+
+    /**
+     * The wars the empire is in, either side, newest first.
+     * @return list<array{war_id:int, other_id:int, other:string, declared_by_me:bool, declared_at:int}>
+     */
+    public function wars(int $empireId): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT w.*, e.name AS other FROM wars w
+             JOIN empires e ON e.empire_id = IF(w.declarer_id = :me, w.target_id, w.declarer_id)
+             WHERE (w.declarer_id = :me2 OR w.target_id = :me3) AND w.ended_at IS NULL ORDER BY w.war_id DESC',
+            ['me' => $empireId, 'me2' => $empireId, 'me3' => $empireId]
+        );
+        return array_map(static fn(array $r): array => ['war_id' => (int)$r['war_id'],
+            'other_id' => (int)$r['declarer_id'] === $empireId ? (int)$r['target_id'] : (int)$r['declarer_id'],
+            'other' => (string)$r['other'], 'declared_by_me' => (int)$r['declarer_id'] === $empireId,
+            'declared_at' => (int)$r['declared_at']], $rows);
     }
 
     /** Is either empire at war with the other? */
@@ -299,10 +331,7 @@ final class DiplomacyService
                 if ($s->roundId !== $r->roundId) {
                     throw new GameError('no_target');
                 }
-                $type = $this->treatyBetween($s->id, $r->id);
-                if ($type === null || !($this->ruleset->treaties()[$type]['aid'] ?? false)) {
-                    throw new GameError('no_aid', ['name' => $r->name]);
-                }
+                $this->checkAid($s, $r);
                 $now = $this->clock->now();
                 $sent = (int)$this->db->fetchValue('SELECT COUNT(*) FROM aid_log WHERE sender_id = :s AND sent_at > :since',
                     ['s' => $s->id, 'since' => $now - 86400]);
@@ -330,7 +359,7 @@ final class DiplomacyService
                     ['s' => $s->id, 'r' => $r->id, 'now' => $now,
                         'g' => (string)json_encode(['resources' => $resources, 'units' => $units], JSON_THROW_ON_ERROR)]);
                 $this->news->post($r->roundId, $r->id, 'aid_received',
-                    ['empire' => $s->name, 'amount' => array_sum($resources) + array_sum($units)], false, $r->name);
+                    ['empire' => $s->name, 'goods' => $resources + $units], false, $r->name);
             });
     }
 
@@ -449,6 +478,14 @@ final class DiplomacyService
             }
             $db->execute('UPDATE treaties SET status = :s, ended_at = :now, ended_by = :e WHERE treaty_id = :id',
                 ['s' => $status, 'now' => $this->clock->now(), 'e' => $empireId, 'id' => $treatyId]);
+            if ($status === 'declined') {
+                $by = $this->store->load($empireId);
+                $proposer = $this->store->load($t['empire_a']);
+                if ($by !== null && $proposer !== null) {
+                    $this->news->post($proposer->roundId, $proposer->id, 'treaty_declined',
+                        ['empire' => $by->name, 'type' => $t['treaty_type']], false, $proposer->name);
+                }
+            }
         });
     }
 }

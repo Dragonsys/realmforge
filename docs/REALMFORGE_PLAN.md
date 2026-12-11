@@ -3,7 +3,7 @@
 Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
 markets, rounds and admin with the module system). Next is the 0.1.0 engine release (phase 8b): game pages for every
-feature, rulesets as add-on packages with a playable `demo` ruleset, and switching rulesets from the admin panel. The
+feature (in progress), rulesets as add-on packages with a playable `demo` ruleset, and switching rulesets from the admin panel. The
 game rulesets follow as add-ons, `barren` first.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.

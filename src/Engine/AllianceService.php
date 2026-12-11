@@ -43,7 +43,7 @@ final class AllianceService
         }
         return $this->db->transaction(function (Database $db) use ($empireId, $name, $tag): int {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
-            $this->notInOne($e->id);
+            $this->notInOne($e->id, 'you_in_alliance');
             $taken = $db->fetchValue(
                 'SELECT 1 FROM alliances WHERE round_id = :r AND (name = :n OR tag = :t)',
                 ['r' => $e->roundId, 'n' => $name, 't' => $tag]
@@ -73,14 +73,47 @@ final class AllianceService
             if ($target === null || $target->roundId !== $alliance['round_id']) {
                 throw new GameError('no_target');
             }
-            $this->notInOne($empireId);
+            $this->notInOne($empireId, 'in_alliance', $target->name);
             $db->execute(
                 'INSERT INTO alliance_invites (alliance_id, empire_id, invited_at) VALUES (:a, :e, :now)
                  ON DUPLICATE KEY UPDATE invited_at = :now2',
                 ['a' => $alliance['alliance_id'], 'e' => $empireId, 'now' => $this->clock->now(), 'now2' => $this->clock->now()]
             );
-            $this->news->post($target->roundId, $target->id, 'alliance_invited', ['alliance' => $alliance['name']], false, $target->name);
+            $leader = $this->store->load($leaderId);
+            $this->news->post($target->roundId, $target->id, 'alliance_invited',
+                ['alliance' => $alliance['name'], 'empire' => $leader->name ?? ''], false, $target->name);
         });
+    }
+
+    /** Turn down an invitation; the alliance's leader is told. @throws GameError no_invite */
+    public function decline(int $empireId, int $allianceId): void
+    {
+        $this->db->transaction(function (Database $db) use ($empireId, $allianceId): void {
+            if ($db->execute('DELETE FROM alliance_invites WHERE alliance_id = :a AND empire_id = :e',
+                ['a' => $allianceId, 'e' => $empireId]) === 0) {
+                throw new GameError('no_invite');
+            }
+            $alliance = $db->fetchOne('SELECT * FROM alliances WHERE alliance_id = :a', ['a' => $allianceId]);
+            $e = $this->store->load($empireId);
+            $leader = $alliance === null ? null : $this->store->load((int)$alliance['leader_id']);
+            if ($e !== null && $leader !== null) {
+                $this->news->post($leader->roundId, $leader->id, 'invite_declined',
+                    ['empire' => $e->name, 'alliance' => (string)$alliance['name']], false, $leader->name);
+            }
+        });
+    }
+
+    /**
+     * The empires the alliance has invited that have not answered yet.
+     * @return list<array{empire_id:int, name:string, invited_at:int}>
+     */
+    public function invited(int $allianceId): array
+    {
+        return array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
+            'invited_at' => (int)$r['invited_at']],
+            $this->db->fetchAll('SELECT e.empire_id, e.name, i.invited_at FROM alliance_invites i
+                JOIN empires e ON e.empire_id = i.empire_id WHERE i.alliance_id = :a ORDER BY i.invited_at DESC',
+                ['a' => $allianceId]));
     }
 
     /** @throws GameError no_empire, in_alliance, no_invite, alliance_full */
@@ -89,7 +122,7 @@ final class AllianceService
         $this->db->transaction(function (Database $db) use ($empireId, $allianceId): void {
             $alliance = $db->fetchOne('SELECT * FROM alliances WHERE alliance_id = :a FOR UPDATE', ['a' => $allianceId]);
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
-            $this->notInOne($empireId);
+            $this->notInOne($empireId, 'you_in_alliance');
             if ($alliance === null || $db->fetchValue('SELECT 1 FROM alliance_invites WHERE alliance_id = :a AND empire_id = :e',
                 ['a' => $allianceId, 'e' => $empireId]) === null) {
                 throw new GameError('no_invite');
@@ -106,7 +139,7 @@ final class AllianceService
         });
     }
 
-    /** Leave the alliance; a leader hands over to the earliest member left, and the last one closes it. @throws GameError not_in_alliance */
+    /** Leave the alliance; a leader hands over to the earliest member left, and the last one closes it. @throws GameError no_alliance */
     public function leave(int $empireId): void
     {
         $this->db->transaction(fn() => $this->drop($empireId, 'alliance_left'));
@@ -125,6 +158,19 @@ final class AllianceService
             }
             $this->drop($memberId, 'alliance_removed');
         });
+    }
+
+    /**
+     * The alliances that have invited the empire, newest first.
+     * @return list<array{alliance_id:int, name:string, tag:string, invited_at:int}>
+     */
+    public function invitations(int $empireId): array
+    {
+        return array_map(static fn(array $r): array => ['alliance_id' => (int)$r['alliance_id'], 'name' => (string)$r['name'],
+            'tag' => (string)$r['tag'], 'invited_at' => (int)$r['invited_at']],
+            $this->db->fetchAll('SELECT a.alliance_id, a.name, a.tag, i.invited_at FROM alliance_invites i
+                JOIN alliances a ON a.alliance_id = i.alliance_id WHERE i.empire_id = :e ORDER BY i.invited_at DESC',
+                ['e' => $empireId]));
     }
 
     /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int}|null the empire's alliance */
@@ -178,7 +224,7 @@ final class AllianceService
     /** Inside a transaction: take the empire out of its alliance, passing on the lead or closing it. */
     private function drop(int $empireId, string $event): void
     {
-        $alliance = $this->of($empireId) ?? throw new GameError('not_in_alliance');
+        $alliance = $this->of($empireId) ?? throw new GameError('no_alliance');
         $this->db->fetchOne('SELECT alliance_id FROM alliances WHERE alliance_id = :a FOR UPDATE', ['a' => $alliance['alliance_id']]);
         $this->db->execute('DELETE FROM alliance_members WHERE empire_id = :e', ['e' => $empireId]);
         $left = $this->members($alliance['alliance_id']);
@@ -191,6 +237,10 @@ final class AllianceService
         $e = $this->store->load($empireId);
         if ($e !== null) {
             $this->news->post($e->roundId, $e->id, $event, ['empire' => $e->name, 'alliance' => $alliance['name']], true, $e->name);
+            foreach ($left as $m) {
+                $this->news->post($e->roundId, $m['empire_id'], 'member_left', ['empire' => $e->name, 'alliance' => $alliance['name']],
+                    false, $m['name']);
+            }
         }
     }
 
@@ -205,11 +255,11 @@ final class AllianceService
         return $row === null ? throw new GameError('not_leader') : self::alliance($row);
     }
 
-    /** @throws GameError in_alliance */
-    private function notInOne(int $empireId): void
+    /** @throws GameError in_alliance, you_in_alliance */
+    private function notInOne(int $empireId, string $error, string $name = ''): void
     {
         if ($this->db->fetchValue('SELECT 1 FROM alliance_members WHERE empire_id = :e', ['e' => $empireId]) !== null) {
-            throw new GameError('in_alliance');
+            throw new GameError($error, ['name' => $name]);
         }
     }
 

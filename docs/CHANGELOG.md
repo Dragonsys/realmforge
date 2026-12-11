@@ -161,9 +161,36 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     prints an entry), unless `modules.verify` is off.
   - The example module, `chronicle`, keeps a public page of the round's battles.
   - New tables `modules`, `module_settings` and `module_preferences`.
+- Phase 8b part 1, game pages for every engine feature ([#31](https://github.com/Dragonsys/realmforge/issues/31)):
+  - War: attacks with a battle report, covert ops and spells with their outcome, and expeditions, with the attacks
+    and expeditions on their way.
+  - Day plans (calendar games): plan each day's actions, attacks, ops and expeditions, and cancel a plan.
+  - Diplomacy: found, lead, join and leave an alliance, invite and remove members, alliance rankings; offer, accept,
+    decline, withdraw and end treaties; declare and call off wars; send aid.
+  - Market: buy and sell on the world market; list goods on the players' market, buy and take down listings; offer,
+    accept, decline and withdraw trade deals.
+  - Messages as conversations: a list of threads sorted by the last reply, each read as one page with a reply box,
+    and an unread count on the tab.
+  - Notices: an attack on you (broken through or held off, with what you lost and what was taken), aid received, a
+    war declared on you, trade deals offered and answered, alliance invitations, declined
+    invitations, members leaving or removed, and treaties offered, accepted, declined or ended reach the player's
+    mailbox as notices (one thread, `src/Engine/Notices.php`). The Diplomacy and Market tabs count what waits for an
+    answer, and their pages list it at the top, with the latest outcomes under "Lately".
+  - Target lists offer only the empires the action allows (attacks, ops, aid, invitations, treaties, wars), using the
+    same checks as the actions, and say why the others are missing.
+  - Refusals say why: which units an attack or expedition takes, why a target is out of range, what protection
+    means, and so on. Lang words list and map parameters ("Soldier or Archer", "10 Gold, 5 Soldier") and dates.
+  - New actions `decline_invite`, `threads`, `read_thread`, `reply_message` and `delete_thread`; migration
+    `core/0007_message_threads`.
+  - Each page shows only when the ruleset has its feature. Every form runs the same action as the JSON API, through
+    `POST /empire/act/{action}`, so the web and the API refuse and do the same things.
 
 ### Changed
 
+- Some refusals have new keys ([#31](https://github.com/Dragonsys/realmforge/issues/31)): `no_units` (nothing chosen to
+  send, was `bad_count`), `no_agent` (an op with no agents, was `too_few`), `you_in_alliance` (founding or joining while
+  in one, was `in_alliance`) and `no_alliance` (leaving none, was `not_in_alliance`). `wrong_unit` and `out_of_range`
+  carry more parameters, and aid news carries its `goods` instead of an `amount`.
 - The plan releases RealmForge as an engine, with every game ruleset as an add-on package released on its own; the
   0.1.0 engine release adds game pages for every feature, a `demo` ruleset and switching rulesets
   ([#32](https://github.com/Dragonsys/realmforge/issues/32)).
@@ -187,5 +214,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The empire page offered to spend turns in games that don't spend them (ContinuousWithActions, WorldCalendar);
+  it now points to the War or Day plans page instead.
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).

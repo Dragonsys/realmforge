@@ -78,7 +78,7 @@ on.
 | `send_aid` | `target`, `resources`, `units` | Send aid to a partner |
 | `create_alliance` | `name`, `tag` | Found an alliance |
 | `invite`, `remove_member` | `empire` | Invite or remove an empire (the leader) |
-| `join_alliance` | `alliance` | Join an alliance that invited the empire |
+| `join_alliance`, `decline_invite` | `alliance` | Join, or turn down, an alliance that invited the empire |
 | `leave_alliance` | | Leave the alliance |
 | `market_buy`, `market_sell` | `resource`, `amount` | Trade with the world market |
 | `list_goods` | `resource`, `amount`, `price` | Offer goods to other players |
@@ -86,9 +86,13 @@ on.
 | `cancel_listing` | `order` | Take a listing back |
 | `offer_deal` | `target`, `gives`, `wants` | Offer a trade deal |
 | `accept_deal`, `decline_deal`, `withdraw_deal` | `deal` | Answer or withdraw a deal |
-| `send_message` | `to` (a player id), `subject`, `body` | Send a message |
-| `inbox` | | The player's `inbox` and `sent` messages |
-| `read_message`, `delete_message` | `message` | Read or delete a message |
+| `send_message` | `to` (a player id), `subject`, `body` | Start a conversation; answers its `message_id`, which is also the thread's id |
+| `threads` | | The player's conversations, the latest reply first; the notices thread has a null `other_id` |
+| `read_thread` | `thread` | A conversation's messages, oldest first (marks them read) |
+| `reply_message` | `thread`, `body` | Answer a conversation (not the notices thread) |
+| `delete_thread` | `thread` | Delete the player's copy of a conversation |
+| `inbox` | | The player's `inbox` and `sent` messages, one by one |
+| `read_message`, `delete_message` | `message` | Read or delete one message |
 
 An action that changes nothing to report answers `{"ok": true}`; the others answer what they made or cost, such as
 `{"empire_id": 7, "turns": 48, "score": 720}` or `{"deal_id": 12}`.

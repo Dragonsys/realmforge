@@ -197,8 +197,11 @@ final class OpService
         return $total;
     }
 
-    /** @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied */
-    private function checkTarget(Empire $c, Empire $t): void
+    /**
+     * May $c use an op on $t? The same check for every op aimed at another empire.
+     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied
+     */
+    public function checkTarget(Empire $c, Empire $t): void
     {
         if ($c->id === $t->id) {
             throw new GameError('self_target');
@@ -224,7 +227,7 @@ final class OpService
         $def = $this->def($op);
         $agent = (string)$def['agent'];
         if (($c->state->units[$agent] ?? 0) < 1) {
-            throw new GameError('too_few', ['unit' => $agent, 'have' => 0]);
+            throw new GameError('no_agent', ['unit' => $agent, 'op' => $op]);
         }
         $used = (int)$this->db->fetchValue(
             'SELECT COUNT(*) FROM spy_ops WHERE caster_id = :c AND op_key = :op AND cast_at > :since',

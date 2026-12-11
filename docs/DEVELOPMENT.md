@@ -44,7 +44,8 @@ realmforge/
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
 │   │                      #   Modules, Module, ModuleContext
-│   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire), Admin
+│   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
+│   │                      #   EmpirePages (war, day plans, diplomacy, market, messages), Admin
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
@@ -80,7 +81,9 @@ own timed tasks and pages; the core pages (front page, rankings, news, accounts,
 that interface. `src/Core` never names a family's code, and `tests/php/CoreSeparationTest.php` fails if it does.
 
 Controllers check input, call a service and render a view. Game rules live in services, so the web pages, the
-future JSON API and the scheduler share them.
+JSON API and the scheduler share them. The game pages' forms post to `/empire/act/{action}`, which runs the JSON API's
+action of that name (`Game::apiActions()`) with the form's fields as its parameters; a new API action gets a form
+without a new controller method.
 
 ## Rules for the code
 

@@ -1,0 +1,62 @@
+<?php
+/**
+ * The player's conversations, the latest reply first, and a form to start one.
+ *
+ * @var list<array{thread_id:int, other_id:?int, other:string, subject:string, last_at:int, count:int, unread:int,
+ *     notices:bool}> $threads
+ * @var array<int,string> $names user id => empire name @var list<array{empire_id:int, name:string, user_id:int}> $recipients
+ * @var \RealmForge\Core\Csrf $csrf
+ */
+$when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
+?>
+<h1>Messages</h1>
+<?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
+
+<section class="card">
+    <?php if ($threads === []): ?>
+        <p>No messages yet.</p>
+    <?php else: ?>
+        <table class="threads">
+            <thead><tr><th>With</th><th>Subject</th><th class="num">Messages</th><th>Last</th></tr></thead>
+            <tbody>
+            <?php foreach ($threads as $t): ?>
+                <?php
+                $with = $t['notices'] ? 'The realm' : ($names[$t['other_id']] ?? null);
+                $with = $with === null ? $t['other'] : ($t['notices'] ? $with : $with . ' (' . $t['other'] . ')');
+                $subject = '<a href="/messages/' . e($t['thread_id']) . '">' . e($t['notices'] ? 'Notices' : $t['subject']) . '</a>';
+                ?>
+                <tr<?= $t['unread'] > 0 ? ' class="unread"' : '' ?>>
+                    <td><?= e($with) ?></td>
+                    <td><?= $t['unread'] > 0 ? '<strong>' . $subject . '</strong> <span class="badge" title="' . e($t['unread']) . ' unread">' . e($t['unread']) . '</span>' : $subject ?></td>
+                    <td class="num"><?= e($t['count']) ?></td>
+                    <td><?= e($when($t['last_at'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</section>
+
+<section class="card">
+    <h2>New message</h2>
+    <?php if ($recipients === []): ?>
+        <p>There is no one else in this round to write to yet.</p>
+    <?php else: ?>
+        <form method="post" action="/empire/act/send_message" class="stack wide">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="back" value="/messages">
+            <label for="message-to">To</label>
+            <select id="message-to" name="to" required>
+                <option value="">Choose an empire</option>
+                <?php foreach ($recipients as $r): ?>
+                    <option value="<?= e($r['user_id']) ?>"><?= e($r['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <label for="message-subject">Subject</label>
+            <input id="message-subject" name="subject" maxlength="100" required>
+            <label for="message-body">Message</label>
+            <textarea id="message-body" name="body" rows="12" maxlength="5000" required></textarea>
+            <button type="submit">Send</button>
+        </form>
+    <?php endif; ?>
+</section>

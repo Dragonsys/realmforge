@@ -11,7 +11,7 @@ namespace RealmForge\Core;
  */
 final class GameError extends \RuntimeException
 {
-    /** @param array<string,int|float|string> $params */
+    /** @param array<string,int|float|string|array<int|string,mixed>> $params lists and maps are worded by Lang */
     public function __construct(public readonly string $key, public readonly array $params = [])
     {
         parent::__construct($key . ($params === [] ? '' : ' ' . json_encode($params)));

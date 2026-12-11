@@ -28,6 +28,7 @@ class GameController
         private Csrf $csrf,
         private Session $session,
         private Lang $lang,
+        private ?EmpirePagesController $pages = null,
     ) {}
 
     public function show(): string
@@ -57,7 +58,7 @@ class GameController
             'flash' => $flash,
             'report' => is_array($report) ? $report : [],
             'round' => $round,
-        ]);
+        ] + ($this->pages?->tabs() ?? []));
     }
 
     public function create(): string

@@ -323,7 +323,7 @@ final class DiplomacyTest extends DbTestCase
         $this->refusal('bad_alliance_name', fn() => $al->create($a->id, 'X', 'IRON'));
         $this->refusal('bad_alliance_name', fn() => $al->create($a->id, 'Iron Pact', 'I'));
         $id = $al->create($a->id, 'Iron Pact', 'IRON');
-        $this->refusal('in_alliance', fn() => $al->create($a->id, 'Second', 'TWO'));
+        $this->refusal('you_in_alliance', fn() => $al->create($a->id, 'Second', 'TWO'));
         $this->refusal('alliance_taken', fn() => $al->create($b->id, 'Other', 'IRON'));
         $this->refusal('no_invite', fn() => $al->join($b->id, $id));
         $this->refusal('not_leader', fn() => $al->invite($b->id, $c->id));
@@ -373,7 +373,7 @@ final class DiplomacyTest extends DbTestCase
         $this->refusal('not_leader', fn() => $al->remove($c->id, $b->id));
         $this->refusal('not_in_alliance', fn() => $al->remove($b->id, $a->id));
         $al->remove($b->id, $c->id);
-        $this->refusal('not_in_alliance', fn() => $al->leave($c->id));
+        $this->refusal('no_alliance', fn() => $al->leave($c->id));
         $al->leave($b->id);
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM alliances'));
         $this->assertSame([], $al->rankings($this->round));
@@ -399,7 +399,7 @@ final class DiplomacyTest extends DbTestCase
 
         $id = $m->send($ann, $ben, ' Terms ', 'Peace for gold?');
         $this->assertSame(1, $m->unread($ben));
-        $this->assertSame([['message_id' => $id, 'other' => 'ann', 'subject' => 'Terms', 'sent_at' => self::T0, 'read' => false]],
+        $this->assertSame([['message_id' => $id, 'thread_id' => $id, 'other' => 'ann', 'subject' => 'Terms', 'sent_at' => self::T0, 'read' => false]],
             $m->inbox($ben));
         $this->assertSame('ben', $m->sent($ann)[0]['other']);
         $this->assertSame([], $m->inbox($ann));
@@ -420,6 +420,83 @@ final class DiplomacyTest extends DbTestCase
         $this->assertSame(1, count($m->sent($ann)));
         $m->delete($ann, $id);
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM messages'));
+    }
+
+    public function testMessagesFormThreadsSortedByTheLastReply(): void
+    {
+        $this->play();
+        $p = $this->game->players;
+        $ann = $p->register('ann', 'ann@example.test', 'password-123');
+        $ben = $p->register('ben', 'ben@example.test', 'password-123');
+        $cy = $p->register('cyd', 'cyd@example.test', 'password-123');
+        $m = $this->game->messages;
+
+        $first = $m->send($ann, $ben, 'Terms', 'Peace for gold?');
+        $this->clock->set(self::T0 + 10);
+        $second = $m->send($cy, $ben, 'Hello', 'Hi there.');
+        $this->assertSame([$second, $first], array_column($m->threads($ben), 'thread_id'), 'the newest thread first');
+
+        $this->clock->set(self::T0 + 20);
+        $m->reply($ben, $first, 'How much gold?');
+        $this->clock->set(self::T0 + 30);
+        $m->reply($ann, $first, 'A thousand.');
+        $threads = $m->threads($ben);
+        $this->assertSame([$first, $second], array_column($threads, 'thread_id'), 'a reply brings its thread to the top');
+        $this->assertSame(['thread_id' => $first, 'other_id' => $ann, 'other' => 'ann', 'subject' => 'Terms',
+            'last_at' => self::T0 + 30, 'count' => 3, 'unread' => 2, 'notices' => false], $threads[0]);
+        $this->assertSame(3, $m->unread($ben));
+
+        $t = $m->thread($ben, $first);
+        $this->assertSame(['Peace for gold?', 'How much gold?', 'A thousand.'], array_column($t['messages'], 'body'));
+        $this->assertSame([false, true, false], array_column($t['messages'], 'mine'));
+        $this->assertSame(1, $m->unread($ben), 'opening a thread reads it');
+        $this->refusal('no_message', fn() => $m->thread($cy, $first));
+        $this->refusal('no_message', fn() => $m->reply($cy, $first, 'Me too'));
+
+        $m->deleteThread($ben, $first);
+        $this->assertSame([$second], array_column($m->threads($ben), 'thread_id'));
+        $this->assertSame([$first], array_column($m->threads($ann), 'thread_id'), 'the other side keeps its copy');
+        $m->reply($ann, $first, 'Still there?');
+        $this->assertSame('Still there?', $m->thread($ben, $first)['messages'][0]['body'], 'a new reply brings it back');
+    }
+
+    public function testTheGameSendsNotices(): void
+    {
+        $this->play();
+        $a = $this->newEmpire('ann');
+        $b = $this->newEmpire('ben');
+        $c = $this->newEmpire('cyd');
+        $m = $this->game->messages;
+        $notices = function (Empire $e) use ($m): array {
+            $t = array_values(array_filter($m->threads($e->userId), static fn(array $t): bool => $t['notices']));
+            return $t === [] ? [] : array_column($m->thread($e->userId, $t[0]['thread_id'])['messages'], 'body');
+        };
+
+        $this->game->diplomacy->declareWar($a->id, $b->id);
+        $this->assertSame(['Annria has declared war on you.'], $notices($b));
+        $this->refusal('no_reply', fn() => $m->reply($b->userId, $m->threads($b->userId)[0]['thread_id'], 'Why?'));
+
+        $treaty = $this->game->diplomacy->propose($b->id, $c->id, 'peace');
+        $this->game->diplomacy->decline($c->id, $treaty);
+        $this->assertSame('Cydria turned down your Peace treaty.', $notices($b)[1]);
+        $treaty = $this->game->diplomacy->propose($b->id, $c->id, 'peace');
+        $this->game->diplomacy->accept($c->id, $treaty);
+        $this->assertSame('Cydria accepted your Peace treaty; it is now in force.', $notices($b)[2]);
+        $this->assertSame(2, count($notices($c)), 'both offers reached Cydria');
+
+        $this->game->diplomacy->sendAid($b->id, $c->id, ['gold' => 100], []);
+        $this->assertSame('Benria sent you aid: 100 Gold.', $notices($c)[2]);
+
+        $alliance = $this->game->alliances->create($a->id, 'North', 'NO');
+        $this->game->alliances->invite($a->id, $b->id);
+        $this->assertSame('Annria invites you to join the alliance North. Answer on the Diplomacy page.', $notices($b)[3]);
+        $this->game->alliances->decline($b->id, $alliance);
+        $this->assertSame(['Benria turned down your invitation to join North.'], $notices($a));
+        $this->refusal('no_invite', fn() => $this->game->alliances->decline($b->id, $alliance));
+        $this->game->alliances->invite($a->id, $c->id);
+        $this->game->alliances->join($c->id, $alliance);
+        $this->game->alliances->leave($a->id);
+        $this->assertSame('Annria is no longer in your alliance North.', $notices($c)[4]);
     }
 
     public function testMessagesHaveAnHourlyLimit(): void

@@ -53,6 +53,17 @@ final class EmpireStore
      * The round's empires by score, best first.
      * @return list<array{rank:int, empire_id:int, name:string, score:int, population:int, land:int, race:?string}>
      */
+    /**
+     * Every empire in the round by name, with its player: for choosing a target or a message's recipient.
+     * @return list<array{empire_id:int, name:string, user_id:int}>
+     */
+    public function directory(int $roundId): array
+    {
+        return array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
+            'user_id' => (int)$r['user_id']],
+            $this->db->fetchAll('SELECT empire_id, name, user_id FROM empires WHERE round_id = :r ORDER BY name', ['r' => $roundId]));
+    }
+
     public function rankings(int $roundId, int $limit = 100): array
     {
         $rows = $this->db->fetchAll(
