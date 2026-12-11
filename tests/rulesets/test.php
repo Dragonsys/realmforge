@@ -70,10 +70,12 @@ return [
     ],
 
     'units' => [
+        // The matrix: archers fight soldiers at 1.2, which makes the two even for their cost (soldier attack against
+        // archer defence is 2/50 = 2 x 1.2/60 a gold; archer attack against soldier defence is 1.2/60 = 1/50).
         'soldier' => ['cost' => ['gold' => 50], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 2, 'defence' => 1,
             'sell' => 0.5, 'start' => 10],
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
-            'races' => ['elf']],
+            'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
         'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
         'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage'],
     ],
@@ -113,10 +115,29 @@ return [
             'takes' => 'people', 'share' => 0.05],
     ],
 
+    // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
+    // received a day; each repeat on the same target takes half as much; the target needs a quarter of your score.
+    'combat' => [
+        'rounds' => 3,
+        'luck' => [0.8, 1.2],
+        'loss_rate' => 0.05,
+        'turns' => 2,
+        'max_attacks' => 5,
+        'max_hits' => 3,
+        'repeat_gain' => 0.5,
+        'min_score_ratio' => 0.25,
+        'morale' => [1.0, 0.95, 0.85, 0.7],
+    ],
+
     'ops' => [
         'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal'],
+        'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
+            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
         'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
-            'target' => 'self', 'effect' => 'modifier'],
+            'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
+            'repeat_cost' => 2],
+        'blight' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'destroy',
+            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
     ],
 
     'treaties' => [

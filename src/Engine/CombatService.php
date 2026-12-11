@@ -1,0 +1,371 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+use RealmForge\Core\Clock;
+use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\NewsService;
+use RealmForge\Core\Random;
+use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\TurnModel;
+
+/**
+ * Attacks (the ruleset's `attack_types` and `combat` settings). An attack is checked and paid for when it is sent,
+ * and recorded in `attacks`, whose rows also count towards the daily caps. One without `travel_minutes` is fought
+ * at once, with both empires locked; one with travel_minutes takes its units away from home until it arrives, and a
+ * timed task fights it then. In WorldCalendar an attack is a day's planned action that leaves at the end of the day.
+ *
+ * Who may attack whom: empires in the same round, not themselves, neither under protection, and a target whose score
+ * is at least min_score_ratio of the attacker's. Within a rolling day (24 hours, or one in-game day in
+ * WorldCalendar) an empire sends at most max_attacks and receives at most max_hits. Each earlier attack by the same
+ * attacker on the same target that day cuts what a win takes by repeat_gain.
+ *
+ * On a win the attack type's `takes` applies, `share` of it (after repeats): land (acres of each type move to the
+ * attacker), people (move to the attacker), resources (each moves to the attacker) or buildings (destroyed).
+ */
+final class CombatService
+{
+    /** Most attacks one run resolves; the rest wait for the next run. */
+    public const BATCH = 200;
+
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private EmpireStore $store,
+        private EmpireService $empires,
+        private TurnService $turns,
+        private Protection $protection,
+        private NewsService $news,
+        private Clock $clock,
+        private Random $random,
+    ) {}
+
+    public function enabled(): bool
+    {
+        return $this->ruleset->attackTypes() !== [];
+    }
+
+    /** The rolling day the caps count over, in seconds. */
+    public function window(): int
+    {
+        return $this->ruleset->turnModel() === TurnModel::WorldCalendar
+            ? (int)$this->ruleset->pace()['day_minutes'] * 60 : 86400;
+    }
+
+    /**
+     * Send an attack now. Returns the battle report when it is fought at once, or null when it is on its way.
+     * @param array<string,mixed> $units unit key => count
+     * @return array<string,mixed>|null
+     * @throws GameError plan_orders, unknown, bad_count, wrong_unit, too_few, no_turns, self_target, no_target,
+     *     you_protected, protected_target, out_of_range, attack_limit, target_limit
+     */
+    public function attack(int $attackerId, int $targetId, string $type, array $units): ?array
+    {
+        if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
+            throw new GameError('plan_orders');
+        }
+        $units = $this->checkUnits($type, $units);
+        $cost = $this->cost($type);
+        if ($this->travelMinutes($type) > 0) {
+            $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost): void {
+                $this->check($a, $this->target($targetId));
+                $this->turns->pay($a, $cost);
+                $this->dispatch($a, $type, $units, $targetId, $this->clock->now());
+            });
+            return null;
+        }
+        $report = null;
+        $this->empires->changeBoth($attackerId, $targetId, function (Empire $a, Empire $d) use ($type, $units, $cost, &$report): void {
+            $this->check($a, $d);
+            $this->turns->pay($a, $cost);
+            $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
+            $report = $this->fight($a, $d, $id);
+        });
+        return $report;
+    }
+
+    /**
+     * Check an attack type and the units for it.
+     * @param array<string,mixed> $units
+     * @return array<string,int> the units, without the empty ones
+     * @throws GameError unknown, bad_count, wrong_unit
+     */
+    public function checkUnits(string $type, array $units): array
+    {
+        $def = $this->ruleset->attackTypes()[$type] ?? throw new GameError('unknown', ['item' => $type]);
+        $out = [];
+        foreach ($units as $unit => $count) {
+            $count = is_int($count) ? $count : (is_string($count) && ctype_digit($count) ? (int)$count : -1);
+            if ($count === 0) {
+                continue;
+            }
+            if ($count < 0 || $count > OrderService::MAX_UNITS) {
+                throw new GameError('bad_count');
+            }
+            $unit = (string)$unit;
+            $role = $this->ruleset->units()[$unit]['role'] ?? (isset($this->ruleset->units()[$unit]) ? 'military' : null);
+            if ($role !== 'military' || ($def['attackers'] !== 'all' && !in_array($unit, $def['attackers'], true))) {
+                throw new GameError('wrong_unit', ['unit' => $unit]);
+            }
+            $out[$unit] = $count;
+        }
+        if ($out === []) {
+            throw new GameError('bad_count');
+        }
+        return $out;
+    }
+
+    /**
+     * May $a attack $d now? Reads the caps from `attacks`.
+     * @throws GameError self_target, no_target, you_protected, protected_target, out_of_range, attack_limit, target_limit
+     */
+    public function check(Empire $a, Empire $d): void
+    {
+        if ($a->id === $d->id) {
+            throw new GameError('self_target');
+        }
+        if ($a->roundId !== $d->roundId) {
+            throw new GameError('no_target');
+        }
+        if ($this->protection->active($a)) {
+            throw new GameError('you_protected');
+        }
+        if ($this->protection->active($d)) {
+            throw new GameError('protected_target', ['name' => $d->name]);
+        }
+        $combat = $this->ruleset->combat();
+        $min = (int)ceil($a->score * $combat['min_score_ratio']);
+        if ($d->score < $min) {
+            throw new GameError('out_of_range', ['min' => $min]);
+        }
+        $since = $this->clock->now() - $this->window();
+        if ($combat['max_attacks'] !== null && $this->count('attacker_id', $a->id, $since) >= $combat['max_attacks']) {
+            throw new GameError('attack_limit', ['max' => $combat['max_attacks']]);
+        }
+        if ($combat['max_hits'] !== null && $this->count('defender_id', $d->id, $since) >= $combat['max_hits']) {
+            throw new GameError('target_limit', ['name' => $d->name, 'max' => $combat['max_hits']]);
+        }
+    }
+
+    /**
+     * Inside the attacker's change: take the units from home and record the attack, leaving at $at.
+     * @param array<string,int> $units checked by checkUnits()
+     * @return int the attack's id
+     * @throws GameError too_few
+     */
+    public function dispatch(Empire $a, string $type, array $units, int $targetId, int $at): int
+    {
+        $home = $a->state->units;
+        foreach ($units as $unit => $count) {
+            $have = $home[$unit] ?? 0;
+            if ($have < $count) {
+                throw new GameError('too_few', ['unit' => $unit, 'have' => $have]);
+            }
+            $home[$unit] = $have - $count;
+        }
+        $a->state = $a->state->with(['units' => $home]);
+        $minutes = $this->travelMinutes($type);
+        $this->db->execute(
+            'INSERT INTO attacks (round_id, attacker_id, defender_id, attack_type, units, sent_at, arrives_at)
+             VALUES (:round, :attacker, :defender, :type, :units, :sent, :arrives)',
+            ['round' => $a->roundId, 'attacker' => $a->id, 'defender' => $targetId, 'type' => $type,
+                'units' => (string)json_encode($units, JSON_THROW_ON_ERROR), 'sent' => $at, 'arrives' => $at + $minutes * 60]
+        );
+        $id = $this->db->lastInsertId();
+        if ($minutes > 0) {
+            $this->news->post($a->roundId, $a->id, 'attack_sent',
+                ['type' => $type, 'units' => array_sum($units), 'minutes' => $minutes], false, $a->name);
+        }
+        return $id;
+    }
+
+    /**
+     * WorldCalendar, inside the attacker's day: check and send a planned attack, leaving at $at.
+     * @param array<string,int> $units
+     * @throws GameError as attack() does
+     */
+    public function sendPlanned(Empire $a, string $type, array $units, int $targetId, int $at): void
+    {
+        $this->check($a, $this->target($targetId));
+        $this->dispatch($a, $type, $this->checkUnits($type, $units), $targetId, $at);
+    }
+
+    /**
+     * The empire's attacks on their way, soonest first.
+     * @return list<array{attack_id:int, type:string, target:int, units:array<string,int>, arrives_at:int}>
+     */
+    public function outgoing(int $empireId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll(
+            'SELECT attack_id, attack_type, defender_id, units, arrives_at FROM attacks
+             WHERE attacker_id = :id AND resolved_at IS NULL ORDER BY arrives_at, attack_id',
+            ['id' => $empireId]
+        ) as $row) {
+            $out[] = ['attack_id' => (int)$row['attack_id'], 'type' => (string)$row['attack_type'],
+                'target' => (int)$row['defender_id'], 'units' => self::unitsOf((string)$row['units']),
+                'arrives_at' => (int)$row['arrives_at']];
+        }
+        return $out;
+    }
+
+    /**
+     * Fight the attacks that have arrived, oldest first, up to $limit, each in its own transaction with both empires
+     * locked. One failing doesn't stop the others; the run then reports the failures.
+     * @return int attacks fought
+     */
+    public function resolve(int $limit = self::BATCH): int
+    {
+        $due = $this->db->fetchAll(
+            'SELECT attack_id, attacker_id, defender_id FROM attacks WHERE resolved_at IS NULL AND arrives_at <= :now
+             ORDER BY arrives_at, attack_id LIMIT ' . max(1, min(1000, $limit)),
+            ['now' => $this->clock->now()]
+        );
+        $done = 0;
+        $failed = [];
+        foreach ($due as $row) {
+            try {
+                $this->empires->changeBoth((int)$row['attacker_id'], (int)$row['defender_id'],
+                    fn(Empire $a, Empire $d) => $this->fight($a, $d, (int)$row['attack_id']));
+                $done++;
+            } catch (\Throwable $ex) {
+                $failed[] = "attack {$row['attack_id']}: {$ex->getMessage()}";
+            }
+        }
+        if ($failed !== []) {
+            throw new \RuntimeException('fought ' . $done . ', failed ' . implode('; ', $failed));
+        }
+        return $done;
+    }
+
+    /**
+     * Inside a change of both empires: fight a recorded attack, bring the survivors home and apply the result.
+     * @return array<string,mixed>|null the battle report (null when another run fought it already)
+     */
+    private function fight(Empire $a, Empire $d, int $attackId): ?array
+    {
+        $row = $this->db->fetchOne(
+            'SELECT attack_type, units, sent_at, resolved_at FROM attacks WHERE attack_id = :id FOR UPDATE', ['id' => $attackId]
+        );
+        if ($row === null || $row['resolved_at'] !== null) {
+            return null;
+        }
+        $type = (string)$row['attack_type'];
+        $sent = self::unitsOf((string)$row['units']);
+        $now = $this->clock->now();
+        $battle = (new Battle($this->ruleset, $this->random))->fight($a->state, $sent, $d->state, $type);
+
+        $home = $a->state->units;
+        foreach ($sent as $unit => $count) {
+            $home[$unit] = ($home[$unit] ?? 0) + $count - ($battle['attacker_losses'][$unit] ?? 0);
+        }
+        $a->state = $a->state->with(['units' => $home]);
+        $defUnits = $d->state->units;
+        foreach ($battle['defender_losses'] as $unit => $dead) {
+            $defUnits[$unit] = max(0, ($defUnits[$unit] ?? 0) - $dead);
+        }
+        $d->state = $d->state->with(['units' => $defUnits]);
+
+        $repeats = (int)$this->db->fetchValue(
+            'SELECT COUNT(*) FROM attacks WHERE attacker_id = :a AND defender_id = :d AND resolved_at IS NOT NULL
+               AND sent_at > :since AND attack_id <> :id',
+            ['a' => $a->id, 'd' => $d->id, 'since' => $now - $this->window(), 'id' => $attackId]
+        );
+        $gains = [];
+        if ($battle['won']) {
+            $def = $this->ruleset->attackTypes()[$type];
+            $share = (float)$def['share'] * $this->ruleset->combat()['repeat_gain'] ** $repeats;
+            $gains = $this->take($a, $d, (string)$def['takes'], $share);
+        }
+        $report = $battle + ['type' => $type, 'sent' => $sent, 'gains' => $gains, 'repeats' => $repeats];
+        $this->db->execute(
+            'UPDATE attacks SET resolved_at = :now, won = :won, result = :result WHERE attack_id = :id',
+            ['now' => $now, 'won' => $battle['won'] ? 1 : 0, 'result' => (string)json_encode($report, JSON_THROW_ON_ERROR),
+                'id' => $attackId]
+        );
+        $taken = array_sum($gains);
+        $this->news->post($a->roundId, $a->id, 'battle', ['attacker' => $a->name, 'target' => $d->name, 'type' => $type,
+            'won' => (int)$battle['won']],
+            true, $a->name);
+        $this->news->post($a->roundId, $a->id, 'attack_result', ['target' => $d->name, 'type' => $type,
+            'won' => (int)$battle['won'], 'lost' => array_sum($battle['attacker_losses']), 'killed' => array_sum($battle['defender_losses']),
+            'taken' => $taken], false, $a->name);
+        $this->news->post($d->roundId, $d->id, 'attacked', ['attacker' => $a->name, 'type' => $type,
+            'held' => (int)!$battle['won'], 'lost' => array_sum($battle['defender_losses']), 'taken' => $taken], false, $d->name);
+        return $report;
+    }
+
+    /**
+     * A won attack takes its share from the defender.
+     * @return array<string,int> what moved (or was destroyed), per key
+     */
+    private function take(Empire $a, Empire $d, string $takes, float $share): array
+    {
+        $gains = [];
+        if ($takes === 'people') {
+            $n = (int)floor($d->state->population * $share);
+            $d->state = $d->state->with(['population' => $d->state->population - $n]);
+            $a->state = $a->state->with(['population' => $a->state->population + $n]);
+            return $n > 0 ? ['population' => $n] : [];
+        }
+        $field = match ($takes) {
+            'land' => 'land',
+            'resources' => 'resources',
+            'buildings' => 'buildings',
+            default => null,
+        };
+        if ($field === null) {
+            return [];
+        }
+        $from = $d->state->{$field};
+        $to = $a->state->{$field};
+        foreach ($from as $key => $amount) {
+            $n = (int)floor($amount * $share);
+            if ($n < 1) {
+                continue;
+            }
+            $from[$key] = $amount - $n;
+            $gains[$key] = $n;
+            if ($field !== 'buildings') {
+                $to[$key] = ($to[$key] ?? 0) + $n;
+            }
+        }
+        $d->state = $d->state->with([$field => $from]);
+        $a->state = $a->state->with([$field => $to]);
+        return $gains;
+    }
+
+    private function cost(string $type): int
+    {
+        return (int)($this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns']);
+    }
+
+    private function travelMinutes(string $type): int
+    {
+        return (int)($this->ruleset->attackTypes()[$type]['travel_minutes'] ?? 0);
+    }
+
+    /** @throws GameError no_target */
+    private function target(int $id): Empire
+    {
+        return $this->store->load($id) ?? throw new GameError('no_target');
+    }
+
+    private function count(string $side, int $empireId, int $since): int
+    {
+        $sql = $side === 'defender_id'
+            ? 'SELECT COUNT(*) FROM attacks WHERE defender_id = :id AND sent_at > :since'
+            : 'SELECT COUNT(*) FROM attacks WHERE attacker_id = :id AND sent_at > :since';
+        return (int)$this->db->fetchValue($sql, ['id' => $empireId, 'since' => $since]);
+    }
+
+    /** @return array<string,int> */
+    private static function unitsOf(string $json): array
+    {
+        $units = json_decode($json, true);
+        return is_array($units) ? array_map('intval', $units) : [];
+    }
+}

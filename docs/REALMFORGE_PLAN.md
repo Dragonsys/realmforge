@@ -1,7 +1,8 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-5, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
-audit and relicense to CC BY-NC-SA 4.0 or later, other turn models); next is phase 6 (combat, covert ops and magic).
+Status: phases 1-6, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
+audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic); next is phase 7
+(diplomacy and markets).
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -242,6 +243,14 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
 - **Covert ops and magic:** one engine system. An op list from the ruleset; success from the ratio of agents (or
   mages) per acre on each side and the op's difficulty; a failure can lose agents and reveal the sender; daily caps
   and repeat costs from config.
+- **As built in phase 6** (decided 2026-12-10): battles and ops use bounded dice, a roll within the ruleset's
+  `combat.luck` range from an injectable random source, so tests are exact. A ruleset's battle settings are its
+  `combat` section (rounds, luck, loss rate, attack turns, daily caps `max_attacks` and `max_hits`, `repeat_gain`,
+  `min_score_ratio`, morale per unrest level) and each unit's `vs` matrix row. An attack type with `travel_minutes`
+  is in flight until it arrives, its units away; otherwise it is fought at once with both empires locked. The engine
+  ships four op effects: reveal, steal, destroy and modifier (a timed effect in `empire_effects`). In DailyTurns the
+  turns an attack, op or order costs run the economy tick like any spent turn. Special attack types (guerrilla,
+  nuclear) are left to the rulesets that need them, as ConfigRuleset subclasses.
 - **Unrest:** a ruleset-defined ladder (popular support and morale, insurgency levels, approval) replaces
   Promisance's single health value; unpaid upkeep or hunger moves an empire down it.
 - **Diplomacy:** treaties between empires, not Promisance's clans. Treaty types come from the ruleset, each with a

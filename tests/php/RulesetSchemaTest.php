@@ -78,7 +78,7 @@ final class RulesetSchemaTest extends TestCase
     {
         $this->assertSame([], $this->problems(function (array &$c): void {
             unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties'],
-                $c['orders'], $c['autoplay']);
+                $c['orders'], $c['autoplay'], $c['combat']);
             $c['units']['archer']['races'] = [];
             $c['score']['buildings'] = [];
         }));
@@ -97,6 +97,25 @@ final class RulesetSchemaTest extends TestCase
             $c['score'] = ['population' => 1, 'buildings' => ['house' => 5]];
         }), 'empty sections are allowed too');
         $this->assertProblem('family', function (array &$c): void { $c['family'] = 'saga'; });
+    }
+
+    public function testCombatAndOpProblems(): void
+    {
+        $this->assertProblem('units.archer.vs.dragon', function (array &$c): void { $c['units']['archer']['vs'] = ['dragon' => 2]; });
+        $this->assertProblem('units.archer.vs.soldier', function (array &$c): void { $c['units']['archer']['vs']['soldier'] = 0; });
+        $this->assertProblem('combat.luck', function (array &$c): void { $c['combat']['luck'] = [1.2, 0.8]; });
+        $this->assertProblem('combat.morale', function (array &$c): void { $c['combat']['morale'] = [1.0]; });
+        $this->assertProblem('combat.rounds', function (array &$c): void { $c['combat']['rounds'] = 0; });
+        $this->assertProblem('combat.loss_rate', function (array &$c): void { $c['combat']['loss_rate'] = 0.9; });
+        $this->assertProblem('attack_types.raid.travel_minutes', function (array &$c): void { $c['attack_types']['raid']['travel_minutes'] = -1; });
+        $this->assertProblem('ops.scout.effect', function (array &$c): void { $c['ops']['scout']['effect'] = 'charm'; });
+        $this->assertProblem('ops.pilfer.resource', function (array &$c): void { $c['ops']['pilfer']['resource'] = 'mana'; });
+        $this->assertProblem('ops.blight.destroys', function (array &$c): void { $c['ops']['blight']['destroys'] = 'souls'; });
+        $this->assertProblem('ops.blight.keys', function (array &$c): void { $c['ops']['blight']['keys'] = ['soldier']; });
+        $this->assertProblem('ops.bless.modifiers', function (array &$c): void { unset($c['ops']['bless']['modifiers']); });
+        $this->assertProblem('ops.bless.minutes', function (array &$c): void { unset($c['ops']['bless']['minutes']); });
+        $this->assertProblem('ops.farm', function (array &$c): void { $c['ops']['farm'] = $c['ops']['scout']; });
+        $this->assertProblem('orders.tax', function (array &$c): void { $c['orders']['tax'] = $c['orders']['expedition']; });
     }
 
     public function testResourceProblems(): void

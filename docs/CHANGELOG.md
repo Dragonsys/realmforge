@@ -101,8 +101,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The scheduler can run a task outside its clock's transaction, for work in batches.
   - New pace keys `turn_minutes` and `start_action_turns`; new `empires` columns `ticked_at` and `world_day`; new
     tables `empire_plans` and `empire_orders`.
+- Phase 6, combat, covert ops and magic ([#22](https://github.com/Dragonsys/realmforge/issues/22)):
+  - **Battles** of several rounds: each side's power from its units' attack or defence, the ruleset's unit matrix
+    (`vs`), modifiers, morale from the unrest level and bounded dice; losses each round from the other side's power;
+    on a win the attack type takes its share of land, people, resources or buildings.
+  - **Attacks** are fought at once, or travel (`travel_minutes`) with their units away until an `attacks` task fights
+    them. Protection, a score range, daily caps per attacker and per target, and smaller gains on repeats come from
+    the new `combat` section. In WorldCalendar an attack is a day's planned action.
+  - **Covert ops and spells** from the ruleset's `ops`: success from agents per acre on each side and dice against
+    the difficulty; failures lose agents and may name the caster; daily caps and rising repeat costs. Effects:
+    reveal, steal, destroy and timed modifiers (`empire_effects`).
+  - New tables `attacks`, `spy_ops` and `empire_effects`; a core random source for the dice.
 
 ### Changed
+
+- In DailyTurns, the turns an order costs now run the economy tick like any spent turn, as attacks and ops do
+  ([#22](https://github.com/Dragonsys/realmforge/issues/22)).
 
 - The shared economy tick and world day run the ruleset's tick for each empire in batches, not as set-based SQL as
   the plan first said: the formulas stay in one place ([#20](https://github.com/Dragonsys/realmforge/issues/20)).

@@ -140,6 +140,36 @@ final class TurnService
     }
 
     /**
+     * Inside an empire's change: pay $cost turns for an attack, op or order. In DailyTurns each turn runs a plain
+     * economy tick, as every spent turn does; in ContinuousWithActions they are action turns; a WorldCalendar empire
+     * pays with the day slot instead, so nothing here.
+     * @throws GameError no_turns
+     */
+    public function pay(Empire $e, int $cost): void
+    {
+        $model = $this->ruleset->turnModel();
+        if ($model === TurnModel::WorldCalendar || $cost < 1) {
+            return;
+        }
+        if ($e->turns < $cost) {
+            throw new GameError('no_turns', ['need' => $cost, 'have' => $e->turns]);
+        }
+        $now = $this->clock->now();
+        if ($model === TurnModel::DailyTurns) {
+            $events = [];
+            for ($i = 0; $i < $cost; $i++) {
+                $report = $this->ruleset->tick($e->state, new TickContext(null, 1.0, $this->protection->active($e), $now));
+                $e->state = $report->state;
+                array_push($events, ...$report->events());
+            }
+            $this->postNewsworthy($e, $events);
+        }
+        $e->turns -= $cost;
+        $e->turnsUsed += $cost;
+        $e->lastTurnAt = $now;
+    }
+
+    /**
      * ContinuousWithActions: run the economy tick for every empire that is due, oldest first, up to $limit empires.
      * Each empire is ticked in its own transaction, as often as whole ticks have passed since ticked_at (up to
      * MAX_CATCH_UP), never past its round's end. The ruleset's per-turn numbers are scaled by tick_minutes /

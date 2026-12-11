@@ -142,6 +142,8 @@ every family shares:
 | `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
 | `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
 | `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
+| `CombatService` | Attacks: who may attack whom, the daily caps, sending (at once or in flight), the batched task that fights arrived attacks, and what a win takes. The maths is in `Battle`, which has no database |
+| `OpService` | Covert ops and spells: the caster's agents and costs, success against the target's agents, the four effects, timed effects, and the batched task for ops planned in WorldCalendar |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 
@@ -177,14 +179,15 @@ for a game without them (`corner`, `seventh`):
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
 | `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
 | `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
-| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races` |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it) |
 | `jobs` | Workers: `produces` and `wage` |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
-| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share` |
-| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `effect` handler |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
+| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
+| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
 | `treaties` | `limit` (null for none), `binding_turns`, `effects` |
 | `unrest` | `levels`, from best to worst |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |

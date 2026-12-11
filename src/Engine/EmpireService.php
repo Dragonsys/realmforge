@@ -84,6 +84,32 @@ final class EmpireService
     }
 
     /**
+     * Change two empires in one transaction (an attack, an op): both rows are locked, lower id first so two changes
+     * on the same pair never wait on each other, and both are saved with new scores.
+     * @param callable(Empire $first, Empire $second): void $change gets them in the order asked for
+     * @return array{0: Empire, 1: Empire}
+     */
+    public function changeBoth(int $firstId, int $secondId, callable $change): array
+    {
+        if ($firstId === $secondId) {
+            throw new GameError('self_target');
+        }
+        return $this->db->transaction(function () use ($firstId, $secondId, $change): array {
+            $locked = [];
+            foreach ([min($firstId, $secondId), max($firstId, $secondId)] as $id) {
+                $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
+            }
+            [$a, $b] = [$locked[$firstId], $locked[$secondId]];
+            $change($a, $b);
+            foreach ([$a, $b] as $e) {
+                $e->score = $this->ruleset->score($e->state);
+                $this->store->save($e);
+            }
+            return [$a, $b];
+        });
+    }
+
+    /**
      * Build $count of a building, paying its cost times the build_cost modifier.
      * @throws GameError unknown, bad_count, cannot_build (reason), not_enough
      */

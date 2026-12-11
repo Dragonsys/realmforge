@@ -17,6 +17,9 @@ final readonly class EmpireState
      * @param array<string,int>   $units     military units, agents and mages per unit type
      * @param array<string,int>   $workers   people assigned to each job (rulesets with workers)
      * @param array<string,mixed> $extra     ruleset-only state, stored as JSON
+     * @param array<string,float> $effects   timed effects active now: modifier name => multiplier (all of them for one
+     *                                       name multiplied together); loaded from empire_effects, never saved with
+     *                                       the state
      */
     public function __construct(
         public array $resources = [],
@@ -29,6 +32,7 @@ final readonly class EmpireState
         public string $unrest = '',
         public int $taxRate = 0,
         public array $extra = [],
+        public array $effects = [],
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */
