@@ -41,6 +41,7 @@ final class CombatService
         private NewsService $news,
         private Clock $clock,
         private Random $random,
+        private ?DiplomacyService $diplomacy = null,
     ) {}
 
     public function enabled(): bool
@@ -77,13 +78,17 @@ final class CombatService
             });
             return null;
         }
+        if ($attackerId === $targetId) {
+            throw new GameError('self_target');
+        }
         $report = null;
-        $this->empires->changeBoth($attackerId, $targetId, function (Empire $a, Empire $d) use ($type, $units, $cost, &$report): void {
-            $this->check($a, $d);
-            $this->turns->pay($a, $cost);
-            $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
-            $report = $this->fight($a, $d, $id);
-        });
+        $this->withDefenders($attackerId, $targetId,
+            function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report): void {
+                $this->check($a, $d);
+                $this->turns->pay($a, $cost);
+                $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
+                $report = $this->fight($a, $d, $id, $helpers);
+            });
         return $report;
     }
 
@@ -120,7 +125,8 @@ final class CombatService
 
     /**
      * May $a attack $d now? Reads the caps from `attacks`.
-     * @throws GameError self_target, no_target, you_protected, protected_target, out_of_range, attack_limit, target_limit
+     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied, no_war,
+     *     out_of_range, attack_limit, target_limit
      */
     public function check(Empire $a, Empire $d): void
     {
@@ -136,9 +142,10 @@ final class CombatService
         if ($this->protection->active($d)) {
             throw new GameError('protected_target', ['name' => $d->name]);
         }
+        $war = $this->diplomacy?->checkHostile($a, $d, true) ?? false;
         $combat = $this->ruleset->combat();
         $min = (int)ceil($a->score * $combat['min_score_ratio']);
-        if ($d->score < $min) {
+        if (!$war && $d->score < $min) {
             throw new GameError('out_of_range', ['min' => $min]);
         }
         $since = $this->clock->now() - $this->window();
@@ -228,8 +235,8 @@ final class CombatService
         $failed = [];
         foreach ($due as $row) {
             try {
-                $this->empires->changeBoth((int)$row['attacker_id'], (int)$row['defender_id'],
-                    fn(Empire $a, Empire $d) => $this->fight($a, $d, (int)$row['attack_id']));
+                $this->withDefenders((int)$row['attacker_id'], (int)$row['defender_id'],
+                    fn(Empire $a, Empire $d, array $helpers) => $this->fight($a, $d, (int)$row['attack_id'], $helpers));
                 $done++;
             } catch (\Throwable $ex) {
                 $failed[] = "attack {$row['attack_id']}: {$ex->getMessage()}";
@@ -242,10 +249,48 @@ final class CombatService
     }
 
     /**
-     * Inside a change of both empires: fight a recorded attack, bring the survivors home and apply the result.
+     * Change the attacker, the defender and the partners whose treaties lend the defender part of their army, all in
+     * one transaction (EmpireService::changeAll locks them lowest id first).
+     * @param callable(Empire, Empire, array<int,array{Empire,float}>): mixed $change gets the helpers as id => [empire, share]
+     */
+    private function withDefenders(int $attackerId, int $defenderId, callable $change): void
+    {
+        $shares = $this->diplomacy?->helpers($defenderId, 'defend') ?? [];
+        unset($shares[$attackerId]);
+        $this->empires->changeAll([$attackerId, $defenderId, ...array_keys($shares)],
+            function (array $e) use ($attackerId, $defenderId, $shares, $change): void {
+                $helpers = [];
+                foreach ($shares as $id => $share) {
+                    if ($e[$id]->roundId === $e[$defenderId]->roundId) {
+                        $helpers[$id] = [$e[$id], $share];
+                    }
+                }
+                $change($e[$attackerId], $e[$defenderId], $helpers);
+            });
+    }
+
+    /**
+     * Military units a helper lends: its share of each, rounded down.
+     * @return array<string,int>
+     */
+    private function lent(Empire $helper, float $share): array
+    {
+        $out = [];
+        foreach ($helper->state->units as $unit => $count) {
+            if (($this->ruleset->units()[$unit]['role'] ?? 'military') === 'military' && (int)floor($count * $share) > 0) {
+                $out[$unit] = (int)floor($count * $share);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Inside a change of the empires: fight a recorded attack, bring the survivors home and apply the result.
+     * Helpers' lent units fight beside the defender's and share its losses in proportion.
+     * @param array<int,array{Empire,float}> $helpers
      * @return array<string,mixed>|null the battle report (null when another run fought it already)
      */
-    private function fight(Empire $a, Empire $d, int $attackId): ?array
+    private function fight(Empire $a, Empire $d, int $attackId, array $helpers = []): ?array
     {
         $row = $this->db->fetchOne(
             'SELECT attack_type, units, sent_at, resolved_at FROM attacks WHERE attack_id = :id FOR UPDATE', ['id' => $attackId]
@@ -256,7 +301,32 @@ final class CombatService
         $type = (string)$row['attack_type'];
         $sent = self::unitsOf((string)$row['units']);
         $now = $this->clock->now();
-        $battle = (new Battle($this->ruleset, $this->random))->fight($a->state, $sent, $d->state, $type);
+        $lent = [];
+        $defending = $d->state->units;
+        foreach ($helpers as $id => [$helper, $share]) {
+            $lent[$id] = $this->lent($helper, $share);
+            foreach ($lent[$id] as $unit => $count) {
+                $defending[$unit] = ($defending[$unit] ?? 0) + $count;
+            }
+        }
+        $battle = (new Battle($this->ruleset, $this->random))->fight($a->state, $sent, $d->state->with(['units' => $defending]), $type);
+        $ownLosses = $battle['defender_losses'];
+        $helped = [];
+        foreach ($lent as $id => $units) {
+            $helper = $helpers[$id][0];
+            $hUnits = $helper->state->units;
+            $lost = 0;
+            foreach ($units as $unit => $count) {
+                $dead = min($count, (int)floor(($battle['defender_losses'][$unit] ?? 0) * $count / max(1, $defending[$unit])));
+                $hUnits[$unit] -= $dead;
+                $ownLosses[$unit] = ($ownLosses[$unit] ?? 0) - $dead;
+                $lost += $dead;
+            }
+            $helper->state = $helper->state->with(['units' => $hUnits]);
+            $helped[$helper->name] = $lost;
+            $this->news->post($helper->roundId, $helper->id, 'ally_defended',
+                ['ally' => $d->name, 'attacker' => $a->name, 'lost' => $lost], false, $helper->name);
+        }
 
         $home = $a->state->units;
         foreach ($sent as $unit => $count) {
@@ -264,7 +334,7 @@ final class CombatService
         }
         $a->state = $a->state->with(['units' => $home]);
         $defUnits = $d->state->units;
-        foreach ($battle['defender_losses'] as $unit => $dead) {
+        foreach ($ownLosses as $unit => $dead) {
             $defUnits[$unit] = max(0, ($defUnits[$unit] ?? 0) - $dead);
         }
         $d->state = $d->state->with(['units' => $defUnits]);
@@ -280,7 +350,7 @@ final class CombatService
             $share = (float)$def['share'] * $this->ruleset->combat()['repeat_gain'] ** $repeats;
             $gains = $this->take($a, $d, (string)$def['takes'], $share);
         }
-        $report = $battle + ['type' => $type, 'sent' => $sent, 'gains' => $gains, 'repeats' => $repeats];
+        $report = $battle + ['type' => $type, 'sent' => $sent, 'gains' => $gains, 'repeats' => $repeats, 'helpers' => $helped];
         $this->db->execute(
             'UPDATE attacks SET resolved_at = :now, won = :won, result = :result WHERE attack_id = :id',
             ['now' => $now, 'won' => $battle['won'] ? 1 : 0, 'result' => (string)json_encode($report, JSON_THROW_ON_ERROR),

@@ -112,9 +112,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     the difficulty; failures lose agents and may name the caster; daily caps and rising repeat costs. Effects:
     reveal, steal, destroy and timed modifiers (`empire_effects`).
   - New tables `attacks`, `spy_ops` and `empire_effects`; a core random source for the dice.
+- Phase 7 part 1, diplomacy, alliances and messages ([#24](https://github.com/Dragonsys/realmforge/issues/24)):
+  - **Treaties** of the ruleset's types: proposed, accepted, declined, withdrawn, and ended once no longer binding.
+    Types set a limit, binding hours, peace, modifiers for both, a share of the partner's army that helps defend, a
+    share of its agents that counts against hostile ops, and whether aid may be sent. Signing and breaking are
+    public news.
+  - **War** declarations, optionally required before an attack (`diplomacy.require_war`); a war lifts the score range.
+  - **Ally aid**: resources and units to a partner, for turns, with a daily cap and a share limit.
+  - **Alliance groups** with a name, tag, leader and invitations, a size cap, no fighting between members, and
+    rankings by total score.
+  - **Messages** between players (core): inbox, sent, read marks, deletion per side, unread count, hourly limit.
+  - New tables `treaties`, `wars`, `aid_log`, `alliances`, `alliance_members`, `alliance_invites` and `messages`.
 
 ### Changed
 
+- Treaty types set `binding_hours` instead of `binding_turns`, and `modifiers` with named effects instead of `effects`.
 - In DailyTurns, the turns an order costs now run the economy tick like any spent turn, as attacks and ops do
   ([#22](https://github.com/Dragonsys/realmforge/issues/22)).
 

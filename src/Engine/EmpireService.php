@@ -94,18 +94,32 @@ final class EmpireService
         if ($firstId === $secondId) {
             throw new GameError('self_target');
         }
-        return $this->db->transaction(function () use ($firstId, $secondId, $change): array {
+        $all = $this->changeAll([$firstId, $secondId], static fn(array $e) => $change($e[$firstId], $e[$secondId]));
+        return [$all[$firstId], $all[$secondId]];
+    }
+
+    /**
+     * Change several empires in one transaction (an attack with allies defending): every row is locked, lowest id
+     * first, and every one is saved with a new score.
+     * @param list<int> $ids
+     * @param callable(array<int,Empire>): void $change gets them by id
+     * @return array<int,Empire>
+     */
+    public function changeAll(array $ids, callable $change): array
+    {
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+        return $this->db->transaction(function () use ($ids, $change): array {
             $locked = [];
-            foreach ([min($firstId, $secondId), max($firstId, $secondId)] as $id) {
+            foreach ($ids as $id) {
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
             }
-            [$a, $b] = [$locked[$firstId], $locked[$secondId]];
-            $change($a, $b);
-            foreach ([$a, $b] as $e) {
+            $change($locked);
+            foreach ($locked as $e) {
                 $e->score = $this->ruleset->score($e->state);
                 $this->store->save($e);
             }
-            return [$a, $b];
+            return $locked;
         });
     }
 

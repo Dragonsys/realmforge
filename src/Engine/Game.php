@@ -8,6 +8,7 @@ use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Messages;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
@@ -38,6 +39,9 @@ final class Game implements FamilyGame
     public readonly CalendarService $calendar;
     public readonly CombatService $combat;
     public readonly OpService $ops;
+    public readonly AllianceService $alliances;
+    public readonly DiplomacyService $diplomacy;
+    public readonly Messages $messages;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -47,7 +51,7 @@ final class Game implements FamilyGame
         public readonly Clock $clock = new Clock(),
         ?Random $random = null,
     ) {
-        $this->store = new EmpireStore($db, $clock);
+        $this->store = new EmpireStore($db, $clock, $ruleset);
         $this->news = new NewsService($db, $clock);
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
@@ -57,11 +61,15 @@ final class Game implements FamilyGame
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
+        $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
+        $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
+        $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
+            $this->news, $clock);
         $random ??= new SystemRandom();
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
-            $this->news, $clock, $random);
+            $this->news, $clock, $random, $this->diplomacy);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
-            $this->news, $clock, $random);
+            $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
             $this->turns, $this->protection, $this->news, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->land);

@@ -215,9 +215,17 @@ final class RulesetSchema
             if (($t['limit'] ?? null) !== null) {
                 $this->int($t, 'limit', $p, 0);
             }
-            $this->int($t, 'binding_turns', $p, 0, false);
-            $this->amounts($t['effects'] ?? [], "$p.effects", null);
+            $this->int($t, 'binding_hours', $p, 0, false);
+            foreach (['peace', 'aid'] as $flag) {
+                if (array_key_exists($flag, $t) && !is_bool($t[$flag])) {
+                    $this->error("$p.$flag", 'must be true or false');
+                }
+            }
+            $this->modifiers($t['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
+            $this->number($t, 'defend', $p, 0, 1, false);
+            $this->number($t, 'covert', $p, 0, 1, false);
         }
+        $this->checkDiplomacy($c['diplomacy'] ?? null);
 
         $this->checkUnrest($c['unrest'] ?? null);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -358,6 +366,30 @@ final class RulesetSchema
                 $this->modifiers($o['modifiers'], "$p.modifiers", $producible, $resKeys);
             }
             $this->int($o, 'minutes', $p, 1);
+        }
+    }
+
+    /**
+     * Diplomacy settings (optional; defaults in ConfigRuleset::diplomacy()): require_war, aid_turns, aid_daily,
+     * aid_share, alliance_size.
+     */
+    private function checkDiplomacy(mixed $d): void
+    {
+        if ($d === null) {
+            return;
+        }
+        if (!is_array($d)) {
+            $this->error('diplomacy', 'must be a list of settings');
+            return;
+        }
+        if (array_key_exists('require_war', $d) && !is_bool($d['require_war'])) {
+            $this->error('diplomacy.require_war', 'must be true or false');
+        }
+        $this->int($d, 'aid_turns', 'diplomacy', 0, false);
+        $this->int($d, 'aid_daily', 'diplomacy', 1, false);
+        $this->number($d, 'aid_share', 'diplomacy', 0, 1, false);
+        if (($d['alliance_size'] ?? null) !== null) {
+            $this->int($d, 'alliance_size', 'diplomacy', 2);
         }
     }
 

@@ -170,7 +170,12 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('attack_types.raid.share', function (array &$c): void { $c['attack_types']['raid']['share'] = 1.5; });
         $this->assertProblem('ops.bless.family', function (array &$c): void { $c['ops']['bless']['family'] = 'prayer'; });
         $this->assertProblem('ops.bless.target', function (array &$c): void { $c['ops']['bless']['target'] = 'ally'; });
-        $this->assertProblem('treaties.peace.binding_turns', function (array &$c): void { $c['treaties']['peace']['binding_turns'] = -1; });
+        $this->assertProblem('treaties.peace.binding_hours', function (array &$c): void { $c['treaties']['peace']['binding_hours'] = -1; });
+        $this->assertProblem('treaties.peace.peace', function (array &$c): void { $c['treaties']['peace']['peace'] = 1; });
+        $this->assertProblem('treaties.pact.defend', function (array &$c): void { $c['treaties']['pact']['defend'] = 2; });
+        $this->assertProblem('treaties.peace.modifiers.luck', function (array &$c): void { $c['treaties']['peace']['modifiers'] = ['luck' => 2]; });
+        $this->assertProblem('diplomacy.require_war', function (array &$c): void { $c['diplomacy']['require_war'] = 'yes'; });
+        $this->assertProblem('diplomacy.alliance_size', function (array &$c): void { $c['diplomacy']['alliance_size'] = 1; });
         $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = ['calm', 'calm']; });
         $this->assertProblem('buildings.grove.max', function (array &$c): void { $c['buildings']['grove']['max'] = 0; });
         $this->assertProblem('units.Spy', function (array &$c): void { $c['units']['Spy'] = []; });

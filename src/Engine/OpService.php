@@ -51,6 +51,7 @@ final class OpService
         private NewsService $news,
         private Clock $clock,
         private Random $random,
+        private ?DiplomacyService $diplomacy = null,
     ) {}
 
     public function enabled(): bool
@@ -161,7 +162,7 @@ final class OpService
     /**
      * The chance-free part of success: the caster's strength over the target's (INF when the target has no agents).
      */
-    public function ratio(EmpireState $caster, EmpireState $target, string $op): float
+    public function ratio(EmpireState $caster, EmpireState $target, string $op, int $lentAgents = 0): float
     {
         $def = $this->def($op);
         $family = (string)$def['family'];
@@ -173,11 +174,30 @@ final class OpService
                 $theirs += $count;
             }
         }
-        $theirs = $theirs / max(1, $target->totalLand()) * $this->ruleset->modifier($target, $family);
+        $theirs = ($theirs + $lentAgents) / max(1, $target->totalLand()) * $this->ruleset->modifier($target, $family);
         return $theirs > 0 ? $mine / $theirs : INF;
     }
 
-    /** @throws GameError self_target, no_target, you_protected, protected_target */
+    /**
+     * Agents (or mages, for magic) that the target's partners lend against hostile ops through treaties with covert:
+     * each one's share of them, rounded down. Read without locks; the partners don't change.
+     */
+    private function lentAgents(Empire $t, string $op, int $casterId): int
+    {
+        $role = $this->def($op)['family'] === 'magic' ? 'mage' : 'agent';
+        $total = 0;
+        foreach ($this->diplomacy?->helpers($t->id, 'covert') ?? [] as $id => $share) {
+            $ally = $id === $casterId ? null : $this->store->load($id);
+            foreach ($ally?->state->units ?? [] as $unit => $count) {
+                if (($this->ruleset->units()[$unit]['role'] ?? 'military') === $role) {
+                    $total += (int)floor($count * $share);
+                }
+            }
+        }
+        return $total;
+    }
+
+    /** @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied */
     private function checkTarget(Empire $c, Empire $t): void
     {
         if ($c->id === $t->id) {
@@ -192,6 +212,7 @@ final class OpService
         if ($this->protection->active($t)) {
             throw new GameError('protected_target', ['name' => $t->name]);
         }
+        $this->diplomacy?->checkHostile($c, $t, false);
     }
 
     /**
@@ -253,7 +274,8 @@ final class OpService
         $success = true;
         if ($t !== null) {
             $luck = $this->ruleset->combat()['luck'];
-            $success = $this->ratio($c->state, $t->state, $op) * $this->random->between($luck[0], $luck[1]) >= $def['difficulty'];
+            $success = $this->ratio($c->state, $t->state, $op, $this->lentAgents($t, $op, $c->id))
+                * $this->random->between($luck[0], $luck[1]) >= $def['difficulty'];
         }
         $result = ['op' => $op, 'success' => $success, 'exposed' => false, 'lost' => 0];
         if ($success) {
