@@ -149,6 +149,38 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function worldMarket(): array
+    {
+        $out = [];
+        foreach ($this->config['market'] ?? [] as $resource => $g) {
+            $out[(string)$resource] = [
+                'price' => (float)$g['price'],
+                'stock' => (int)$g['stock'],
+                'max_stock' => (int)$g['max_stock'],
+                'refill_per_day' => (int)($g['refill_per_day'] ?? 0),
+                'scarcity' => (float)($g['scarcity'] ?? 1.0),
+                'holdings' => (float)($g['holdings'] ?? 0.0),
+                'sell_share' => (float)($g['sell_share'] ?? 0.8),
+            ];
+        }
+        return $out;
+    }
+
+    public function trade(): ?array
+    {
+        if (!isset($this->config['trade'])) {
+            return null;
+        }
+        $t = $this->config['trade'];
+        return [
+            'fee' => (float)($t['fee'] ?? 0.05),
+            'listing_hours' => (int)($t['listing_hours'] ?? 48),
+            'max_listings' => (int)($t['max_listings'] ?? 10),
+            'deal_hours' => (int)($t['deal_hours'] ?? 24),
+            'max_deals' => (int)($t['max_deals'] ?? 5),
+        ];
+    }
+
     public function autoAction(EmpireState $state): ?string
     {
         foreach ($this->config['autoplay'] ?? [] as $rule) {

@@ -147,6 +147,23 @@ return [
         'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5],
     ],
 
+    // The world market sells food at 2 gold a unit when full (1000 of 2000 at the start: 3 gold), up to twice that
+    // when empty, dearer still for buyers who hold much food; it buys back at half price. Ore: 5 gold, buying only.
+    'market' => [
+        'food' => ['price' => 2, 'stock' => 1000, 'max_stock' => 2000, 'refill_per_day' => 240, 'scarcity' => 1,
+            'holdings' => 0.5, 'sell_share' => 0.5],
+        'ore' => ['price' => 5, 'stock' => 100, 'max_stock' => 100, 'sell_share' => 0],
+    ],
+
+    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time
+    'trade' => [
+        'fee' => 0.1,
+        'listing_hours' => 24,
+        'max_listings' => 3,
+        'deal_hours' => 12,
+        'max_deals' => 2,
+    ],
+
     // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3
     'diplomacy' => [
         'require_war' => false,

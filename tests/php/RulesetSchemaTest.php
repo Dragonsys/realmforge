@@ -78,7 +78,7 @@ final class RulesetSchemaTest extends TestCase
     {
         $this->assertSame([], $this->problems(function (array &$c): void {
             unset($c['buildings'], $c['jobs'], $c['races'], $c['actions'], $c['attack_types'], $c['ops'], $c['treaties'],
-                $c['orders'], $c['autoplay'], $c['combat']);
+                $c['orders'], $c['autoplay'], $c['combat'], $c['market'], $c['trade'], $c['diplomacy']);
             $c['units']['archer']['races'] = [];
             $c['score']['buildings'] = [];
         }));
@@ -175,6 +175,12 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('treaties.pact.defend', function (array &$c): void { $c['treaties']['pact']['defend'] = 2; });
         $this->assertProblem('treaties.peace.modifiers.luck', function (array &$c): void { $c['treaties']['peace']['modifiers'] = ['luck' => 2]; });
         $this->assertProblem('diplomacy.require_war', function (array &$c): void { $c['diplomacy']['require_war'] = 'yes'; });
+        $this->assertProblem('market.gold', function (array &$c): void { $c['market']['gold'] = $c['market']['ore']; });
+        $this->assertProblem('market.mithril', function (array &$c): void { $c['market']['mithril'] = $c['market']['ore']; });
+        $this->assertProblem('market.food.stock', function (array &$c): void { $c['market']['food']['stock'] = 5000; });
+        $this->assertProblem('market.food.sell_share', function (array &$c): void { $c['market']['food']['sell_share'] = 2; });
+        $this->assertProblem('trade.fee', function (array &$c): void { $c['trade']['fee'] = 0.9; });
+        $this->assertProblem('trade.max_deals', function (array &$c): void { $c['trade']['max_deals'] = 0; });
         $this->assertProblem('diplomacy.alliance_size', function (array &$c): void { $c['diplomacy']['alliance_size'] = 1; });
         $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = ['calm', 'calm']; });
         $this->assertProblem('buildings.grove.max', function (array &$c): void { $c['buildings']['grove']['max'] = 0; });

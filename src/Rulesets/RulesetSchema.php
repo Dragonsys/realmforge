@@ -226,6 +226,8 @@ final class RulesetSchema
             $this->number($t, 'covert', $p, 0, 1, false);
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
+        $this->checkTrade($c['trade'] ?? null);
 
         $this->checkUnrest($c['unrest'] ?? null);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -367,6 +369,64 @@ final class RulesetSchema
             }
             $this->int($o, 'minutes', $p, 1);
         }
+    }
+
+    /**
+     * The world market (optional): resource key => price, stock, max_stock, and optionally refill_per_day, scarcity,
+     * holdings and sell_share. The money resource is what goods are paid in, so it is not a good.
+     * @param list<string> $resKeys
+     */
+    private function checkMarket(mixed $m, array $resKeys, mixed $resources): void
+    {
+        if ($m === null) {
+            return;
+        }
+        if (!is_array($m)) {
+            $this->error('market', 'must be a list of goods');
+            return;
+        }
+        foreach ($m as $key => $g) {
+            $p = "market.$key";
+            if (!in_array($key, $resKeys, true)) {
+                $this->error($p, 'is not a resource');
+                continue;
+            }
+            if (is_array($resources) && ($resources[$key]['role'] ?? null) === 'money') {
+                $this->error($p, 'is the money goods are paid in');
+                continue;
+            }
+            if (!is_array($g)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            $this->number($g, 'price', $p, 0.01);
+            $this->int($g, 'stock', $p, 0);
+            $this->int($g, 'max_stock', $p, 1);
+            $this->int($g, 'refill_per_day', $p, 0, false);
+            $this->number($g, 'scarcity', $p, 0, 100, false);
+            $this->number($g, 'holdings', $p, 0, 100, false);
+            $this->number($g, 'sell_share', $p, 0, 1, false);
+            if (is_int($g['stock'] ?? null) && is_int($g['max_stock'] ?? null) && $g['stock'] > $g['max_stock']) {
+                $this->error("$p.stock", 'must not be above max_stock');
+            }
+        }
+    }
+
+    /** Player listings and trade deals (optional): fee, listing_hours, max_listings, deal_hours, max_deals. */
+    private function checkTrade(mixed $t): void
+    {
+        if ($t === null) {
+            return;
+        }
+        if (!is_array($t)) {
+            $this->error('trade', 'must be a list of settings');
+            return;
+        }
+        $this->number($t, 'fee', 'trade', 0, 0.5, false);
+        $this->int($t, 'listing_hours', 'trade', 1, false, 720);
+        $this->int($t, 'max_listings', 'trade', 1, false, 100);
+        $this->int($t, 'deal_hours', 'trade', 1, false, 720);
+        $this->int($t, 'max_deals', 'trade', 1, false, 100);
     }
 
     /**
