@@ -23,6 +23,8 @@ use RealmForge\Rulesets\RulesetInterface;
  *
  * Only units the attack type allows fight: `attackers` and `defenders` ('all', or a list), and of those only the
  * military ones (role military, the default). Agents and mages never fight battles.
+ *
+ * The ruleset's attackPower() sees each round's attack last, so a ruleset can scale it beyond what config describes.
  */
 final class Battle
 {
@@ -54,7 +56,8 @@ final class Battle
         $rounds = 0;
         for ($r = 0; $r < $combat['rounds'] && array_sum($att) > 0 && array_sum($dfn) > 0; $r++) {
             $rounds++;
-            $a = $this->power($att, $dfn, 'attack') * $attMod * $this->roll($combat['luck']);
+            $a = $this->ruleset->attackPower($type, $this->power($att, $dfn, 'attack') * $attMod * $this->roll($combat['luck']),
+                $attacker, $defender);
             $d = $this->power($dfn, $att, 'defence') * $defMod * $this->roll($combat['luck']);
             $attackTotal += $a;
             $defenceTotal += $d;

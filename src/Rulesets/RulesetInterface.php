@@ -135,6 +135,31 @@ interface RulesetInterface
     /** The product of every modifier with this name that applies to the empire (1.0 when none). */
     public function modifier(EmpireState $state, string $name, ?string $action = null): float;
 
+    /**
+     * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
+     * dice. Return it unchanged for an ordinary attack; a ruleset can scale it, say by the size of the defender's army.
+     * The defender's units include any its allies lent.
+     */
+    public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float;
+
+    /**
+     * What an attack does once its battle is over, won or lost. The engine has already brought the attacker's
+     * survivors home and taken the defender's losses off; it saves the two states this returns.
+     *
+     * - attacker, defender: both empires' new states.
+     * - gains: what moved from the defender to the attacker, per key (shown as taken).
+     * - destroyed: what the defender lost without the attacker gaining it, per key.
+     * - effects: timed effects for either side, stored like a spell's: side (attacker or defender), modifier, value
+     *   (a multiplier) and minutes.
+     *
+     * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
+     * @param float $share the attack type's share after cuts for repeat attacks
+     * @return array{attacker:EmpireState, defender:EmpireState, gains:array<string,int>, destroyed:array<string,int>,
+     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>}
+     */
+    public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
+
     /** Why the empire may not build one more of a building (race, requires, excluded, max), or null when it may. */
     public function cannotBuild(EmpireState $state, string $building): ?string;
 

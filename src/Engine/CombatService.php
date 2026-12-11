@@ -24,8 +24,10 @@ use RealmForge\Rulesets\TurnModel;
  * WorldCalendar) an empire sends at most max_attacks and receives at most max_hits. Each earlier attack by the same
  * attacker on the same target that day cuts what a win takes by repeat_gain.
  *
- * On a win the attack type's `takes` applies, `share` of it (after repeats): land (acres of each type move to the
- * attacker), people (move to the attacker), resources (each moves to the attacker) or buildings (destroyed).
+ * After the battle the ruleset's battleOutcome() says what the attack does. ConfigRuleset's: on a win the attack type's
+ * `takes` applies, `share` of it (after repeats): land (acres of each type move to the attacker), people (move to the
+ * attacker), resources (each moves to the attacker) or buildings (destroyed). A ruleset can override it to destroy
+ * rather than take, or to set timed effects on either side (stored in empire_effects, source "attack:<type>").
  */
 final class CombatService
 {
@@ -356,13 +358,10 @@ final class CombatService
                AND sent_at > :since AND attack_id <> :id',
             ['a' => $a->id, 'd' => $d->id, 'since' => $now - $this->window(), 'id' => $attackId]
         );
-        $gains = [];
-        if ($battle['won']) {
-            $def = $this->ruleset->attackTypes()[$type];
-            $share = (float)$def['share'] * $this->ruleset->combat()['repeat_gain'] ** $repeats;
-            $gains = $this->take($a, $d, (string)$def['takes'], $share);
-        }
-        $report = $battle + ['type' => $type, 'sent' => $sent, 'gains' => $gains, 'repeats' => $repeats, 'helpers' => $helped];
+        $share = (float)$this->ruleset->attackTypes()[$type]['share'] * $this->ruleset->combat()['repeat_gain'] ** $repeats;
+        [$gains, $destroyed, $effects] = $this->outcome($a, $d, $type, $battle, $share, $now);
+        $report = $battle + ['type' => $type, 'sent' => $sent, 'gains' => $gains, 'destroyed' => $destroyed,
+            'effects' => $effects, 'repeats' => $repeats, 'helpers' => $helped];
         $this->db->execute(
             'UPDATE attacks SET resolved_at = :now, won = :won, result = :result WHERE attack_id = :id',
             ['now' => $now, 'won' => $battle['won'] ? 1 : 0, 'result' => (string)json_encode($report, JSON_THROW_ON_ERROR),
@@ -379,49 +378,49 @@ final class CombatService
         $this->news->post($d->roundId, $d->id, $battle['won'] ? 'attacked' : 'attack_held', ['attacker' => $a->name,
             'type' => $type, 'held' => (int)!$battle['won'], 'lost' => array_sum($battle['defender_losses']), 'taken' => $taken,
             'units' => array_filter($battle['defender_losses']), 'gains' => $gains], false, $d->name);
+        if ($destroyed !== []) {
+            $this->news->post($d->roundId, $d->id, 'attack_destroyed', ['attacker' => $a->name, 'type' => $type,
+                'destroyed' => $destroyed], false, $d->name);
+        }
         $this->hooks?->fire('empire.attack_resolved', ['attack_id' => $attackId, 'attacker_id' => $a->id, 'defender_id' => $d->id,
             'type' => $type, 'won' => (bool)$battle['won'], 'report' => $report]);
         return $report;
     }
 
     /**
-     * A won attack takes its share from the defender.
-     * @return array<string,int> what moved (or was destroyed), per key
+     * Ask the ruleset what the attack does (by default a win takes the attack type's share), save both states and
+     * store any timed effects it sets.
+     * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
+     * @return array{0:array<string,int>, 1:array<string,int>, 2:list<array{side:string, modifier:string, value:float, until:int}>}
+     *     gains, destroyed and the effects with their end times
      */
-    private function take(Empire $a, Empire $d, string $takes, float $share): array
+    private function outcome(Empire $a, Empire $d, string $type, array $battle, float $share, int $now): array
     {
-        $gains = [];
-        if ($takes === 'people') {
-            $n = (int)floor($d->state->population * $share);
-            $d->state = $d->state->with(['population' => $d->state->population - $n]);
-            $a->state = $a->state->with(['population' => $a->state->population + $n]);
-            return $n > 0 ? ['population' => $n] : [];
-        }
-        $field = match ($takes) {
-            'land' => 'land',
-            'resources' => 'resources',
-            'buildings' => 'buildings',
-            default => null,
-        };
-        if ($field === null) {
-            return [];
-        }
-        $from = $d->state->{$field};
-        $to = $a->state->{$field};
-        foreach ($from as $key => $amount) {
-            $n = (int)floor($amount * $share);
-            if ($n < 1) {
-                continue;
+        $out = $this->ruleset->battleOutcome($type, $battle, $share, $a->state, $d->state);
+        $a->state = $out['attacker'];
+        $d->state = $out['defender'];
+        $effects = [];
+        foreach ($out['effects'] as $e) {
+            $target = match ($e['side']) {
+                'attacker' => $a,
+                'defender' => $d,
+                default => throw new \LogicException("A battle effect's side must be attacker or defender, not '{$e['side']}'"),
+            };
+            if ($e['minutes'] < 1) {
+                throw new \LogicException('A battle effect must last at least one minute');
             }
-            $from[$key] = $amount - $n;
-            $gains[$key] = $n;
-            if ($field !== 'buildings') {
-                $to[$key] = ($to[$key] ?? 0) + $n;
-            }
+            $until = $now + $e['minutes'] * 60;
+            $this->db->execute(
+                'INSERT INTO empire_effects (empire_id, modifier, value, source, expires_at) VALUES (:e, :m, :v, :s, :until)',
+                ['e' => $target->id, 'm' => $e['modifier'], 'v' => $e['value'], 's' => "attack:$type", 'until' => $until]
+            );
+            $live = $target->state->effects;
+            $live[$e['modifier']] = ($live[$e['modifier']] ?? 1.0) * $e['value'];
+            $target->state = $target->state->with(['effects' => $live]);
+            $effects[] = ['side' => $e['side'], 'modifier' => $e['modifier'], 'value' => $e['value'], 'until' => $until];
         }
-        $d->state = $d->state->with([$field => $from]);
-        $a->state = $a->state->with([$field => $to]);
-        return $gains;
+        return [$out['gains'], $out['destroyed'], $effects];
     }
 
     private function cost(string $type): int

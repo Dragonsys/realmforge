@@ -200,8 +200,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     data, the news and the old ruleset's tables, and switches off modules that do not support the new one. The Hall of
     Fame shows the ruleset each round was played with.
   - [docs/RULESETS.md](RULESETS.md), the guide for admins and ruleset authors.
+- A battle hook for rulesets ([#40](https://github.com/Dragonsys/realmforge/issues/40)), for attacks that an attack
+  type's settings cannot describe:
+  - `attackPower()` sees each battle round's attack power and can scale it, for example by the defender's army (a
+    guerrilla strike).
+  - `battleOutcome()` says what an attack does once its battle is over: both empires' new states, what moved to the
+    attacker, what was destroyed, and timed effects on either side (stored in `empire_effects` as `attack:<type>`),
+    for example a nuclear strike that destroys land and people and puts sanctions on the attacker.
+  - `ConfigRuleset`'s versions keep today's rules. The battle report shows what was destroyed and any effects, and the
+    target gets an `attack_destroyed` notice.
 
 ### Changed
+
+- An attack type that `takes` buildings reports them as destroyed, not as gains.
 
 - The turn report opens with the focus the turns were spent on, for example "Focus: Farm (2 turns)." (keys
   `report.focus` and `report.no_focus`).
