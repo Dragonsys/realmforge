@@ -10,7 +10,8 @@
 
 ## Requirements
 
-- PHP 8.4 or newer with `pdo_mysql` and `mbstring`.
+- PHP 8.4 or newer with the `ctype`, `filter`, `mbstring`, `pdo_mysql`, `session` and `zlib` extensions. Every page says which are missing until
+  they are enabled. On a Synology NAS, tick them in Web Station's PHP profile for the site.
 - MariaDB 10.11 or newer, or MySQL 8.4 or newer, with InnoDB and utf8mb4. The installer refuses older servers, and
   the admin page warns if a server falls behind. On a Synology NAS, check that the MariaDB package is 10.11 or newer
   (it listens on port 3307).
@@ -86,7 +87,9 @@ last run and the latest results.
 ## Settings
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
-`config/local.php` (written by the installer, never overwritten by upgrades). Environment variables override both:
+`config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
+changes the round, message, scheduler, backup and API settings in the database; those override both files.
+Environment variables override the files:
 
 | Variable | Setting |
 |----------|---------|
@@ -105,9 +108,28 @@ signed in, and the installer's forms expire. For such a site only, set
 `'security' => ['allow_http_sessions' => true]` in `config/local.php` (or `ALLOW_HTTP_SESSIONS=1`): the cookie then
 drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Never turn this on for a public server.
 
+## Backups
+
+The `backup` timed task writes a gzip SQL dump of the whole database to `storage/backups/` (or `backups.dir`) every
+`backups.interval_hours` hours, a batch of rows (`backups.rows_per_run`) each minute, so a big database never holds up
+a request. The admin panel's **Backups** page lists a backup once it is finished, downloads it, and can start one now;
+the newest `backups.keep` are kept. Keep `storage/` outside the web root (it is, when the root is `public/`).
+
+To restore one, which replaces every table:
+
+```sh
+gunzip < realmforge-20270115-080000.sql.gz | mysql -u realmforge -p realmforge
+```
+
+## JSON API
+
+Players make personal tokens on their **API tokens** page and send them as `Authorization: Bearer rf_...`; see
+[API.md](API.md). Each token may make `api.per_minute` calls a minute; `api.enabled` turns the API off. On Apache,
+`public/.htaccess` passes the Authorization header on to PHP; on nginx with PHP-FPM it arrives as it is.
+
 ## Upgrading
 
-1. Back up the database.
+1. Back up the database (Admin, **Backups**, **Start a backup now**, then download it).
 2. Replace the code, keeping `config/local.php`.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 

@@ -145,5 +145,13 @@ return [
     'error.deal_limit' => 'You may have only {max} deals open.',
     'error.no_deal' => 'That deal is no longer open to you.',
     'error.wrong_unit' => '{unit} cannot go on that order.',
+    'error.bad_param' => 'The {param} parameter is missing or has the wrong type.',
+    'error.bad_json' => 'Send the parameters as one JSON object.',
+    'error.no_action' => 'There is no {param} action.',
+    'error.no_such_round' => 'There is no such round.',
+    'error.bad_token_name' => 'A token name is 1 to 64 characters.',
+    'error.too_many_tokens' => 'You may have {max} tokens at a time. Delete one first.',
+    'hall.empire' => 'Top empires',
+    'hall.alliance' => 'Top alliances',
     'error.form_expired' => 'The form expired. Please try again.',
 ];

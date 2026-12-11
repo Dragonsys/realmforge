@@ -68,6 +68,26 @@ return [
         'hall_of_fame' => 10,
     ],
 
+    'backups' => [
+        // Write a gzip SQL backup of the whole database to storage/backups/ in the background, a batch of rows per
+        // scheduler run. The admin panel lists a backup once it is finished.
+        'enabled' => true,
+        'interval_hours' => 24,
+        // Finished backups kept; older ones are deleted.
+        'keep' => 7,
+        // Rows written per scheduler run.
+        'rows_per_run' => 5000,
+        // Where backups go; empty means storage/backups/ in the game's folder. Keep it outside the web root.
+        'dir' => '',
+    ],
+
+    'api' => [
+        // Answer the JSON API at /api/v1/ (players sign requests with a personal token).
+        'enabled' => true,
+        // Requests one token may make in a minute.
+        'per_minute' => 60,
+    ],
+
     'messages' => [
         // Messages one player may send to others in any hour.
         'per_hour' => 20,

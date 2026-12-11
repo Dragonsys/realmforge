@@ -15,8 +15,8 @@ namespace RealmForge\Core;
  */
 final class Lang
 {
-    /** Parameters that hold player-chosen text, printed as they are. */
-    private const LITERAL = ['empire', 'player', 'round'];
+    /** Parameters printed as they are: player-chosen text, and API parameter names. */
+    private const LITERAL = ['empire', 'player', 'round', 'param'];
 
     /** @var array<string,string> */
     private array $strings = [];

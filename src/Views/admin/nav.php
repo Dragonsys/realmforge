@@ -1,0 +1,10 @@
+<?php /** The admin pages' menu. @var string $title */ ?>
+<nav class="admin-nav" aria-label="Admin pages">
+    <?php foreach (['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements',
+        '/admin/settings' => 'Settings', '/admin/backups' => 'Backups'] as $href => $name): ?>
+        <a href="<?= e($href) ?>"<?= $name === $title ? ' aria-current="page"' : '' ?>><?= e($name) ?></a>
+    <?php endforeach; ?>
+</nav>
+<?php if (($flash ?? null) !== null): ?>
+    <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
+<?php endif; ?>

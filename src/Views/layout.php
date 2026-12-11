@@ -2,8 +2,10 @@
 /**
  * @var string $content @var string $gameName @var bool $admin @var \RealmForge\Core\Csrf $csrf
  * @var ?array $player the signed-in player, or null @var bool $gameOpen true when the ruleset is a whole game
+ * @var array $announcements the admin's notices to show now
  */
 $player ??= null;
+$announcements ??= [];
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
 <html lang="en">
@@ -20,8 +22,10 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
         <?php if (!empty($gameOpen)): ?>
         <a href="/rankings">Rankings</a>
         <a href="/news">News</a>
+        <a href="/hall-of-fame">Hall of Fame</a>
         <?php if ($player !== null): ?>
             <a href="/empire">My empire</a>
+            <a href="/account/tokens">API tokens</a>
             <span class="muted"><?= e($player['username']) ?></span>
             <form method="post" action="/logout" class="inline">
                 <?= $csrf->field() ?>
@@ -42,6 +46,9 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     </nav>
 </header>
 <main class="page">
+<?php foreach ($announcements as $a): ?>
+    <p class="notice announcement" role="note"><?= e($a['message']) ?></p>
+<?php endforeach; ?>
 <?= $content ?>
 </main>
 <footer class="site-footer">

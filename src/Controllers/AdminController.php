@@ -15,19 +15,24 @@ use RealmForge\Core\View;
 use RealmForge\Services\Migrator;
 use RealmForge\Version;
 
-/** The admin panel: sign-in, and a dashboard with the round, the database migrations and the scheduler. */
-class AdminController
+/**
+ * The admin panel: sign-in, and a dashboard with the round (start one, end it early), the database migrations and
+ * the scheduler. AdminToolsController has the other admin pages.
+ */
+class AdminController extends AdminPage
 {
     public function __construct(
-        private View $view,
-        private AdminAuth $auth,
-        private Csrf $csrf,
-        private Session $session,
+        View $view,
+        AdminAuth $auth,
+        Csrf $csrf,
+        Session $session,
         private Migrator $migrator,
         private Scheduler $scheduler,
         private array $config,
         private ?FamilyGame $game = null,
-    ) {}
+    ) {
+        parent::__construct($view, $auth, $csrf, $session);
+    }
 
     public function loginForm(): string
     {
@@ -79,6 +84,7 @@ class AdminController
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
             'playable' => $this->game !== null,
             'round' => $this->game?->rounds()->current(),
+            'past' => $this->game?->rounds()->past(5) ?? [],
         ]);
     }
 
@@ -121,6 +127,18 @@ class AdminController
         return $this->redirect('/admin');
     }
 
+    /** End the running round now: its standings and Hall of Fame are kept, its play data cleared. */
+    public function endRound(string $id): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $ended = $this->game !== null && preg_match('/^\d{1,9}$/', $id) === 1 && $this->game->rounds()->end((int)$id);
+        $this->session->flash($ended ? 'The round has ended. Its results are in the Hall of Fame.' : 'That round is not running.',
+            $ended ? 'ok' : 'error');
+        return $this->redirect('/admin');
+    }
+
     public function runTask(string $name): string
     {
         if (($guard = $this->guardPost()) !== null) {
@@ -138,33 +156,10 @@ class AdminController
 
     // ------------------------------------------------------------------ helpers
 
-    private function guard(): ?string
-    {
-        return $this->auth->isAuthenticated() ? null : $this->redirect('/admin/login');
-    }
-
-    private function guardPost(): ?string
-    {
-        if (($guard = $this->guard()) !== null) {
-            return $guard;
-        }
-        if (!$this->csrf->validRequest()) {
-            $this->session->flash('The form expired. Please try again.', 'error');
-            return $this->redirect('/admin');
-        }
-        return null;
-    }
-
     private function loginError(string $error, int $status): string
     {
         http_response_code($status);
         return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => $error]);
-    }
-
-    private function redirect(string $to): string
-    {
-        header('Location: ' . $to, true, 303);
-        return '';
     }
 
     /**
