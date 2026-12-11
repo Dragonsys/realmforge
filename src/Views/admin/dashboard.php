@@ -2,15 +2,13 @@
 /**
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
- * @var bool $playable @var ?array $round
+ * @var bool $playable @var ?array $round @var array $past
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
+include __DIR__ . '/nav.php';
 ?>
 <h1>Admin</h1>
-<?php if ($flash !== null): ?>
-    <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
-<?php endif; ?>
 
 <section class="card">
     <h2>Server</h2>
@@ -31,7 +29,14 @@ $changed = array_filter($migrations, static fn(array $m): bool => $m['changed'])
         <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
     <?php elseif ($round !== null): ?>
         <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
-            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC.</p>
+            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
+            <?= $csrf->field() ?>
+            <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to end it now</label>
+            <button type="submit" class="secondary">End the round now</button>
+        </form>
+        <p class="muted">Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and
+            market for the next round.</p>
     <?php else: ?>
         <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
         <form method="post" action="/admin/rounds">
@@ -42,6 +47,18 @@ $changed = array_filter($migrations, static fn(array $m): bool => $m['changed'])
             <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
             <button type="submit">Start the round now</button>
         </form>
+    <?php endif; ?>
+    <?php if ($past !== []): ?>
+        <h3>Past rounds</h3>
+        <ul>
+            <?php foreach ($past as $p): ?>
+                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e($p['name']) ?></a>, ended
+                    <?= e(gmdate('Y-m-d H:i', $p['ended_at'])) ?> UTC</li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="muted">The next round starts <?= !empty($config['rounds']['auto_start'])
+            ? 'on its own ' . e($config['rounds']['pause_hours'] ?? 24) . ' hour(s) after the last one ended'
+            : 'when you start it here (Settings can start rounds on their own)' ?>.</p>
     <?php endif; ?>
 </section>
 

@@ -146,6 +146,37 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
   header holds a valid IP address.
 
+## Admin panel
+
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, scheduler, backups and API settings) can be
+  stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
+  the config files; resetting forgets them all. Database details, passwords and keys never go in the database.
+- **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
+  their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
+- **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
+  no expiry, until they are deleted.
+- **Rounds:** the admin can end the running round early (see [Rounds](#rounds)).
+
+## Backups
+
+- The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when
+  the newest finished backup is older than `backups.interval_hours` (or there is none). Only one runs at a time.
+- A backup lists the base tables when it starts. Each run writes up to `backups.rows_per_run` rows: for a table it
+  starts, `DROP TABLE IF EXISTS` and its `SHOW CREATE TABLE`; then its rows in primary-key order as multi-row
+  `INSERT`s. Foreign-key checks are off while it is restored.
+- It is written to `<name>.sql.gz.part`, a gzip member per run, and renamed to `<name>.sql.gz` when complete; only
+  complete files (named `realmforge-YYYYMMDD-HHMMSS.sql.gz`) are listed, served or deleted. A failure marks the job
+  failed, deletes the part file, and is shown in the admin panel.
+- After a backup finishes, the oldest beyond `backups.keep` are deleted.
+
+## API tokens
+
+- A token is `rf_` and 40 random hex digits. Only its SHA-256 hash is stored, so it is shown once.
+- A player may have `ApiTokens::MAX_PER_PLAYER` (5) tokens, each with a name of 1 to 64 characters, and may delete
+  any of their own. A token's last use is recorded.
+- A token works only while its player is not banned.
+- The JSON API itself is described in [API.md](API.md).
+
 ## Installer
 
 ### Settings

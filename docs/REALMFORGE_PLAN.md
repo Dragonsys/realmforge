@@ -2,8 +2,8 @@
 
 Status: phases 1-7, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets); phase 8 (rounds and admin) is under way: the round lifecycle is built, and the admin panel, the JSON API
-and the module system are next.
+markets); phase 8 (rounds and admin) is under way: the round lifecycle, the admin panel and the JSON API are built,
+and the module system is next.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -288,6 +288,11 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   (`rounds` settings). The daily task gives the ruleset's `daily_prize`.
 - **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
+- **As built in phase 8, part 2** (decided 2026-12-10): the admin panel's settings page stores an allow-list of
+  server settings in the database; bans carry a reason; announcements can expire. Backups are written in the
+  background by a scheduler task, a batch of rows per run, and listed only once finished. The API uses personal
+  tokens (stored as hashes) with a per-token rate limit; the family lists its actions (`FamilyGame::apiActions()`).
+  See [API.md](API.md).
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 

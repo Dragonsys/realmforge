@@ -1,0 +1,30 @@
+<?php /** @var array $round @var array $fame @var array $results @var \RealmForge\Core\Lang $lang */ ?>
+<h1><?= e($round['name']) ?></h1>
+<p class="muted">Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
+    <a href="/hall-of-fame">All rounds</a></p>
+<section class="card">
+    <h2>Hall of Fame</h2>
+    <?php include __DIR__ . '/partials/fame.php'; ?>
+</section>
+<section class="card">
+    <h2>Final standings</h2>
+    <?php if ($results === []): ?>
+        <p class="muted">No empires took part.</p>
+    <?php else: ?>
+    <table>
+        <thead><tr><th>#</th><th>Empire</th><th>Player</th><th>Alliance</th><th class="num">Land</th><th class="num">Score</th></tr></thead>
+        <tbody>
+        <?php foreach ($results as $r): ?>
+            <tr>
+                <td><?= e($r['rank']) ?></td>
+                <td><?= e($r['name']) ?></td>
+                <td><?= e($r['player'] ?? '') ?></td>
+                <td><?= e($r['details']['alliance'] ?? '') ?></td>
+                <td class="num"><?= isset($r['details']['land']) ? e($lang->number((int)$r['details']['land'])) : '' ?></td>
+                <td class="num"><?= e($lang->number($r['score'])) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php endif; ?>
+</section>

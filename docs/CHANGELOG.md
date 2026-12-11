@@ -137,6 +137,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The next round can start on its own after a pause (`rounds.auto_start`, `pause_hours`, `days`, `name`).
   - A daily task runs the ruleset's daily reset; the config can give a `daily_prize` to the top empires.
   - New tables `round_results` and `hall_of_fame`; rounds record when they ended.
+- Phase 8 part 2, the admin panel and the JSON API ([#27](https://github.com/Dragonsys/realmforge/issues/27)):
+  - Admin pages for players (search, ban with a reason, lift a ban), announcements, settings stored in the database,
+    and backups; the dashboard can end the running round early and lists past rounds.
+  - Background backups: a scheduled task writes a gzip SQL dump a batch at a time; finished backups are listed,
+    downloaded and pruned.
+  - The JSON API at `/api/v1` ([API.md](API.md)): personal tokens made on the player's API tokens page, a rate limit
+    per token, reads (round, rankings, news, past rounds, the player's empire) and every empire action.
+  - Public Hall of Fame pages for past rounds.
+  - New tables `settings`, `announcements`, `api_tokens` and `backup_jobs`; bans record a reason and a time.
+  - Every entry point checks for the PHP extensions RealmForge needs (`ctype`, `filter`, `mbstring`, `pdo_mysql`,
+    `session`, `zlib`) and names any
+    that are missing, instead of failing partway through a page.
 
 ### Changed
 

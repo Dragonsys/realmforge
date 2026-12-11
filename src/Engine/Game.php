@@ -213,6 +213,16 @@ final class Game implements FamilyGame, RoundHooks
         };
     }
 
+    public function apiState(int $userId): array
+    {
+        return (new EmpireApi($this))->state($userId);
+    }
+
+    public function apiActions(): array
+    {
+        return (new EmpireApi($this))->actions();
+    }
+
     public function homePath(): string
     {
         return '/empire';

@@ -55,11 +55,11 @@ final class HttpServer
     }
 
     /**
-     * @param array<string,string> $form posted as application/x-www-form-urlencoded when given
+     * @param array<string,string>|string $form posted as application/x-www-form-urlencoded; a string is posted as JSON
      * @param array<string,string> $headers
      * @return array{status:int, headers:array<string,string>, body:string}
      */
-    public function request(string $method, string $path, array $form = [], array $headers = []): array
+    public function request(string $method, string $path, array|string $form = [], array $headers = []): array
     {
         $lines = [];
         foreach ($headers as $k => $v) {
@@ -70,8 +70,8 @@ final class HttpServer
         }
         $body = '';
         if ($method === 'POST') {
-            $body = http_build_query($form);
-            $lines[] = 'Content-Type: application/x-www-form-urlencoded';
+            $body = is_string($form) ? $form : http_build_query($form);
+            $lines[] = 'Content-Type: ' . (is_string($form) ? 'application/json' : 'application/x-www-form-urlencoded');
         }
         $context = stream_context_create(['http' => [
             'method' => $method,

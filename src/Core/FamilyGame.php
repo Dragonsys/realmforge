@@ -28,6 +28,19 @@ interface FamilyGame
     /** Register the family's timed tasks. */
     public function schedule(Scheduler $scheduler): void;
 
+    /**
+     * What the JSON API's GET /api/v1/me shows the player, besides their account.
+     * @return array<string,mixed>
+     */
+    public function apiState(int $userId): array;
+
+    /**
+     * The JSON API's actions (POST /api/v1/actions/{name}): name => the parameters it reads, and what runs it for the
+     * player. A run throws GameError when the game refuses.
+     * @return array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}>
+     */
+    public function apiActions(): array;
+
     /** Register the family's own pages. */
     public function routes(Router $router, Web $web): void;
 }

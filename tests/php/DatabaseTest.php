@@ -179,7 +179,7 @@ final class DatabaseTest extends DbTestCase
     public function testCronRunnerClockAndEngineTasks(): void
     {
         $s = GameSchedule::build($this->db(), static::$config);
-        $this->assertSame(['housekeeping'], $s->taskNames());
+        $this->assertSame(['housekeeping', 'backup'], $s->taskNames());
         $this->assertNull($s->cronAge());
         $s->markCronRun();
         $this->assertTrue($s->cronAge() <= 1);

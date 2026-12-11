@@ -17,16 +17,20 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/autoload.php';
 
+use RealmForge\Core\Clock;
 use RealmForge\Core\Config;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameSchedule;
+use RealmForge\Core\Settings;
 
 $config = Config::load();
 if (!($config['database']['configured'] ?? false)) {
     fwrite(STDERR, "RealmForge is not installed yet: open /setup/ in a browser first.\n");
     exit(1);
 }
-$scheduler = GameSchedule::build(new Database($config), $config);
+$db = new Database($config);
+$config = (new Settings($db, new Clock()))->apply($config);
+$scheduler = GameSchedule::build($db, $config);
 $options = getopt('', ['list', 'run:']);
 
 if (array_key_exists('list', $options)) {

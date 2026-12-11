@@ -27,7 +27,7 @@ Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements
 
-- PHP 8.4 or newer with `pdo_mysql` and `mbstring`
+- PHP 8.4 or newer with `ctype`, `filter`, `mbstring`, `pdo_mysql`, `session` and `zlib`
 - MariaDB 10.11 or newer, or MySQL 8.4 or newer
 - A web server pointed at `public/` (Apache, nginx, Synology Web Station), or PHP's built-in server for development
 - No Composer and no third-party packages
@@ -43,7 +43,7 @@ drops it.
 3. Have cron call `/webcron.php` every minute with the key the installer showed you (or run `bin/scheduler.php`).
 
 [docs/INSTALL.md](docs/INSTALL.md) has the details; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains the code
-layout and the tests.
+layout and the tests; [docs/API.md](docs/API.md) describes the JSON API for players' own tools.
 
 To try it locally:
 

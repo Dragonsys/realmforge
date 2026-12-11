@@ -120,3 +120,8 @@ ul.news { list-style: none; padding: 0; margin: 0; }
 ul.news li { padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
 .report { border-color: var(--accent); }
 .report ul { margin: 0; padding-left: 1.2rem; }
+.admin-nav { gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.admin-nav a[aria-current=page] { font-weight: 700; text-decoration: none; }
+.announcement { border-color: var(--accent); margin: 0 0 1rem; }
+.small-note { font-size: 0.85rem; margin-left: 0.4rem; }
+tr.muted td { color: var(--muted); }
