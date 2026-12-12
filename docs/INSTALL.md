@@ -68,7 +68,7 @@ limit counts real visitor addresses.
 
 ## Timed tasks
 
-The game runs timed tasks (turn accrual, daily resets and housekeeping). Run them every minute in one of two ways:
+The game runs timed tasks (turn accrual, the daily and nightly runs, battles, ops and housekeeping). Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
   User-defined script):

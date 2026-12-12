@@ -3,7 +3,11 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.2.0-dev
+## [0.2.0] - 2026-12-12
+
+The hooks every empire ruleset needs, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): randomness,
+meters and bonuses; the ruleset's own actions, pages and nightly run; battle detail and new kinds of attack; ops with
+spell books and tiers; and empire settings and changing land.
 
 ### Added
 
@@ -19,7 +23,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - A `landOutput()` hook: what one acre of a land type makes this tick, so a class can change land output without
     copying the production loop.
   - Meters (`meters`): figures such as support or morale between a lowest and a highest value, with a drift and
-    changes in hungry or unpaid ticks, stored per empire (new table `empire_meters`), shown on the empire page and in
+    changes in hungry or unpaid ticks, stored per empire (new table `empire_meters`; the `+turns` bonus is kept in `empires.turn_bonus`), shown on the empire page and in
     the API. `unrest.meter` with `thresholds` lets a meter set the unrest level.
   - Focus actions may cost resources (`cost`), change meters (`meters`) and set timed effects (`effects`). In
     WorldCalendar a planned action the empire can't pay for is auto-played instead.
@@ -83,28 +87,31 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The demo ruleset is version 1.1.0 and needs engine `^0.2`: it uses a meter (good cheer), a feast that costs grain
-  and silver, bonuses, the wage and decay modifiers, a cap on mages, hills that may be released and a daily cap on
-  ops. Version 1.0.1 ran on engines `^0.1 || ^0.2`.
-- `RulesetInterface` gains `landOutput()`, `bonus()`, `meters()`, `opLimits()` and `military()`; `ConfigRuleset`
-  implements them all, so a ruleset class that extends it needs no change. `population()` and `unrestLevels()` may
-  now be empty, and the tick has a ninth step, `moveMeters()`, between decay and unrest.
+- The demo ruleset is version 1.5.0 and needs engine `^0.2`. Through 1.1.0 to 1.5.0 it gained a meter (good cheer), a
+  feast, bonuses, the wage and decay modifiers, a cap on mages, hills that may be released, a daily cap on ops, alms
+  and envoys (ruleset actions, one at the nightly run), watchtowers, fire arrows, leaving protection early, two books
+  of spells with rumours, a reckoning, a cleansing and a delayed gloom, the muster halls' drill, a calling, marsh to
+  drain and marches whose land arrives unsettled. Version 1.0.1 ran on engines `^0.1 || ^0.2`.
 - Breaking for ruleset classes: `RulesetInterface::dailyReset($scores)` is replaced by `daily(World $world, array
   $empires, Random $random)`, which sees every empire's state (#54). A class that overrode `dailyReset()` renames it
-  to `daily()` and reads each score from `$empires[$id]['score']`. `RulesetInterface` also gains `rulesetActions()`,
-  `perform()`, `nightlyHour()` and `nightly()`; `ConfigRuleset` implements them all.
-- The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run. Version 1.3.0
-  adds watchtowers, fire arrows that burn buildings without a battle, and leaving protection early. Version
-  1.4.0 adds two books of spells, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0
-  adds the muster halls' drill, a calling, marsh to drain, and marches whose land arrives unsettled.
-- `RulesetInterface` gains `empireSettings()`, `setting()` and `validateSetting()`, and `EmpireState` gains `settings`
-  and `unsettled`.
-- `RulesetInterface` gains `opGroups()`, `opChance()`, `opOutcome()` and `mayCast()`, and `EmpireState` gains
-  `opGroups` and `opTier`. An op's default chance works exactly as before.
-- `RulesetInterface` gains `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and
-  `settleExtraDefenders()`; `ConfigRuleset` implements them all. `Engine\Battle` fights with them, and an ordinary
-  battle comes out as before.
+  to `daily()` and reads each score from `$empires[$id]['score']`.
+- `RulesetInterface` gains, all implemented by `ConfigRuleset` so a class that extends it needs no other change:
+  - `landOutput()`, `bonus()`, `meters()`, `opLimits()` and `military()` (part 1);
+  - `rulesetActions()`, `perform()`, `nightlyHour()` and `nightly()` (part 2);
+  - `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and `settleExtraDefenders()` (part 3);
+  - `opGroups()`, `opChance()`, `opOutcome()` and `mayCast()` (part 4);
+  - `empireSettings()`, `setting()` and `validateSetting()` (part 5).
+- `EmpireState` gains `meters`, `opGroups`, `opTier`, `settings` and `unsettled`; `TickContext` gains `random`,
+  `world` and `nightly`. `population()` and `unrestLevels()` may be empty, and the tick has a ninth step,
+  `moveMeters()`, between decay and unrest.
+- An ordinary battle and an ordinary op come out exactly as before for the same dice.
 - The daily task runs each change in its own transaction.
+
+### Upgrading from 0.1.0
+
+Apply the new migrations in Admin: `empire/0006` to `empire/0010` (meters, ruleset actions and reports, leaving
+protection, op groups and tiers, empire settings and unsettled land). A ruleset class that overrides `dailyReset()`
+renames it to `daily()`, as above; nothing else in a class needs to change.
 
 ## [0.1.0] - 2026-12-11
 
@@ -369,4 +376,5 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.2.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.1.0

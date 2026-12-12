@@ -5,7 +5,8 @@ audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with 
 markets, rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
 ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
-[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0.
+[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0. 0.2.0, the hooks every ruleset needs, was released on
+2026-12-12; 0.3.0 and 0.4.0 are planned.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -84,7 +85,7 @@ rulesets/<key>/                ruleset add-ons, one self-contained package each 
   lang/en.php                  all player-facing text, so each game has its own voice
   views/                       templates that override the engine's
   src/                         the ruleset's own classes (FalconRuleset, EyeService, PlanetEconomyService, ...)
-  migrations/                  its own tables, prefixed with its key (falcon_, solar_, arcadia_)
+  migrations/                  its own tables, prefixed with its key (glassfalcon_, sovereign_, shires_)
 ```
 
 **RulesetInterface** (settled in phase 3; `src/Rulesets/RulesetInterface.php` is the authority):
@@ -242,6 +243,8 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
 | `spy_ops` | Same for espionage |
 | `empire_effects` | Timed effects of spells and ops |
+| `empire_meters`, `empire_settings`, `empire_op_groups` | Each empire's meters, settings and learned op groups (0.2.0) |
+| `empire_plans`, `empire_orders`, `empire_queued_actions`, `empire_reports` | Day plans, queued orders and actions, and reports kept for the player |
 | `treaties`, `wars`, `aid_log` | Diplomacy |
 | `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
 | `world_market` | The world market's stock per good and round |
@@ -252,7 +255,8 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
 | `scheduler_tasks` | Last run times |
 
-Ruleset tables are prefixed (`falcon_eye_holders`, `solar_bonds`, `arcadia_action_queue`, ...).
+Ruleset tables are prefixed with their ruleset's key
+(`glassfalcon_eye_holders`, `sovereign_bonds`, `shires_action_queue`, ...).
 
 ## Turn models
 
@@ -572,7 +576,7 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
-   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12.
+   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 is done.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.

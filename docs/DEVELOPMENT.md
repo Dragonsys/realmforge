@@ -25,33 +25,36 @@ realmforge/
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
 │   ├── modules.php        # the tested module versions: every file's SHA-256
 │   ├── local.php          # this server's settings, written by the installer; not in git
-│   └── rulesets/          # one file per game: every game number lives there
+│   └── rulesets.php       # the tested ruleset versions: every file's SHA-256
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
 │   ├── empire/            # the empire family's tables: empires and what they own, the land market
-│   └── <ruleset>/         # that ruleset's tables, prefixed with its name
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install and development guides, changelog
 ├── lang/
-│   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
-│   └── <ruleset>/en.php   # a game's own wording and item names, overriding the engine's
+│   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
+├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, src/, views/, migrations/); demo ships
+│                          #   with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
-├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php
+├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
-│   │                      #   Modules, Module, ModuleContext
+│   │                      #   Modules, Module, ModuleContext, ModuleRoutes, Random and SystemRandom, Messages,
+│   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
-│   │                      #   EmpirePages (war, day plans, diplomacy, market, messages), Admin
+│   │                      #   EmpirePages (war, day plans, diplomacy, market, messages, actions), Admin and
+│   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
-│   │                      #   Protection
-│   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel; one folder per ruleset
-│   │                      #   with its own classes and optional Views/ that override src/Views/
+│   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
+│   │                      #   WorldService and the rest in the table below
+│   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
+│   │                      #   RulesetTasks; a ruleset's own classes and views live in its package
 │   └── Views/             # PHP templates
 ├── tests/
 │   ├── run.php            # the test runner
@@ -116,9 +119,11 @@ that changed after it was applied).
 
 ## Timed tasks
 
-`Core\GameSchedule::build()` registers `housekeeping` (hourly) for every server, then asks the running game for its own
-(`FamilyGame::schedule()`). The empire family's are `turns` (DailyTurns rulesets: one turn every day /
-`turns_per_day`) and `land_market` (rulesets with a land market: the hourly refill), in `Engine\Game::schedule()`. The
+`Core\GameSchedule::build()` registers `housekeeping` (hourly), `backup` and `rounds` for every server, then asks the
+running game for its own (`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns`
+(DailyTurns rulesets: one turn every day / `turns_per_day`), `economy`, `world_day`, `orders`, `attacks`, `ops`,
+`daily`, `actions`, `nightly`, `land_market` and `market`, each only where the ruleset uses it, plus a ruleset's own
+tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
 ```php
@@ -134,7 +139,7 @@ once and a failure leaves no half-done work.
 ## The engine core
 
 `Engine\Game` builds the empire family's services for the server's ruleset once per request. The pages, the timed
-tasks and, later, the JSON API all go through it. `Players`, `RoundService` and `NewsService` are core classes that
+tasks and the JSON API all go through it. `Players`, `RoundService` and `NewsService` are core classes that
 every family shares:
 
 | Service | What it does |
@@ -145,7 +150,7 @@ every family shares:
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate, the empire settings, and settling unsettled land |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
-| `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill |
+| `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill; giving up land |
 | `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
 | `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
 | `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
@@ -204,20 +209,20 @@ migrator exactly as the installer builds a new server, and drops it afterwards.
 
 ## Continuous integration
 
-`.github/workflows/check.yml` runs on every push to `main` and `dev` and on every pull request:
+`.github/workflows/check.yml` runs on every push to `main` and `dev`, on every pull request, and on manual runs:
 
 - **Lint:** `php -l` on every PHP file under every maintained PHP (8.4, 8.5, 8.6), and JSON syntax.
 - **PHPStan** at level 5 on PHP 8.4 (`phpstan.neon.dist`; a local `phpstan.neon` may override it).
 - **Tests** on the oldest supported versions (PHP 8.4 with MariaDB 10.11 and with MySQL 8.4) and the newest (PHP 8.6
   with MariaDB 12.3 and with MySQL 9.7). A skipped database test fails the job.
+- **SonarQube Cloud** (project `Dragonsys_realmforge`), using the `SONAR_TOKEN` repository secret. Automatic analysis
+  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`).
 
 ### Supported versions
 
 Only versions still maintained upstream are supported; https://endoflife.date tracks them. When one reaches end of
 life, raise the minimum in the same change in all of these places: `src/autoload.php` (PHP),
 `Database::MIN_MARIADB` and `Database::MIN_MYSQL`, the test matrix in `check.yml`, README and `docs/INSTALL.md`.
-- **SonarQube Cloud** (project `Dragonsys_realmforge`), using the `SONAR_TOKEN` repository secret. Automatic analysis
-  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`).
 
 ## Branches and versions
 
