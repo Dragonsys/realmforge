@@ -17,7 +17,8 @@ Hearthvale is the example ruleset that ships with RealmForge. It is not a game o
 every config section once, so a new server has something to play straight away and a ruleset author has a working
 example to copy.
 
-- **Land:** plains (food and room for people) and hills (ore), bought from a shared land market or explored.
+- **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
+  from a shared land market or explored; land taken in a march arrives unsettled.
 - **Buildings:** houses, farms, granaries (grain spoils half as fast), temples and barracks (one more attack a
   day), and a grove only elves can build.
 - **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage (dwarves pay

@@ -113,7 +113,7 @@ interface SagaRulesetInterface
     public function newCharacterChoices(): array;
     public function newCharacter(array $choices): CharacterState;
     public function attack(CombatState $c, CombatAction $a, Rng $rng): CombatResult;
-    public function dailyReset(CharacterState $s, DayContext $ctx): DayReport;
+    public function daily(CharacterState $s, DayContext $ctx): DayReport;
     public function score(CharacterState $s): int;
     public function roundEnd(array $characters): ?RoundOutcome;   // a winner (Food Fight score, The Clans' throne)
 }

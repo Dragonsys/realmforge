@@ -22,12 +22,14 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** version 0.1.0, the first engine release. The engine is complete for the empire family and playable on
-the demo ruleset: accounts, empires, land, units, buildings, all three turn models, combat, spells and covert ops,
-diplomacy and alliances, messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with
-background backups, a JSON API, and modules that add features without changing the engine. The game rulesets come
-next, one at a time, in the add-ons repository, following [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md).
-Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
+**Status:** version 0.2.0. The engine is complete for the empire family and playable on the demo ruleset: accounts,
+empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances,
+messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API,
+and modules that add features without changing the engine. Version 0.2.0 adds the hooks the game rulesets need: meters
+and bonuses, a ruleset's own actions, pages and nightly run, more kinds of attack and battle, spell books and tiers
+for ops, empire settings, and land that changes type or arrives unsettled. The game rulesets come next, one at a time,
+in the add-ons repository, following [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in
+[docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements
 
@@ -59,10 +61,11 @@ php -S localhost:8000 -t public public/router.php
 
 ## License
 
-RealmForge is a clean-room rewrite ([docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md)): only the concepts of the original
-games are used, and the [audit](docs/CLEAN_ROOM_AUDIT.md) checked every file. Everything in it (code, text, art, data
-and docs) is licensed under [Creative Commons BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) or any
-later version with the same terms: free and non-commercial. See [LICENSE](LICENSE).
+RealmForge is a clean-room rewrite ([docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md)): only the concepts of the original games
+are used, the [audit](docs/CLEAN_ROOM_AUDIT.md) checked every file at the relicense, and later code is written under
+the same policy. Everything in it (code, text, art, data and docs) is licensed under
+[Creative Commons BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) or any later version with the same
+terms: free and non-commercial. See [LICENSE](LICENSE).
 
 The games are new works inspired by the classic SRGames door games. They use none of the originals' names, text,
 art or data.

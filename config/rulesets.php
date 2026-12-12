@@ -10,7 +10,7 @@ declare(strict_types=1);
 return [
     'demo' => [
         '1.5.0' => [
-            'README.md' => '199a4a9d4d21b96429e42d4861aaac6abe3f95478926eb7713f06780d8829101',
+            'README.md' => '678d8c008a6323ea85dcf12240a7914d96a11896bcb5a95e10c27d1d06d8b663',
             'config.php' => 'a5b876730077b95453f5b3bb5c3ef2c22f8e1c68dea34cd025f4ed916ba12531',
             'lang/en.php' => '2eefcf1d24a4c23673bfb4d1d7269baff5e793f2b0ad8ce86949fc470b9bc766',
             'ruleset.json' => '43215ca9400fbcb42fbe27df7d9f7a1a9c41baf5403b1566c0763d3538a6f8c7',
