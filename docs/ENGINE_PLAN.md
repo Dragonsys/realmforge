@@ -1,11 +1,11 @@
 # RealmForge engine: plan for the releases after 0.1.0
 
-Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12; 0.3.0 is next. RealmForge
-0.1.0 ships a complete empire engine, and the `demo` ruleset
-uses every part of it. The game rulesets in [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more,
-and their `docs/ENGINE_CHANGES.md` (items 5-31) lists it, ruleset by ruleset. This page turns that list into engine
-releases: what goes into each, in which parts, and what the engine offers for each item. The item numbers are the
-add-ons' numbers.
+Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12. 0.3.0 is next, designed in
+parts on 2026-12-12 ([#87](https://github.com/Dragonsys/realmforge/issues/87)). RealmForge 0.1.0 ships a complete
+empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
+[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
+5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
+parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
 
 - [Principles](#principles)
 - [The releases at a glance](#the-releases-at-a-glance)
@@ -38,8 +38,8 @@ add-ons' numbers.
 | Release | Theme | Items | Unblocks |
 |---------|-------|-------|----------|
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
-| **0.3.0** | Economy, diplomacy and management | 9, 17, 18, 19, 20, 21, 13, 23, 24 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete |
-| **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
+| **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete |
+| **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29; issues #58-#61, #71, #74, #75, #81, #84, #85 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -191,25 +191,133 @@ three-front invasions and superweapons. The release notes list what each changed
 
 ## 0.3.0: economy, diplomacy and management
 
-Planned in outline; each item gets its design when 0.2.0 is out.
+Eight parts, in this order: later parts use what earlier ones add. Net worth comes first because titles, pools and
+treaty partner summaries read it. Workers and the building queue come before management costs, which charge for them.
+Pools come before raiders and treaties, which pay into them. The last part brings player-page improvements from the
+engine's own issue list, so every 0.3.0 feature is easy to use from the start.
 
-- **Raiders, round pools and bank pieces** (9). Neutral raider camps the engine runs (an army and loot, refilled on a
-  schedule, striking at random or back); a round pool that ticks pay into and the daily run shares out; a free action
-  that moves one resource into another, timed holdings that pay after a term, and interest on a schedule.
-- **Uneven treaties** (17). Roles with settings per role, tribute, limit groups, `treatyModifiers()` with partner
-  summaries on `TickContext`, `shares` of a partner's action, `blocks_defend` and `requires`, `defend` by unit,
-  custom treaties within bounds, trade only between partners, and one sworn enemy at a time.
-- **Trade and protection** (18). Units in deals and listings; `protection.blocks` (attack, ops, trade, aid); an
-  `onTransfer()` hook; a time window for the land market's cap in ContinuousWithActions.
-- **Workers** (19). A service, page and API action to hire and fire; workers trimmed when people are lost; optional
-  skill per job.
-- **Building queue** (20). `build_turns`, `construction.slots`, `acres` per building, and demolishing with a refund.
-- **Upkeep debt** (21). A due share, interest on the rest, a pay-debt page and auto-pay.
-- **Management that uses a turn or a day** (13). A turn or day-slot cost per service (`build`, `train`, `trade`, `aid`,
-  `treaty`), WorldCalendar plans that carry a batch, and a `days` cost that fills several slots.
-- **Daily titles** (23). Several daily categories, a minimum to qualify, a holder with timed effects, a points tally,
-  and rounds ranked by points.
-- **Net worth and ranking columns** (24). A `networth()` hook, stored and ranked like score, and `rankingColumns()`.
+### Part 1: net worth and ranking columns (item 24)
+
+- **Net worth.** A `networth(EmpireState $s): int` hook, worked out wherever score is, stored as `empires.networth` and
+  ranked like score. `ConfigRuleset` reads an optional `networth` section of weights: per resource, per acre of each
+  land type, per unit, building and worker, and per person. Without the section, net worth is 0 and nothing shows it.
+- **Ranking columns.** `rankingColumns(EmpireState $s): array` returns labelled numbers (key => number, labels from
+  the language file as `ranking.<key>`), stored with the empire when it is saved so the rankings page needs no
+  hydration. The rankings page and the API show them, and the page can sort by score, net worth or any column.
+- **Round-wide numbers.** `World` gains total and average net worth.
+- **Reports.** Spy and scout reports may include net worth (an op effect `reveal: networth`).
+
+### Part 2: workers and the building queue (items 19, 20)
+
+- **Hiring and firing.** `EmpireService::hire()` and `fire()`, a Workers section on the empire page, and the API
+  actions `hire` and `fire`. A hire is capped at the people not yet working.
+- **Workers follow the people.** When the population falls (famine, battle losses, captured people), workers are cut
+  in proportion, so there are never more workers than people.
+- **Skill** (optional). `jobs.<key>.skill` with `start`, `first_start` (the starting workers), `max` and `rise` (a
+  day). Each job keeps one average skill per empire (`empire_workers.skill`). New hires pull the average toward their
+  start; output is multiplied by skill / `max`. An `onHire($state, $job, $count): float` hook can change the starting
+  skill (a building that trains recruits).
+- **Building queue.** `buildings.<key>.build_turns` (ticks to build) and `construction.slots` (how many can be under
+  way at once; unlimited by default). With neither, building stays instant. The queue is stored per empire, advanced
+  by the tick, shown on the empire page and in the API, and a queued building may be cancelled for its cost back.
+- **Building acres.** `buildings.<key>.acres` takes acres from free land: land that no building uses. A ruleset may
+  say which land type a building stands on (`buildings.<key>.land`). Acres under buildings can't be captured
+  (attack types with `takes: land` take free acres first).
+- **Demolishing.** `EmpireService::demolish()`, a button on the empire page and the API action `demolish`, refunding
+  `buildings.<key>.refund` (or `construction.refund`, default 0) of the cost and freeing the acres.
+
+### Part 3: upkeep debt, round pools, shared tax and bank pieces (items 21, 9)
+
+- **Upkeep debt.** `upkeep.due_share` (default 1: everything is due, as now) and `upkeep.interest` (a day). Each tick
+  pays the due share; the rest becomes debt per resource (`empire_debt`), gaining interest. An empire counts as unpaid
+  only when it misses the due share. A Debt section on the empire page and the API action `pay_debt`, and an auto-pay
+  choice per empire that pays debt whenever it can.
+- **Round pools.** A `pools` config section: named stores per round (`round_pools`) with a start amount. Ticks and
+  actions pay into them; `daily()` and `nightly()` read them through `World` and may pay out from them. The world page
+  and the API show each pool.
+- **Shared tax.** A `shared_tax` section built on a pool: a rate of income (or of upkeep) paid into the pool each
+  tick, a drift that moves the rate at random within bounds, and a payout once a day (equal shares, or weighted by a
+  hook `sharedTaxShare()`), paid on each empire's first turn of the day or by the daily run.
+- **Bank pieces.**
+  - **Moving resources:** a ruleset action kind `move` (`from`, `to`, an optional `rate` and fee) for deposits and
+    withdrawals between resources (gold into savings and back).
+  - **Interest:** `interest` per resource (`rate`, `every` ticks or days, an optional cap) paid by the tick.
+  - **Timed holdings:** a `holdings` section (resource, `term` in days, `rate`, and a `floats` setting that moves the
+    rate with a pool's size) stored per empire, with the actions `invest` and `cash_in` (early cash-in pays no
+    interest).
+  - **Safe from ops:** a resource flag `safe: true` keeps it out of op and battle theft.
+
+### Part 4: raiders (item 9)
+
+- **Raider camps.** A `raiders` section: each camp has units, loot (resources and land), a refill on a schedule up to a
+  maximum, and a share of what it takes added to its own strength. Camps are stored per round and made at round start.
+- **Raiding a camp.** An attack type may target raiders (`target: raiders`), fought by the normal battle code with the
+  camp as the defender. With part 3 of 0.2.0's options, raids may be allowed during protection and not counted
+  against the daily caps (`in_protection`, `counts: false`). A win takes the camp's loot as the attack type says.
+- **Camps strike.** The daily or nightly run lets a camp strike: at random, or back at whoever hit it last (`grudge`),
+  with a chance and a share to take. Strikes are battles reported like any other, with news.
+- **Scouting camps.** An op or ruleset action may target a camp (`target: raiders`) to see its strength.
+- **Pages.** The War page lists the camps and their last known strength.
+
+### Part 5: uneven treaties (item 17)
+
+- **Roles.** A treaty type may set `proposer` and `acceptor` settings apart (modifiers, defence shares, covert shares).
+  A `tribute` setting moves a share of one side's income to the other each tick.
+- **Limit groups.** `treaties.<type>.group` with `treaty_groups` (group => limit), so one limit covers several types.
+- **Hook.** `treatyModifiers($type, $role, $me, $partner, $hoursHeld): array`, so a treaty can be worth more with a
+  bigger partner or the longer it lasts. `TickContext` carries partner summaries (type, role, land, score, net
+  worth, hours held).
+- **Shares of a partner's work.** `shares`: a share of what a partner gains from a ruleset action of a kind (research)
+  is added to mine.
+- **Precedence.** `blocks_defend` (this treaty cancels another's help against the partner) and `requires` (for
+  example peace before any other treaty after a war).
+- **Lending by unit.** `defend` may be unit => share, and a unit may set `lends: false`.
+- **Custom treaties.** A type with `custom` bounds lets the proposer set the shares and the length within them.
+- **Trade between partners.** `trade.requires_treaty`, and `trade.transport` (unit => carrying capacity) to carry deals.
+- **One sworn enemy.** `diplomacy.max_wars` limits declared wars (a declaration is news), and a ruleset action may
+  require a declared enemy (`requires: war`).
+
+### Part 6: trade, protection and management costs (items 18, 13)
+
+- **Units in trade.** Units with `trade: true` may go in trade deals and player listings.
+- **Protection that blocks more.** `protection.blocks`: any of `attack` (the default), `ops`, `trade`, `aid` and
+  `market`.
+- **Transfer hook.** `onTransfer($goods, $from, $to, $kind)` for trade deals and aid, changing the goods (decay in
+  transit, lower quality) or the receiver's state.
+- **Land market in ContinuousWithActions.** The per-turn cap resets on a time window (`land.market.window_minutes`)
+  instead of on turns spent.
+- **Optional:** listings that can't be withdrawn (`trade.withdraw: false`), and a limited military market with a
+  daily supply per unit (`military.market`).
+- **Management that costs a turn or a day** (13). `build.turns`, `train.turns`, `trade.turns`, `aid.turns` and
+  `treaty.turns` (0 by default). In WorldCalendar a cost of one or more takes day slots: the plan page gains plan kinds
+  that carry a batch (a build or train list, a deal, a proposal), run at the end of the day like orders. Actions,
+  attack types and ops may take `days`, filling that many slots in a row.
+
+### Part 7: daily titles (item 23)
+
+- **Titles.** A `daily_titles` section: each title has a category (score, land, net worth or a ranking column), a
+  minimum to qualify, points a day, and timed effects (modifiers) for the holder while it holds the title.
+- **The daily run** gives each title to the leader of its category, or to nobody when no one qualifies, and moves the
+  effects from the last holder. Holders are kept per round, with a points tally per empire.
+- **Showing them.** The front page and the rankings show the holders; the Hall of Fame records days held.
+- **Rounds ranked by points.** `rounds.rank_by: points` ranks the round's end by title points, optionally hidden until
+  the end.
+- `daily_prize` stays as it is.
+
+### Part 8: player pages (issues #76-#80, #86)
+
+- **What you can afford** ([#79](https://github.com/Dragonsys/realmforge/issues/79)) on the build, train, land and
+  market pages.
+- **Active bonuses at a glance** ([#80](https://github.com/Dragonsys/realmforge/issues/80)) on the empire page.
+- **A warning before stored turns are full**
+  ([#76](https://github.com/Dragonsys/realmforge/issues/76)).
+- **How old a report is** ([#77](https://github.com/Dragonsys/realmforge/issues/77)).
+- **Target list filters** on the War page ([#86](https://github.com/Dragonsys/realmforge/issues/86)).
+- **One-time tokens**, so a double click never runs an action twice
+  ([#78](https://github.com/Dragonsys/realmforge/issues/78)).
+
+**When 0.3.0 is done**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
+everything on their lists except what 0.4.0 brings (a daily clock, rounds players end, defeat and events).
 
 ## 0.4.0: pace, round shapes and module reach
 
@@ -224,9 +332,23 @@ Planned in outline; each item gets its design when 0.2.0 is out.
 - **Modules that change an empire** (29). A host API for modules (stake, bet cap, cost, `settle()` inside the empire's
   transaction, state between moves, the random source) and the hook points `empire.turn_ended` and `round.daily`. This
   raises the module API to version 2; modules on version 1 keep working.
+- **Round settings, modifiers and seasons** (issues [#60](https://github.com/Dragonsys/realmforge/issues/60),
+  [#84](https://github.com/Dragonsys/realmforge/issues/84), [#85](https://github.com/Dragonsys/realmforge/issues/85)),
+  beside rounds that players end: a Round settings page, rule switches for a round, and rounds with a goal.
+- **Look and navigation** (issues [#58](https://github.com/Dragonsys/realmforge/issues/58),
+  [#59](https://github.com/Dragonsys/realmforge/issues/59), [#61](https://github.com/Dragonsys/realmforge/issues/61),
+  [#71](https://github.com/Dragonsys/realmforge/issues/71), [#74](https://github.com/Dragonsys/realmforge/issues/74),
+  [#75](https://github.com/Dragonsys/realmforge/issues/75), [#81](https://github.com/Dragonsys/realmforge/issues/81)):
+  a ruleset's colours, themes and names for things, the top navigation, a full-width layout with columns, a shorter
+  footer and a Privacy Policy page.
 
 ## Later
 
+- **Bigger engine features** from the engine's own issues: maps and images
+  ([#70](https://github.com/Dragonsys/realmforge/issues/70)), the Game Link List
+  ([#72](https://github.com/Dragonsys/realmforge/issues/72)), computer players
+  ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
+  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes.
 - **Group attacks and nations** (30) come with play between servers (phase 13 of
   [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md)).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;
