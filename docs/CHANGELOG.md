@@ -12,6 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   queue; upkeep debt, round pools, shared tax and bank pieces; raiders; uneven treaties; trade, protection and
   management costs; daily titles; and player-page improvements. It also places the engine's other new issues in 0.4.0
   or later.
+- [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#shared-features) designs shared features
+  ([#93](https://github.com/Dragonsys/realmforge/issues/93)): a layer between the core and the families, written once
+  against family-neutral contracts and allowed per family in `config/features.php`. Round pools, the bank pieces and
+  daily titles in 0.3.0 are built this way; SAGA_PLAN and TRADERS_PLAN say how those families join in.
 - Net worth and ranking columns, 0.3.0 part 1 ([#89](https://github.com/Dragonsys/realmforge/issues/89)):
   - A ruleset hook `networth()`, worked out with the score whenever an empire is saved. `ConfigRuleset` reads it from
     an optional `networth` section of weights per acre, land type, person, resource, unit, building and worker.

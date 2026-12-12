@@ -138,6 +138,7 @@ ruleset, and each ruleset belongs to one family.
 | Layer | Code | Games |
 |-------|------|-------|
 | Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
+| Shared features | `src/Shared` (from 0.3.0) | Features written once and allowed per family in `config/features.php`: see [Shared features](#shared-features) |
 | Empire | `src/Engine` today | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
@@ -196,6 +197,70 @@ A new install starts switched off, and a module whose files are a newer version 
 until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
 `empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
 [MODULES.md](MODULES.md).
+
+### Shared features
+
+Decided 2026-12-12 ([#93](https://github.com/Dragonsys/realmforge/issues/93)): between the core and the families sits
+a layer of **shared features**. A shared feature is written once and allowed per family in a master config, so a
+family that needs an existing feature adds itself to the config and writes a short adapter; the feature's own code
+does not change, and no module has to repeat it.
+
+| Layer | Code | Who has it |
+|-------|------|------------|
+| Core | `src/Core` | Every family, always: accounts, rounds, news, messages, scheduler, admin, modules |
+| Shared features | `src/Shared/<Feature>/` | The families `config/features.php` allows, in rulesets that switch the feature on |
+| Family | `src/Engine` (empire), later `src/Saga`, `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
+
+**Which layer.** The core holds what every game needs and nobody switches off. A feature goes in the shared layer
+when more than one family could use it, or a plan names it for more than one (the bank: empire, Saga, Traders). A
+feature stays in its family when it only makes sense in that family's terms (acres and buildings, character levels,
+sectors). When unsure, a new feature is built shared.
+
+**Contracts and adapters.** A shared feature never touches a family's own classes. It works through small
+family-neutral contracts, interfaces in `src/Shared/Contracts/`, and each family supplies an adapter for each contract
+it supports:
+
+- `Owner`: who holds something: an owner key (`empire:12`, `character:7`, `ship:3`), its round, its display name.
+- `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
+  own transaction with the owner's row locked (an action is still one transaction).
+- More contracts as features need them, each as small as it can be: for example `Ranked` (an owner's numbers by
+  category, for titles).
+
+News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
+
+**The master config.** `config/features.php` lists each shared feature: its class and the families allowed to use it,
+for example `'bank' => ['class' => Shared\Bank\BankFeature::class, 'families' => ['empire', 'saga', 'traders']]`. It
+ships with the engine and is not an admin setting: allowing a family takes that family's adapters, which are code.
+Adding a future family to a feature is one line here plus its adapters.
+
+**A feature's parts.** A feature class implements `Shared\Feature`: its key, the contracts it needs, its config
+schema check, and optionally pages, API actions, timed tasks, hook points and migrations
+(`database/migrations/shared/<feature>/`). Its tables key rows by owner key and round, since one table serves every
+family; rows go when their round is deleted. Views live in `src/Views/shared/<feature>/`, and a family or ruleset may
+override them as it does other views. Wording lives in the engine's language files under the feature's own prefix.
+
+**Switching a feature on.** A ruleset turns a shared feature on with a config section named after it (`bank`,
+`pools`, `daily_titles`), as it turns on family features today. The family's schema hands that section to the
+feature's own check, so a feature's rules are checked the same way in every family. A ruleset of a family the master
+config does not allow is refused when it is checked.
+
+**At start-up**, the running family's game loads each feature allowed for it and switched on by the ruleset, and
+stops with a clear error if the family lacks an adapter the feature needs. Tests:
+
+- `src/Shared` imports no family namespace (`RealmForge\Engine`, `RealmForge\Rulesets`, later `Saga`, `Traders`),
+  as the core-separation test does for `src/Core`; families may import `src/Shared`.
+- Each shared feature runs its tests against a small test family with its own adapters as well as against the empire
+  family, so a feature that only works for empires fails.
+- Every family listed for a feature in `config/features.php` has its adapters.
+
+**Modules** stay as they are, for optional and third-party additions. A module may name the shared features it uses
+in `module.json`, and is not loaded where they are off.
+
+**Moving existing features.** Features already built in the empire family stay there until a second family needs
+them; then they move to the shared layer, keeping their config keys and API actions, so rulesets and clients do not
+change. Planned first: round pools and the bank pieces (0.3.0 part 3) and daily titles (0.3.0 part 7) are built shared
+from the start. Likely to move when Saga or Traders starts: alliances (The Clans, traders' teams), the world market
+and trade deals, turn models (Saga's DailyTurns), and ranking columns.
 
 ## Engine releases and add-ons
 

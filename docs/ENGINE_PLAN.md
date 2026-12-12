@@ -196,6 +196,11 @@ treaty partner summaries read it. Workers and the building queue come before man
 Pools come before raiders and treaties, which pay into them. The last part brings player-page improvements from the
 engine's own issue list, so every 0.3.0 feature is easy to use from the start.
 
+Round pools, the bank pieces and daily titles are the first **shared features**
+([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#shared-features), [#93](https://github.com/Dragonsys/realmforge/issues/93)):
+written once against family-neutral contracts and allowed per family in `config/features.php`, so Saga and Traders
+can use them later without rewriting them. Part 3 builds the shared-feature frame before them.
+
 ### Part 1: net worth and ranking columns (item 24)
 
 - **Net worth.** A `networth(EmpireState $s): int` hook, worked out wherever score is, stored as `empires.networth` and
@@ -233,24 +238,29 @@ includes net worth; and past rounds' final standings keep each empire's net wort
 
 ### Part 3: upkeep debt, round pools, shared tax and bank pieces (items 21, 9)
 
+- **The shared-feature frame** (first, [#93](https://github.com/Dragonsys/realmforge/issues/93)). `src/Shared` with the
+  `Feature` interface and the contracts `Owner` and `Purse`; `config/features.php`; the empire family's adapters; the
+  start-up check; migrations under `database/migrations/shared/`; and the tests: no family namespace in `src/Shared`, a
+  small test family with its own adapters, and adapters for every family each feature allows. Round pools and the bank
+  are allowed for `empire` (and for `saga` and `traders` once those families exist).
 - **Upkeep debt.** `upkeep.due_share` (default 1: everything is due, as now) and `upkeep.interest` (a day). Each tick
   pays the due share; the rest becomes debt per resource (`empire_debt`), gaining interest. An empire counts as unpaid
   only when it misses the due share. A Debt section on the empire page and the API action `pay_debt`, and an auto-pay
   choice per empire that pays debt whenever it can.
-- **Round pools.** A `pools` config section: named stores per round (`round_pools`) with a start amount. Ticks and
-  actions pay into them; `daily()` and `nightly()` read them through `World` and may pay out from them. The world page
+- **Round pools** (shared). A `pools` config section: named stores per round (`round_pools`) with a start amount.
+  Ticks and actions pay into them through the pools feature; `daily()` and `nightly()` read them through `World` and may pay out from them. The world page
   and the API show each pool.
-- **Shared tax.** A `shared_tax` section built on a pool: a rate of income (or of upkeep) paid into the pool each
+- **Shared tax** (empire, built on the shared pools). A `shared_tax` section built on a pool: a rate of income (or of upkeep) paid into the pool each
   tick, a drift that moves the rate at random within bounds, and a payout once a day (equal shares, or weighted by a
   hook `sharedTaxShare()`), paid on each empire's first turn of the day or by the daily run.
-- **Bank pieces.**
-  - **Moving resources:** a ruleset action kind `move` (`from`, `to`, an optional `rate` and fee) for deposits and
-    withdrawals between resources (gold into savings and back).
-  - **Interest:** `interest` per resource (`rate`, `every` ticks or days, an optional cap) paid by the tick.
-  - **Timed holdings:** a `holdings` section (resource, `term` in days, `rate`, and a `floats` setting that moves the
-    rate with a pool's size) stored per empire, with the actions `invest` and `cash_in` (early cash-in pays no
-    interest).
-  - **Safe from ops:** a resource flag `safe: true` keeps it out of op and battle theft.
+- **Bank pieces** (shared: a `bank` feature working through `Purse`).
+  - **Moving resources:** the bank's actions `deposit` and `withdraw` between resources a ruleset pairs in
+    `bank.accounts` (`from`, `to`, an optional `rate` and fee), such as gold into savings and back.
+  - **Interest:** `bank.interest` per resource (`rate`, `every` hours or days, an optional cap), paid by the bank's
+    own timed task, so it needs no family's tick.
+  - **Timed holdings:** `bank.holdings` (resource, `term` in days, `rate`, and a `floats` setting that moves the rate
+    with a pool's size) stored per owner, with the actions `invest` and `cash_in` (early cash-in pays no interest).
+  - **Safe from ops** (empire): a resource flag `safe: true` keeps it out of op and battle theft.
 
 ### Part 4: raiders (item 9)
 
@@ -300,9 +310,11 @@ includes net worth; and past rounds' final standings keep each empire's net wort
 
 ### Part 7: daily titles (item 23)
 
+- **Shared.** Daily titles are a shared feature reading a `Ranked` contract (an owner's numbers by category), which
+  the empire family's adapter fills from score, land, net worth and ranking columns.
 - **Titles.** A `daily_titles` section: each title has a category (score, land, net worth or a ranking column), a
   minimum to qualify, points a day, and timed effects (modifiers) for the holder while it holds the title.
-- **The daily run** gives each title to the leader of its category, or to nobody when no one qualifies, and moves the
+- **The daily run** (the feature's own timed task) gives each title to the leader of its category, or to nobody when no one qualifies, and moves the
   effects from the last holder. Holders are kept per round, with a points tally per empire.
 - **Showing them.** The front page and the rankings show the holders; the Hall of Fame records days held.
 - **Rounds ranked by points.** `rounds.rank_by: points` ranks the round's end by title points, optionally hidden until
