@@ -1,0 +1,274 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+use RealmForge\Core\Clock;
+use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
+use RealmForge\Core\NewsService;
+use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\TurnModel;
+
+/**
+ * Turns and ticks for two of the turn models (docs/REALMFORGE_PLAN.md#turn-models):
+ *
+ * - DailyTurns: turns accrue on a schedule, banked up to a cap; spending one runs one tick of the ruleset with the
+ *   chosen focus action.
+ * - ContinuousWithActions: action turns accrue the same way (they pay for orders); a timed task runs the economy tick
+ *   for every empire that is due, each empire in its own transaction, and records how far it got (ticked_at), so a
+ *   tick is never applied twice and missed ticks are caught up.
+ *
+ * WorldCalendar is CalendarService.
+ */
+final class TurnService
+{
+    /** Most turns one request may spend. */
+    public const MAX_AT_ONCE = 100;
+
+    /** Most empires one economy run ticks; the rest wait for the next run. */
+    public const ECONOMY_BATCH = 200;
+
+    /** Most economy ticks one empire catches up in one run. */
+    public const MAX_CATCH_UP = 144;
+
+    /** Events worth keeping in the empire's own news, beyond the summary of each request. */
+    public const NEWSWORTHY = ['famine', 'unpaid', 'unrest_worse', 'unrest_better'];
+
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private EmpireService $empires,
+        private NewsService $news,
+        private Protection $protection,
+        private Clock $clock,
+        private ?Hooks $hooks = null,
+    ) {}
+
+    /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */
+    public function accrualMinutes(): int
+    {
+        return max(1, intdiv(1440, max(1, $this->perDay())));
+    }
+
+    /** True when this turn model hands out turns on a schedule. */
+    public function accrues(): bool
+    {
+        return $this->ruleset->turnModel() !== TurnModel::WorldCalendar;
+    }
+
+    /** Most turns an empire may bank. */
+    public function maxTurns(): int
+    {
+        $pace = $this->ruleset->pace();
+        return (int)($this->ruleset->turnModel() === TurnModel::DailyTurns ? $pace['max_turns'] : ($pace['max_action_turns'] ?? 0));
+    }
+
+    private function perDay(): int
+    {
+        $pace = $this->ruleset->pace();
+        return (int)($this->ruleset->turnModel() === TurnModel::DailyTurns ? $pace['turns_per_day'] : ($pace['action_turns_per_day'] ?? 1));
+    }
+
+    /**
+     * Hand out $cycles turns (or action turns) to every empire in the active rounds of this ruleset, up to the cap,
+     * in one UPDATE.
+     * @return int empires that gained turns
+     */
+    public function accrue(int $cycles): int
+    {
+        if (!$this->accrues() || $cycles < 1) {
+            return 0;
+        }
+        $now = $this->clock->now();
+        return $this->db->execute(
+            "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
+             SET e.turns = LEAST(:max, e.turns + :cycles)
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
+               AND e.turns < :max2",
+            ['max' => $this->maxTurns(), 'cycles' => $cycles, 'ruleset' => $this->ruleset->key(),
+                'now' => $now, 'now2' => $now, 'max2' => $this->maxTurns()]
+        );
+    }
+
+    /** Turns one use of the action costs (1 for a plain turn with no focus). */
+    public function cost(?string $action): int
+    {
+        return $action === null ? 1 : (int)($this->ruleset->actions()[$action]['turns'] ?? 1);
+    }
+
+    /**
+     * Spend turns: run the action $times, one tick each, all in one transaction.
+     *
+     * @return list<array{event:string, params:array<string,int|float|string>}> the ticks' events, added up
+     * @throws GameError not_daily, unknown, bad_count, no_turns
+     */
+    public function spend(int $empireId, ?string $action, int $times): array
+    {
+        if ($this->ruleset->turnModel() !== TurnModel::DailyTurns) {
+            throw new GameError('not_daily');
+        }
+        if ($action !== null && !isset($this->ruleset->actions()[$action])) {
+            throw new GameError('unknown', ['item' => $action]);
+        }
+        if ($times < 1 || $times > self::MAX_AT_ONCE) {
+            throw new GameError('bad_count');
+        }
+        $cost = $this->cost($action);
+        $events = [];
+        $this->empires->change($empireId, function (Empire $e) use ($action, $times, $cost, &$events): void {
+            if ($e->turns < $cost * $times) {
+                throw new GameError('no_turns', ['need' => $cost * $times, 'have' => $e->turns]);
+            }
+            $now = $this->clock->now();
+            for ($i = 0; $i < $times; $i++) {
+                $report = $this->ruleset->tick($e->state, new TickContext($action, 1.0, $this->protection->active($e), $now));
+                $e->state = $report->state;
+                $e->turns -= $cost;
+                $e->turnsUsed += $cost;
+                foreach ($report->events() as $event) {
+                    $events[] = $event;
+                }
+            }
+            $e->lastTurnAt = $now;
+            $this->news->post($e->roundId, $e->id, 'turns', ['turns' => $cost * $times, 'action' => $action ?? ''],
+                false, $e->name);
+            $this->postNewsworthy($e, $events);
+            $events = self::sum($events);
+            $this->hooks?->fire('empire.turns_spent', ['empire_id' => $e->id, 'action' => $action, 'turns' => $cost * $times,
+                'events' => $events]);
+        });
+        return $events;
+    }
+
+    /**
+     * Inside an empire's change: pay $cost turns for an attack, op or order. In DailyTurns each turn runs a plain
+     * economy tick, as every spent turn does; in ContinuousWithActions they are action turns; a WorldCalendar empire
+     * pays with the day slot instead, so nothing here.
+     * @throws GameError no_turns
+     */
+    public function pay(Empire $e, int $cost): void
+    {
+        $model = $this->ruleset->turnModel();
+        if ($model === TurnModel::WorldCalendar || $cost < 1) {
+            return;
+        }
+        if ($e->turns < $cost) {
+            throw new GameError('no_turns', ['need' => $cost, 'have' => $e->turns]);
+        }
+        $now = $this->clock->now();
+        if ($model === TurnModel::DailyTurns) {
+            $events = [];
+            for ($i = 0; $i < $cost; $i++) {
+                $report = $this->ruleset->tick($e->state, new TickContext(null, 1.0, $this->protection->active($e), $now));
+                $e->state = $report->state;
+                array_push($events, ...$report->events());
+            }
+            $this->postNewsworthy($e, $events);
+        }
+        $e->turns -= $cost;
+        $e->turnsUsed += $cost;
+        $e->lastTurnAt = $now;
+    }
+
+    /**
+     * ContinuousWithActions: run the economy tick for every empire that is due, oldest first, up to $limit empires.
+     * Each empire is ticked in its own transaction, as often as whole ticks have passed since ticked_at (up to
+     * MAX_CATCH_UP), never past its round's end. The ruleset's per-turn numbers are scaled by tick_minutes /
+     * turn_minutes. One empire failing doesn't stop the others; the run then reports the failures.
+     *
+     * @return int empires ticked
+     */
+    public function economy(int $limit = self::ECONOMY_BATCH): int
+    {
+        if ($this->ruleset->turnModel() !== TurnModel::ContinuousWithActions) {
+            return 0;
+        }
+        $pace = $this->ruleset->pace();
+        $seconds = $pace['tick_minutes'] * 60;
+        $scale = $pace['tick_minutes'] / $pace['turn_minutes'];
+        $now = $this->clock->now();
+        $due = $this->db->fetchAll(
+            "SELECT e.empire_id, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.ticked_at IS NOT NULL
+               AND e.ticked_at <= LEAST(:now, r.ends_at) - :tick
+             ORDER BY e.ticked_at, e.empire_id LIMIT " . max(1, min(1000, $limit)),
+            ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds]
+        );
+        $ticked = 0;
+        $failed = [];
+        foreach ($due as $row) {
+            $until = min($now, (int)$row['ends_at']);
+            try {
+                $this->empires->change((int)$row['empire_id'], function (Empire $e) use ($until, $seconds, $scale): void {
+                    $ticks = min(self::MAX_CATCH_UP, intdiv($until - (int)$e->tickedAt, $seconds));
+                    $events = [];
+                    for ($i = 0; $i < $ticks; $i++) {
+                        $e->tickedAt = (int)$e->tickedAt + $seconds;
+                        $report = $this->ruleset->tick($e->state, new TickContext(null, $scale, $this->protection->active($e), $e->tickedAt));
+                        $e->state = $report->state;
+                        array_push($events, ...$report->events());
+                    }
+                    $this->postNewsworthy($e, $events);
+                });
+                $ticked++;
+            } catch (\Throwable $ex) {
+                $failed[] = "empire {$row['empire_id']}: {$ex->getMessage()}";
+            }
+        }
+        if ($failed !== []) {
+            throw new \RuntimeException('ticked ' . $ticked . ', failed ' . implode('; ', $failed));
+        }
+        return $ticked;
+    }
+
+    /**
+     * Post the empire's newsworthy events (famine, unpaid upkeep, unrest), added up.
+     * @param list<array{event:string, params:array<string,int|float|string>}> $events
+     */
+    public function postNewsworthy(Empire $e, array $events): void
+    {
+        foreach (self::sum($events) as $event) {
+            if (in_array($event['event'], self::NEWSWORTHY, true)) {
+                $this->news->post($e->roundId, $e->id, $event['event'], $event['params'], false, $e->name);
+            }
+        }
+    }
+
+    /**
+     * Add up events that differ only in their numbers: three 'produced food' events become one with the amounts
+     * summed. Unrest moves keep only the last level reached.
+     *
+     * @param list<array{event:string, params:array<string,int|float|string>}> $events
+     * @return list<array{event:string, params:array<string,int|float|string>}>
+     */
+    public static function sum(array $events): array
+    {
+        /** @var array<string,string> $names event id => event key */
+        $names = [];
+        /** @var array<string,array<string,int|float|string>> $totals event id => added-up parameters */
+        $totals = [];
+        foreach ($events as $e) {
+            $id = $e['event'];
+            foreach ($e['params'] as $k => $v) {
+                if (is_string($v) && !str_starts_with($e['event'], 'unrest_')) {
+                    $id .= "|$k=$v";
+                }
+            }
+            $names[$id] = $e['event'];
+            $params = $totals[$id] ?? [];
+            foreach ($e['params'] as $k => $v) {
+                $before = $params[$k] ?? 0;
+                $params[$k] = is_string($v) || $k === 'capacity' || !isset($totals[$id]) || is_string($before) ? $v : $before + $v;
+            }
+            $totals[$id] = $params;
+        }
+        $out = [];
+        foreach ($totals as $id => $params) {
+            $out[] = ['event' => $names[$id], 'params' => $params];
+        }
+        return $out;
+    }
+}

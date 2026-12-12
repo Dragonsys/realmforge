@@ -1,0 +1,30 @@
+<?php
+/**
+ * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top
+ * @var ?array $player @var \RealmForge\Core\Lang $lang
+ */
+?>
+<section class="hero">
+    <h1><?= e($gameName) ?></h1>
+    <p class="lead"><?= e($ruleset['tagline'] ?? '') ?></p>
+    <?php if (!$playable): ?>
+        <p class="muted">This realm is being forged. Sign-up opens once the first round is ready.</p>
+    <?php elseif ($round === null): ?>
+        <p class="muted">No round is running right now. Check back soon.</p>
+    <?php else: ?>
+        <p><?= e($round['name']) ?> runs until <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
+        <?php if ($player === null): ?>
+            <p><a class="button" href="/signup">Sign up and found an empire</a> <a class="button secondary" href="/login">Sign in</a></p>
+        <?php else: ?>
+            <p><a class="button" href="/empire">Go to your empire</a></p>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>
+
+<?php if ($top !== []): ?>
+<section class="card">
+    <h2>Top empires</h2>
+    <?php $rows = $top; include __DIR__ . '/partials/ranking_table.php'; ?>
+    <p><a href="/rankings">All rankings</a> · <a href="/news">News</a></p>
+</section>
+<?php endif; ?>

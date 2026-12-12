@@ -1,0 +1,130 @@
+<?php
+/**
+ * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
+ * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
+ * @var bool $playable @var ?array $round @var array $past
+ */
+$pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
+$changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
+include __DIR__ . '/nav.php';
+?>
+<h1>Admin</h1>
+
+<section class="card">
+    <h2>Server</h2>
+    <dl class="facts">
+        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)</dd>
+        <dt>Engine</dt><dd>RealmForge <?= e($version) ?></dd>
+        <dt>PHP</dt><dd><?= e($phpVersion) ?></dd>
+        <dt>Database</dt><dd><?= e($dbVersion) ?><?php if ($dbUnsupported !== null): ?>
+            <span class="notice error"><?= e($dbUnsupported) ?></span><?php endif; ?></dd>
+        <dt>Cron</dt><dd><?= $cronAge === null ? 'has never called /webcron.php or bin/scheduler.php' : 'last ran ' . e(round($cronAge / 60, 1)) . ' minutes ago' ?>;
+            page loads <?= ($config['scheduler']['run_on_page_load'] ?? true) ? 'also run due tasks' : 'do not run tasks' ?></dd>
+    </dl>
+</section>
+
+<section class="card">
+    <h2>Round</h2>
+    <?php if (!$playable): ?>
+        <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
+    <?php elseif ($round !== null): ?>
+        <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
+            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
+            <?= $csrf->field() ?>
+            <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to end it now</label>
+            <button type="submit" class="secondary">End the round now</button>
+        </form>
+        <p class="muted">Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and
+            market for the next round.</p>
+    <?php else: ?>
+        <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
+        <form method="post" action="/admin/rounds">
+            <?= $csrf->field() ?>
+            <label for="round-name">Round name</label>
+            <input id="round-name" name="name" type="text" required maxlength="64" value="Round 1">
+            <label for="round-days">Length in days</label>
+            <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <button type="submit">Start the round now</button>
+        </form>
+    <?php endif; ?>
+    <?php if ($past !== []): ?>
+        <h3>Past rounds</h3>
+        <ul>
+            <?php foreach ($past as $p): ?>
+                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e($p['name']) ?></a> (<?= e($p['ruleset_name']) ?>), ended
+                    <?= e(gmdate('Y-m-d H:i', $p['ended_at'])) ?> UTC</li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="muted">The next round starts <?= !empty($config['rounds']['auto_start'])
+            ? 'on its own ' . e($config['rounds']['pause_hours'] ?? 24) . ' hour(s) after the last one ended'
+            : 'when you start it here (Settings can start rounds on their own)' ?>.</p>
+    <?php endif; ?>
+</section>
+
+<section class="card">
+    <h2>Database</h2>
+    <?php if ($pending === []): ?>
+        <p>Up to date: <?= count($migrations) ?> migration(s) applied.</p>
+    <?php else: ?>
+        <p><?= count($pending) ?> migration(s) waiting. Back up the database first.</p>
+        <form method="post" action="/admin/migrate">
+            <?= $csrf->field() ?>
+            <button type="submit">Apply <?= count($pending) ?> migration(s)</button>
+        </form>
+    <?php endif; ?>
+    <?php if ($changed !== []): ?>
+        <p class="notice error">Changed since they were applied: <?= e(implode(', ', array_column($changed, 'name'))) ?>.</p>
+    <?php endif; ?>
+    <table>
+        <thead><tr><th>Migration</th><th>What it does</th><th>Applied</th></tr></thead>
+        <tbody>
+        <?php foreach ($migrations as $m): ?>
+            <tr>
+                <td><code><?= e($m['name']) ?></code></td>
+                <td><?= e($m['description']) ?></td>
+                <td><?= $m['applied'] ? e($m['applied_at'] . ' UTC') : '<strong>waiting</strong>' ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+
+<section class="card">
+    <h2>Scheduler</h2>
+    <table>
+        <thead><tr><th>Task</th><th>Every</th><th>Last run (UTC)</th><th>Next</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($tasks as $name => $t): ?>
+            <tr>
+                <td><code><?= e($name) ?></code><?= $t['enabled'] ? '' : ' (off)' ?></td>
+                <td><?= e($t['interval_minutes']) ?> min</td>
+                <td><?= $t['last_run'] === null ? 'never' : e(gmdate('Y-m-d H:i:s', $t['last_run'])) ?></td>
+                <td><?= $t['next_run_in'] === 0 ? 'due' : 'in ' . e(round($t['next_run_in'] / 60, 1)) . ' min' ?></td>
+                <td>
+                    <form method="post" action="/admin/tasks/<?= e(rawurlencode($name)) ?>/run" class="inline">
+                        <?= $csrf->field() ?>
+                        <button type="submit" class="small">Run now</button>
+                    </form>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($log !== []): ?>
+        <h3>Recent runs</h3>
+        <table>
+            <thead><tr><th>When (UTC)</th><th>Task</th><th>Result</th><th>ms</th></tr></thead>
+            <tbody>
+            <?php foreach ($log as $row): ?>
+                <tr class="<?= $row['status'] === 'error' ? 'bad' : '' ?>">
+                    <td><?= e($row['run_time']) ?></td>
+                    <td><code><?= e($row['task_name']) ?></code></td>
+                    <td><?= e($row['status'] === 'error' ? 'failed: ' . $row['result'] : $row['result']) ?></td>
+                    <td><?= e($row['duration_ms']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</section>

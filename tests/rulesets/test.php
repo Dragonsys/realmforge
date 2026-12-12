@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Ruleset "test": made-up round numbers that every engine test runs on, so engine tests never depend on a real game's
+ * balance. It lives under tests/ so the installer never offers it. It uses every config section once, so a change to
+ * the schema shows up here first.
+ *
+ * Numbers are chosen so a tick can be worked out by hand: see tests/php/ConfigRulesetTest.php.
+ */
+return [
+    'key' => 'test',
+    // engine family (config/families.php)
+    'family' => 'empire',
+    'name' => 'Test Realm',
+    'tagline' => 'A small realm with round numbers, for the engine tests.',
+    'turn_model' => 'DailyTurns',
+    'pace' => [
+        'turns_per_day' => 24,
+        'max_turns' => 100,
+        'start_turns' => 50,
+        'protection_turns' => 20,
+    ],
+
+    'resources' => [
+        'gold' => ['start' => 1000, 'role' => 'money'],
+        'food' => ['start' => 500, 'role' => 'food', 'decay' => 0.1],
+        'ore' => ['start' => 0],
+    ],
+
+    'population' => [
+        'start' => 100,
+        'growth' => 0.1,           // 10% a turn toward capacity
+        'overcrowd_loss' => 0.5,   // half the people above capacity leave each turn
+        'food_per_person' => 1,
+        'tax_per_person' => 1,     // gold per person at a 100% tax rate
+        'tax_rate' => ['min' => 0, 'default' => 20, 'max' => 50],
+        'starvation_loss' => 0.2,  // a turn with no food at all loses 20% of the people
+        'base_housing' => 0,
+    ],
+
+    'land' => [
+        'types' => [
+            'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
+            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1]],
+        ],
+        // 100 acres for sale at the start, 48 more a day (2 an hour) up to 200; an acre costs 50 gold plus 1 for each
+        // acre the buyer owns (60 acres: 110 gold); 10 acres a turn; a protected newcomer may buy 20 even when none
+        // are for sale.
+        'market' => [
+            'stock' => 100,
+            'max_stock' => 200,
+            'refill_per_day' => 48,
+            'price' => 50,
+            'price_per_acre' => 1,
+            'max_per_turn' => 10,
+            'starter_acres' => 20,
+        ],
+    ],
+
+    'buildings' => [
+        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0],
+        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
+        'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
+            'modifiers' => ['growth' => 1.5]],
+        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1],
+            'modifiers' => ['attack' => 1.1]],
+        'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
+    ],
+
+    'units' => [
+        // The matrix: archers fight soldiers at 1.2, which makes the two even for their cost (soldier attack against
+        // archer defence is 2/50 = 2 x 1.2/60 a gold; archer attack against soldier defence is 1.2/60 = 1/50).
+        'soldier' => ['cost' => ['gold' => 50], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 2, 'defence' => 1,
+            'sell' => 0.5, 'start' => 10],
+        'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
+            'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
+        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
+        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage'],
+    ],
+
+    'jobs' => [
+        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1]],
+    ],
+
+    'races' => [
+        'human' => ['modifiers' => []],
+        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2], 'units' => ['archer'],
+            'buildings' => ['grove']],
+        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5]],
+    ],
+
+    'actions' => [
+        'farm' => ['turns' => 1, 'boost' => ['production.food' => 1.5]],
+        'tax' => ['turns' => 1, 'boost' => ['income' => 2]],
+        'explore' => ['turns' => 1, 'explore' => 5, 'land_type' => 'plains'],
+    ],
+
+    // An expedition: soldiers leave for an hour and claim half an acre of plains each; a tenth of them are lost.
+    'orders' => [
+        'expedition' => ['travel_minutes' => 60, 'turns' => 2, 'units' => ['soldier'], 'loss' => 0.1, 'effect' => 'explore',
+            'acres_per_unit' => 0.5, 'land_type' => 'plains'],
+    ],
+
+    // WorldCalendar copies of this ruleset (tests/php/TurnModelsTest.php): farm while food is short, otherwise tax.
+    'autoplay' => [
+        ['action' => 'farm', 'below' => ['food' => 300]],
+        ['action' => 'tax'],
+    ],
+
+    'attack_types' => [
+        'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
+        'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
+            'takes' => 'people', 'share' => 0.05],
+    ],
+
+    // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
+    // received a day; each repeat on the same target takes half as much; the target needs a quarter of your score.
+    'combat' => [
+        'rounds' => 3,
+        'luck' => [0.8, 1.2],
+        'loss_rate' => 0.05,
+        'turns' => 2,
+        'max_attacks' => 5,
+        'max_hits' => 3,
+        'repeat_gain' => 0.5,
+        'min_score_ratio' => 0.25,
+        'morale' => [1.0, 0.95, 0.85, 0.7],
+    ],
+
+    'ops' => [
+        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal'],
+        'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
+            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
+        'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
+            'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
+            'repeat_cost' => 2],
+        'blight' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'destroy',
+            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
+    ],
+
+    // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
+    // agents help defend
+    'treaties' => [
+        'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
+        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5],
+    ],
+
+    // The world market sells food at 2 gold a unit when full (1000 of 2000 at the start: 3 gold), up to twice that
+    // when empty, dearer still for buyers who hold much food; it buys back at half price. Ore: 5 gold, buying only.
+    'market' => [
+        'food' => ['price' => 2, 'stock' => 1000, 'max_stock' => 2000, 'refill_per_day' => 240, 'scarcity' => 1,
+            'holdings' => 0.5, 'sell_share' => 0.5],
+        'ore' => ['price' => 5, 'stock' => 100, 'max_stock' => 100, 'sell_share' => 0],
+    ],
+
+    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time
+    'trade' => [
+        'fee' => 0.1,
+        'listing_hours' => 24,
+        'max_listings' => 3,
+        'deal_hours' => 12,
+        'max_deals' => 2,
+    ],
+
+    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3
+    'diplomacy' => [
+        'require_war' => false,
+        'aid_turns' => 1,
+        'aid_daily' => 2,
+        'aid_share' => 0.5,
+        'alliance_size' => 3,
+    ],
+
+    'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
+
+    // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
+    'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
+    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100]],
+
+    'score' => [
+        'land' => 10,
+        'population' => 1,
+        'units' => ['soldier' => 2, 'archer' => 2],
+        'buildings' => ['house' => 5],
+    ],
+];

@@ -1,0 +1,30 @@
+<?php /** @var array $past @var ?array $latest @var array $fame @var \RealmForge\Core\Lang $lang */ ?>
+<h1>Hall of Fame</h1>
+<?php if ($past === []): ?>
+    <p class="muted">No round has ended yet. The best empires of each round are remembered here.</p>
+<?php else: ?>
+    <section class="card">
+        <h2><?= e($latest['name']) ?> <span class="muted">(<?= e($past[0]['ruleset_name']) ?>)</span></h2>
+        <p class="muted">Ended <?= e(gmdate('Y-m-d', $latest['ended_at'])) ?>.
+            <a href="/hall-of-fame/<?= e($latest['round_id']) ?>">Final standings</a></p>
+        <?php include __DIR__ . '/partials/fame.php'; ?>
+    </section>
+    <section class="card">
+        <h2>Past rounds</h2>
+        <table>
+            <thead><tr><th>Round</th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num">Score</th></tr></thead>
+            <tbody>
+            <?php foreach ($past as $r): ?>
+                <tr>
+                    <td><a href="/hall-of-fame/<?= e($r['round_id']) ?>"><?= e($r['name']) ?></a></td>
+                    <td><?= e($r['ruleset_name']) ?></td>
+                    <td><?= e(gmdate('Y-m-d', $r['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $r['ended_at'])) ?></td>
+                    <td><?= $r['winner'] === null ? '<span class="muted">nobody</span>' : e($r['winner']['name'])
+                        . ($r['winner']['player'] !== null ? ' <span class="muted">(' . e($r['winner']['player']) . ')</span>' : '') ?></td>
+                    <td class="num"><?= $r['winner'] === null ? '' : e($lang->number($r['winner']['score'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+<?php endif; ?>

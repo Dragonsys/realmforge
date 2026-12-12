@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+/**
+ * One empire's game state as plain numbers, with no database behind it. A ruleset's tick takes one and returns a
+ * new one; the engine loads and saves it (phase 4). Every map is key => amount, keyed by the ruleset's own keys.
+ */
+final readonly class EmpireState
+{
+    /**
+     * @param array<string,int>   $resources money, food and the ruleset's other stores
+     * @param array<string,int>   $land      acres (or planets, regions) per land type
+     * @param array<string,int>   $buildings finished buildings per building type
+     * @param array<string,int>   $units     military units, agents and mages per unit type
+     * @param array<string,int>   $workers   people assigned to each job (rulesets with workers)
+     * @param array<string,mixed> $extra     ruleset-only state, stored as JSON
+     * @param array<string,float> $effects   timed effects active now: modifier name => multiplier (all of them for one
+     *                                       name multiplied together); loaded from empire_effects, never saved with
+     *                                       the state
+     */
+    public function __construct(
+        public array $resources = [],
+        public int $population = 0,
+        public array $land = [],
+        public array $buildings = [],
+        public array $units = [],
+        public array $workers = [],
+        public ?string $race = null,
+        public string $unrest = '',
+        public int $taxRate = 0,
+        public array $extra = [],
+        public array $effects = [],
+    ) {}
+
+    /** A copy with some fields replaced: $state->with(['population' => 120]). */
+    public function with(array $changes): self
+    {
+        $fields = get_object_vars($this);
+        foreach ($changes as $name => $value) {
+            if (!array_key_exists($name, $fields)) {
+                throw new \InvalidArgumentException("EmpireState has no field '$name'");
+            }
+            $fields[$name] = $value;
+        }
+        return new self(...$fields);
+    }
+
+    public function totalLand(): int
+    {
+        return array_sum($this->land);
+    }
+
+    public function resource(string $key): int
+    {
+        return $this->resources[$key] ?? 0;
+    }
+}

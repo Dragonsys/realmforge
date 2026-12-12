@@ -1,0 +1,198 @@
+<?php
+/**
+ * The empire page: its state and a form for every action.
+ *
+ * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
+ * @var array $buildable @var array $trainable @var array $turnCosts @var int $maxAtOnce @var ?array $market
+ * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ */
+$s = $empire->state;
+$cost = static function (array $price) use ($lang): string {
+    $parts = [];
+    foreach ($price as $k => $v) {
+        $parts[] = $lang->number($v) . ' ' . $lang->name($k, 'resource');
+    }
+    return $parts === [] ? 'free' : implode(', ', $parts);
+};
+$tax = $rules->population()['tax_rate'];
+?>
+<h1><?= e($empire->name) ?></h1>
+
+<?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
+<?php if ($report !== []): ?>
+    <section class="card report">
+        <h2>Turn report</h2>
+        <ul><?php foreach ($report as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
+    </section>
+<?php endif; ?>
+
+<div class="grid">
+<section class="card">
+    <h2>Overview</h2>
+    <dl class="facts">
+        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)</dd>
+        <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?></dd>
+        <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
+        <dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd>
+        <dt>Land</dt><dd><?= e($lang->number($s->totalLand())) ?> acres</dd>
+        <dt>Mood</dt><dd><?= e($lang->name($s->unrest, 'level')) ?></dd>
+        <dt>Score</dt><dd><?= e($lang->number($empire->score)) ?></dd>
+    </dl>
+    <form method="post" action="/empire/tax" class="row">
+        <?= $csrf->field() ?>
+        <label for="rate">Tax rate (<?= e($tax['min']) ?>-<?= e($tax['max']) ?>%)</label>
+        <input id="rate" name="rate" type="number" min="<?= e($tax['min']) ?>" max="<?= e($tax['max']) ?>" value="<?= e($s->taxRate) ?>">
+        <button type="submit" class="small">Set</button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>Stores</h2>
+    <table>
+        <tbody>
+        <?php foreach ($rules->resources() as $k => $def): ?>
+            <tr><th><?= e($lang->name($k, 'resource')) ?></th><td class="num"><?= e($lang->number($s->resource($k))) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+</div>
+
+<?php if ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::ContinuousWithActions): ?>
+<section class="card">
+    <h2>Turns</h2>
+    <p>Your economy runs on its own. Your turns pay for attacks, covert ops and expeditions on the
+        <a href="/empire/war">War</a> page.</p>
+</section>
+<?php elseif ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar): ?>
+<section class="card">
+    <h2>Your days</h2>
+    <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
+        <a href="/empire/plans">Day plans</a> page.</p>
+</section>
+<?php else: ?>
+<section class="card">
+    <h2>Spend turns</h2>
+    <form method="post" action="/empire/turns" class="row">
+        <?= $csrf->field() ?>
+        <label for="action">Focus</label>
+        <select id="action" name="action">
+            <option value="">No focus (1 turn)</option>
+            <?php foreach ($turnCosts as $a => $turns): ?>
+                <option value="<?= e($a) ?>"><?= e($lang->name($a, 'action')) ?> (<?= e($turns) ?> turn<?= $turns === 1 ? '' : 's' ?>)</option>
+            <?php endforeach; ?>
+        </select>
+        <label for="times">Times</label>
+        <input id="times" name="times" type="number" min="1" max="<?= e($maxAtOnce) ?>" value="1">
+        <button type="submit" class="small"<?= $empire->turns < 1 ? ' disabled' : '' ?>>Go</button>
+    </form>
+</section>
+<?php endif; ?>
+
+<section class="card">
+    <h2>Land</h2>
+    <table>
+        <thead><tr><th>Type</th><th class="num">Acres</th></tr></thead>
+        <tbody>
+        <?php foreach ($rules->landTypes() as $k => $def): ?>
+            <tr><td><?= e($lang->name($k, 'land_type')) ?></td><td class="num"><?= e($lang->number($s->land[$k] ?? 0)) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($market !== null): ?>
+        <h3>Land market</h3>
+        <p>
+            <?= e($lang->number($market['stock'])) ?> acres for sale at <?= e($lang->number($market['price'])) ?>
+            <?= e($lang->name((string)$money, 'resource')) ?> each. You may buy <?= e($lang->number($market['allowance'])) ?> more
+            before your next turn<?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
+        </p>
+        <form method="post" action="/empire/land" class="row">
+            <?= $csrf->field() ?>
+            <label for="land_type">Type</label>
+            <select id="land_type" name="land_type">
+                <?php foreach ($rules->landTypes() as $k => $def): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'land_type')) ?></option><?php endforeach; ?>
+            </select>
+            <label for="acres">Acres</label>
+            <input id="acres" name="acres" type="number" min="1" value="1">
+            <button type="submit" class="small">Buy</button>
+        </form>
+    <?php endif; ?>
+</section>
+
+<?php if ($rules->buildings() !== []): ?>
+<section class="card">
+    <h2>Buildings</h2>
+    <table>
+        <thead><tr><th>Building</th><th class="num">Owned</th><th>Cost each</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($rules->buildings() as $k => $def): ?>
+            <tr>
+                <td><?= e($lang->name($k, 'building')) ?></td>
+                <td class="num"><?= e($lang->number($s->buildings[$k] ?? 0)) ?></td>
+                <td><?= e($cost($def['cost'])) ?></td>
+                <td>
+                    <?php if ($buildable[$k] === null): ?>
+                        <form method="post" action="/empire/build" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="building" value="<?= e($k) ?>">
+                            <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?>">
+                            <button type="submit" class="small">Build</button>
+                        </form>
+                    <?php else: ?>
+                        <span class="muted"><?= e($lang->t('reason.' . $buildable[$k])) ?></span>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+<?php endif; ?>
+
+<section class="card">
+    <h2>Forces</h2>
+    <table>
+        <thead><tr><th>Unit</th><th class="num">Owned</th><th class="num">Attack / defence</th><th>Cost each</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($rules->units() as $k => $def): ?>
+            <?php if (!$trainable[$k] && ($s->units[$k] ?? 0) === 0) { continue; } ?>
+            <tr>
+                <td><?= e($lang->name($k, 'unit')) ?></td>
+                <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
+                <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
+                <td><?= e($cost($def['cost'])) ?></td>
+                <td>
+                    <?php if ($trainable[$k]): ?>
+                        <form method="post" action="/empire/train" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="unit" value="<?= e($k) ?>">
+                            <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'unit')) ?> to train">
+                            <button type="submit" class="small">Train</button>
+                        </form>
+                    <?php endif; ?>
+                    <?php if (($s->units[$k] ?? 0) > 0): ?>
+                        <form method="post" action="/empire/release" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="unit" value="<?= e($k) ?>">
+                            <input name="count" type="number" min="1" max="<?= e($s->units[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'unit')) ?> to release">
+                            <button type="submit" class="small secondary">Release</button>
+                        </form>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+
+<?php if ($news !== []): ?>
+<section class="card">
+    <h2>Your news</h2>
+    <ul class="news">
+    <?php foreach ($news as $n): ?>
+        <li><span class="muted"><?= e(gmdate('j M H:i', $n['created_at'])) ?></span> <?= e($lang->t('news.' . $n['event'], $n['params'])) ?></li>
+    <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>

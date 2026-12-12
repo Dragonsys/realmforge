@@ -1,0 +1,106 @@
+# JSON API
+
+Every RealmForge server answers a JSON API at `/api/v1`, so players can write their own tools and a mobile client is
+possible. It reads the same game and runs the same engine calls as the web pages: each action is one transaction.
+
+## Tokens
+
+A player makes personal tokens on the **API tokens** page (`/account/tokens`), up to five at a time. A token looks
+like `rf_` followed by 40 hex digits. It is shown once: the server keeps only a fingerprint (its SHA-256 hash). Send it
+with every call:
+
+```
+Authorization: Bearer rf_0123456789abcdef0123456789abcdef01234567
+```
+
+A token can do anything its player can do in the game, so keep it secret, and delete it on the tokens page when a
+program no longer needs it. Tokens stop working while their player is banned.
+
+## Limits
+
+Each token may make `api.per_minute` calls a minute (60 by default; the admin sets it under **Settings**). Every
+answer carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`; past the limit the answer is `429` with `Retry-After`
+in seconds. The admin can turn the API off (`api.enabled`); it then answers `404` with `api_off`.
+
+## Answers
+
+Answers are JSON objects. A refusal has a `4xx` status and says why:
+
+```json
+{"error": "not_enough", "message": "You don't have enough Gold."}
+```
+
+| Status | Meaning |
+|--------|---------|
+| 200 | Done; the object holds the result |
+| 401 | No token, or an unknown one (`bad_token`) |
+| 404 | No such address (`not_found`), round (`no_such_round`), or the API is off (`api_off`) |
+| 405 | The address does not take this method (`not_allowed`) |
+| 422 | The game refused (`error` is the same key the web pages use), or a parameter is wrong (`bad_param`, `bad_json`, `no_action`) |
+| 429 | Too many calls this minute (`rate_limited`) |
+
+## Reading
+
+| Call | Answers |
+|------|---------|
+| `GET /api/v1` | The API version and limits; needs no token |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans` and recent `news` |
+| `GET /api/v1/round` | The running `round`, or null |
+| `GET /api/v1/rankings` | The running round's `rankings` |
+| `GET /api/v1/news` | The running round's public `news` |
+| `GET /api/v1/rounds` | Past `rounds`, latest first, each with the `ruleset` it was played with (a server may have switched since) |
+| `GET /api/v1/rounds/{id}/results` | A past round's final standings (`results`) |
+| `GET /api/v1/rounds/{id}/hall-of-fame` | A past round's `hall_of_fame`, by category |
+| `GET /api/v1/actions` | Every action's name and the parameters it reads |
+
+## Actions
+
+`POST /api/v1/actions/{name}` with the parameters as one JSON object (`Content-Type: application/json`). Numbers may
+be JSON numbers or strings of digits; `units`, `resources`, `gives` and `wants` are objects of key to count, such as
+`{"soldier": 20}`. Which actions a game allows depends on its ruleset: a game without combat refuses `attack`, and so
+on.
+
+| Action | Parameters | Does |
+|--------|------------|------|
+| `found` | `name`, `choices` (such as `{"race": "human"}`) | Found the player's empire in the running round |
+| `turns` | `action` (blank for an ordinary turn), `times` | Spend turns |
+| `build` | `building`, `count` | Build |
+| `train`, `release` | `unit`, `count` | Train or release units |
+| `buy_land` | `land_type`, `acres` | Buy land from the land market |
+| `tax` | `rate` | Set the tax rate |
+| `send_order` | `order`, `units` | Send units on an order |
+| `attack` | `target` (an empire id), `type`, `units` | Attack; answers the `battle` report, or null while the army is on its way |
+| `cast` | `op`, `target` (when the op has one) | Cast a spell or run a covert op |
+| `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target` | Plan or cancel a calendar day's action |
+| `propose_treaty` | `target`, `type` | Propose a treaty |
+| `accept_treaty`, `decline_treaty`, `withdraw_treaty`, `end_treaty` | `treaty` | Answer, withdraw or end a treaty |
+| `declare_war`, `end_war` | `target` | Declare or end a war |
+| `send_aid` | `target`, `resources`, `units` | Send aid to a partner |
+| `create_alliance` | `name`, `tag` | Found an alliance |
+| `invite`, `remove_member` | `empire` | Invite or remove an empire (the leader) |
+| `join_alliance`, `decline_invite` | `alliance` | Join, or turn down, an alliance that invited the empire |
+| `leave_alliance` | | Leave the alliance |
+| `market_buy`, `market_sell` | `resource`, `amount` | Trade with the world market |
+| `list_goods` | `resource`, `amount`, `price` | Offer goods to other players |
+| `buy_listing` | `order`, `amount` | Buy from another player's listing |
+| `cancel_listing` | `order` | Take a listing back |
+| `offer_deal` | `target`, `gives`, `wants` | Offer a trade deal |
+| `accept_deal`, `decline_deal`, `withdraw_deal` | `deal` | Answer or withdraw a deal |
+| `send_message` | `to` (a player id), `subject`, `body` | Start a conversation; answers its `message_id`, which is also the thread's id |
+| `threads` | | The player's conversations, the latest reply first; the notices thread has a null `other_id` |
+| `read_thread` | `thread` | A conversation's messages, oldest first (marks them read) |
+| `reply_message` | `thread`, `body` | Answer a conversation (not the notices thread) |
+| `delete_thread` | `thread` | Delete the player's copy of a conversation |
+| `inbox` | | The player's `inbox` and `sent` messages, one by one |
+| `read_message`, `delete_message` | `message` | Read or delete one message |
+
+An action that changes nothing to report answers `{"ok": true}`; the others answer what they made or cost, such as
+`{"empire_id": 7, "turns": 48, "score": 720}` or `{"deal_id": 12}`.
+
+## Example
+
+```sh
+curl -s https://game.example/api/v1/actions/build \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"building": "house", "count": 2}'
+```

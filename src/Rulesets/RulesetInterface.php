@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Rulesets;
+
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
+use RealmForge\Engine\TickReport;
+
+/**
+ * The contract between the engine and a game. The engine owns storage, time, transactions and every page; a ruleset
+ * owns the numbers and the rules. ConfigRuleset implements all of it from rulesets/<key>/config.php, so a ruleset
+ * with no special logic needs no PHP; one that has some extends ConfigRuleset and overrides only what differs.
+ *
+ * Every method here is a pure calculation: no database, no clock, no randomness except through what the engine
+ * passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
+ *
+ * The lists the engine asks for are the ruleset's config sections after validation (RulesetSchema). Each entry is
+ * keyed by a short lowercase key that the engine stores and the language file names.
+ */
+interface RulesetInterface
+{
+    // ---------------------------------------------------------------- identity and time
+
+    public function key(): string;
+
+    public function name(): string;
+
+    /** The engine family this ruleset belongs to: "empire" for every ruleset that implements this interface. */
+    public function family(): string;
+
+    public function turnModel(): TurnModel;
+
+    /** @return array<string,int> the pace numbers for the turn model (TurnModel::paceKeys()) */
+    public function pace(): array;
+
+    // ---------------------------------------------------------------- what an empire is made of
+
+    /** @return array<string,array<string,mixed>> resource key => start, role (money/food), decay */
+    public function resources(): array;
+
+    /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
+    public function landTypes(): array;
+
+    /** @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers */
+    public function buildings(): array;
+
+    /** @return array<string,array<string,mixed>> unit key => cost, upkeep, food, attack, defence, role, races */
+    public function units(): array;
+
+    /** @return array<string,array<string,mixed>> job key => produces, wage (empty when the ruleset has no workers) */
+    public function jobs(): array;
+
+    /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
+    public function races(): array;
+
+    // ---------------------------------------------------------------- what an empire can do
+
+    /** @return array<string,array<string,mixed>> focus action key => turns, boost, explore (farm, mine, explore...) */
+    public function actions(): array;
+
+    /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
+    public function attackTypes(): array;
+
+    /**
+     * Orders that travel: they leave now and take effect when they arrive (travel_minutes later), with the units sent
+     * away from home meanwhile. Each: travel_minutes, turns (the cost: turns or action turns; none in WorldCalendar,
+     * where an order is a day's planned action), units ('all' or a list), effect, loss (share of the units lost), and
+     * the effect's own settings (explore: acres_per_unit, land_type).
+     * @return array<string,array<string,mixed>>
+     */
+    public function orders(): array;
+
+    /**
+     * Combat settings with their defaults filled in: rounds, luck [min, max], loss_rate, turns, max_attacks (null: no
+     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier).
+     * @return array{rounds:int, luck:array{0:float,1:float}, loss_rate:float, turns:int, max_attacks:?int,
+     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>}
+     */
+    public function combat(): array;
+
+    /**
+     * Diplomacy settings with their defaults filled in.
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int}
+     */
+    public function diplomacy(): array;
+
+    /**
+     * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
+     * stock), stock, max_stock, refill_per_day, scarcity (how much dearer at empty stock: price x (1 + scarcity)),
+     * holdings (how much the buyer's own holdings raise its price), sell_share (the share of the price paid when an
+     * empire sells; 0: buying only). Empty: no world market.
+     * @return array<string,array{price:float, stock:int, max_stock:int, refill_per_day:int, scarcity:float, holdings:float, sell_share:float}>
+     */
+    public function worldMarket(): array;
+
+    /**
+     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither.
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}|null
+     */
+    public function trade(): ?array;
+
+    /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
+    public function autoAction(EmpireState $state): ?string;
+
+    /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
+    public function ops(): array;
+
+    /**
+     * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
+     * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
+     * that count against hostile ops), aid (may send aid).
+     * @return array<string,array<string,mixed>>
+     */
+    public function treaties(): array;
+
+    /** @return list<string> unrest levels from best to worst; an empire starts on the first */
+    public function unrestLevels(): array;
+
+    /** @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... */
+    public function population(): array;
+
+    /**
+     * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
+     *         price_per_acre, max_per_turn, starter_acres), or null when land only comes from exploring
+     */
+    public function landMarket(): ?array;
+
+    // ---------------------------------------------------------------- questions the engine asks
+
+    /** The key of the resource with this role (money, food), or null. */
+    public function resourceWithRole(string $role): ?string;
+
+    /** The product of every modifier with this name that applies to the empire (1.0 when none). */
+    public function modifier(EmpireState $state, string $name, ?string $action = null): float;
+
+    /**
+     * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
+     * dice. Return it unchanged for an ordinary attack; a ruleset can scale it, say by the size of the defender's army.
+     * The defender's units include any its allies lent.
+     */
+    public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float;
+
+    /**
+     * What an attack does once its battle is over, won or lost. The engine has already brought the attacker's
+     * survivors home and taken the defender's losses off; it saves the two states this returns.
+     *
+     * - attacker, defender: both empires' new states.
+     * - gains: what moved from the defender to the attacker, per key (shown as taken).
+     * - destroyed: what the defender lost without the attacker gaining it, per key.
+     * - effects: timed effects for either side, stored like a spell's: side (attacker or defender), modifier, value
+     *   (a multiplier) and minutes.
+     *
+     * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
+     * @param float $share the attack type's share after cuts for repeat attacks
+     * @return array{attacker:EmpireState, defender:EmpireState, gains:array<string,int>, destroyed:array<string,int>,
+     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>}
+     */
+    public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
+
+    /** Why the empire may not build one more of a building (race, requires, excluded, max), or null when it may. */
+    public function cannotBuild(EmpireState $state, string $building): ?string;
+
+    /** True when the empire's race may train the unit. */
+    public function mayTrain(EmpireState $state, string $unit): bool;
+
+    // ---------------------------------------------------------------- hooks the engine calls
+
+    /**
+     * The state a new empire starts with. $choices holds what the sign-up form asked for (newEmpireChoices()).
+     *
+     * @param array<string,string> $choices
+     * @throws \InvalidArgumentException when a choice is missing or not allowed
+     */
+    public function newEmpire(array $choices): EmpireState;
+
+    /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
+    public function newEmpireChoices(): array;
+
+    /** One tick for one empire: income, production, upkeep, food, growth, decay, unrest. */
+    public function tick(EmpireState $state, TickContext $context): TickReport;
+
+    /** The empire's score for rankings. */
+    public function score(EmpireState $state): int;
+
+    /**
+     * Once a day for the whole round: a daily prize, a calendar season, and so on.
+     *
+     * @param array<int,int> $scores empire id => score
+     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>,resources?:array<string,int>}>
+     *     news for the engine to post, each with resources to give that empire if any
+     */
+    public function dailyReset(array $scores): array;
+
+    /**
+     * Hall of Fame honours: key => what is measured, one of land, population, military (all military units),
+     * resource.<key>, unit.<key> or building.<key>. The empire with the most wins each.
+     * @return array<string,string>
+     */
+    public function honours(): array;
+}

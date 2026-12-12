@@ -1,0 +1,119 @@
+# Checks every push to main and dev, and every pull request: syntax, static analysis, the test suite against MariaDB
+# and MySQL, and a SonarQube Cloud scan. See docs/DEVELOPMENT.md#continuous-integration.
+#
+# Supported versions are the ones still maintained upstream: PHP 8.4+, MariaDB 10.11+ and MySQL 8.4+ (LTS lines).
+# The tests run on the oldest and the newest of each, so a version that reaches end of life is dropped here first.
+name: Check
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5', '8.6']   # every maintained PHP release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: PHP syntax
+        run: git ls-files -z '*.php' | xargs -0 -r -n1 -P4 php -l -d display_errors=1 > /dev/null
+      - name: JSON syntax
+        run: git ls-files -z '*.json' | xargs -0 -r -n1 jq empty
+
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: phpstan
+      - name: Static analysis
+        run: phpstan analyse --no-progress --error-format=github
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }}, ${{ matrix.db.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest supported PHP against the oldest supported servers
+          - php: '8.4'
+            db: { name: 'MariaDB 10.11', image: 'mariadb:10.11', health: 'healthcheck.sh --connect --innodb_initialized' }
+          - php: '8.4'
+            db: { name: 'MySQL 8.4', image: 'mysql:8.4', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
+          # the newest PHP against the newest LTS servers
+          - php: '8.6'
+            db: { name: 'MariaDB 12.3', image: 'mariadb:12.3', health: 'healthcheck.sh --connect --innodb_initialized' }
+          - php: '8.6'
+            db: { name: 'MySQL 9.7', image: 'mysql:9.7', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
+    services:
+      db:
+        image: ${{ matrix.db.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: realmforge
+          MARIADB_ROOT_PASSWORD: realmforge
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "${{ matrix.db.health }}" --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      RF_TEST_DB_HOST: 127.0.0.1
+      RF_TEST_DB_PORT: '3306'
+      RF_TEST_DB_USER: root
+      RF_TEST_DB_PASS: realmforge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - name: Test suite
+        run: |
+          set -o pipefail
+          php tests/run.php 2>&1 | tee test-output.txt
+      - name: Database tests really ran
+        run: |
+          # The runner skips database tests (instead of failing) when the server can't be reached; in CI that is a failure.
+          if grep -E 'SKIPPED: .*(database|RF_TEST_DB)' test-output.txt; then
+            echo '::error::Database tests were skipped: the database server was not reachable'
+            exit 1
+          fi
+
+  sonar:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.SONAR_TOKEN != ''
+        with:
+          fetch-depth: 0   # full history for blame and new-code detection
+      - name: Scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+      - name: No token yet
+        if: env.SONAR_TOKEN == ''
+        run: echo '::notice::SONAR_TOKEN is not set, so the SonarQube Cloud scan was skipped (docs/DEVELOPMENT.md#continuous-integration)'

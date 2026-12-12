@@ -1,0 +1,13 @@
+# Send every request that is not a real file or folder to index.php.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Hand the API's Authorization header to PHP (CGI and FastCGI setups drop it otherwise).
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

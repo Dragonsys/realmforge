@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Controllers;
+
+use RealmForge\Core\AdminAuth;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Database;
+use RealmForge\Core\FamilyGame;
+use RealmForge\Core\GameError;
+use RealmForge\Core\Scheduler;
+use RealmForge\Core\Rulesets;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Services\Migrator;
+use RealmForge\Version;
+
+/**
+ * The admin panel: sign-in, and a dashboard with the round (start one, end it early), the database migrations and
+ * the scheduler. AdminToolsController has the other admin pages.
+ */
+class AdminController extends AdminPage
+{
+    public function __construct(
+        View $view,
+        AdminAuth $auth,
+        Csrf $csrf,
+        Session $session,
+        private Migrator $migrator,
+        private Scheduler $scheduler,
+        private array $config,
+        private ?FamilyGame $game = null,
+    ) {
+        parent::__construct($view, $auth, $csrf, $session);
+    }
+
+    public function loginForm(): string
+    {
+        if ($this->auth->isAuthenticated()) {
+            return $this->redirect('/admin');
+        }
+        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => null]);
+    }
+
+    public function login(): string
+    {
+        if (!$this->csrf->validRequest()) {
+            return $this->loginError('The form expired. Please try again.', 400);
+        }
+        $outcome = $this->auth->attempt((string)($_POST['password'] ?? ''), self::clientAddress($this->config, $_SERVER));
+        return match ($outcome) {
+            'ok' => $this->redirect('/admin'),
+            'throttled' => $this->loginError('Too many failed attempts. Wait 15 minutes and try again.', 429),
+            default => $this->loginError($this->auth->isConfigured()
+                ? 'That is not the admin password.'
+                : 'No admin password is set. Run php scripts/set_admin_password.php on the server.', 401),
+        };
+    }
+
+    public function logout(): string
+    {
+        if ($this->csrf->validRequest()) {
+            $this->auth->logout();
+        }
+        return $this->redirect('/admin/login');
+    }
+
+    public function dashboard(): string
+    {
+        if (($guard = $this->guard()) !== null) {
+            return $guard;
+        }
+        $dbVersion = $this->migrator->serverVersion();
+        return $this->view->render('admin/dashboard', [
+            'title' => 'Admin',
+            'flash' => $this->session->takeFlash(),
+            'version' => Version::VERSION,
+            'migrations' => $this->migrator->status(),
+            'tasks' => $this->scheduler->status(),
+            'cronAge' => $this->scheduler->cronAge(),
+            'log' => $this->scheduler->recentLog(15),
+            'phpVersion' => PHP_VERSION,
+            'dbVersion' => $dbVersion,
+            'dbUnsupported' => Database::unsupportedServer($dbVersion),
+            'playable' => $this->game !== null,
+            'round' => $this->game?->rounds()->current(),
+            'past' => array_map(static fn(array $r): array => $r + ['ruleset_name' => Rulesets::name($r['ruleset'])],
+                $this->game?->rounds()->past(5) ?? []),
+        ]);
+    }
+
+    public function migrate(): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $result = $this->migrator->migrate();
+        $count = count($result['applied']);
+        $this->session->flash(
+            $result['success']
+                ? ($count === 0 ? 'Nothing to apply: the database is up to date.' : "Applied $count migration(s): " . implode(', ', $result['applied']) . '.')
+                : 'Migration failed: ' . ($result['error'] ?? 'unknown error'),
+            $result['success'] ? 'ok' : 'error'
+        );
+        return $this->redirect('/admin');
+    }
+
+    /** Start a round now: name and length in days. */
+    public function startRound(): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        if ($this->game === null) {
+            $this->session->flash('This ruleset is not a whole game yet, so no round can start.', 'error');
+            return $this->redirect('/admin');
+        }
+        try {
+            $this->game->rounds()->start((string)($_POST['name'] ?? ''), (int)($_POST['days'] ?? 0));
+            $this->session->flash('The round has started.');
+        } catch (GameError $e) {
+            $this->session->flash(match ($e->key) {
+                'round_active' => 'A round is already running.',
+                'bad_round_name' => 'A round name is 1 to 64 characters.',
+                default => 'A round lasts 1 to 365 days.',
+            }, 'error');
+        }
+        return $this->redirect('/admin');
+    }
+
+    /** End the running round now: its standings and Hall of Fame are kept, its play data cleared. */
+    public function endRound(string $id): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $ended = $this->game !== null && preg_match('/^\d{1,9}$/', $id) === 1 && $this->game->rounds()->end((int)$id);
+        $this->session->flash($ended ? 'The round has ended. Its results are in the Hall of Fame.' : 'That round is not running.',
+            $ended ? 'ok' : 'error');
+        return $this->redirect('/admin');
+    }
+
+    public function runTask(string $name): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        $result = $this->scheduler->forceRun($name);
+        $this->session->flash(
+            $result['status'] === 'success'
+                ? "Ran $name: " . (is_scalar($result['result']) ? (string)$result['result'] : json_encode($result['result']))
+                : "Could not run $name: " . ($result['error'] ?? $result['reason'] ?? $result['status']),
+            $result['status'] === 'success' ? 'ok' : 'error'
+        );
+        return $this->redirect('/admin');
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private function loginError(string $error, int $status): string
+    {
+        http_response_code($status);
+        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => $error]);
+    }
+
+    /**
+     * The client's address. Behind a proxy such as Cloudflare, security.client_ip_header names the header holding the
+     * real one (HTTP_CF_CONNECTING_IP); it is off by default, because anyone can send that header to a server that
+     * is not behind the proxy.
+     */
+    public static function clientAddress(array $config, array $server): string
+    {
+        $header = (string)($config['security']['client_ip_header'] ?? '');
+        if ($header !== '') {
+            $forwarded = trim((string)($server[$header] ?? ''));
+            if (filter_var($forwarded, FILTER_VALIDATE_IP) !== false) {
+                return $forwarded;
+            }
+        }
+        return (string)($server['REMOTE_ADDR'] ?? 'unknown');
+    }
+}

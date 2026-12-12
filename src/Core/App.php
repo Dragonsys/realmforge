@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Core;
+
+use RealmForge\Controllers\AdminController;
+use RealmForge\Controllers\AdminToolsController;
+use RealmForge\Controllers\ApiController;
+use RealmForge\Controllers\CronController;
+use RealmForge\Controllers\HomeController;
+use RealmForge\Controllers\ModulesController;
+use RealmForge\Controllers\PlayerController;
+use RealmForge\Controllers\PreferencesController;
+use RealmForge\Controllers\RulesetController;
+use RealmForge\Controllers\TokenController;
+use RealmForge\Services\Migrator;
+
+/**
+ * Handles one web request (public/index.php calls it):
+ *
+ * 1. sends a server with no database settings, or an empty database, to the installer at /setup/;
+ * 2. lays the settings stored from the admin panel over the config, and builds the shared objects;
+ * 3. answers /webcron.php before anything else;
+ * 4. runs due scheduler tasks on page loads when that is on;
+ * 5. answers the JSON API under /api/ (no session, no cookies);
+ * 6. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
+ *    ruleset's family (GameFamily) builds the game and adds its own pages.
+ */
+final class App
+{
+    public function __construct(private array $config) {}
+
+    public function handle(string $method, string $uri): void
+    {
+        $this->securityHeaders();
+        $path = (string)(parse_url($uri, PHP_URL_PATH) ?: '/');
+
+        if (!($this->config['database']['configured'] ?? false)) {
+            $this->toSetup();
+            return;
+        }
+        $db = new Database($this->config);
+        try {
+            $this->config['game']['ruleset'] = Settings::serverRuleset($db, $this->config);
+            $ruleset = Rulesets::load((string)$this->config['game']['ruleset']);
+            $family = GameFamilies::forRuleset($ruleset);
+            $migrator = new Migrator($db, $ruleset['key'], null, $family->key());
+            if (!$migrator->schemaInstalled()) {
+                $this->toSetup();
+                return;
+            }
+        } catch (\Throwable $e) {
+            $this->unavailable($e);
+            return;
+        }
+
+        $clock = new Clock();
+        $this->config = (new Settings($db, $clock))->apply($this->config);
+        $game = $family->start($db, $ruleset, $this->config);
+        $modules = GameFamilies::modules($db, $this->config, $ruleset, $family, $clock);
+        $loaded = $game === null ? [] : $modules->boot($game);
+        $scheduler = GameSchedule::build($db, $this->config, $game);
+        if ($path === '/webcron.php' || $path === '/cron') {
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+            ignore_user_abort(true);
+            @set_time_limit(300);
+            $answer = (new CronController($scheduler, $this->config))->handle($_GET, $_SERVER);
+            http_response_code($answer['status']);
+            echo $answer['body'];
+            return;
+        }
+        if (GameSchedule::runOnPageLoad($this->config)) {
+            // Due tasks run once the page has been sent, so no visitor waits for them; failures are logged.
+            register_shutdown_function(static function () use ($scheduler): void {
+                self::finishResponse();
+                $scheduler->run();
+            });
+        }
+
+        if (str_starts_with($path, '/api/') || $path === '/api') {
+            $this->api($db, $clock, $game, (string)$ruleset['key'], $method, $uri);
+            return;
+        }
+
+        $session = Session::fromConfig($this->config);
+        $csrf = new Csrf($session);
+        $limiter = new RateLimiter($db);
+        $auth = new AdminAuth($session, $this->config, $limiter);
+        $lang = new Lang($ruleset['key']);
+        $playerAuth = $game === null ? null : new PlayerAuth($session, $game->players(), $limiter);
+        $view = new View([
+            'config' => $this->config,
+            'csrf' => $csrf,
+            'ruleset' => $ruleset,
+            'gameName' => (string)$ruleset['name'],
+            'admin' => $auth->isAuthenticated(),
+            'lang' => $lang,
+            'player' => $playerAuth?->player(),
+            'gameOpen' => $game !== null,
+            'announcements' => (new Announcements($db, $clock))->active(),
+        ], $family->viewDir($ruleset['key']));
+        $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
+            ['player' => $playerAuth->player()])));
+        $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
+
+        $home = new HomeController($view, $game);
+        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
+        $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
+            new Announcements($db, $clock), new BackupService($db, $clock, (array)($this->config['backups'] ?? [])),
+            $this->config, $game?->players());
+
+        $router = new Router();
+        $router->get('/', [$home, 'index']);
+        if ($game !== null) {
+            $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
+                $game->homePath(), $game->hooks());
+            $router->get('/rankings', [$home, 'rankings']);
+            $router->get('/news', [$home, 'news']);
+            $router->get('/hall-of-fame', [$home, 'hallOfFame']);
+            $router->get('/hall-of-fame/{id}', [$home, 'pastRound']);
+            $tokens = new TokenController($view, $playerAuth, new ApiTokens($db, $clock), $csrf, $session, $lang);
+            $router->get('/account/tokens', [$tokens, 'index']);
+            $router->post('/account/tokens', [$tokens, 'create']);
+            $router->post('/account/tokens/{id}/delete', [$tokens, 'delete']);
+            $router->get('/signup', [$players, 'signupForm']);
+            $router->post('/signup', [$players, 'signup']);
+            $router->get('/login', [$players, 'loginForm']);
+            $router->post('/login', [$players, 'login']);
+            $router->post('/logout', [$players, 'logout']);
+            $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
+            $game->routes($router, $web);
+            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session);
+            $router->get('/account/preferences', [$prefs, 'index']);
+            $router->post('/account/preferences/{name}', [$prefs, 'save']);
+            Modules::routes($loaded, $router, $web);
+        }
+        $router->get('/admin/login', [$admin, 'loginForm']);
+        $router->post('/admin/login', [$admin, 'login']);
+        $router->post('/admin/logout', [$admin, 'logout']);
+        $router->get('/admin', [$admin, 'dashboard']);
+        $router->post('/admin/migrate', [$admin, 'migrate']);
+        $router->post('/admin/tasks/{name}/run', [$admin, 'runTask']);
+        $router->post('/admin/rounds', [$admin, 'startRound']);
+        $router->post('/admin/rounds/{id}/end', [$admin, 'endRound']);
+        $router->get('/admin/players', [$tools, 'players']);
+        $router->post('/admin/players/{id}/ban', [$tools, 'ban']);
+        $router->post('/admin/players/{id}/unban', [$tools, 'unban']);
+        $router->get('/admin/announcements', [$tools, 'announcements']);
+        $router->post('/admin/announcements', [$tools, 'postAnnouncement']);
+        $router->post('/admin/announcements/{id}/delete', [$tools, 'deleteAnnouncement']);
+        $router->get('/admin/settings', [$tools, 'settingsForm']);
+        $router->post('/admin/settings', [$tools, 'saveSettings']);
+        $router->get('/admin/backups', [$tools, 'backups']);
+        $router->post('/admin/backups', [$tools, 'startBackup']);
+        $router->get('/admin/backups/{name}', [$tools, 'download']);
+        $router->post('/admin/backups/{name}/delete', [$tools, 'deleteBackup']);
+        $mods = new ModulesController($view, $auth, $csrf, $session, $modules);
+        $router->get('/admin/modules', [$mods, 'index']);
+        $router->post('/admin/modules/{name}/install', [$mods, 'install']);
+        $router->post('/admin/modules/{name}/enable', [$mods, 'enable']);
+        $router->post('/admin/modules/{name}/disable', [$mods, 'disable']);
+        $router->post('/admin/modules/{name}/uninstall', [$mods, 'uninstall']);
+        $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
+        $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
+        $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config),
+            new BackupService($db, $clock, (array)($this->config['backups'] ?? [])), $this->config, $ruleset,
+            $game instanceof RoundHooks ? $game : null);
+        $router->get('/admin/ruleset', [$rulesetPage, 'index']);
+        $router->post('/admin/ruleset', [$rulesetPage, 'switch']);
+
+        $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
+            'title' => $status === 405 ? 'Not allowed' : 'Not found',
+            'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
+        ]));
+    }
+
+    /**
+     * The links a filter returned, kept only when they are [local path, label] pairs.
+     * @return list<array{0:string,1:string}>
+     */
+    private static function links(mixed $links): array
+    {
+        $out = [];
+        foreach (is_array($links) ? $links : [] as $l) {
+            if (is_array($l) && is_string($l[0] ?? null) && is_string($l[1] ?? null) && preg_match('#^/[^/\\\\]#', $l[0]) === 1) {
+                $out[] = [$l[0], $l[1]];
+            }
+        }
+        return $out;
+    }
+
+    /** The JSON API (ApiController); there is none while the ruleset is not a whole game. */
+    private function api(Database $db, Clock $clock, ?FamilyGame $game, string $ruleset, string $method, string $uri): void
+    {
+        if ($game === null) {
+            http_response_code(404);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'no_game', 'message' => 'This server has no game running yet.']);
+            return;
+        }
+        $api = new ApiController($game, new ApiTokens($db, $clock), new RateLimiter($db), new Lang($ruleset), $this->config);
+        $router = new Router();
+        $api->routes($router);
+        $router->dispatch($method, $uri, [$api, 'notFound']);
+    }
+
+    /**
+     * Send the page to the visitor and let the request go on without them: PHP-FPM ends the response; elsewhere the
+     * output is flushed. The session is saved first, so its lock does not wait for the work that follows.
+     */
+    private static function finishResponse(): void
+    {
+        ignore_user_abort(true);
+        @set_time_limit(300);   // as long as a cron run gets: a round end or a backup batch must not stop halfway
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+            return;
+        }
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+    }
+
+    private function securityHeaders(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'");
+    }
+
+    private function toSetup(): void
+    {
+        if (is_file(dirname(__DIR__, 2) . '/public/setup/index.php')) {
+            header('Location: /setup/', true, 302);
+            return;
+        }
+        http_response_code(503);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "This game is not installed, and the installer (public/setup/) is missing. See docs/INSTALL.md.\n";
+    }
+
+    private function unavailable(\Throwable $e): void
+    {
+        error_log('RealmForge: ' . $e->getMessage());
+        http_response_code(503);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "The game is unavailable right now. Please try again shortly.\n";
+        if ($this->config['app']['debug'] ?? false) {
+            echo "\n" . $e->getMessage() . "\n";
+        }
+    }
+
+    /** Last-resort handler: log the error and show a plain 500 page (details only in debug mode). */
+    public static function fail(\Throwable $e, bool $debug): void
+    {
+        error_log('RealmForge: ' . $e);
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: text/plain; charset=utf-8');
+        }
+        echo "Something went wrong. The error has been logged.\n";
+        if ($debug) {
+            echo "\n" . $e . "\n";
+        }
+    }
+}

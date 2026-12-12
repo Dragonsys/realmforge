@@ -1,0 +1,610 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Rulesets;
+
+use RealmForge\Engine\EmpireFamily;
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
+use RealmForge\Engine\TickReport;
+
+/**
+ * A ruleset that runs entirely from its config file. Most games need nothing more; one with its own rules extends
+ * this class (rulesets/<key>/src/<Class>.php, named by the manifest's "class") and overrides a tick step or a hook.
+ *
+ * One tick runs these steps in order, each a protected method:
+ *
+ *  1. explore     the focus action's `explore` acres of its `land_type` (scaled by the `explore` modifier)
+ *  2. produce     land, buildings and workers make resources or units: amount x produces x production.<target>
+ *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource
+ *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource>; a shortfall empties the
+ *                 resource and counts as unpaid
+ *  5. feed        population x food_per_person + units' food, x food_consumption; a shortfall empties the food and
+ *                 loses starvation_loss of the people in proportion to the shortfall
+ *  6. grow        toward housing capacity (base_housing + land and building housing, x housing) at growth x growth
+ *                 modifier; above capacity, overcrowd_loss of the excess leaves. No growth while starving.
+ *  7. decay       each resource with `decay` loses that share of its stock
+ *  8. unrest      one level worse for hunger, one for unpaid upkeep; otherwise one level better
+ *
+ * Every per-turn amount is multiplied by TickContext::$scale. Amounts are rounded to whole numbers at each step;
+ * food needs round up, everything else rounds to the nearest whole number.
+ *
+ * Modifiers (RulesetSchema::MODIFIERS) multiply together from four places: the empire's race, each building type
+ * it owns at least one of, the focus action of this turn (`boost`), and the timed effects on the empire (ops).
+ */
+class ConfigRuleset implements RulesetInterface
+{
+    /** @var array<string,mixed> */
+    protected readonly array $config;
+
+    public function __construct(array $config)
+    {
+        $problems = (new RulesetSchema())->validate($config);
+        if ($problems !== []) {
+            throw new InvalidRulesetException((string)($config['key'] ?? '?'), $problems);
+        }
+        $this->config = $config;
+    }
+
+    // ---------------------------------------------------------------- identity and lists
+
+    public function key(): string
+    {
+        return $this->config['key'];
+    }
+
+    public function name(): string
+    {
+        return $this->config['name'];
+    }
+
+    public function family(): string
+    {
+        return EmpireFamily::KEY;
+    }
+
+    public function turnModel(): TurnModel
+    {
+        return TurnModel::from($this->config['turn_model']);
+    }
+
+    public function pace(): array
+    {
+        return $this->config['pace'];
+    }
+
+    public function resources(): array
+    {
+        return $this->config['resources'];
+    }
+
+    public function landTypes(): array
+    {
+        return $this->config['land']['types'] ?? [];
+    }
+
+    public function buildings(): array
+    {
+        return $this->config['buildings'] ?? [];
+    }
+
+    public function units(): array
+    {
+        return $this->config['units'] ?? [];
+    }
+
+    public function jobs(): array
+    {
+        return $this->config['jobs'] ?? [];
+    }
+
+    public function races(): array
+    {
+        return $this->config['races'] ?? [];
+    }
+
+    public function actions(): array
+    {
+        return $this->config['actions'] ?? [];
+    }
+
+    public function attackTypes(): array
+    {
+        return $this->config['attack_types'] ?? [];
+    }
+
+    public function orders(): array
+    {
+        return $this->config['orders'] ?? [];
+    }
+
+    public function combat(): array
+    {
+        $c = $this->config['combat'] ?? [];
+        $levels = $this->config['unrest']['levels'];
+        $morale = $c['morale'] ?? array_fill(0, count($levels), 1.0);
+        return [
+            'rounds' => (int)($c['rounds'] ?? 3),
+            'luck' => [(float)($c['luck'][0] ?? 0.8), (float)($c['luck'][1] ?? 1.2)],
+            'loss_rate' => (float)($c['loss_rate'] ?? 0.05),
+            'turns' => (int)($c['turns'] ?? 2),
+            'max_attacks' => isset($c['max_attacks']) ? (int)$c['max_attacks'] : null,
+            'max_hits' => isset($c['max_hits']) ? (int)$c['max_hits'] : null,
+            'repeat_gain' => (float)($c['repeat_gain'] ?? 1.0),
+            'min_score_ratio' => (float)($c['min_score_ratio'] ?? 0.0),
+            'morale' => array_combine($levels, array_map('floatval', $morale)),
+        ];
+    }
+
+    public function diplomacy(): array
+    {
+        $d = $this->config['diplomacy'] ?? [];
+        return [
+            'require_war' => (bool)($d['require_war'] ?? false),
+            'aid_turns' => (int)($d['aid_turns'] ?? 1),
+            'aid_daily' => (int)($d['aid_daily'] ?? 3),
+            'aid_share' => (float)($d['aid_share'] ?? 0.5),
+            'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
+        ];
+    }
+
+    public function worldMarket(): array
+    {
+        $out = [];
+        foreach ($this->config['market'] ?? [] as $resource => $g) {
+            $out[(string)$resource] = [
+                'price' => (float)$g['price'],
+                'stock' => (int)$g['stock'],
+                'max_stock' => (int)$g['max_stock'],
+                'refill_per_day' => (int)($g['refill_per_day'] ?? 0),
+                'scarcity' => (float)($g['scarcity'] ?? 1.0),
+                'holdings' => (float)($g['holdings'] ?? 0.0),
+                'sell_share' => (float)($g['sell_share'] ?? 0.8),
+            ];
+        }
+        return $out;
+    }
+
+    public function trade(): ?array
+    {
+        if (!isset($this->config['trade'])) {
+            return null;
+        }
+        $t = $this->config['trade'];
+        return [
+            'fee' => (float)($t['fee'] ?? 0.05),
+            'listing_hours' => (int)($t['listing_hours'] ?? 48),
+            'max_listings' => (int)($t['max_listings'] ?? 10),
+            'deal_hours' => (int)($t['deal_hours'] ?? 24),
+            'max_deals' => (int)($t['max_deals'] ?? 5),
+        ];
+    }
+
+    public function autoAction(EmpireState $state): ?string
+    {
+        foreach ($this->config['autoplay'] ?? [] as $rule) {
+            $short = false;
+            foreach ($rule['below'] ?? [] as $resource => $amount) {
+                $short = $short || ($state->resources[$resource] ?? 0) < $amount;
+            }
+            if ($short || !isset($rule['below'])) {
+                return $rule['action'];
+            }
+        }
+        return null;
+    }
+
+    public function ops(): array
+    {
+        return $this->config['ops'] ?? [];
+    }
+
+    public function treaties(): array
+    {
+        return $this->config['treaties'] ?? [];
+    }
+
+    public function unrestLevels(): array
+    {
+        return $this->config['unrest']['levels'];
+    }
+
+    public function population(): array
+    {
+        return $this->config['population'];
+    }
+
+    public function landMarket(): ?array
+    {
+        return $this->config['land']['market'] ?? null;
+    }
+
+    public function resourceWithRole(string $role): ?string
+    {
+        foreach ($this->resources() as $k => $r) {
+            if (($r['role'] ?? null) === $role) {
+                return $k;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- new empires
+
+    public function newEmpireChoices(): array
+    {
+        return $this->races() === [] ? [] : ['race' => array_keys($this->races())];
+    }
+
+    public function newEmpire(array $choices): EmpireState
+    {
+        $race = null;
+        if ($this->races() !== []) {
+            $race = $choices['race'] ?? null;
+            if (!is_string($race) || !isset($this->races()[$race])) {
+                throw new \InvalidArgumentException('Choose one of the races: ' . implode(', ', array_keys($this->races())));
+            }
+        }
+        $pop = $this->config['population'];
+        return new EmpireState(
+            resources: array_map(static fn(array $r): int => $r['start'], $this->resources()),
+            population: $pop['start'],
+            land: array_map(static fn(array $t): int => $t['start'], $this->landTypes()),
+            buildings: array_filter(array_map(static fn(array $b): int => $b['start'] ?? 0, $this->buildings())),
+            units: array_filter(array_map(static fn(array $u): int => $u['start'] ?? 0, $this->units())),
+            race: $race,
+            unrest: $this->unrestLevels()[0],
+            taxRate: $pop['tax_rate']['default'],
+        );
+    }
+
+    // ---------------------------------------------------------------- what may be built or trained
+
+    /**
+     * Why this empire may not build one more of a building, or null when it may: 'race' (another race's building),
+     * 'requires' (a prerequisite is missing), 'excluded' (it owns a building that rules this one out), 'max'.
+     */
+    public function cannotBuild(EmpireState $state, string $building): ?string
+    {
+        $b = $this->buildings()[$building] ?? throw new \InvalidArgumentException("Unknown building '$building'");
+        if (($b['races'] ?? []) !== [] && !in_array($state->race, $b['races'], true)) {
+            return 'race';
+        }
+        foreach ($b['requires'] ?? [] as $need) {
+            if (($state->buildings[$need] ?? 0) < 1) {
+                return 'requires';
+            }
+        }
+        foreach ($b['excludes'] ?? [] as $other) {
+            if (($state->buildings[$other] ?? 0) > 0) {
+                return 'excluded';
+            }
+        }
+        if (isset($b['max']) && ($state->buildings[$building] ?? 0) >= $b['max']) {
+            return 'max';
+        }
+        return null;
+    }
+
+    /** True when this empire's race may train the unit (units with no `races` list are open to all). */
+    public function mayTrain(EmpireState $state, string $unit): bool
+    {
+        $u = $this->units()[$unit] ?? throw new \InvalidArgumentException("Unknown unit '$unit'");
+        return ($u['races'] ?? []) === [] || in_array($state->race, $u['races'], true);
+    }
+
+    /** An ordinary attack's power is left as the battle worked it out. */
+    public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float
+    {
+        return $power;
+    }
+
+    /**
+     * A won attack takes the attack type's `takes`, `share` of it: people and resources move to the attacker, each
+     * land type's acres too, and buildings are destroyed. A lost attack does nothing more.
+     */
+    public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array
+    {
+        $out = ['attacker' => $attacker, 'defender' => $defender, 'gains' => [], 'destroyed' => [], 'effects' => []];
+        if (!$battle['won']) {
+            return $out;
+        }
+        $takes = (string)($this->attackTypes()[$type]['takes'] ?? '');
+        if ($takes === 'people') {
+            $n = (int)floor($defender->population * $share);
+            if ($n > 0) {
+                $out['defender'] = $defender->with(['population' => $defender->population - $n]);
+                $out['attacker'] = $attacker->with(['population' => $attacker->population + $n]);
+                $out['gains'] = ['population' => $n];
+            }
+            return $out;
+        }
+        if (!in_array($takes, ['land', 'resources', 'buildings'], true)) {
+            return $out;
+        }
+        $from = $defender->{$takes};
+        $to = $attacker->{$takes};
+        $moved = [];
+        foreach ($from as $key => $amount) {
+            $n = (int)floor($amount * $share);
+            if ($n < 1) {
+                continue;
+            }
+            $from[$key] = $amount - $n;
+            $moved[$key] = $n;
+            if ($takes !== 'buildings') {
+                $to[$key] = ($to[$key] ?? 0) + $n;
+            }
+        }
+        $out['defender'] = $defender->with([$takes => $from]);
+        $out['attacker'] = $attacker->with([$takes => $to]);
+        $out[$takes === 'buildings' ? 'destroyed' : 'gains'] = $moved;
+        return $out;
+    }
+
+    /** The product of every modifier with this name that applies to the empire this turn (1.0 when none). */
+    public function modifier(EmpireState $state, string $name, ?string $action = null): float
+    {
+        $m = 1.0;
+        if ($state->race !== null) {
+            $m *= $this->races()[$state->race]['modifiers'][$name] ?? 1.0;
+        }
+        foreach ($this->buildings() as $k => $b) {
+            if (($state->buildings[$k] ?? 0) > 0) {
+                $m *= $b['modifiers'][$name] ?? 1.0;
+            }
+        }
+        if ($action !== null) {
+            $m *= $this->actions()[$action]['boost'][$name] ?? 1.0;
+        }
+        return $m * ($state->effects[$name] ?? 1.0);
+    }
+
+    // ---------------------------------------------------------------- the tick
+
+    public function tick(EmpireState $state, TickContext $context): TickReport
+    {
+        if ($context->action !== null && !isset($this->actions()[$context->action])) {
+            throw new \InvalidArgumentException("Unknown action '{$context->action}'");
+        }
+        $report = new TickReport($state);
+        $flags = ['hungry' => false, 'unpaid' => false];
+        $report->state = $this->explore($report->state, $context, $report);
+        $report->state = $this->produce($report->state, $context, $report);
+        $report->state = $this->collectTax($report->state, $context, $report);
+        $report->state = $this->payUpkeep($report->state, $context, $report, $flags);
+        $report->state = $this->feed($report->state, $context, $report, $flags);
+        $report->state = $this->grow($report->state, $context, $report, $flags);
+        $report->state = $this->decay($report->state, $context, $report);
+        $report->state = $this->unrest($report->state, $context, $report, $flags);
+        return $report;
+    }
+
+    protected function explore(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        $a = $c->action !== null ? $this->actions()[$c->action] : [];
+        if (!isset($a['explore'])) {
+            return $s;
+        }
+        $acres = (int)round($a['explore'] * $this->modifier($s, 'explore', $c->action));
+        if ($acres < 1) {
+            return $s;
+        }
+        $land = $s->land;
+        $land[$a['land_type']] = ($land[$a['land_type']] ?? 0) + $acres;
+        $r->add('explored', ['acres' => $acres, 'land_type' => $a['land_type']]);
+        return $s->with(['land' => $land]);
+    }
+
+    protected function produce(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        $gain = [];
+        $sources = [
+            [$this->landTypes(), $s->land],
+            [$this->buildings(), $s->buildings],
+            [$this->jobs(), $s->workers],
+        ];
+        foreach ($sources as [$defs, $owned]) {
+            foreach ($owned as $k => $n) {
+                foreach ($defs[$k]['produces'] ?? [] as $target => $amount) {
+                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
+                }
+            }
+        }
+        $resources = $s->resources;
+        $units = $s->units;
+        foreach ($gain as $target => $amount) {
+            $made = (int)round($amount * $c->scale * $this->modifier($s, "production.$target", $c->action));
+            if ($made <= 0) {
+                continue;
+            }
+            if (isset($this->resources()[$target])) {
+                $resources[$target] = ($resources[$target] ?? 0) + $made;
+            } else {
+                $units[$target] = ($units[$target] ?? 0) + $made;
+            }
+            $r->add('produced', ['target' => $target, 'amount' => $made]);
+        }
+        return $s->with(['resources' => $resources, 'units' => $units]);
+    }
+
+    protected function collectTax(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        $pop = $this->config['population'];
+        $tax = (int)round($s->population * $pop['tax_per_person'] * $s->taxRate / 100 * $c->scale
+            * $this->modifier($s, 'income', $c->action));
+        if ($tax <= 0) {
+            return $s;
+        }
+        $money = (string)$this->resourceWithRole('money');
+        $r->add('taxes', ['amount' => $tax]);
+        return $s->with(['resources' => [$money => $s->resource($money) + $tax] + $s->resources]);
+    }
+
+    /** @param array{hungry:bool,unpaid:bool} $flags */
+    protected function payUpkeep(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $cost = [];
+        $sources = [
+            [$this->landTypes(), $s->land, 'upkeep'],
+            [$this->buildings(), $s->buildings, 'upkeep'],
+            [$this->units(), $s->units, 'upkeep'],
+            [$this->jobs(), $s->workers, 'wage'],
+        ];
+        foreach ($sources as [$defs, $owned, $field]) {
+            foreach ($owned as $k => $n) {
+                foreach ($defs[$k][$field] ?? [] as $res => $amount) {
+                    $cost[$res] = ($cost[$res] ?? 0) + $n * $amount;
+                }
+            }
+        }
+        $resources = $s->resources;
+        foreach ($cost as $res => $amount) {
+            $due = (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action));
+            if ($due <= 0) {
+                continue;
+            }
+            $have = $resources[$res] ?? 0;
+            if ($have >= $due) {
+                $resources[$res] = $have - $due;
+                $r->add('upkeep', ['resource' => $res, 'amount' => $due]);
+            } else {
+                $resources[$res] = 0;
+                $flags['unpaid'] = true;
+                $r->add('upkeep', ['resource' => $res, 'amount' => $have]);
+                $r->add('unpaid', ['resource' => $res, 'short' => $due - $have]);
+            }
+        }
+        return $s->with(['resources' => $resources]);
+    }
+
+    /** @param array{hungry:bool,unpaid:bool} $flags */
+    protected function feed(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $food = $this->resourceWithRole('food');
+        if ($food === null) {
+            return $s;
+        }
+        $pop = $this->config['population'];
+        $need = $s->population * $pop['food_per_person'];
+        foreach ($s->units as $k => $n) {
+            $need += $n * ($this->units()[$k]['food'] ?? 0);
+        }
+        $need = (int)ceil($need * $c->scale * $this->modifier($s, 'food_consumption', $c->action) - 1e-9);
+        if ($need <= 0) {
+            return $s;
+        }
+        $have = $s->resource($food);
+        if ($have >= $need) {
+            $r->add('fed', ['amount' => $need]);
+            return $s->with(['resources' => [$food => $have - $need] + $s->resources]);
+        }
+        $flags['hungry'] = true;
+        $short = $need - $have;
+        $lost = (int)round($s->population * ($pop['starvation_loss'] ?? 0) * $short / $need);
+        $r->add('famine', ['short' => $short, 'lost' => $lost]);
+        return $s->with([
+            'resources' => [$food => 0] + $s->resources,
+            'population' => max(0, $s->population - $lost),
+        ]);
+    }
+
+    /** Housing capacity: base_housing plus land and building housing, times the housing modifier. */
+    public function capacity(EmpireState $s): int
+    {
+        $cap = (float)($this->config['population']['base_housing'] ?? 0);
+        foreach ($s->land as $k => $n) {
+            $cap += $n * ($this->landTypes()[$k]['housing'] ?? 0);
+        }
+        foreach ($s->buildings as $k => $n) {
+            $cap += $n * ($this->buildings()[$k]['housing'] ?? 0);
+        }
+        return (int)round($cap * $this->modifier($s, 'housing'));
+    }
+
+    /** @param array{hungry:bool,unpaid:bool} $flags */
+    protected function grow(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $pop = $this->config['population'];
+        $cap = $this->capacity($s);
+        $change = 0;
+        if ($s->population < $cap && !$flags['hungry']) {
+            $rate = $pop['growth'] * $c->scale * $this->modifier($s, 'growth', $c->action);
+            $change = min($cap - $s->population, (int)round($s->population * $rate));
+        } elseif ($s->population > $cap) {
+            $change = -(int)round(($s->population - $cap) * ($pop['overcrowd_loss'] ?? 0.1) * $c->scale);
+        }
+        if ($change === 0) {
+            return $s;
+        }
+        $r->add('population', ['change' => $change, 'capacity' => $cap]);
+        return $s->with(['population' => $s->population + $change]);
+    }
+
+    protected function decay(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        $resources = $s->resources;
+        foreach ($this->resources() as $k => $def) {
+            $rate = $def['decay'] ?? 0;
+            $lost = (int)round(($resources[$k] ?? 0) * $rate * $c->scale);
+            if ($lost > 0) {
+                $resources[$k] -= $lost;
+                $r->add('decay', ['resource' => $k, 'amount' => $lost]);
+            }
+        }
+        return $s->with(['resources' => $resources]);
+    }
+
+    /** @param array{hungry:bool,unpaid:bool} $flags */
+    protected function unrest(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $levels = $this->unrestLevels();
+        $i = array_search($s->unrest, $levels, true);
+        $i = $i === false ? 0 : $i;
+        $worse = (int)$flags['hungry'] + (int)$flags['unpaid'];
+        $next = $worse > 0 ? min(count($levels) - 1, $i + $worse) : max(0, $i - 1);
+        if ($levels[$next] === $s->unrest) {
+            return $s;
+        }
+        $r->add($next > $i ? 'unrest_worse' : 'unrest_better', ['level' => $levels[$next]]);
+        return $s->with(['unrest' => $levels[$next]]);
+    }
+
+    // ---------------------------------------------------------------- score and the day
+
+    public function score(EmpireState $state): int
+    {
+        $w = $this->config['score'];
+        $score = $state->totalLand() * ($w['land'] ?? 0) + $state->population * ($w['population'] ?? 0);
+        foreach (['resources' => $state->resources, 'units' => $state->units, 'buildings' => $state->buildings] as $field => $owned) {
+            foreach ($w[$field] ?? [] as $k => $weight) {
+                $score += ($owned[$k] ?? 0) * $weight;
+            }
+        }
+        return (int)round($score);
+    }
+
+    /**
+     * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
+     */
+    public function dailyReset(array $scores): array
+    {
+        $prize = $this->config['daily_prize'] ?? null;
+        if ($prize === null || $scores === []) {
+            return [];
+        }
+        uksort($scores, static fn(int $a, int $b): int => [$scores[$b], $a] <=> [$scores[$a], $b]);
+        $out = [];
+        foreach (array_slice(array_keys($scores), 0, (int)($prize['top'] ?? 1)) as $i => $empire) {
+            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
+                'resources' => array_map('intval', $prize['resources'])];
+        }
+        return $out;
+    }
+
+    public function honours(): array
+    {
+        return array_map('strval', $this->config['honours'] ?? []);
+    }
+}

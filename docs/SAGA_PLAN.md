@@ -1,0 +1,262 @@
+# RealmForge Saga: Design and Build Plan
+
+Status: planned. Written 2026-12-10. Saga is RealmForge's second engine family: browser **character RPGs** played on a
+daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
+"Game families"). It starts once phase 4b (core separation) is done.
+
+- [Goals](#goals)
+- [The games](#the-games)
+- [Why not Legend of the Green Dragon](#why-not-legend-of-the-green-dragon)
+- [Architecture](#architecture)
+- [SagaRulesetInterface](#sagarulesetinterface)
+- [Shared data model](#shared-data-model)
+- [Modules](#modules)
+- [Content: events, quests and scripts](#content-events-quests-and-scripts)
+- [Turns and time](#turns-and-time)
+- [Ruleset: wyrm (Wyrmhaven)](#ruleset-wyrm-wyrmhaven)
+- [Per-game fit](#per-game-fit)
+- [Build phases](#build-phases)
+- [Testing](#testing)
+- [Open questions](#open-questions)
+- [References](#references)
+
+## Goals
+
+1. One engine, several RPGs: a server runs one Saga ruleset, chosen at install, exactly like the empire family.
+2. Short daily sessions: a day's fights, moves and errands fit in 10-20 minutes, on a phone.
+3. Rules and content are data: stats, items, monsters, shops, maps, events and quests live in config and data files,
+   not in services.
+4. Shared core: accounts, rounds, news, messages, scheduler, admin and Hall of Fame come from `src/Core`, unchanged.
+5. Same stack and rules as the empire family: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework, no third-party
+   runtime dependencies, the project's license (CC BY-NC-SA 4.0 or later, see
+   [CLEAN_ROOM.md](CLEAN_ROOM.md)), transactions around every action, tests for every formula.
+
+Non-goals for version 1: real-time movement or combat (those games belong to a separate live-world engine in
+TypeScript + Node.js), graphics beyond simple maps and icons.
+
+## The games
+
+| Ruleset | Remake of | Working name | Main systems beyond the common ones |
+|---------|-----------|--------------|-------------------------------------|
+| `wyrm` | Legend of the Green Dragon (Eric Stevens and JT Traub), as extended in my Resurrection Enhanced | Wyrmhaven | Forest, village, masters, the dragon reset, inn, graveyard, mounts, companions, clans, PvP, and LotGD-style modules |
+| `foodfight` | Food Fight (Michael Wilson, 1995) | Cafeteria Chaos | Thrown items, protection, lottery, bank and loans, stealing, spies |
+| `netrunner` | NetRunner (Rob Jacob, 1992) | Deckrunner | Grid map of systems, node graphs inside systems, programs as gear, viruses |
+| `honor` | Falcon's Honor (John Dailey Software) | Houses of Halvenreach | Quest-giving houses, town places, character classes |
+| `wastes` | Operation: Overkill II (Dustin Nulf, 1990), with ideas from Land of Devastation | Crystal Wastes | Wasteland grid map, survival needs, gangs, fortresses, cities |
+| `clans` | The Clans (Allen Ussher) | Clanhold | A clan of several fighters, a village to build, clan wars |
+| `usurper` (optional) | Usurper (Jakob Dangarden, 1993) | Throne of Durunghin | 100-level dungeon, NPC town simulation, relations, marriage, the throne |
+
+Order: `foodfight` first (smallest; proves the engine), then `wyrm` (the fullest classic RPG; most of its parts are
+what `honor` and `wastes` need), `netrunner` (adds maps), `wastes`, `honor`, `clans`, and `usurper` last (largest, and it may go to the live-world engine instead).
+
+No original IP: names, text, art and data of the original games are not used. Mechanics and formulas may be
+reimplemented; all wording is new. Original data files may be read for private testing only.
+
+## Why not Legend of the Green Dragon
+
+The earlier designs for the Falcon's Honor and Operation: Overkill II remakes started from LotGD (stephenKise
+edition). Saga replaces that base: RealmForge is a clean-room rewrite (see [CLEAN_ROOM.md](CLEAN_ROOM.md)), so LotGD
+stays a **design reference** (its module hooks,
+forest and village flow, daily new-day logic); no code is copied from it.
+
+## Architecture
+
+```
+src/Core/            shared with the empire family (after phase 4b)
+src/Saga/            the Saga engine (ruleset-agnostic)
+  CharacterService   create, stats, levels, death and revival, daily reset
+  InventoryService   items, equipment slots, stacking, carry limits
+  CombatService      turn-based fights: PvE rounds, PvP against saved stats, group fights
+  PlaceService       menu places (town, shop, inn, bank) and what each offers
+  MapService         grid maps: tiles, movement, fog of war, map-bound encounters
+  EncounterService   random and scripted encounters (data-driven)
+  QuestService       quests, steps, rewards, quest points
+  EconomyService     shops, bank, loans, lottery, prices
+  GroupService       teams, gangs, clans; group bonuses and group fights
+  RelationService    attitude between characters (players and NPCs); used by usurper
+  NpcService         NPC characters that act on scheduler ticks (optional per ruleset)
+  ScriptRunner       runs event and quest scripts (see below)
+src/Saga/Rulesets/
+  SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
+  FoodFight/, NetRunner/, Honor/, Wastes/, Clans/, Usurper/   each: Ruleset class + its own services
+config/saga/<name>.php        stats, formulas, items, monsters, places, turn budgets
+content/saga/<name>/          maps, events, quests (JSON), loaded and checked at install and on admin upload
+database/migrations/saga/     Saga tables, then ruleset tables (prefixed: ff_, nr_, honor_, wastes_, clans_, us_)
+rulesets/<key>/lang/en.php    all player-facing text (each Saga ruleset is a package, docs/RULESETS.md)
+```
+
+The engine never names a game. Anything one game needs that no other does lives in that ruleset's folder.
+
+## SagaRulesetInterface
+
+Drafted here; the first ruleset (`foodfight`) and the `test` Saga ruleset settle it, as phase 3 did for empires.
+
+```php
+interface SagaRulesetInterface
+{
+    public function key(): string;
+    public function name(): string;
+    public function family(): string;                  // 'saga'
+    public function turnModel(): TurnModel;            // DailyTurns in version 1
+    public function budgets(): array;                  // daily budgets: fights, moves, searches, throws...
+    public function stats(): array;                    // stat keys, ranges, derived stats
+    public function classes(): array;                  // classes or roles (may be empty)
+    public function levels(): array;                   // XP table or formula, level-up gains
+    public function itemTypes(): array;                // slots, stacking, carry limits
+    public function items(): array;                    // catalogue (or a content file reference)
+    public function monsters(): array;
+    public function places(): array;                   // menu places and their actions
+    public function maps(): array;                     // grid maps, may be empty
+    public function economy(): array;                  // shops, bank, loans, lottery settings
+    public function groups(): ?array;                  // team, gang or clan rules, or null
+    // hooks; pure calculations on plain state, run inside the engine's transaction
+    public function newCharacterChoices(): array;
+    public function newCharacter(array $choices): CharacterState;
+    public function attack(CombatState $c, CombatAction $a, Rng $rng): CombatResult;
+    public function dailyReset(CharacterState $s, DayContext $ctx): DayReport;
+    public function score(CharacterState $s): int;
+    public function roundEnd(array $characters): ?RoundOutcome;   // a winner (Food Fight score, The Clans' throne)
+}
+```
+
+`ConfigSagaRuleset` implements it from config, checked by `SagaRulesetSchema`; a game overrides only what differs.
+Randomness goes through an injected `Rng` so tests are repeatable.
+
+## Shared data model
+
+| Table | Holds |
+|-------|-------|
+| `saga_characters` | user, round, name, class, level, xp, hp and other current values, gold, bank, place, map, x, y, alive, flags (JSON) |
+| `saga_stats` | character, stat key, value (keeps the schema the same across games) |
+| `saga_items` | catalogue, when not served from config |
+| `saga_inventory` | character, item, quantity, equipped slot, condition, extra (JSON: program strength, corruption) |
+| `saga_budgets` | character, budget key, left today |
+| `saga_fights` | log of fights and PvP for news, revenge lists and replays |
+| `saga_maps`, `saga_map_cells` | grid maps and cells (terrain, owner, contents), when a ruleset has maps |
+| `saga_events_seen`, `saga_quests` | per-character event and quest progress |
+| `saga_groups`, `saga_group_members` | teams, gangs, clans |
+| `saga_relations` | pairs of characters with an attitude score |
+| `saga_loans`, `saga_bank` | loans and accounts, when a ruleset uses them |
+
+Core tables (`users`, `rounds`, `news`, `messages`) are shared with the empire family.
+
+## Modules
+
+Each module is switched on by the ruleset's config; a ruleset pays only for what it uses.
+
+| Module | foodfight | netrunner | honor | wastes | clans | usurper |
+|--------|:---------:|:---------:|:-----:|:------:|:-----:|:-------:|
+| Character, stats, levels | light | yes | yes | yes | yes (several per clan) | yes |
+| Inventory and equipment | food, protection | programs, deck | yes | yes | yes | yes |
+| Combat | throws | ICE fights | yes | yes | clan fights | yes |
+| Places (menus) | yes | brokers, techs, BBS | town | cities | village | town |
+| Grid map | no | Net grid + node graphs | no | wasteland | no | dungeon levels |
+| Encounters and quests | money search | system runs | house quests | yes | yes | dungeon events |
+| Economy: shops, bank, loans, lottery | all | shops | shops, bank | shops, bank | village economy | shops, bank |
+| Groups | lunch tables (optional) | crews | houses | gangs, fortresses | clans | teams |
+| Relations and NPC ticks | no | no | no | no | no | yes |
+
+## Ruleset: wyrm (Wyrmhaven)
+
+A clean rewrite of Legend of the Green Dragon's gameplay (decided 2026-12-10): no LotGD, Resurrection or module code,
+text, names, creatures or art. It replaces my LotGD fork, Resurrection Enhanced, once it reaches parity.
+
+Feature parity (specs written from LotGD play and documentation, then a checklist in `docs/WYRM_PARITY.md`):
+
+- **Daily loop:** forest fights from a daily turn budget, game days on a clock (several per real day), new-day bonuses.
+- **Village:** weapon and armor shops, healer, bank, inn (rooms, drinks, gossip, bard), stables and mounts, companions
+  for hire, gardens, a fortune teller, a veterans' club, a lodge with points earned by play (not by payment: the
+  license is non-commercial).
+- **Levels:** train with masters, one master per level, to gain a level.
+- **The dragon:** at the top level, find and slay the dragon; the character resets to level 1 with a title and dragon
+  points to spend on permanent perks.
+- **Death:** the graveyard and the land of shades, favor with the death god, haunting, resurrection.
+- **Players:** PvP against sleeping players (in the fields or the inn), clans with ranks and clan halls, mail, bios,
+  taunts, commentary on every page, news, Hall of Fame, titles.
+- **Staff tools:** creature, weapon, armor, mount, companion and title editors; moderation, bans, petitions (help
+  desk), game settings, logs.
+- **Hosting:** account mail (recovery, confirmation), sign-up and mail limits, security headers, web and shell install,
+  numbered upgrades: the same as the rest of RealmForge.
+
+**Modules.** LotGD's strength is its module system, and Resurrection Enhanced adds safe installation of tested modules.
+`wyrm` uses the core module system (REALMFORGE_PLAN, "Modules") with LotGD-like hooks (village and forest navigation,
+new day, battle, dragon kill, character creation, pages). The 211 community modules converted in Dragonsys/lotgd-modules
+belong to their authors and are not copied; I pick which **ideas** to rebuild, and each is specced and written
+new as a RealmForge module.
+
+## Content: events, quests and scripts
+
+Events and quests are JSON: a trigger (place, map cell, random table, item use), conditions, choices and effects.
+Effects are a fixed list (give or take item, gold, xp, stat; start fight; move; set flag; post news), so content can't
+run arbitrary code. `ScriptRunner` checks every file at load and reports the file and line of any error.
+
+```json
+{ "id": "old_man", "trigger": { "random": "forest", "weight": 3 },
+  "text": "event.old_man.text",
+  "choices": [
+    { "label": "event.old_man.help", "if": "gold >= 10",
+      "effects": [ { "gold": -10 }, { "xp": 50 }, { "flag": "helped_old_man" } ] },
+    { "label": "event.old_man.ignore", "effects": [] } ] }
+```
+
+A small, safe condition language (`gold >= 10 and level > 3`, flags, item counts) is parsed by the engine; no `eval`.
+Admins can upload content packs; each upload is validated and versioned.
+
+## Turns and time
+
+Version 1 uses the core's DailyTurns: each ruleset defines named budgets (fights, moves, searches, throws, runs) that
+reset at the daily tick. The scheduler also runs ruleset ticks (bank interest, loan collectors, money regeneration in
+NetRunner systems, NPC actions in Usurper). Rounds and seasons come from the core.
+
+## Per-game fit
+
+- **foodfight:** characters with a score instead of xp; items are foods (damage, cost, hit chance) and protections
+  (absorb %, points); budgets: money search, throws per opponent. Ruleset services: lottery, Guido's loans, spies.
+- **netrunner:** stats INT/REF/BODY/LUCK; inventory holds programs with strength and corruption; the Net is a grid map
+  of systems, each system a node graph with ICE; budget: moves. Ruleset services: viruses, system regeneration, Matrix
+  Mines.
+- **honor:** classic town RPG: houses give quests, places, classes, forest-style encounters.
+- **wastes:** wasteland grid map with survival needs (food, water), gangs, fortresses with vaults, tolls and sensors,
+  cities, a machine-parts quest as a second win path.
+- **clans:** a character leads a clan of several fighters (party combat), a village with buildings and an economy, clan
+  wars. Shares the most with the empire family; reuse its formulas where they fit.
+- **usurper:** the largest: 100-level dungeon as a grid map per level, NPC simulation on scheduler ticks, relations,
+  marriage and children, teams and town control, the throne. Build last; decide then between Saga and the live-world
+  engine.
+
+## Build phases
+
+Each phase ends with passing tests and, from phase 3 on, a playable state.
+
+1. **Saga contract.** `SagaRulesetInterface`, config schema, and a `test` Saga ruleset with made-up numbers.
+2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
+3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
+4. **`foodfight` ruleset.** Proves the engine end to end; first closed test round.
+5. **Maps and encounters.** Grid maps, node graphs, fog of war, encounter tables; the JSON event format.
+6. **`netrunner` ruleset.**
+7. **Quests, groups, economy extras.** Quests and quest points, teams/gangs/clans, bank and loans.
+8. **`wastes` ruleset**, then **`honor`**, then **`clans`**.
+9. **Relations and NPC ticks**, then the **`usurper`** decision.
+
+## Testing
+
+Same rules as the empire family: PHPUnit-style tests in `tests/php/`, every formula tested, every action tested inside
+a transaction, a seeded `Rng` for repeatable fights, and a bot round per ruleset (bots play a simulated month) to catch
+runaway economies before a real round.
+
+## Open questions
+
+- Ruleset keys and working names: keep the ones above?
+- `clans`: build on Saga (character-first) or as an empire ruleset (village-first)? Saga is the current choice.
+- `usurper`: Saga (PHP) or the live-world engine (TypeScript + Node.js)?
+- Content packs: JSON only, or also a small script language later?
+- Mobile client: the JSON API from the empire family covers Saga too?
+
+## References
+
+Design docs: one per game (private).
+
+- LotGD (design reference only, CC BY-NC-SA 2.0): https://github.com/stephenKise/Legend-of-the-Green-Dragon
+- Usurper Reborn (C#, GPL-2.0; NPC simulation reference): https://github.com/binary-knight/usurper-reborn
+- The Clans source: https://sourceforge.net/projects/theclans/ and http://clans.bbsdev.net/
+- Break Into Chat wiki pages for each original game: https://breakintochat.com/wiki/

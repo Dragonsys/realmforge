@@ -1,0 +1,24 @@
+{
+    "name": "chronicle",
+    "title": "War chronicle",
+    "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
+    "version": "1.0.0",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0",
+    "api": 1,
+    "class": "Chronicle",
+    "families": ["empire"],
+    "rulesets": ["*"],
+    "hooks": [
+        {"hook": "empire.attack_resolved", "method": "recordBattle"},
+        {"hook": "nav.links", "method": "menuLink", "priority": 20}
+    ],
+    "settings": {
+        "title": {"type": "string", "label": "The page's title and menu link", "min": 1, "max": 40, "default": "War chronicle"},
+        "shown": {"type": "int", "label": "Battles shown on the page", "min": 5, "max": 200, "default": 25},
+        "in_menu": {"type": "bool", "label": "Link to the page from the menu", "default": true}
+    },
+    "preferences": {
+        "mine_only": {"type": "bool", "label": "On the war chronicle, show only battles my empire fought", "default": false}
+    }
+}

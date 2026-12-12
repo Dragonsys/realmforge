@@ -1,0 +1,269 @@
+# Changelog
+
+All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-11
+
+The first engine release: the core, the empire family with all three turn models, a web page and an API action for
+every feature, the admin panel, modules, rulesets as add-on packages, the `demo` ruleset and the `chronicle` module.
+
+### Added
+
+- Phase 1, the engine skeleton ([#1](https://github.com/Dragonsys/realmforge/issues/1)):
+  - Project layout, GPL v2 license, PSR-4 autoloader, no third-party dependencies.
+  - Supported versions are the ones still maintained upstream: PHP 8.4+, MariaDB 10.11+, MySQL 8.4+. The installer
+    refuses an older database server and the admin page warns about one.
+  - Settings in layers: defaults in `config/config.php`, this server's `config/local.php`, then environment variables.
+  - MySQL/MariaDB database layer: PDO with real prepared statements, utf8mb4, strict SQL mode, UTC, and a
+    `transaction()` helper that commits or rolls back a whole action.
+  - Router with path parameters, 404 and 405; sessions with Secure, HttpOnly, SameSite=Lax cookies (an opt-out
+    for plain-HTTP test sites); CSRF tokens; templates with
+    escaping and per-ruleset overrides; security headers with a strict Content-Security-Policy.
+  - Migrations runner: engine migrations, then the chosen ruleset's, recorded with checksums.
+  - Web installer at `/setup/`: database, choice of game, admin password; creates a cron key; refuses a database that
+    has tables; deletes itself afterwards.
+  - Scheduler with row locks and catch-up, run by `/webcron.php`, `bin/scheduler.php` or page loads.
+  - Admin panel: rate-limited sign-in, migrations, scheduler status and "run now".
+  - Identity files for the four rulesets: Ashen Baronies, The Glass Falcon, Sovereign Stars, Shires of Arcady.
+  - Test runner with unit, database and end-to-end install tests; GitHub Actions (lint on PHP 8.4 to 8.6, PHPStan,
+    tests on the oldest and newest PHP against the oldest and newest MariaDB and MySQL) and SonarQube Cloud.
+- Phase 2, the Promisance study ([#3](https://github.com/Dragonsys/realmforge/issues/3)):
+  [docs/PROMISANCE_NOTES.md](PROMISANCE_NOTES.md) maps QM Promisance 4.81: files, tables, the per-turn tick, the
+  scheduler, economy, markets, bank, lottery, combat, magic, races, eras, units, buildings, clans, accounts and rounds,
+  with formulas and `file:line` references; its bugs and unsafe patterns; and what to keep, change or drop for
+  RealmForge and the `barren` ruleset.
+- Phase 3, the engine contract ([#5](https://github.com/Dragonsys/realmforge/issues/5)):
+  - `RulesetInterface`: what the engine asks of a game. That covers its identity, turn model and pace; its resources,
+    land, buildings, units, workers, races and focus actions; its attack types, covert ops and spells, treaties and
+    unrest ladder; and the hooks for a new empire, a tick, the score and the daily reset.
+  - `RulesetSchema` checks a ruleset file and names every problem by its config path. The `pace` it needs depends on
+    the turn model.
+  - `ConfigRuleset` runs a whole game from its config file. A tick is a pure calculation on an `EmpireState`: explore,
+    produce, tax, upkeep, food, growth, decay, unrest. Modifiers come from the race, the buildings owned and the
+    turn's focus action. It also checks building prerequisites, exclusions, race-only buildings and units, and the
+    score.
+  - A `test` ruleset with made-up numbers (`tests/rulesets/test.php`) for every engine test, and unit tests that work
+    each tick formula out by hand.
+  - [docs/DEVELOPMENT.md](DEVELOPMENT.md#writing-a-ruleset) explains how to write a ruleset (now
+    [docs/RULESETS.md](RULESETS.md)).
+- Phase 4, the engine core ([#7](https://github.com/Dragonsys/realmforge/issues/7)):
+  - Player accounts: sign-up, sign-in by name or email, and sign-out. Passwords are bcrypt; sign-in and sign-up are
+    rate-limited per address, and a sign-in gives the session a new id.
+  - Rounds: the admin panel starts a round with a name and a length. At most one round is active.
+  - Empires: one per player per round. Founding one asks for the ruleset's choices (the race, for example). An
+    empire's state is stored in `empires` plus one row per item owned. Every change runs in one transaction with the
+    empire's row locked, so a refused or failed action leaves no trace.
+  - Daily turns: a timed task hands out turns at the ruleset's pace up to its cap, in one UPDATE. Spending turns runs
+    one tick per turn with the chosen focus action, and the turn report adds up what happened.
+  - Land: exploring through a focus action, and a shared land market, set by a new optional `land.market` section in
+    the ruleset. The market is stocked at round start and refilled each hour. Land gets dearer as an empire grows,
+    purchases are capped per turn, and a protected newcomer can always buy a few starter acres.
+  - Building, with each building's prerequisites, exclusions, race limits and maximums; training units, and
+    releasing them for part of their cost; the tax rate.
+  - Protection for new empires, counted the way their turn model counts time.
+  - News: a public feed, and each empire's own news.
+  - Pages: the front page with the round and the top empires, the rankings, the news, sign-up, sign-in and the
+    empire page.
+  - All player-facing text comes from `lang/engine/en.php`, which a ruleset's `lang/<key>/en.php` can override.
+  - A test server can run the made-up `test` ruleset (`game.ruleset = 'test'`); the installer never offers it.
+  - The ruleset contract gains `population()`, `landMarket()`, `resourceWithRole()`, `modifier()`, `cannotBuild()`
+    and `mayTrain()`, so the engine asks the ruleset instead of reading its config.
+  - Tests: the engine services against a real database, and a solo game played end to end over HTTP.
+- An optional fifth ruleset, `corner` (Corner Kings), with only its identity so far
+  ([#9](https://github.com/Dragonsys/realmforge/issues/9)). It remakes the 1990 door game PimpWars as rival
+  street-food vendors in one city: the mechanics carry over, and all names and wording are new. The plan describes
+  it, with the prices, daily clock and attack rules found by playing the original.
+- The plan now builds the engine first: an engine contract and a `test` ruleset, then the engine core, the three
+  turn models, combat and covert ops, diplomacy and markets, rounds and admin, and only then the four rulesets. From
+  reading the original games' manuals: treaties replace Promisance's clans, a shared land market joins exploring in
+  the engine, each ruleset sets its own pace, and the `solar` and `arcadia` turn models are marked as new designs.
+- Plans for the clean-room rewrite and the engine families ([#13](https://github.com/Dragonsys/realmforge/issues/13)):
+  [docs/CLEAN_ROOM.md](CLEAN_ROOM.md) (only the originals' concepts are used; the target license is CC BY-NC-SA 4.0
+  or later), [docs/SAGA_PLAN.md](SAGA_PLAN.md) (character RPGs) and [docs/TRADERS_PLAN.md](TRADERS_PLAN.md) (space
+  trading). The main plan gains the game families, phase 4b (core separation), phase 4c (clean-room audit and
+  relicense), the module system and the optional `seventh` ruleset (Seventh Day).
+- Phase 4b, core separation ([#15](https://github.com/Dragonsys/realmforge/issues/15)): the core now serves any engine
+  family and names none of them. A `GameFamily` registry (`config/families.php`, `empire` for now) builds the server's
+  game; each ruleset names its `family`. Accounts (`Players`), rounds, news, `Clock` and `GameError` moved into the
+  core; a round's family set-up (the land market) runs through `RoundHooks`. Migrations are split into `core/`,
+  `empire/` and the ruleset's own folder. Rulesets without land, units or buildings now load and play, for `corner` and
+  `seventh` (tested with a new `bare` test ruleset), and a test fails if `src/Core` references the empire code.
+- Phase 4c, the clean-room audit ([#17](https://github.com/Dragonsys/realmforge/issues/17)): [CORE_SPEC.md](CORE_SPEC.md)
+  describes the router, session, database, scheduler, rate limiter, installer and admin sign-in in prose, and each was
+  rewritten from it; [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md) records the review of every file. Behaviour is
+  unchanged.
+- Phase 5, the other turn models ([#20](https://github.com/Dragonsys/realmforge/issues/20)):
+  - **ContinuousWithActions:** an `economy` task ticks each due empire every `tick_minutes`, in batches with one
+    transaction per empire, scaling the ruleset's per-turn numbers by `tick_minutes / turn_minutes`; missed ticks are
+    caught up. Action turns accrue like daily turns.
+  - **WorldCalendar:** a shared in-game day counted from the round's start. A `world_day` task applies each finished
+    day to each empire: its planned actions, or the ruleset's `autoplay` choice. Players plan up to `queue_days`
+    ahead; a plan for a day already applied moves to the next open day.
+  - **Orders that travel** (the ruleset's `orders`): units leave home now and the order takes effect when it arrives;
+    an `orders` task resolves them. The first effect is `explore`; attacks come in phase 6.
+  - The scheduler can run a task outside its clock's transaction, for work in batches.
+  - New pace keys `turn_minutes` and `start_action_turns`; new `empires` columns `ticked_at` and `world_day`; new
+    tables `empire_plans` and `empire_orders`.
+- Phase 6, combat, covert ops and magic ([#22](https://github.com/Dragonsys/realmforge/issues/22)):
+  - **Battles** of several rounds: each side's power from its units' attack or defence, the ruleset's unit matrix
+    (`vs`), modifiers, morale from the unrest level and bounded dice; losses each round from the other side's power;
+    on a win the attack type takes its share of land, people, resources or buildings.
+  - **Attacks** are fought at once, or travel (`travel_minutes`) with their units away until an `attacks` task fights
+    them. Protection, a score range, daily caps per attacker and per target, and smaller gains on repeats come from
+    the new `combat` section. In WorldCalendar an attack is a day's planned action.
+  - **Covert ops and spells** from the ruleset's `ops`: success from agents per acre on each side and dice against
+    the difficulty; failures lose agents and may name the caster; daily caps and rising repeat costs. Effects:
+    reveal, steal, destroy and timed modifiers (`empire_effects`).
+  - New tables `attacks`, `spy_ops` and `empire_effects`; a core random source for the dice.
+- Phase 7 part 1, diplomacy, alliances and messages ([#24](https://github.com/Dragonsys/realmforge/issues/24)):
+  - **Treaties** of the ruleset's types: proposed, accepted, declined, withdrawn, and ended once no longer binding.
+    Types set a limit, binding hours, peace, modifiers for both, a share of the partner's army that helps defend, a
+    share of its agents that counts against hostile ops, and whether aid may be sent. Signing and breaking are
+    public news.
+  - **War** declarations, optionally required before an attack (`diplomacy.require_war`); a war lifts the score range.
+  - **Ally aid**: resources and units to a partner, for turns, with a daily cap and a share limit.
+  - **Alliance groups** with a name, tag, leader and invitations, a size cap, no fighting between members, and
+    rankings by total score.
+  - **Messages** between players (core): inbox, sent, read marks, deletion per side, unread count, hourly limit.
+  - New tables `treaties`, `wars`, `aid_log`, `alliances`, `alliance_members`, `alliance_invites` and `messages`.
+- Phase 7 part 2, markets ([#24](https://github.com/Dragonsys/realmforge/issues/24)):
+  - **World market** from the ruleset's `market`: a stock per good and round, refilled hourly; prices rise as the
+    stock falls and, optionally, with the buyer's own holdings; selling pays a share of the price.
+  - **Player market**: listings held away from the seller, bought in parts, with a fee, cancelling and expiry.
+  - **Trade deals**: goods for goods between two empires, held back until accepted, declined, withdrawn or expired.
+  - A `market` task every hour refills stock and closes expired listings and deals.
+  - New tables `world_market`, `market_orders` and `trade_deals`.
+- Phase 8 part 1, the round lifecycle ([#27](https://github.com/Dragonsys/realmforge/issues/27)):
+  - Rounds end when their time is up (a `rounds` task every minute) or early from the admin side. Ending stores the
+    final standings and the Hall of Fame (top empires, top alliances, and ruleset honours), then clears the round's
+    play data, in one transaction.
+  - The next round can start on its own after a pause (`rounds.auto_start`, `pause_hours`, `days`, `name`).
+  - A daily task runs the ruleset's daily reset; the config can give a `daily_prize` to the top empires.
+  - New tables `round_results` and `hall_of_fame`; rounds record when they ended.
+- Phase 8 part 2, the admin panel and the JSON API ([#27](https://github.com/Dragonsys/realmforge/issues/27)):
+  - Admin pages for players (search, ban with a reason, lift a ban), announcements, settings stored in the database,
+    and backups; the dashboard can end the running round early and lists past rounds.
+  - Background backups: a scheduled task writes a gzip SQL dump a batch at a time; finished backups are listed,
+    downloaded and pruned.
+  - The JSON API at `/api/v1` ([API.md](API.md)): personal tokens made on the player's API tokens page, a rate limit
+    per token, reads (round, rankings, news, past rounds, the player's empire) and every empire action.
+  - Public Hall of Fame pages for past rounds.
+  - New tables `settings`, `announcements`, `api_tokens` and `backup_jobs`; bans record a reason and a time.
+  - Every entry point checks for the PHP extensions RealmForge needs (`ctype`, `filter`, `mbstring`, `pdo_mysql`,
+    `session`, `zlib`) and names any
+    that are missing, instead of failing partway through a page.
+- Phase 8 part 3, the module system ([#27](https://github.com/Dragonsys/realmforge/issues/27);
+  [MODULES.md](MODULES.md)):
+  - Modules in `modules/<name>/`: a `module.json` manifest, a class, migrations for their own `mod_<name>_` tables,
+    and pages under `/m/<name>/`.
+  - Hook points that listen or filter, by priority: sign-up, login, news, round end, the site and admin menus, and
+    the empire family's founding, turns and attacks. A failing handler is logged and skipped.
+  - The admin panel's Modules page installs, upgrades, switches on and off, and removes modules (keeping or dropping
+    their tables), and edits their settings; players set their preferences on a new Preferences page.
+  - Only tested versions are installed: every file must match `config/modules.php` (`scripts/module_hashes.php`
+    prints an entry), unless `modules.verify` is off.
+  - The example module, `chronicle`, keeps a public page of the round's battles.
+  - New tables `modules`, `module_settings` and `module_preferences`.
+- Phase 8b part 1, game pages for every engine feature ([#31](https://github.com/Dragonsys/realmforge/issues/31)):
+  - War: attacks with a battle report, covert ops and spells with their outcome, and expeditions, with the attacks
+    and expeditions on their way.
+  - Day plans (calendar games): plan each day's actions, attacks, ops and expeditions, and cancel a plan.
+  - Diplomacy: found, lead, join and leave an alliance, invite and remove members, alliance rankings; offer, accept,
+    decline, withdraw and end treaties; declare and call off wars; send aid.
+  - Market: buy and sell on the world market; list goods on the players' market, buy and take down listings; offer,
+    accept, decline and withdraw trade deals.
+  - Messages as conversations: a list of threads sorted by the last reply, each read as one page with a reply box,
+    and an unread count on the tab.
+  - Notices: an attack on you (broken through or held off, with what you lost and what was taken), aid received, a
+    war declared on you, trade deals offered and answered, alliance invitations, declined
+    invitations, members leaving or removed, and treaties offered, accepted, declined or ended reach the player's
+    mailbox as notices (one thread, `src/Engine/Notices.php`). The Diplomacy and Market tabs count what waits for an
+    answer, and their pages list it at the top, with the latest outcomes under "Lately".
+  - Target lists offer only the empires the action allows (attacks, ops, aid, invitations, treaties, wars), using the
+    same checks as the actions, and say why the others are missing.
+  - Refusals say why: which units an attack or expedition takes, why a target is out of range, what protection
+    means, and so on. Lang words list and map parameters ("Soldier or Archer", "10 Gold, 5 Soldier") and dates.
+  - New actions `decline_invite`, `threads`, `read_thread`, `reply_message` and `delete_thread`; migration
+    `core/0007_message_threads`.
+  - Each page shows only when the ruleset has its feature. Every form runs the same action as the JSON API, through
+    `POST /empire/act/{action}`, so the web and the API refuse and do the same things.
+- Phase 8b part 2, rulesets as add-on packages ([#32](https://github.com/Dragonsys/realmforge/issues/32)):
+  - A ruleset is a package in `rulesets/<key>/`: a manifest (`ruleset.json`: key, name, tagline, version, family,
+    engine range, author, license, optional class), its config, and optionally its wording, templates, classes and
+    migrations. The installer offers every package that can run on this engine and names what is wrong with the
+    others.
+  - Tested versions, as for modules: `config/rulesets.php` lists every tested file's SHA-256, printed by
+    `scripts/ruleset_hashes.php`; the admin setting `rulesets.verify` turns the check off while writing a ruleset.
+    Ruleset keys that name engine tables are refused.
+  - The `demo` ruleset, Hearthvale: a small realm that uses every engine feature, with its own wording. It is the
+    default for a new install.
+  - The admin panel's **Ruleset** page switches the server to another ruleset between rounds. It keeps accounts,
+    messages, settings, announcements, API tokens and the past rounds' results and Hall of Fame; it deletes the play
+    data, the news and the old ruleset's tables, and switches off modules that do not support the new one. The Hall of
+    Fame shows the ruleset each round was played with.
+  - [docs/RULESETS.md](RULESETS.md), the guide for admins and ruleset authors.
+- A battle hook for rulesets ([#40](https://github.com/Dragonsys/realmforge/issues/40)), for attacks that an attack
+  type's settings cannot describe:
+  - `attackPower()` sees each battle round's attack power and can scale it, for example by the defender's army (a
+    guerrilla strike).
+  - `battleOutcome()` says what an attack does once its battle is over: both empires' new states, what moved to the
+    attacker, what was destroyed, and timed effects on either side (stored in `empire_effects` as `attack:<type>`),
+    for example a nuclear strike that destroys land and people and puts sanctions on the attacker.
+  - `ConfigRuleset`'s versions keep today's rules. The battle report shows what was destroyed and any effects, and the
+    target gets an `attack_destroyed` notice.
+- A README in each package that ships with the engine, the demo ruleset and the chronicle module
+  ([#42](https://github.com/Dragonsys/realmforge/issues/42)); RULESETS.md and MODULES.md list it in a package.
+- RULESETS.md says a ruleset with a class may keep config sections of its own, which its class checks; a
+  RulesetSchemaTest case keeps the engine from checking them.
+
+### Changed
+
+- An attack type that `takes` buildings reports them as destroyed, not as gains.
+- The docs and comments use the rulesets' new keys ([#42](https://github.com/Dragonsys/realmforge/issues/42)):
+  `baronies`, `glassfalcon`, `sovereign`, `shires` and `cornerkings` (were `barren`, `falcon`, `solar`, `arcadia` and
+  `corner`). Entries above keep the keys of their time.
+
+- The turn report opens with the focus the turns were spent on, for example "Focus: Farm (2 turns)." (keys
+  `report.focus` and `report.no_focus`).
+- Some refusals have new keys ([#31](https://github.com/Dragonsys/realmforge/issues/31)): `no_units` (nothing chosen to
+  send, was `bad_count`), `no_agent` (an op with no agents, was `too_few`), `you_in_alliance` (founding or joining while
+  in one, was `in_alliance`) and `no_alliance` (leaving none, was `not_in_alliance`). `wrong_unit` and `out_of_range`
+  carry more parameters, and aid news carries its `goods` instead of an `amount`.
+- The game rulesets (`barren`, `falcon`, `solar`, `arcadia`, `corner`) left the engine for the add-ons repository,
+  [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) ([#32](https://github.com/Dragonsys/realmforge/issues/32)).
+  A ruleset's files moved into its package: `config/rulesets/<key>.php` is now `rulesets/<key>/config.php` with a
+  manifest, and its wording, templates, classes and migrations live in the package too.
+- The Hall of Fame and the JSON API's `rounds` list every past round, each with its `ruleset`.
+- The plan releases RealmForge as an engine, with every game ruleset as an add-on package released on its own; the
+  0.1.0 engine release adds game pages for every feature, a `demo` ruleset and switching rulesets
+  ([#32](https://github.com/Dragonsys/realmforge/issues/32)).
+- Treaty types set `binding_hours` instead of `binding_turns`, and `modifiers` with named effects instead of `effects`.
+- In DailyTurns, the turns an order costs now run the economy tick like any spent turn, as attacks and ops do
+  ([#22](https://github.com/Dragonsys/realmforge/issues/22)).
+
+- The shared economy tick and world day run the ruleset's tick for each empire in batches, not as set-based SQL as
+  the plan first said: the formulas stay in one place ([#20](https://github.com/Dragonsys/realmforge/issues/20)).
+
+- RealmForge is now licensed under Creative Commons BY-NC-SA 4.0 or any later version, in place of GPL v2, after the
+  clean-room audit: `LICENSE` holds the notice and the full legal code, and the README, the page footer and the file
+  headers say so ([#17](https://github.com/Dragonsys/realmforge/issues/17)).
+- News items keep the name of what they are about when posted (`subject_name`), so the core news needs no empire
+  table ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
+- The docs no longer describe porting from QM Promisance or reusing bnt-enhanced code: the originals are references
+  for prose specs only, kept outside the repository ([#13](https://github.com/Dragonsys/realmforge/issues/13)).
+- The project name is spelled **RealmForge** everywhere ([#10](https://github.com/Dragonsys/realmforge/issues/10)): the
+  pages, the docs and the PHP namespace (`RealmForge\`). The lowercase `realmforge` stays in identifiers: the
+  repository, database defaults, cookie and lock names.
+
+### Fixed
+
+- `scripts/migrate.php` reads its arguments from `$_SERVER['argv']`, which newer PHPStan versions accept.
+- Page loads are faster: due timed tasks run after the page has been sent (PHP-FPM), and checking whether any is
+  due takes one query instead of a transaction per task.
+- The empire page offered to spend turns in games that don't spend them (ContinuousWithActions, WorldCalendar);
+  it now points to the War or Day plans page instead.
+- A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
+  wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
+
+[0.1.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.1.0

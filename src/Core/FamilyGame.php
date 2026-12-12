@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Core;
+
+/**
+ * A running game of one family, built once per request (or test). The core's pages (front page, rankings, news,
+ * accounts, admin) and the scheduler reach the game only through this.
+ */
+interface FamilyGame
+{
+    public function players(): Players;
+
+    /** The hook points modules join in: the core's (Hooks::CORE) and the family's own. */
+    public function hooks(): Hooks;
+
+    public function rounds(): RoundService;
+
+    public function news(): NewsService;
+
+    /**
+     * The round's leaders, best first.
+     * @return list<array<string,mixed>> rows with at least rank, name and score
+     */
+    public function rankings(int $roundId, int $limit): array;
+
+    /** The page a signed-in player starts from, for example /empire. */
+    public function homePath(): string;
+
+    /** Register the family's timed tasks. */
+    public function schedule(Scheduler $scheduler): void;
+
+    /**
+     * What the JSON API's GET /api/v1/me shows the player, besides their account.
+     * @return array<string,mixed>
+     */
+    public function apiState(int $userId): array;
+
+    /**
+     * The JSON API's actions (POST /api/v1/actions/{name}): name => the parameters it reads, and what runs it for the
+     * player. A run throws GameError when the game refuses.
+     * @return array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}>
+     */
+    public function apiActions(): array;
+
+    /** Register the family's own pages. */
+    public function routes(Router $router, Web $web): void;
+}

@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Core;
+
+/**
+ * Player-facing text. The engine's wording is in lang/engine/en.php; a ruleset's rulesets/<key>/lang/en.php overrides any of
+ * it and names its own items, so each game speaks in its own voice. The engine stores language keys with parameters
+ * (news, tick events, refusals) and only turns them into text here.
+ *
+ * In a text, {name} is replaced by the parameter: numbers are formatted, and a key such as "plains" becomes its name.
+ * A key's name is looked up as "<parameter>.<key>" (reason.max), then "name.<key>" (name.plains); without either it is
+ * the key itself, capitalised, with spaces for underscores ("Plains").
+ */
+final class Lang
+{
+    /** Parameters printed as they are: player-chosen text, and API parameter names. */
+    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
+        'caster', 'attacker', 'ally', 'buyer', 'winner'];
+
+    /** @var array<string,string> */
+    private array $strings = [];
+
+    public function __construct(string $ruleset, string $locale = 'en', ?string $dir = null)
+    {
+        $files = $dir === null
+            ? [dirname(__DIR__, 2) . "/lang/engine/$locale.php", dirname(__DIR__, 2) . "/rulesets/$ruleset/lang/$locale.php"]
+            : ["$dir/engine/$locale.php", "$dir/$ruleset/$locale.php"];
+        foreach ($files as $file) {
+            if (preg_match('#^[a-z0-9]+$#', $ruleset) === 1 && preg_match('#^[a-z]{2}$#', $locale) === 1 && is_file($file)) {
+                $data = require $file;
+                if (is_array($data)) {
+                    $this->strings = $data + $this->strings;
+                }
+            }
+        }
+    }
+
+    public function has(string $key): bool
+    {
+        return isset($this->strings[$key]);
+    }
+
+    /** @param array<string,mixed> $params */
+    public function t(string $key, array $params = []): string
+    {
+        $text = $this->strings[$key] ?? $key;
+        return (string)preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($params): string {
+            if (!array_key_exists($m[1], $params)) {
+                return $m[0];
+            }
+            return $this->value($m[1], $params[$m[1]]);
+        }, $text);
+    }
+
+    /** The display name of an item key (a resource, land type, unit, building, action, race, level). */
+    public function name(string $key, string $kind = 'name'): string
+    {
+        return $this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key));
+    }
+
+    public function number(int|float $n): string
+    {
+        return is_int($n) || floor($n) === $n ? number_format((float)$n) : number_format($n, 2);
+    }
+
+    /**
+     * A parameter's wording: numbers formatted, item keys named. A list names each item ("Soldier or Archer") and a
+     * map counts them ("10 Gold, 5 Soldier"), or is lang `word.none` when empty; their items' kind is the parameter's
+     * name without a final s.
+     */
+    private function value(string $param, mixed $v): string
+    {
+        if (is_array($v)) {
+            if ($v === []) {
+                return $this->strings['word.none'] ?? 'nothing';
+            }
+            $kind = rtrim($param, 's');
+            if (array_is_list($v)) {
+                $names = array_map(fn(mixed $x): string => $this->name((string)$x, $kind), $v);
+                $last = array_pop($names);
+                return $names === [] ? (string)$last : implode(', ', $names) . ' or ' . $last;
+            }
+            $parts = [];
+            foreach ($v as $k => $n) {
+                $parts[] = (is_int($n) || is_float($n) ? $this->number($n) : (string)$n) . ' ' . $this->name((string)$k, $kind);
+            }
+            return implode(', ', $parts);
+        }
+        if ($param === 'until' && is_int($v)) {
+            return gmdate('j M H:i', $v) . ' UTC';
+        }
+        if (is_int($v) || is_float($v)) {
+            return $this->number($v);
+        }
+        $v = (string)$v;
+        return in_array($param, self::LITERAL, true) ? $v : $this->name($v, $param);
+    }
+}

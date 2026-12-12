@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Tests;
+
+use RealmForge\Controllers\EmpirePagesController;
+use RealmForge\Controllers\GameController;
+use RealmForge\Core\Clock;
+use RealmForge\Core\Csrf;
+use RealmForge\Core\Lang;
+use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
+use RealmForge\Engine\Game;
+use RealmForge\Rulesets\ConfigRuleset;
+
+/**
+ * The game pages under the turn models the `test` ruleset doesn't use: a WorldCalendar game plans attacks, ops and
+ * expeditions on the day plans page instead of the war page's forms, and neither it nor a ContinuousWithActions game
+ * offers to spend turns on the empire page. Renders the pages in-process, signed in through a CLI session.
+ */
+final class GamePagesModelsTest extends DbTestCase
+{
+    private const T0 = 1_800_000_000;
+
+    private Game $game;
+    private Session $session;
+    private PlayerAuth $auth;
+    private Csrf $csrf;
+    private View $view;
+    private Lang $lang;
+
+    public function setUp(): void
+    {
+        $db = $this->db();
+        $db->execute('DELETE FROM rounds');
+        $db->execute('DELETE FROM users');
+        $db->execute('DELETE FROM scheduler_tasks');
+        $_SESSION = [];
+        $_POST = [];
+    }
+
+    /** @param array<string,mixed> $changes the test ruleset with these changes */
+    private function play(array $changes): void
+    {
+        $c = $changes + require __DIR__ . '/../rulesets/test.php';
+        $this->game = new Game($this->db(), new ConfigRuleset($c), static::$config, new Clock(self::T0));
+        $round = $this->game->rounds->start('Round 1', 30);
+        $this->session = new Session();
+        $this->auth = new PlayerAuth($this->session, $this->game->players);
+        $this->csrf = new Csrf($this->session);
+        $this->lang = new Lang('test');
+        $this->view = new View(['config' => static::$config, 'csrf' => $this->csrf, 'ruleset' => $c, 'gameName' => 'Test',
+            'admin' => false, 'lang' => $this->lang, 'player' => null, 'gameOpen' => true, 'announcements' => [],
+            'moduleLinks' => [], 'adminLinks' => []]);
+        $users = [];
+        foreach (['ann', 'bob'] as $name) {
+            $users[$name] = $this->game->players->register($name, "$name@example.test", 'password-123');
+            $this->game->empires->create($round, $users[$name], ucfirst($name) . 'ria', ['race' => 'human']);
+        }
+        $this->auth->signIn($users['ann']);
+    }
+
+    private function pages(): EmpirePagesController
+    {
+        return new EmpirePagesController($this->view, $this->game, $this->auth, $this->csrf, $this->session, $this->lang);
+    }
+
+    private function empirePage(): string
+    {
+        return (new GameController($this->view, $this->game, $this->auth, $this->csrf, $this->session, $this->lang, $this->pages()))->show();
+    }
+
+    public function testACalendarGamePlansItsActions(): void
+    {
+        $this->play(['key' => 'days', 'turn_model' => 'WorldCalendar',
+            'pace' => ['day_minutes' => 120, 'actions_per_day' => 2, 'queue_days' => 3, 'protection_days' => 0]]);
+        $empire = $this->empirePage();
+        $this->assertContains('href="/empire/plans"', $empire, 'a calendar game has the day plans tab');
+        $this->assertNotContains('Spend turns', $empire);
+        $this->assertContains('Your days', $empire);
+
+        $war = $this->pages()->war();
+        $this->assertContains('planned as one of your day', $war);
+        $this->assertNotContains('action="/empire/act/attack"', $war, 'no attack form outside the plans');
+        $this->assertNotContains('action="/empire/act/cast"', $war);
+
+        $plans = $this->pages()->plans();
+        $this->assertContains('<option value="raid">Raid</option>', $plans);
+        $this->assertContains('<option value="scout">Scout</option>', $plans);
+        $this->assertContains('<option value="expedition">Expedition</option>', $plans);
+        $this->assertContains('<option value="1">2</option>', $plans, 'two slots a day');
+        $this->assertContains('Nothing is planned yet', $plans);
+
+        // Plan a raid on Bobria from the form, then cancel it.
+        preg_match('/<option value="(\d+)">Bobria<\/option>/', $plans, $m);
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/plans', 'day' => '0', 'slot' => '1',
+            'action' => 'raid', 'target' => $m[1] ?? '', 'units' => ['soldier' => '3', 'spy' => '']];
+        $this->pages()->act('plan');
+        $plans = $this->pages()->plans();
+        $this->assertContains('Planned for day 1', $plans);
+        $this->assertContains('<td>Raid</td>', $plans);
+        $this->assertContains('<td>Bobria</td>', $plans);
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/plans', 'day' => '0', 'slot' => '1'];
+        $this->pages()->act('cancel_plan');
+        $plans = $this->pages()->plans();
+        $this->assertContains('The plan is cancelled', $plans);
+        $this->assertContains('Nothing is planned yet', $plans);
+
+        // An attack sent straight from a form is refused with the reason.
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/war', 'target' => $m[1] ?? '', 'type' => 'raid',
+            'units' => ['soldier' => '1']];
+        $this->pages()->act('attack');
+        $this->assertContains('planned as one of your day', $this->pages()->war());
+    }
+
+    public function testAContinuousGameHasNoTurnsToSpend(): void
+    {
+        $this->play(['key' => 'flow', 'turn_model' => 'ContinuousWithActions',
+            'pace' => ['tick_minutes' => 10, 'turn_minutes' => 60, 'action_turns_per_day' => 24, 'max_action_turns' => 10,
+                'start_action_turns' => 5, 'protection_hours' => 0]]);
+        $empire = $this->empirePage();
+        $this->assertNotContains('Spend turns', $empire);
+        $this->assertContains('Your economy runs on its own', $empire);
+        $this->assertNotContains('/empire/plans', $empire);
+        $this->assertContains('action="/empire/act/attack"', $this->pages()->war());
+        $this->assertSame('', $this->pages()->plans(), 'no day plans page: it sends the player back');
+    }
+}

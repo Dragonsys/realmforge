@@ -1,0 +1,274 @@
+# Core behaviour spec
+
+Phase 4c (see [CLEAN_ROOM.md](CLEAN_ROOM.md)): the plain-prose behaviour of the core parts that phase 1 modelled on
+another project. The rewrites in phase 4c were built from this spec and the tests alone. It describes what each part
+does, not how; class and method names are RealmForge's own public interface, which the rest of the code calls.
+
+## Router
+
+- Routes are added as a method, a path and a handler. `get()` and `post()` are short forms.
+- A path is literal text, except `{name}` placeholders. A placeholder matches exactly one path segment (no `/`); every
+  other character, including ones that mean something in patterns (`.`, `+`, `(`), matches only itself.
+- Matching a request:
+  - Only the path part of the URI counts; the query string is ignored. An empty path is `/`.
+  - One trailing slash is ignored, except on `/` itself.
+  - The method is compared case-insensitively. `HEAD` is answered as `GET`.
+  - Routes are tried in the order they were added; the first with the right path and method wins.
+  - The result is status 200 with the handler and the placeholder values in order, each percent-decoded; 404 when no
+    route has that path; 405 when routes have the path but not the method, with the list of allowed methods (each
+    once).
+- Dispatching runs the handler with the placeholder values as arguments. A string result is printed; anything else
+  means the handler sent its own output. For 404 and 405 the response code is set (405 also sends an `Allow` header),
+  and a caller-given function builds the page from the status.
+
+## Session
+
+- The PHP session is opened only when first used, under the cookie name `realmforge_session`, with strict mode on.
+- Cookie: session-only (no lifetime), path `/`, HttpOnly, SameSite=Lax, and Secure. The one exception: when the
+  server's settings allow plain-HTTP sessions (`security.allow_http_sessions`) and the request is not HTTPS, the Secure
+  flag is dropped. HTTPS requests always get Secure.
+- A request is HTTPS when the server says so (`HTTPS` set and not `off`, any case) or a proxy says so
+  (`X-Forwarded-Proto: https`, any case).
+- On the command line (scripts, tests) no cookie or session file is used: the data lives in memory for the run.
+- Operations: get (with a default), set, has, remove, a new session id keeping the data (used at every sign-in), and a
+  one-time message for the next page (text and kind, `ok` by default) that is gone once read.
+
+### CSRF tokens
+
+- One random token per session: 64 hex characters (32 random bytes). A missing or malformed stored token is replaced.
+- A given value is valid only when it is a non-empty string equal to the token, compared in constant time.
+- A request carries it in the form field `csrf_token`, or else in an `X-CSRF-Token` header.
+- Forms print it as a hidden field, escaped.
+
+## Database
+
+- One lazy connection to MySQL or MariaDB through PDO: utf8mb4, errors as exceptions, rows as associative arrays,
+  real (not emulated) prepared statements, native types in results. A clear error when the `pdo_mysql` driver is
+  missing; a connection failure is reported as "Database connection failed: ..." with the driver's message.
+- Each new connection sets strict SQL mode (bad data is an error, no zero dates, division by zero is an error, no
+  engine substitution) and the UTC time zone.
+- `disconnect()` drops the connection; the next query connects again.
+- Queries always take bound parameters, named (`key` or `:key`) or positional (list). Types: null, boolean and integer
+  bind as such; floats bind as their string form; everything else as a string.
+- Helpers: the statement itself, the first row or null, all rows, the first column of the first row or null, the
+  number of rows changed, the last insert id, and the server's version string.
+- Supported servers are the oldest long-term lines still maintained upstream (MariaDB 10.11, MySQL 8.4 today). Given a
+  version string (`10.11.6-MariaDB-log`, `8.4.3`), say why it is not supported, or nothing when it is: an unreadable
+  string is "Unrecognised", an old one names the product, its version and the minimum.
+- Transactions: run a piece of work; commit when it returns (passing its result back), roll back and rethrow when it
+  throws. Work started while a transaction is open joins it instead: the outermost call decides.
+
+## Rounds
+
+- At most one round is active. An admin starts one with a name and a length in days; with `rounds.auto_start`, the
+  next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
+  number) and lasting `rounds.days`. The first round is always started by hand.
+- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
+  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, and
+  the honours), stored by category; the family clears the round's play data; the round is marked ended and the news
+  says who won. The round's row, results, Hall of Fame and news stay.
+
+## Scheduler
+
+- Timed tasks are registered by name (lowercase letters, digits and `_`, up to 64), handler and interval in whole
+  minutes (at least 1). Bad names and intervals are refused.
+- Each task's clock is a row in `scheduler_tasks`: when it last ran (Unix time, from the database server's clock) and
+  whether it is enabled.
+- A run looks at each registered task in turn, each in its own transaction:
+  - A task never seen before gets a row with "last ran now", so it starts its clock rather than owing a backlog.
+  - The row is locked without waiting (`FOR UPDATE SKIP LOCKED`); if another runner holds it, the task is skipped as
+    already running. Two runners at once never run the same task.
+  - A disabled task, or one whose interval has not passed, is skipped, reporting the seconds until it is due.
+  - A due task's handler gets the number of whole intervals that have passed (at least 1, at most 720) so it can
+    catch up in one call. The clock then moves to now less the unused part of an interval, so frequent runs lose no
+    time.
+  - Forcing a task (from the admin page or the command line) runs it once whether or not it is due or enabled, and
+    sets its clock to now.
+  - When the handler throws, its work and the clock change roll back together, and the error is reported; it runs
+    again next time.
+  - Outcomes: success (with the handler's result, the cycles and the time taken in milliseconds), skipped, or error.
+- A task may be registered as managing its own transactions, for work done in batches (one transaction per empire,
+  say). Its clock is locked, checked and moved in a short transaction of its own, which commits before the handler
+  runs; the handler then runs outside any transaction. If the handler throws, the error is logged and reported but
+  the clock stays moved: such a task must keep its own progress, so the next run picks up what is left.
+- Every success and error is logged in `scheduler_log` (result as text, JSON for non-scalars, cut to 1000 characters);
+  only the newest 1000 entries are kept. A failing log write never hides the task's own error.
+- Status lists every registered task: interval, last run (or none), seconds until due (0 when never run) and enabled.
+- An outside runner records its visits (`scheduler_runner`), so the admin page can show how long ago cron last called.
+  The log can be read newest first (1 to 200 entries).
+
+### Runners
+
+- **Command line** (`bin/scheduler.php`): refuses to run outside the CLI or before the game is installed. Runs what is
+  due, `--list` shows each task with its interval and next run, `--run=<task>` forces one task. Prints one line per
+  task that ran; exit code 1 when any failed.
+- **Web cron** (`/webcron.php` or `/cron`): for hosts without a shell. Off (404) until a cron key of at least 16
+  characters is set. The key comes from an `X-Cron-Key` header or a `key` query value and is compared in constant time;
+  wrong or missing is 403. `list` shows the cron runner's last visit and each task's next run. Otherwise it runs what
+  is due, records the visit and answers in plain text: one line per task that ran, "Nothing was due." when none did;
+  500 when any task failed.
+- **Page loads** can also run due tasks, when the settings ask for it; failures stay in the log.
+
+## Random
+
+- Game dice come through a small interface: a number from a lowest to a highest value, evenly spread. The live source
+  uses the system's secure generator; tests pass a source with known numbers, so every outcome can be checked.
+
+## Messages
+
+- Players write to each other in conversations (threads): a first message with a subject (up to 100 characters) and
+  replies, each with a body of up to 5,000. A thread sorts by its last reply. Each side sees its own copy of every
+  message and deletes a whole thread on its own; a message is gone once both have deleted it. A reply to a thread the
+  other side deleted brings it back to them.
+- Opening a thread marks its received messages read; the mailbox shows the unread count.
+- Notices from the game have no sender: each player's gather in one thread, which can be read and deleted but not
+  answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
+- A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
+
+## Rate limiter
+
+- Counts hits per key in fixed windows (window start = now rounded down to a multiple of the window length). Keys are
+  stored as their SHA-256 hash, never in clear.
+- `allowed` is true while the key has fewer hits than the limit (at least 1) in the current window; it counts nothing.
+- `hit` counts one and returns the hits in the window so far. A hit in a new window starts the count again at 1. The
+  count is updated in one atomic statement, so concurrent requests cannot both slip under the limit. No `VALUES()` in
+  the update (MySQL deprecates it, and MariaDB lacks MySQL's replacement).
+- `clear` forgets the key.
+
+## Admin sign-in
+
+- One admin password per server, stored as a password hash in the settings. With none set, nobody can sign in.
+- An empty password never matches.
+- Signing in starts a new session id and records "admin" and the time. A signed-in admin is signed out automatically
+  once the session is older than `security.admin_session_lifetime` seconds (an hour by default).
+- Failed passwords are counted per client address: after `security.admin_login_attempts` failures (5 by default) in
+  15 minutes, further tries are refused as throttled without checking the password. A correct password clears the
+  count.
+- The outcome of a try is `ok`, `wrong` or `throttled`.
+- Signing out forgets the admin flag and starts a new session id.
+- The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
+  header holds a valid IP address.
+
+## Admin panel
+
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, scheduler, backups, modules and API settings) can be
+  stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
+  the config files; resetting forgets them all. Database details, passwords and keys never go in the database.
+- **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
+  their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
+- **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
+  no expiry, until they are deleted.
+- **Rounds:** the admin can end the running round early (see [Rounds](#rounds)).
+
+## Backups
+
+- The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when
+  the newest finished backup is older than `backups.interval_hours` (or there is none). Only one runs at a time.
+- A backup lists the base tables when it starts. Each run writes up to `backups.rows_per_run` rows: for a table it
+  starts, `DROP TABLE IF EXISTS` and its `SHOW CREATE TABLE`; then its rows in primary-key order as multi-row
+  `INSERT`s. Foreign-key checks are off while it is restored.
+- It is written to `<name>.sql.gz.part`, a gzip member per run, and renamed to `<name>.sql.gz` when complete; only
+  complete files (named `realmforge-YYYYMMDD-HHMMSS.sql.gz`) are listed, served or deleted. A failure marks the job
+  failed, deletes the part file, and is shown in the admin panel.
+- After a backup finishes, the oldest beyond `backups.keep` are deleted.
+
+## API tokens
+
+- A token is `rf_` and 40 random hex digits. Only its SHA-256 hash is stored, so it is shown once.
+- A player may have `ApiTokens::MAX_PER_PLAYER` (5) tokens, each with a name of 1 to 64 characters, and may delete
+  any of their own. A token's last use is recorded.
+- A token works only while its player is not banned.
+- The JSON API itself is described in [API.md](API.md).
+
+## Modules
+
+- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended` (listen) and `nav.links`,
+  `admin.menu` (filter); each family adds its own (`FamilyGame::hooks()`). Handlers run by priority, lowest first,
+  then in the order added. A handler that throws is logged and skipped; a filter that throws leaves the value as it
+  was. Listeners run inside the action's transaction.
+- Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
+- A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
+  `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
+  preferences whose defaults fit. Every problem is listed.
+- With `modules.verify` on, installing and switching on need every file to match a version in `config/modules.php`:
+  no file changed, missing or added.
+- Module migrations run on install and upgrade, once each, recorded as `module/<name>/<file>`. Every statement is
+  checked first: only `CREATE TABLE`, `ALTER TABLE` without `RENAME`, `DROP TABLE`, `CREATE INDEX`, `INSERT`,
+  `UPDATE` and `DELETE` on one `mod_<name>_` table.
+- Installed modules start off. Switched-on modules load on every request, API call and timed task, in name order; a
+  module that no longer loads (files changed to another version, a hook point its game lacks, a missing method) is
+  logged and left out.
+- Removing a module deletes its record, settings and preferences. Its tables are kept, or dropped together with its
+  migration records.
+- Settings and preferences are stored as JSON per module (and per player). Saving checks every field; nothing is
+  stored while any is wrong. A stored value that no longer fits the manifest reads as the default.
+- See [MODULES.md](MODULES.md).
+
+## Installer
+
+### Settings
+
+- The server's settings are built in layers, each overriding the one before, one level deep per section: the defaults
+  in `config/config.php`, then `config/local.php` (this server's own file, not in git), then environment variables
+  (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `APP_DEBUG`, `REALMFORGE_RULESET`, `ADMIN_PASSWORD_HASH`,
+  `CRON_KEY`, `ALLOW_HTTP_SESSIONS`).
+- The database counts as configured when the local file or any `DB_*` variable gives database settings.
+- Types are fixed after layering: the port is an integer, debug and plain-HTTP sessions are booleans, the ruleset,
+  admin password hash and cron key are strings.
+- `REALMFORGE_LOCAL_CONFIG` names a different local file (the tests use it).
+- The local file is written as PHP returning an array, with a header saying when it was written, that it holds the
+  database password and that environment variables win, and how to change the admin password. Saving merges the new
+  values into what is there (one level deep per section), writes a temporary file, makes it readable by owner and group
+  only and renames it into place, so the file is never half-written. When the folder or file can't be written, saving
+  reports the error and hands back the text, so the admin can create the file by hand.
+
+### Migrations
+
+- SQL files live in `database/migrations/<folder>/`. A ruleset's migrations are `core/`, then its family's folder, then
+  its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+  `.sql`.
+- Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
+  checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file
+  whose checksum changed is shown as changed.
+- Status lists each migration: applied or not, when, changed or not, and its description (the first non-empty
+  comment line at the top of the file, cut to 160 characters).
+- Applying takes a database-wide named lock (waiting up to 30 seconds; otherwise "another run is in progress"), then
+  applies every pending migration in order and stops at the first failure, reporting which applied and the error.
+- A file is split into statements at semicolons that end a line; whole-line `--` comments are dropped. (Our own files
+  have no stored procedures or delimiters.)
+- The ruleset and family names must be valid ruleset keys.
+- "Installed" means the database has any table at all.
+
+### Web installer
+
+- Served from its own folder, `public/setup/`, so it can be deleted. It sends no-store, no-sniff, no-framing and
+  no-referrer headers.
+- States:
+  - **form** when the database is not configured, or configured but empty. A connection error from the local file is
+    shown on the form.
+  - **installed** when the database has tables: it refuses to install (409 for a post) and tries to delete its folder.
+  - **error** (503) when environment variables name a database that can't be reached: the form can't fix that.
+- Posting the form (with a valid CSRF token, else 400):
+  1. Database settings come from the form, or from the environment when any `DB_*` variable is set (the form hides
+     its fields then). Host, name and user are required; the port is 1-65535; the name is letters, digits, `_`, `$`
+     and `-` (up to 64). A blank password keeps the one already saved.
+  2. The ruleset must exist; the admin password must be within the configured length limits and typed twice the
+     same.
+  3. The server must be reachable and a supported version, and the database must be empty.
+  4. When `config/local.php` can't be written, nothing is installed: the page shows the file's contents to create by
+     hand.
+  5. Otherwise it applies the migrations, saves the ruleset, admin password hash, a new random cron key and (unless
+     from the environment) the database settings, signs the admin in and deletes its own folder.
+- Errors show the form again with what was typed (422, or 500 when a migration failed). Driver noise (`SQLSTATE[...]`
+  prefixes, line breaks) is removed from messages.
+- Deleting the folder only ever touches a folder named `setup` that holds `index.php`. `REALMFORGE_SETUP_KEEP` keeps
+  it (development checkouts and tests). The outcome is removed, kept or failed; on failure the page asks the admin to
+  delete it.
+
+### Command-line tools
+
+- `scripts/migrate.php` applies pending migrations, or lists them with `--status`.
+- `scripts/set_admin_password.php` asks for the new password twice without echoing it, checks the length, saves its
+  hash and warns when `ADMIN_PASSWORD_HASH` overrides the file.
+- Both refuse to run outside the command line.

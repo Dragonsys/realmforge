@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Controllers;
+
+use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Rulesets;
+use RealmForge\Core\View;
+
+/** The public pages: the front page, the rankings, the news feed, and the Hall of Fame of past rounds. */
+class HomeController
+{
+    /** @param ?FamilyGame $game null while the server's ruleset is not a whole game yet */
+    public function __construct(private View $view, private ?FamilyGame $game = null) {}
+
+    public function index(): string
+    {
+        $round = $this->game?->rounds()->current();
+        return $this->view->render('home', [
+            'playable' => $this->game !== null,
+            'round' => $round,
+            'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10),
+        ]);
+    }
+
+    public function rankings(): string
+    {
+        $round = $this->game?->rounds()->current();
+        return $this->view->render('rankings', [
+            'title' => 'Rankings',
+            'round' => $round,
+            'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500),
+        ]);
+    }
+
+    /** The past rounds, each with its winner, and the latest round's Hall of Fame. */
+    public function hallOfFame(): string
+    {
+        $past = $this->game?->rounds()->past(100) ?? [];
+        $latest = $past[0] ?? null;
+        return $this->view->render('hall_of_fame', [
+            'title' => 'Hall of Fame',
+            'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null,
+                'ruleset_name' => Rulesets::name($r['ruleset'])], $past),
+            'latest' => $latest,
+            'fame' => $latest === null ? [] : ($this->game?->rounds()->hallOfFame($latest['round_id']) ?? []),
+        ]);
+    }
+
+    /** One past round: its Hall of Fame and its final standings. */
+    public function pastRound(string $id): string
+    {
+        $game = $this->game;
+        $round = null;
+        foreach ($game === null ? [] : $game->rounds()->past(500) as $r) {
+            if ((string)$r['round_id'] === $id) {
+                $round = $r;
+            }
+        }
+        if ($game === null || $round === null) {
+            http_response_code(404);
+            return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no finished round with that number.']);
+        }
+        return $this->view->render('past_round', [
+            'title' => $round['name'],
+            'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
+            'fame' => $game->rounds()->hallOfFame($round['round_id']),
+            'results' => $game->rounds()->results($round['round_id'], 500),
+        ]);
+    }
+
+    public function news(): string
+    {
+        $round = $this->game?->rounds()->current();
+        return $this->view->render('news', [
+            'title' => 'News',
+            'round' => $round,
+            'items' => $round === null ? [] : $this->game->news()->feed($round['round_id'], 100),
+        ]);
+    }
+}
