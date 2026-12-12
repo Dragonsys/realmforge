@@ -138,16 +138,16 @@ final class Game implements FamilyGame, RoundHooks
         return $this->news;
     }
 
-    public function rankings(int $roundId, int $limit): array
+    public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
-        return $this->store->rankings($roundId, $limit);
+        return $this->store->rankings($roundId, $limit, $sort);
     }
 
-    /** Every empire's final place, with its player, land, population, race and alliance tag. */
+    /** Every empire's final place, with its player, land, population, net worth, race and alliance tag. */
     public function finalStandings(Database $db, int $roundId): array
     {
         $rows = $db->fetchAll(
-            'SELECT e.empire_id, e.name, e.score, e.population, e.race, u.username, a.tag,
+            'SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, u.username, a.tag,
                     (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
              FROM empires e JOIN users u ON u.user_id = e.user_id
              LEFT JOIN alliance_members m ON m.empire_id = e.empire_id LEFT JOIN alliances a ON a.alliance_id = m.alliance_id
@@ -156,7 +156,7 @@ final class Game implements FamilyGame, RoundHooks
         );
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
-            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'race' => $r['race'],
+            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race'],
                 'alliance' => $r['tag']]], $rows);
     }
 
@@ -219,7 +219,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->world->forget();
         $empires = [];
         foreach ($this->store->inRound($roundId) as $e) {
-            $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'name' => $e->name];
+            $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'networth' => $e->networth, 'name' => $e->name];
         }
         $posted = 0;
         foreach ($this->ruleset->daily($this->world->of($roundId), $empires, $this->turns->random) as $item) {

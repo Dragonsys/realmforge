@@ -69,12 +69,15 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php if (isset($r['report'])): $t = $r['report']; ?>
             <dl class="facts">
                 <dt>Empire</dt><dd><?= e($t['name']) ?>, score <?= e($lang->number((int)$t['score'])) ?></dd>
+                <?php if ((int)($t['networth'] ?? 0) > 0): ?><dt>Net worth</dt><dd><?= e($lang->number((int)$t['networth'])) ?></dd><?php endif; ?>
                 <dt>Population</dt><dd><?= e($lang->number((int)$t['population'])) ?></dd>
                 <dt>Stores</dt><dd><?= e($items($t['resources'], 'resource')) ?></dd>
                 <dt>Land</dt><dd><?= e($items($t['land'], 'land_type')) ?></dd>
                 <dt>Buildings</dt><dd><?= e($items($t['buildings'], 'building')) ?></dd>
                 <dt>Forces</dt><dd><?= e($items($t['units'], 'unit')) ?></dd>
             </dl>
+        <?php elseif (isset($r['worth'])): ?>
+            <p><?= e((string)$r['worth']['name']) ?> is worth <?= e($lang->number((int)$r['worth']['networth'])) ?> (score <?= e($lang->number((int)$r['worth']['score'])) ?>).</p>
         <?php elseif (isset($r['treaties'])): ?>
             <?php if ($r['treaties'] === []): ?><p><?= e((string)$r['of']) ?> has no treaties.</p>
             <?php else: ?><p><?= e((string)$r['of']) ?> has treaties with:</p><ul>

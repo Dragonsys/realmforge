@@ -351,12 +351,26 @@ interface RulesetInterface
     public function score(EmpireState $state): int;
 
     /**
+     * The empire's net worth: what everything it owns is worth. Worked out with the score whenever the empire is
+     * saved, and ranked like it. 0 for a ruleset that doesn't value holdings; nothing shows it then.
+     */
+    public function networth(EmpireState $state): int;
+
+    /**
+     * The ruleset's own ranking columns for the empire, key => number, saved with it whenever it is saved. The
+     * rankings page and the API show them, labelled from the language file as `ranking.<key>`, and can sort by any.
+     *
+     * @return array<string,int|float>
+     */
+    public function rankingColumns(EmpireState $state): array;
+
+    /**
      * Once a day for the whole round, seeing every empire: a daily prize, a payout from a round pool, prices that
      * drift. Each item is news for the engine to post (public when it names no empire) and, for an empire, what to
      * change: resources to add (or take, below 0, down to none), meter changes, timed effects, and `change`, a
      * function the engine runs on the empire's state under its lock for anything else.
      *
-     * @param array<int,array{state:EmpireState, score:int, name:string}> $empires empire id => its state, oldest first
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state, oldest first
      * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
      *     resources?:array<string,int>, meters?:array<string,int|float>,
      *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>

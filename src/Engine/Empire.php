@@ -33,5 +33,9 @@ final class Empire
         public ?int $nightlyAt = null,
         /** When the empire gave up its new-empire protection early (combat.leave_protection), or null */
         public ?int $protectionEndedAt = null,
+        /** The ruleset's net worth for the empire, worked out with its score */
+        public int $networth = 0,
+        /** @var array<string,int|float> the ruleset's ranking columns, key => number, worked out with its score */
+        public array $columns = [],
     ) {}
 }

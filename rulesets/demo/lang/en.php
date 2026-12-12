@@ -55,6 +55,7 @@ return [
     'name.blight' => 'Blight',
     'name.rumour' => 'Spread rumours',
     'name.reckoning' => 'Reckoning',
+    'name.appraise' => 'Appraisal',
     'name.cleanse' => 'Cleansing',
     'name.gloom' => 'Gloom',
     'op_group.hearth' => 'Book of the Hearth',
@@ -74,6 +75,9 @@ return [
     'level.uneasy' => 'Grumbling',
     'level.angry' => 'Angry',
     'level.revolt' => 'In revolt',
+    // ranking columns
+    'ranking.muster' => 'Muster',
+    'ranking.gold' => 'Gold',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',

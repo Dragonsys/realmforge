@@ -67,12 +67,20 @@ final class EmpireService
             $worldDay = $model === TurnModel::WorldCalendar
                 ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null;
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
-                $tickedAt, $worldDay);
+                $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
             $this->hooks?->fire('empire.founded', ['round_id' => $roundId, 'empire_id' => $empire->id, 'user_id' => $userId,
                 'name' => $name]);
             return $empire;
         });
+    }
+
+    /** Work out the empire's score, net worth and ranking columns from its state, before it is saved. */
+    private function rescore(Empire $e): void
+    {
+        $e->score = $this->ruleset->score($e->state);
+        $e->networth = $this->ruleset->networth($e->state);
+        $e->columns = $this->ruleset->rankingColumns($e->state);
     }
 
     /** Run $change on the locked empire and save it with its new score. */
@@ -81,7 +89,7 @@ final class EmpireService
         return $this->db->transaction(function () use ($empireId, $change): Empire {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
             $change($e);
-            $e->score = $this->ruleset->score($e->state);
+            $this->rescore($e);
             $this->store->save($e);
             return $e;
         });
@@ -120,7 +128,7 @@ final class EmpireService
             }
             $change($locked);
             foreach ($locked as $e) {
-                $e->score = $this->ruleset->score($e->state);
+                $this->rescore($e);
                 $this->store->save($e);
             }
             return $locked;

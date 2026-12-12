@@ -20,10 +20,11 @@ interface FamilyGame
     public function news(): NewsService;
 
     /**
-     * The round's leaders, best first.
+     * The round's leaders, best first: by score, or by another number the family ranks by ($sort; an unknown one
+     * sorts by score).
      * @return list<array<string,mixed>> rows with at least rank, name and score
      */
-    public function rankings(int $roundId, int $limit): array;
+    public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
 
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;

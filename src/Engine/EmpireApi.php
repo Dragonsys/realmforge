@@ -27,7 +27,8 @@ final class EmpireApi
         }
         $s = $empire->state;
         $out['empire'] = [
-            'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score, 'turns' => $empire->turns,
+            'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score,
+            'networth' => $empire->networth, 'ranking_columns' => $empire->columns, 'turns' => $empire->turns,
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
             'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,

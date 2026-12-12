@@ -60,6 +60,8 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <dt><?= e($lang->name($k, 'meter')) ?></dt><dd><?= e($lang->number(round($s->meters[$k] ?? $m['start'], 1))) ?> of <?= e($lang->number($m['max'])) ?></dd>
         <?php endforeach; ?>
         <dt>Score</dt><dd><?= e($lang->number($empire->score)) ?></dd>
+        <?php if ($empire->networth > 0): ?><dt>Net worth</dt><dd><?= e($lang->number($empire->networth)) ?></dd><?php endif; ?>
+        <?php foreach ($empire->columns as $k => $v): ?><dt><?= e($lang->name((string)$k, 'ranking')) ?></dt><dd><?= e($lang->number($v)) ?></dd><?php endforeach; ?>
     </dl>
     <?php if ($tax !== null): ?>
     <form method="post" action="/empire/tax" class="row">
