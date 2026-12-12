@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\Random;
+use RealmForge\Core\SystemRandom;
+
 /**
  * What the engine tells a ruleset when it runs one tick for one empire.
  *
@@ -12,6 +15,9 @@ namespace RealmForge\Engine;
  * - $scale: the share of a full turn this tick stands for. DailyTurns and WorldCalendar ticks are 1.0; a
  *   ContinuousWithActions ruleset that ticks every 10 minutes but states its numbers per hour passes 1/6.
  * - $protected: the empire is still under new-empire protection.
+ * - $now: the time the tick stands for (Unix seconds).
+ * - $random: the engine's dice. A ruleset that rolls anything in its tick (a lucky find, a bad harvest) asks this
+ *   source, never PHP's own functions, so tests can pass a source with known numbers.
  */
 final readonly class TickContext
 {
@@ -20,5 +26,6 @@ final readonly class TickContext
         public float $scale = 1.0,
         public bool $protected = false,
         public int $now = 0,
+        public Random $random = new SystemRandom(),
     ) {}
 }

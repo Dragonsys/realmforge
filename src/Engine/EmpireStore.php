@@ -10,7 +10,7 @@ use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * Loads and saves empires: the `empires` row plus one row per owned item in empire_resources, empire_land,
- * empire_buildings, empire_units and empire_workers. Call load() with $lock inside a transaction before changing an
+ * empire_buildings, empire_units and empire_workers, and one per meter in empire_meters. Call load() with $lock inside a transaction before changing an
  * empire, so two requests at once cannot both spend the same turns or gold.
  */
 final class EmpireStore
@@ -86,13 +86,13 @@ final class EmpireStore
         ?int $tickedAt = null, ?int $worldDay = null): Empire
     {
         $this->db->execute(
-            'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, score, extra, created_at,
-                                  ticked_at, world_day)
-             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :score, :extra, :now, :ticked, :day)',
+            'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, extra,
+                                  created_at, ticked_at, world_day)
+             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :extra, :now, :ticked, :day)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
-                'turns' => $turns, 'score' => $score, 'extra' => self::json($state->extra), 'now' => $now,
-                'ticked' => $tickedAt, 'day' => $worldDay]
+                'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
+                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
             createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay);
@@ -105,20 +105,31 @@ final class EmpireStore
         $s = $e->state;
         $this->db->execute(
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
-                    turns_used = :used, score = :score, market_turn = :market_turn, market_bought = :market_bought,
+                    turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
-                'turns' => $e->turns, 'used' => $e->turnsUsed, 'score' => $e->score, 'market_turn' => $e->marketTurn,
+                'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
 
-    /** Replace the empire's item rows with the state's non-zero amounts. */
+    /** The empire's +turns bonus as a whole number of turns a day (0 without a ruleset). */
+    private function turnBonus(EmpireState $s): int
+    {
+        return $this->ruleset === null ? 0 : (int)round($this->ruleset->bonus($s, '+turns'));
+    }
+
+    /** Replace the empire's item rows with the state's non-zero amounts, and its meters. */
     private function saveItems(int $empireId, EmpireState $s): void
     {
+        $this->db->execute('DELETE FROM empire_meters WHERE empire_id = :id', ['id' => $empireId]);
+        foreach ($s->meters as $key => $value) {
+            $this->db->execute('INSERT INTO empire_meters (empire_id, item_key, amount) VALUES (:id, :item, :amount)',
+                ['id' => $empireId, 'item' => (string)$key, 'amount' => (float)$value]);
+        }
         foreach (self::TABLES as $field => $table) {
             $this->db->execute("DELETE FROM $table WHERE empire_id = :id", ['id' => $empireId]);
             foreach ($s->$field as $key => $amount) {
@@ -134,7 +145,7 @@ final class EmpireStore
 
     /**
      * The empire's timed effects that have not expired and the modifiers of its active treaties (with a ruleset),
-     * multiplied together per modifier.
+     * multiplied together per modifier; bonuses (`+` names) added together.
      * @return array<string,float>
      */
     private function effects(int $empireId): array
@@ -144,7 +155,7 @@ final class EmpireStore
             'SELECT modifier, value FROM empire_effects WHERE empire_id = :id AND expires_at > :now ORDER BY effect_id',
             ['id' => $empireId, 'now' => ($this->clock ?? new Clock())->now()]
         ) as $r) {
-            $out[(string)$r['modifier']] = ($out[(string)$r['modifier']] ?? 1.0) * (float)$r['value'];
+            self::combine($out, (string)$r['modifier'], (float)$r['value']);
         }
         $treaties = array_filter($this->ruleset?->treaties() ?? [], static fn(array $t): bool => ($t['modifiers'] ?? []) !== []);
         if ($treaties !== []) {
@@ -153,11 +164,17 @@ final class EmpireStore
                 ['id' => $empireId, 'id2' => $empireId]
             ) as $r) {
                 foreach ($treaties[$r['treaty_type']]['modifiers'] ?? [] as $name => $value) {
-                    $out[(string)$name] = ($out[(string)$name] ?? 1.0) * (float)$value;
+                    self::combine($out, (string)$name, (float)$value);
                 }
             }
         }
         return $out;
+    }
+
+    /** Fold one effect into the totals: a bonus adds, a modifier multiplies. @param array<string,float> $out */
+    public static function combine(array &$out, string $name, float $value): void
+    {
+        $out[$name] = str_starts_with($name, '+') ? ($out[$name] ?? 0.0) + $value : ($out[$name] ?? 1.0) * $value;
     }
 
     /** @param array<string,mixed> $row */
@@ -170,6 +187,10 @@ final class EmpireStore
             foreach ($this->db->fetchAll("SELECT item_key, amount FROM $table WHERE empire_id = :id ORDER BY item_key", ['id' => $id]) as $r) {
                 $items[$field][(string)$r['item_key']] = (int)$r['amount'];
             }
+        }
+        $meters = [];
+        foreach ($this->db->fetchAll('SELECT item_key, amount FROM empire_meters WHERE empire_id = :id ORDER BY item_key', ['id' => $id]) as $r) {
+            $meters[(string)$r['item_key']] = (float)$r['amount'];
         }
         $extra = json_decode((string)$row['extra'], true);
         $state = new EmpireState(
@@ -184,6 +205,7 @@ final class EmpireStore
             taxRate: (int)$row['tax_rate'],
             extra: is_array($extra) ? $extra : [],
             effects: $this->effects($id),
+            meters: $meters,
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,

@@ -9,6 +9,8 @@ use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\Random;
+use RealmForge\Core\SystemRandom;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
@@ -45,7 +47,14 @@ final class TurnService
         private Protection $protection,
         private Clock $clock,
         private ?Hooks $hooks = null,
+        public readonly Random $random = new SystemRandom(),
     ) {}
+
+    /** The context for one tick of this empire, with the engine's dice. */
+    public function context(?string $action, float $scale, Empire $e, int $now): TickContext
+    {
+        return new TickContext($action, $scale, $this->protection->active($e), $now, $this->random);
+    }
 
     /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */
     public function accrualMinutes(): int
@@ -100,10 +109,72 @@ final class TurnService
     }
 
     /**
-     * Spend turns: run the action $times, one tick each, all in one transaction.
+     * Inside the empire's change, before the tick of one use of a focus action: pay its resource `cost`.
+     * @throws GameError not_enough
+     */
+    public function payAction(Empire $e, ?string $action): void
+    {
+        $cost = $action === null ? [] : ($this->ruleset->actions()[$action]['cost'] ?? []);
+        if ($cost !== []) {
+            $e->state = Costs::pay($e->state, Costs::times($cost, 1));
+        }
+    }
+
+    /** True when the empire can pay one use of the action's resource cost. */
+    public function canPayAction(Empire $e, ?string $action): bool
+    {
+        try {
+            Costs::pay($e->state, Costs::times($action === null ? [] : ($this->ruleset->actions()[$action]['cost'] ?? []), 1));
+            return true;
+        } catch (GameError) {
+            return false;
+        }
+    }
+
+    /**
+     * Inside the empire's change, after the tick of one use of a focus action: its timed `effects`, stored like an
+     * op's (source "action:<key>") from $now, and folded into the state at once so the next tick sees them.
+     */
+    public function actionEffects(Empire $e, ?string $action, int $now): void
+    {
+        $effects = $e->state->effects;
+        foreach ($action === null ? [] : ($this->ruleset->actions()[$action]['effects'] ?? []) as $fx) {
+            $this->db->execute(
+                'INSERT INTO empire_effects (empire_id, modifier, value, source, expires_at) VALUES (:e, :m, :v, :s, :until)',
+                ['e' => $e->id, 'm' => (string)$fx['modifier'], 'v' => (float)$fx['value'], 's' => "action:$action",
+                    'until' => $now + (int)$fx['minutes'] * 60]
+            );
+            EmpireStore::combine($effects, (string)$fx['modifier'], (float)$fx['value']);
+        }
+        $e->state = $e->state->with(['effects' => $effects]);
+    }
+
+    /**
+     * Once a day: every empire with a +turns bonus in an active round of this ruleset gains that many turns (or loses
+     * them, below 0), kept from 0 to the cap. The bonus is the one saved at the empire's last change.
+     * @return int empires changed
+     */
+    public function dailyBonus(): int
+    {
+        if (!$this->accrues()) {
+            return 0;
+        }
+        $now = $this->clock->now();
+        return $this->db->execute(
+            "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
+             SET e.turns = LEAST(:max, GREATEST(0, e.turns + e.turn_bonus))
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
+               AND e.turn_bonus <> 0",
+            ['max' => $this->maxTurns(), 'ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now]
+        );
+    }
+
+    /**
+     * Spend turns: run the action $times, one tick each, all in one transaction. Each use pays the action's
+     * resource cost first and sets its timed effects after.
      *
      * @return list<array{event:string, params:array<string,int|float|string>}> the ticks' events, added up
-     * @throws GameError not_daily, unknown, bad_count, no_turns
+     * @throws GameError not_daily, unknown, bad_count, no_turns, not_enough
      */
     public function spend(int $empireId, ?string $action, int $times): array
     {
@@ -124,8 +195,10 @@ final class TurnService
             }
             $now = $this->clock->now();
             for ($i = 0; $i < $times; $i++) {
-                $report = $this->ruleset->tick($e->state, new TickContext($action, 1.0, $this->protection->active($e), $now));
+                $this->payAction($e, $action);
+                $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
                 $e->state = $report->state;
+                $this->actionEffects($e, $action, $now);
                 $e->turns -= $cost;
                 $e->turnsUsed += $cost;
                 foreach ($report->events() as $event) {
@@ -162,7 +235,7 @@ final class TurnService
         if ($model === TurnModel::DailyTurns) {
             $events = [];
             for ($i = 0; $i < $cost; $i++) {
-                $report = $this->ruleset->tick($e->state, new TickContext(null, 1.0, $this->protection->active($e), $now));
+                $report = $this->ruleset->tick($e->state, $this->context(null, 1.0, $e, $now));
                 $e->state = $report->state;
                 array_push($events, ...$report->events());
             }
@@ -207,7 +280,7 @@ final class TurnService
                     $events = [];
                     for ($i = 0; $i < $ticks; $i++) {
                         $e->tickedAt = (int)$e->tickedAt + $seconds;
-                        $report = $this->ruleset->tick($e->state, new TickContext(null, $scale, $this->protection->active($e), $e->tickedAt));
+                        $report = $this->ruleset->tick($e->state, $this->context(null, $scale, $e, (int)$e->tickedAt));
                         $e->state = $report->state;
                         array_push($events, ...$report->events());
                     }
@@ -239,7 +312,7 @@ final class TurnService
 
     /**
      * Add up events that differ only in their numbers: three 'produced food' events become one with the amounts
-     * summed. Unrest moves keep only the last level reached.
+     * summed. Unrest moves keep only the last level reached, and meter moves their last value.
      *
      * @param list<array{event:string, params:array<string,int|float|string>}> $events
      * @return list<array{event:string, params:array<string,int|float|string>}>
@@ -261,7 +334,7 @@ final class TurnService
             $params = $totals[$id] ?? [];
             foreach ($e['params'] as $k => $v) {
                 $before = $params[$k] ?? 0;
-                $params[$k] = is_string($v) || $k === 'capacity' || !isset($totals[$id]) || is_string($before) ? $v : $before + $v;
+                $params[$k] = is_string($v) || $k === 'capacity' || $k === 'value' || !isset($totals[$id]) || is_string($before) ? $v : $before + $v;
             }
             $totals[$id] = $params;
         }

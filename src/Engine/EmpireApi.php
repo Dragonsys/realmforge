@@ -30,7 +30,7 @@ final class EmpireApi
             'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score, 'turns' => $empire->turns,
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
-            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers,
+            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
         ];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
@@ -70,6 +70,8 @@ final class EmpireApi
                 $id($g->military->release($e($u)->id, self::text($p, 'unit'), self::int($p, 'count')))],
             'buy_land' => ['params' => ['land_type', 'acres'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->land->buy($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
+            'release_land' => ['params' => ['land_type', 'acres'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->land->release($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
             'tax' => ['params' => ['rate'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->setTaxRate($e($u)->id, self::int($p, 'rate')))],
             'send_order' => ['params' => ['order', 'units'], 'run' => static fn(int $u, array $p): array =>

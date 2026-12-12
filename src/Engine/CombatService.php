@@ -163,8 +163,9 @@ final class CombatService
                 'share' => (int)round($combat['min_score_ratio'] * 100)]);
         }
         $since = $this->clock->now() - $this->window();
-        if ($combat['max_attacks'] !== null && $this->count('attacker_id', $a->id, $since) >= $combat['max_attacks']) {
-            throw new GameError('attack_limit', ['max' => $combat['max_attacks']]);
+        $max = $this->maxAttacks($a);
+        if ($max !== null && $this->count('attacker_id', $a->id, $since) >= $max) {
+            throw new GameError('attack_limit', ['max' => $max]);
         }
         if ($combat['max_hits'] !== null && $this->count('defender_id', $d->id, $since) >= $combat['max_hits']) {
             throw new GameError('target_limit', ['name' => $d->name, 'max' => $combat['max_hits']]);
@@ -437,6 +438,13 @@ final class CombatService
     private function target(int $id): Empire
     {
         return $this->store->load($id) ?? throw new GameError('no_target');
+    }
+
+    /** The empire's own daily cap on attacks sent: combat.max_attacks plus its +attacks bonus (null: no cap). */
+    public function maxAttacks(Empire $a): ?int
+    {
+        $max = $this->ruleset->combat()['max_attacks'];
+        return $max === null ? null : max(0, $max + (int)round($this->ruleset->bonus($a->state, '+attacks')));
     }
 
     private function count(string $side, int $empireId, int $since): int

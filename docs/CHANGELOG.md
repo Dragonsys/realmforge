@@ -13,10 +13,33 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - [ENGINE_PLAN.md](ENGINE_PLAN.md) plans the engine releases after 0.1.0 from the add-ons' list of what the empire
   rulesets need ([#50](https://github.com/Dragonsys/realmforge/issues/50)): 0.2.0 the hooks every ruleset needs, 0.3.0
   economy, diplomacy and management, 0.4.0 pace, round shapes and module reach.
+- Engine 0.2.0 part 1, randomness, output hooks, meters and modifiers
+  ([#52](https://github.com/Dragonsys/realmforge/issues/52)):
+  - `TickContext::$random` hands the engine's dice to a ruleset's tick; tests pass a fixed source.
+  - A `landOutput()` hook: what one acre of a land type makes this tick, so a class can change land output without
+    copying the production loop.
+  - Meters (`meters`): figures such as support or morale between a lowest and a highest value, with a drift and
+    changes in hungry or unpaid ticks, stored per empire (new table `empire_meters`), shown on the empire page and in
+    the API. `unrest.meter` with `thresholds` lets a meter set the unrest level.
+  - Focus actions may cost resources (`cost`), change meters (`meters`) and set timed effects (`effects`). In
+    WorldCalendar a planned action the empire can't pay for is auto-played instead.
+  - Bonuses: a modifier named `+<key>` adds rather than multiplies, read with the new `bonus()`. The engine reads
+    `+attacks` (on `combat.max_attacks`), `+ops` (on the new `op_limits` daily cap across all ops, with exempt ops)
+    and `+turns` (extra turns handed out by the daily run).
+  - New modifiers `wage`, `decay.<resource>` and `price.<resource>`.
+  - `population` and `unrest` may be left out: the tick skips tax, food, growth and unrest, and the empire page hides
+    them.
+  - Units may be `buyable: false` and have a `max`; `military.buy: false` turns training off. Land types with
+    `release: true` may be given up for nothing (`release_land` in the API, a form on the empire page).
 
 ### Changed
 
-- The demo ruleset is version 1.0.1, for engines `^0.1 || ^0.2`.
+- The demo ruleset is version 1.1.0 and needs engine `^0.2`: it uses a meter (good cheer), a feast that costs grain
+  and silver, bonuses, the wage and decay modifiers, a cap on mages, hills that may be released and a daily cap on
+  ops. Version 1.0.1 ran on engines `^0.1 || ^0.2`.
+- `RulesetInterface` gains `landOutput()`, `bonus()`, `meters()`, `opLimits()` and `military()`; `ConfigRuleset`
+  implements them all, so a ruleset class that extends it needs no change. `population()` and `unrestLevels()` may
+  now be empty, and the tick has a ninth step, `moveMeters()`, between decay and unrest.
 
 ## [0.1.0] - 2026-12-11
 

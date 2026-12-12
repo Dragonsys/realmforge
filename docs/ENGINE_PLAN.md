@@ -52,22 +52,26 @@ actions).
 
 ### Part 1: randomness, output hooks, meters and modifiers (items 8, 22, 28)
 
-- **Random source** (8). `TickContext` carries the engine's `Random`, and so do the battle and op hooks, the actions
-  of part 2 and the daily run. Tests pass a seeded one.
+Done in [#52](https://github.com/Dragonsys/realmforge/issues/52); the notes below say where it differs from the plan.
+
+- **Random source** (8). `TickContext` carries the engine's `Random`; the battle and op hooks get it in parts 3 and 4,
+  the actions of part 2 and the daily run in part 2. Tests pass a fixed one.
 - **Output hook** (8). `landOutput(EmpireState $s, string $landType, array $produces, TickContext $c): array`, called
   by `produce()` for each land type; the default returns `$produces`. Rulesets stop copying the production loop.
-- **Meters** (8). A `meters` config section: key, start, min, max, and a drift toward a value each tick. Stored per
-  empire, shown on the status page and in the API, changed by actions, ops and battle outcomes. A meter may be named
-  as the source of the unrest level (`unrest.meter` with thresholds), and part 3's `morale()` hook may read one.
-- **Paid actions** (8). Focus actions may cost resources as well as, or instead of, turns, and may change a meter or
-  add a timed modifier (paying to lift support or morale).
+- **Meters** (8). A `meters` config section: key, start, min, max, a drift toward a value each tick, and changes in
+  a hungry or unpaid tick. Stored per empire, shown on the status page and in the API, changed by focus actions and
+  battle outcomes (ops in part 4). A meter may be named as the source of the unrest level (`unrest.meter` with
+  thresholds), and part 3's `morale()` hook may read one.
+- **Paid actions** (8). Focus actions may cost resources as well as turns, and may change a meter or add timed
+  effects (paying to lift support or morale). Actions that cost no turn are part 2's ruleset actions.
 - **Additive bonuses** (22). Alongside the multipliers, modifiers with a `+` key add: `+attacks`, `+ops`, `+turns`,
   and ruleset-named stats. `modifier()` keeps returning the product; a new `bonus()` returns the sum.
-- **New modifier names** (22): `wage`, `decay.<resource>`, `price.<resource>`, `attack.<unit>`, `defence.<unit>`,
-  `magic_defence`, `magic.<group>`, `exposure`.
-- **Daily limits per empire** (22). `combat.max_attacks` and a new `ops.max_per_day` (with exempt ops) are read
-  through each empire's `+attacks` and `+ops`; turn accrual adds each empire's `+turns`. TurnService keeps its one
-  set-based update for empires without a bonus.
+- **New modifier names** (22): `wage`, `decay.<resource>` and `price.<resource>` (`wage` and `decay` may be 0). The
+  per-unit names `attack.<unit>` and `defence.<unit>` come with part 3, and `magic_defence`, `magic.<group>` and
+  `exposure` with part 4, the parts that read them.
+- **Daily limits per empire** (22). `combat.max_attacks` and a new `op_limits` section (`per_day`, with `exempt` ops)
+  are read through each empire's `+attacks` and `+ops`. Each empire's `+turns` is saved with it and handed out by the
+  daily run, so the turn accrual stays one set-based update.
 - **Optional sections and limited units** (28). `population` and `unrest` may be left out, as `land`, `units` and
   `buildings` may: the tick skips feeding, growth, tax and unrest, and the pages hide them. Units get `buyable: false`
   and `max`; a `military.buy` switch turns off buying; land may be released for nothing (`release` on a land type).
@@ -120,6 +124,7 @@ actions).
 
 ### Part 4: ops (item 16)
 
+- **Modifier names:** `magic_defence`, `magic.<group>` and `exposure`.
 - **Hooks.** `opChance($op, $ratio, $caster, $target)` sets the chance and whether a failed caster is revealed;
   `opOutcome($op, $success, $ratio, $caster, $target)` returns new states, effects and notices, like `battleOutcome`.
 - **More built-in effects:** `population` and `workers` as targets of steal and destroy; `grant` (the caster gains);

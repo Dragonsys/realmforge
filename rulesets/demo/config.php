@@ -33,10 +33,17 @@ return [
         'base_housing' => 0,
     ],
 
+    // Good cheer: from 0 to 100, starting at 50 and settling back toward 50 by 1 a turn; a hungry turn or unpaid
+    // upkeep costs 5. A feast lifts it.
+    'meters' => [
+        'cheer' => ['start' => 50, 'toward' => 50, 'drift' => 1, 'hungry' => -5, 'unpaid' => -5],
+    ],
+
     'land' => [
         'types' => [
             'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
-            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1]],
+            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1],
+                'release' => true],
         ],
         // 100 acres for sale at the start, 48 more a day (2 an hour) up to 200; an acre costs 50 gold plus 1 for each
         // acre the buyer owns (60 acres: 110 gold); 10 acres a turn; a protected newcomer may buy 20 even when none
@@ -58,7 +65,8 @@ return [
         'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
             'modifiers' => ['growth' => 1.5]],
         'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1],
-            'modifiers' => ['attack' => 1.1]],
+            'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
+        'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
     ],
 
@@ -70,7 +78,7 @@ return [
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
             'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
         'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
-        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage'],
+        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage', 'max' => 20],
     ],
 
     'jobs' => [
@@ -81,13 +89,16 @@ return [
         'human' => ['modifiers' => []],
         'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2], 'units' => ['archer'],
             'buildings' => ['grove']],
-        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5]],
+        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5, 'wage' => 0.5]],
     ],
 
     'actions' => [
         'farm' => ['turns' => 1, 'boost' => ['production.food' => 1.5]],
         'tax' => ['turns' => 1, 'boost' => ['income' => 2]],
         'explore' => ['turns' => 1, 'explore' => 5, 'land_type' => 'plains'],
+        // a feast costs grain and silver as well as the turn: +10 cheer, and faster growth for 12 hours
+        'feast' => ['turns' => 1, 'cost' => ['food' => 100, 'gold' => 50], 'meters' => ['cheer' => 10],
+            'effects' => [['modifier' => 'growth', 'value' => 1.2, 'minutes' => 720]]],
     ],
 
     // An expedition: soldiers leave for an hour and claim half an acre of plains each; a tenth of them are lost.
@@ -132,6 +143,9 @@ return [
         'blight' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'destroy',
             'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
     ],
+
+    // at most 6 ops a day in all, scouting aside
+    'op_limits' => ['per_day' => 6, 'exempt' => ['scout']],
 
     // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
     // agents help defend

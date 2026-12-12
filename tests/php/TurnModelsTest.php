@@ -312,6 +312,29 @@ final class TurnModelsTest extends DbTestCase
         $this->assertTrue(in_array('days', $this->events($e), true));
     }
 
+    public function testAPlannedActionThatCostsTooMuchIsAPlainDay(): void
+    {
+        $c = self::days();
+        $c['actions']['feast'] = ['turns' => 1, 'cost' => ['gold' => 5000], 'boost' => ['growth' => 2]];
+        $c['actions']['tax']['cost'] = ['gold' => 10];
+        $this->play(new ConfigRuleset($c));
+        $e = $this->newEmpire();
+        $this->game->calendar->plan($e->id, 0, 0, 'feast');
+        $this->clock->advance(7200);
+        $this->game->calendar->advance();
+        $after = $this->reload($e);
+        $paid = static fn(EmpireState $s, int $gold): EmpireState => $s->with(['resources' => ['gold' => $s->resource('gold') - $gold] + $s->resources]);
+        $this->assertSameState($this->ticked($paid($e->state, 10), 1, 'tax', 1.0), $after->state,
+            'not the feast: the auto-played tax, which pays its 10 gold');
+        $this->assertTrue(in_array('plan_failed', $this->events($e), true));
+
+        $this->db()->execute("UPDATE empire_resources SET amount = 5 WHERE item_key = 'gold'");
+        $broke = $this->reload($e)->state;
+        $this->clock->advance(7200);
+        $this->game->calendar->advance();
+        $this->assertSameState($this->ticked($broke, 1, null, 1.0), $this->reload($e)->state, 'too poor to tax: a plain day');
+    }
+
     public function testAutoPlayFarmsWhileFoodIsShort(): void
     {
         $ruleset = new ConfigRuleset(self::days());

@@ -111,47 +111,56 @@ not repeat it.
 `config.php` returns an array with every game number. `Rulesets\RulesetSchema` documents and checks every section.
 While a ruleset is being written, the file may hold only `turn_model`: the installer offers it, but the server shows
 "being forged", with no game pages, until the whole game is there. The whole game adds these sections; `land`,
-`buildings` and `units` may be left out for a game without them (`cornerkings`, `seventh`):
+`buildings`, `units`, `population` and `unrest` may be left out for a game without them (`cornerkings`, `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
 | `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
-| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
-| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
+| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing`. Without it there are no people: no tax, food for people or growth, and no tax rate |
+| `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
+| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep`, `release` (true: may be given up for nothing) |
 | `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
 | `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
-| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it) |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it), `buyable` (false: never trained), `max` (the most an empire may own) |
+| `military` | Optional: `buy` (true; false: no unit is trained, units come only from production) |
 | `jobs` | Workers: `produces` and `wage` |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
-| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
+| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
-| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
+| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
 | `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
+| `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
 | `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
 | `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
 | `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
-| `unrest` | `levels`, from best to worst |
+| `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
 unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
 Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_consumption`, `attack`, `defence`,
-`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `production.<resource or unit>` and `upkeep.<resource>`.
-Those that apply (race, each building type owned, this turn's action) multiply together.
+`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `wage`, `production.<resource or unit>`,
+`upkeep.<resource>`, `decay.<resource>` and `price.<resource>` (what the empire pays on the world market). `wage` and
+`decay.<resource>` may be 0. Those that apply (race, each building type owned, this turn's action, timed effects)
+multiply together. A modifier named `+` and a key is a bonus that adds instead (`'+attacks' => 1`): the engine reads
+`+attacks`, `+ops` and `+turns` (extra turns each day), and a ruleset may name others for its own rules and read them
+with `bonus()`.
 
 `new ConfigRuleset($config)` refuses a file with problems and lists them all, each with its path (for example
 `units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
 
 The tick is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
-loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs eight steps in
-order (explore, produce, collect tax, pay upkeep, feed, grow, decay, unrest); the class comment gives each formula.
-`TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are stated.
+loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs nine steps in
+order (explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unrest); the class comment gives each
+formula. `TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are
+stated, and `TickContext::$random` is the engine's dice: a ruleset that rolls anything asks it, never PHP's own
+functions, so its tests can pass known numbers.
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
 
@@ -185,6 +194,11 @@ as a path and a message (`region_bonuses.hills.max_share must be a number above 
 `InvalidRulesetException` with the list, so the installer and the Ruleset page show them like the engine's. Pick
 section names the engine is unlikely to use (prefix them with the key if in doubt): a later engine version that adds
 a section of the same name will check it by its own rules.
+
+Land whose output depends on more than its acres overrides `landOutput($state, $landType, $produces, $context)`,
+which returns what one acre of the type makes this tick (by default its `produces`): coast that yields more while
+support is high, or a river whose harvest swings with the dice. The engine multiplies it by the acres and the
+production modifiers, so the class never copies the production loop.
 
 Attacks that an attack type's settings cannot describe use two battle hooks:
 

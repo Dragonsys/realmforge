@@ -3,7 +3,8 @@
  * The empire page: its state and a form for every action.
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
- * @var array $buildable @var array $trainable @var array $turnCosts @var int $maxAtOnce @var ?array $market
+ * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
+ * @var ?array $market
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
@@ -15,7 +16,8 @@ $cost = static function (array $price) use ($lang): string {
     }
     return $parts === [] ? 'free' : implode(', ', $parts);
 };
-$tax = $rules->population()['tax_rate'];
+$tax = $rules->population()['tax_rate'] ?? null;
+$meters = $rules->meters();
 ?>
 <h1><?= e($empire->name) ?></h1>
 
@@ -34,17 +36,22 @@ $tax = $rules->population()['tax_rate'];
         <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)</dd>
         <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?></dd>
         <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
-        <dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd>
+        <?php if ($tax !== null): ?><dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd><?php endif; ?>
         <dt>Land</dt><dd><?= e($lang->number($s->totalLand())) ?> acres</dd>
-        <dt>Mood</dt><dd><?= e($lang->name($s->unrest, 'level')) ?></dd>
+        <?php if ($rules->unrestLevels() !== []): ?><dt>Mood</dt><dd><?= e($lang->name($s->unrest, 'level')) ?></dd><?php endif; ?>
+        <?php foreach ($meters as $k => $m): ?>
+            <dt><?= e($lang->name($k, 'meter')) ?></dt><dd><?= e($lang->number(round($s->meters[$k] ?? $m['start'], 1))) ?> of <?= e($lang->number($m['max'])) ?></dd>
+        <?php endforeach; ?>
         <dt>Score</dt><dd><?= e($lang->number($empire->score)) ?></dd>
     </dl>
+    <?php if ($tax !== null): ?>
     <form method="post" action="/empire/tax" class="row">
         <?= $csrf->field() ?>
         <label for="rate">Tax rate (<?= e($tax['min']) ?>-<?= e($tax['max']) ?>%)</label>
         <input id="rate" name="rate" type="number" min="<?= e($tax['min']) ?>" max="<?= e($tax['max']) ?>" value="<?= e($s->taxRate) ?>">
         <button type="submit" class="small">Set</button>
     </form>
+    <?php endif; ?>
 </section>
 
 <section class="card">
@@ -80,7 +87,8 @@ $tax = $rules->population()['tax_rate'];
         <select id="action" name="action">
             <option value="">No focus (1 turn)</option>
             <?php foreach ($turnCosts as $a => $turns): ?>
-                <option value="<?= e($a) ?>"><?= e($lang->name($a, 'action')) ?> (<?= e($turns) ?> turn<?= $turns === 1 ? '' : 's' ?>)</option>
+                <?php $price = $rules->actions()[$a]['cost'] ?? []; ?>
+                <option value="<?= e($a) ?>"><?= e($lang->name($a, 'action')) ?> (<?= e($turns) ?> turn<?= $turns === 1 ? '' : 's' ?><?= $price === [] ? '' : ', ' . e($cost($price)) ?>)</option>
             <?php endforeach; ?>
         </select>
         <label for="times">Times</label>
@@ -116,6 +124,20 @@ $tax = $rules->population()['tax_rate'];
             <label for="acres">Acres</label>
             <input id="acres" name="acres" type="number" min="1" value="1">
             <button type="submit" class="small">Buy</button>
+        </form>
+    <?php endif; ?>
+    <?php if ($releasable !== []): ?>
+        <h3>Release land</h3>
+        <form method="post" action="/empire/act/release_land" class="row">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="back" value="/empire">
+            <label for="release_type">Type</label>
+            <select id="release_type" name="land_type">
+                <?php foreach ($releasable as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'land_type')) ?></option><?php endforeach; ?>
+            </select>
+            <label for="release_acres">Acres</label>
+            <input id="release_acres" name="acres" type="number" min="1" value="1">
+            <button type="submit" class="small secondary">Release for nothing</button>
         </form>
     <?php endif; ?>
 </section>

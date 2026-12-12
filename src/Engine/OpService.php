@@ -219,8 +219,9 @@ final class OpService
     }
 
     /**
-     * The caster's side: agents on hand, the daily cap, and the cost (paid here).
-     * @throws GameError too_few, op_limit, not_enough
+     * The caster's side: agents on hand, the op's daily cap and the cap on all ops (op_limits), and the cost (paid
+     * here).
+     * @throws GameError too_few, op_limit, ops_limit, not_enough
      */
     private function prepare(Empire $c, string $op): void
     {
@@ -236,6 +237,20 @@ final class OpService
         if (isset($def['daily']) && $used >= $def['daily']) {
             throw new GameError('op_limit', ['op' => $op, 'max' => $def['daily']]);
         }
+        $max = $this->maxOps($c);
+        $exempt = $this->ruleset->opLimits()['exempt'] ?? [];
+        if ($max !== null && !in_array($op, $exempt, true)) {
+            $all = 0;
+            foreach ($this->db->fetchAll(
+                'SELECT op_key, COUNT(*) AS n FROM spy_ops WHERE caster_id = :c AND cast_at > :since GROUP BY op_key',
+                ['c' => $c->id, 'since' => $this->clock->now() - $this->window()]
+            ) as $row) {
+                $all += in_array((string)$row['op_key'], $exempt, true) ? 0 : (int)$row['n'];
+            }
+            if ($all >= $max) {
+                throw new GameError('ops_limit', ['max' => $max]);
+            }
+        }
         $factor = (float)($def['repeat_cost'] ?? 1) ** $used;
         $resources = $c->state->resources;
         foreach ($def['cost'] ?? [] as $resource => $amount) {
@@ -247,6 +262,13 @@ final class OpService
             $resources[$resource] = $have - $need;
         }
         $c->state = $c->state->with(['resources' => $resources]);
+    }
+
+    /** The empire's own daily cap on ops across all of them: op_limits.per_day plus its +ops bonus (null: none). */
+    public function maxOps(Empire $c): ?int
+    {
+        $limits = $this->ruleset->opLimits();
+        return $limits === null ? null : max(0, $limits['per_day'] + (int)round($this->ruleset->bonus($c->state, '+ops')));
     }
 
     private function window(): int
