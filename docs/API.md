@@ -70,7 +70,8 @@ on.
 | `release_land` | `land_type`, `acres` | Give up land of a type that may be released, for nothing |
 | `tax` | `rate` | Set the tax rate |
 | `send_order` | `order`, `units` | Send units on an order |
-| `attack` | `target` (an empire id), `type`, `units` | Attack; answers the `battle` report, or null while the army is on its way |
+| `attack` | `target` (an empire id), `type`, `units` (none for an attack type without a battle) | Attack; answers the `battle` report, or null while the army is on its way |
+| `leave_protection` | none | Give up the empire's new-empire protection early, where the game allows it |
 | `cast` | `op`, `target` (when the op has one) | Cast a spell or run a covert op |
 | `act` | `action`, and as the action reads them: `target`, `item`, `amount` | One of the ruleset's own actions; answers its `result`, or `{"queued": true, "due_at": ...}` for one that waits (`due_at` null: the nightly run) |
 | `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target` | Plan or cancel a calendar day's action |

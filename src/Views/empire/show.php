@@ -41,7 +41,14 @@ $meters = $rules->meters();
     <h2>Overview</h2>
     <dl class="facts">
         <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)</dd>
-        <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?></dd>
+        <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?>
+            <?php if ($protected > 0 && $rules->combat()['leave_protection']): ?>
+                <form method="post" action="/empire/act/leave_protection" class="inline">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="back" value="/empire">
+                    <button type="submit" class="small secondary">Leave protection now</button>
+                </form>
+            <?php endif; ?></dd>
         <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
         <?php if ($tax !== null): ?><dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd><?php endif; ?>
         <dt>Land</dt><dd><?= e($lang->number($s->totalLand())) ?> acres</dd>

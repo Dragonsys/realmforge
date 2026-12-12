@@ -21,6 +21,7 @@ return [
     'name.barracks' => 'Muster hall',
     'name.grove' => 'Elder grove',
     'name.granary' => 'Granary',
+    'name.watchtower' => 'Watchtower',
     // units and jobs
     'name.soldier' => 'Spearman',
     'name.archer' => 'Longbow',
@@ -40,6 +41,7 @@ return [
     // attacks, covert ops and spells
     'name.raid' => 'Raid',
     'name.volley' => 'Arrow storm',
+    'name.fire_arrows' => 'Fire arrows',
     'name.scout' => 'Scout',
     'name.pilfer' => 'Pilfer',
     'name.bless' => 'Harvest blessing',

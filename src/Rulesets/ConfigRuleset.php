@@ -7,6 +7,7 @@ namespace RealmForge\Rulesets;
 use RealmForge\Core\Random;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
+use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
@@ -171,6 +172,11 @@ class ConfigRuleset implements RulesetInterface
             'repeat_gain' => (float)($c['repeat_gain'] ?? 1.0),
             'min_score_ratio' => (float)($c['min_score_ratio'] ?? 0.0),
             'morale' => array_combine($levels, array_map('floatval', $morale)),
+            'retreat' => isset($c['retreat']) ? (float)$c['retreat'] : null,
+            'fronts' => array_values(array_map(static fn(array $f): array => ['attackers' => $f['attackers'] ?? 'all',
+                'defenders' => $f['defenders'] ?? 'all'], $c['fronts'] ?? [])),
+            'win' => (string)($c['win'] ?? 'most'),
+            'leave_protection' => (bool)($c['leave_protection'] ?? false),
         ];
     }
 
@@ -401,6 +407,32 @@ class ConfigRuleset implements RulesetInterface
         return $power;
     }
 
+    /** An ordinary defence's power is left as the battle worked it out. */
+    public function defencePower(string $type, float $power, EmpireState $attacker, EmpireState $defender, array $units): float
+    {
+        return $power;
+    }
+
+    public function battleMorale(EmpireState $state): float
+    {
+        return $this->combat()['morale'][$state->unrest] ?? 1.0;
+    }
+
+    public function fight(string $type, EmpireState $attacker, array $sent, EmpireState $defender, Random $random): array
+    {
+        return (new Battle($this, $random))->fight($attacker, $sent, $defender, $type);
+    }
+
+    public function extraDefenders(string $type, EmpireState $defender): array
+    {
+        return [];
+    }
+
+    public function settleExtraDefenders(string $type, EmpireState $defender, array $extra, array $survivors): EmpireState
+    {
+        return $defender;
+    }
+
     /**
      * A won attack takes the attack type's `takes`, `share` of it: people and resources move to the attacker, each
      * land type's acres too, and buildings are destroyed. A lost attack does nothing more.
@@ -452,8 +484,10 @@ class ConfigRuleset implements RulesetInterface
             $m *= $this->races()[$state->race]['modifiers'][$name] ?? 1.0;
         }
         foreach ($this->buildings() as $k => $b) {
-            if (($state->buildings[$k] ?? 0) > 0) {
-                $m *= $b['modifiers'][$name] ?? 1.0;
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned > 0 && isset($b['modifiers'][$name])) {
+                // per_building: each one owned adds the modifier's share again (1.05 x 3 owned = 1.15)
+                $m *= ($b['per_building'] ?? false) ? 1 + ($b['modifiers'][$name] - 1) * $owned : $b['modifiers'][$name];
             }
         }
         if ($action !== null) {
@@ -470,8 +504,9 @@ class ConfigRuleset implements RulesetInterface
             $b += $this->races()[$state->race]['modifiers'][$name] ?? 0.0;
         }
         foreach ($this->buildings() as $k => $def) {
-            if (($state->buildings[$k] ?? 0) > 0) {
-                $b += $def['modifiers'][$name] ?? 0.0;
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned > 0) {
+                $b += ($def['modifiers'][$name] ?? 0.0) * (($def['per_building'] ?? false) ? $owned : 1);
             }
         }
         if ($action !== null) {

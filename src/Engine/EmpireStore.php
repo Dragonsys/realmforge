@@ -118,13 +118,13 @@ final class EmpireStore
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
-                    nightly_at = :nightly
+                    nightly_at = :nightly, protection_ended_at = :unprotected
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
-                'nightly' => $e->nightlyAt, 'id' => $e->id]
+                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
@@ -233,6 +233,7 @@ final class EmpireStore
             tickedAt: $row['ticked_at'] === null ? null : (int)$row['ticked_at'],
             worldDay: $row['world_day'] === null ? null : (int)$row['world_day'],
             nightlyAt: $row['nightly_at'] === null ? null : (int)$row['nightly_at'],
+            protectionEndedAt: $row['protection_ended_at'] === null ? null : (int)$row['protection_ended_at'],
         );
     }
 

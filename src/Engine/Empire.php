@@ -31,5 +31,7 @@ final class Empire
         public ?int $worldDay = null,
         /** Rulesets with a nightly run: it has been applied up to this time */
         public ?int $nightlyAt = null,
+        /** When the empire gave up its new-empire protection early (combat.leave_protection), or null */
+        public ?int $protectionEndedAt = null,
     ) {}
 }

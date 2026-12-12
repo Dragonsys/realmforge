@@ -46,6 +46,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     and runs `nightly()`. What it reports is kept (new table `empire_reports`, column `empires.nightly_at`) and shown
     once, under "Since your last visit".
   - A ruleset class may implement `RulesetPages` for pages under `/r/<key>/` and timed tasks named `<key>_<name>`.
+- Engine 0.2.0 part 3: battles and attack types ([#56](https://github.com/Dragonsys/realmforge/issues/56)):
+  - New battle hooks: `defencePower()` (with the units fighting), `battleMorale()`, `extraDefenders()` and
+    `settleExtraDefenders()` (a draft), and `fight()`, which can replace the battle. The engine checks the shape of
+    what `fight()` returns.
+  - Modifiers `attack.<unit>`, `defence.<unit>` and `against.<attack type>`; a building with `per_building` counts
+    each one owned.
+  - Unit settings for battle: `loss_weight` and `hits` (units only some foes can hurt), `escort` (one escort unit per
+    so many sent) and `first_strike` rounds.
+  - `combat.fronts` (battles between groups of units, won on `most` or `all` fronts) and `retreat` (fight until a
+    side has lost a share), on `combat` or an attack type.
+  - Attack-type options: `battle: false` (no units and no battle; `battleOutcome()` gets a dice `roll`), `cost`,
+    `consumes`, `daily`, `allies: false`, `counts: false` and `in_protection: true`.
+  - `combat.leave_protection`: an empire may give up its protection early (a button on the empire page, the API
+    action `leave_protection`, new column `empires.protection_ended_at`).
 
 ### Changed
 
@@ -59,7 +73,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   $empires, Random $random)`, which sees every empire's state (#54). A class that overrode `dailyReset()` renames it
   to `daily()` and reads each score from `$empires[$id]['score']`. `RulesetInterface` also gains `rulesetActions()`,
   `perform()`, `nightlyHour()` and `nightly()`; `ConfigRuleset` implements them all.
-- The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run.
+- The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run. Version 1.3.0
+  adds watchtowers, fire arrows that burn buildings without a battle, and leaving protection early.
+- `RulesetInterface` gains `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and
+  `settleExtraDefenders()`; `ConfigRuleset` implements them all. `Engine\Battle` fights with them, and an ordinary
+  battle comes out as before.
 - The daily task runs each change in its own transaction.
 
 ## [0.1.0] - 2026-12-11

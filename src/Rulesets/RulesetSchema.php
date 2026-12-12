@@ -27,10 +27,14 @@ final class RulesetSchema
         'build_cost', 'unit_cost', 'explore', 'wage'];
 
     /**
-     * Prefixed modifiers: production.<resource or unit>, upkeep.<resource>, decay.<resource> (its decay rate) and
-     * price.<resource> (what the empire pays for it on the world market).
+     * Prefixed modifiers: production.<resource or unit>, upkeep.<resource>, decay.<resource> (its decay rate),
+     * price.<resource> (what the empire pays for it on the world market), attack.<unit> and defence.<unit> (one unit's
+     * strength) and against.<attack type> (the defence against that attack type).
      */
-    public const MODIFIER_PREFIXES = ['production', 'upkeep', 'decay', 'price'];
+    public const MODIFIER_PREFIXES = ['production', 'upkeep', 'decay', 'price', 'attack', 'defence', 'against'];
+
+    /** How a battle on fronts is won: most fronts, or all of them. */
+    public const FRONT_WINS = ['most', 'all'];
 
     /** Modifiers that may be 0 (no wages, no decay); every other multiplier must be above 0. */
     public const MAY_BE_ZERO = ['wage', 'decay'];
@@ -56,6 +60,12 @@ final class RulesetSchema
 
     /** @var list<string> */
     private array $errors = [];
+
+    /** @var list<string> unit keys, for attack.<unit> and defence.<unit> */
+    private array $unitKeys = [];
+
+    /** @var list<string> attack type keys, for against.<type> */
+    private array $attackTypeKeys = [];
 
     /** @return list<string> problems with the identity part, which every ruleset file must have */
     public function identity(array $c): array
@@ -95,6 +105,8 @@ final class RulesetSchema
         $raceKeys = array_keys($races);
         $landKeys = array_keys($landTypes);
         $producible = array_merge($resKeys, $unitKeys);
+        $this->unitKeys = array_map('strval', $unitKeys);
+        $this->attackTypeKeys = array_map('strval', array_keys(is_array($c['attack_types'] ?? null) ? $c['attack_types'] : []));
 
         $this->checkResources($resources);
         // population and unrest may be left out: a ruleset such as cornerkings has no people and no unrest
@@ -129,6 +141,7 @@ final class RulesetSchema
             $this->int($b, 'max', $p, 1, false);
             $this->amounts($b['produces'] ?? [], "$p.produces", $producible);
             $this->amounts($b['upkeep'] ?? [], "$p.upkeep", $resKeys);
+            $this->bool($b, 'per_building', $p);
         }
 
         foreach ($units as $k => $u) {
@@ -147,6 +160,16 @@ final class RulesetSchema
             }
             $this->keyList($u['races'] ?? [], "$p.races", $raceKeys);
             $this->multipliers($u['vs'] ?? [], "$p.vs", $unitKeys);
+            $this->number($u, 'loss_weight', $p, 0, null, false);
+            $this->keyList($u['hits'] ?? [], "$p.hits", $unitKeys);
+            $this->int($u, 'first_strike', $p, 0, false, 10);
+            if (array_key_exists('escort', $u)) {
+                $e = $u['escort'];
+                if (!is_array($e) || !in_array($e['unit'] ?? null, $unitKeys, true) || $e['unit'] === $k
+                    || !is_int($e['per'] ?? null) || $e['per'] < 1) {
+                    $this->error("$p.escort", 'must name another unit and how many each one carries (per, at least 1)');
+                }
+            }
         }
 
         foreach ($jobs as $k => $j) {
@@ -205,8 +228,18 @@ final class RulesetSchema
 
         foreach ($this->section($c, 'attack_types', false) as $k => $a) {
             $p = "attack_types.$k";
-            $this->unitChoice($a['attackers'] ?? null, "$p.attackers", $unitKeys);
-            $this->unitChoice($a['defenders'] ?? null, "$p.defenders", $unitKeys);
+            $this->bool($a, 'battle', $p);
+            if (($a['battle'] ?? true) !== false || isset($a['attackers']) || isset($a['defenders'])) {
+                $this->unitChoice($a['attackers'] ?? null, "$p.attackers", $unitKeys);
+                $this->unitChoice($a['defenders'] ?? null, "$p.defenders", $unitKeys);
+            }
+            $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
+            $this->amounts($a['consumes'] ?? [], "$p.consumes", $producible);
+            $this->int($a, 'daily', $p, 1, false);
+            foreach (['allies', 'counts', 'in_protection'] as $flag) {
+                $this->bool($a, $flag, $p);
+            }
+            $this->number($a, 'retreat', $p, 0.01, 1, false);
             $this->number($a, 'bonus', $p, 0, null, false);
             if (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
                 $this->error("$p.takes", 'must be one of ' . implode(', ', self::ATTACK_TAKES));
@@ -568,6 +601,26 @@ final class RulesetSchema
         }
         $this->number($c, 'repeat_gain', 'combat', 0, 1, false);
         $this->number($c, 'min_score_ratio', 'combat', 0, 1, false);
+        $this->number($c, 'retreat', 'combat', 0.01, 1, false);
+        $this->bool($c, 'leave_protection', 'combat');
+        if (array_key_exists('win', $c) && !in_array($c['win'], self::FRONT_WINS, true)) {
+            $this->error('combat.win', 'must be most or all');
+        }
+        if (array_key_exists('fronts', $c)) {
+            $fronts = $c['fronts'];
+            if (!is_array($fronts) || !array_is_list($fronts) || $fronts === []) {
+                $this->error('combat.fronts', 'must be a list of fronts, each with attackers and defenders');
+            } else {
+                foreach ($fronts as $i => $front) {
+                    if (!is_array($front)) {
+                        $this->error("combat.fronts.$i", 'must list attackers and defenders');
+                        continue;
+                    }
+                    $this->unitChoice($front['attackers'] ?? null, "combat.fronts.$i.attackers", $this->unitKeys);
+                    $this->unitChoice($front['defenders'] ?? null, "combat.fronts.$i.defenders", $this->unitKeys);
+                }
+            }
+        }
         if (array_key_exists('morale', $c)) {
             $m = $c['morale'];
             if (!is_array($m) || !array_is_list($m) || count($m) !== $unrestLevels
@@ -855,6 +908,8 @@ final class RulesetSchema
         return match ($parts[0]) {
             'production' => in_array($parts[1], $producible, true),
             'upkeep', 'decay', 'price' => in_array($parts[1], $resKeys, true),
+            'attack', 'defence' => in_array($parts[1], $this->unitKeys, true),
+            'against' => in_array($parts[1], $this->attackTypeKeys, true),
             default => false,
         };
     }
