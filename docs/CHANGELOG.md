@@ -3,6 +3,8 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.3.0-dev
+
 ## [0.2.0] - 2026-12-12
 
 The hooks every empire ruleset needs, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): randomness,
