@@ -3,6 +3,12 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.3.0-dev
+
+### Changed
+
+- The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
+
 ## [0.2.0] - 2026-12-12
 
 The hooks every empire ruleset needs, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): randomness,

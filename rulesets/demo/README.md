@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.5.0 |
+| Version | 1.5.1 |
 | Family | empire |
-| Engine | RealmForge `^0.2` |
+| Engine | RealmForge `^0.2 || ^0.3` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 or later |
 
