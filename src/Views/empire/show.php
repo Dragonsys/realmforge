@@ -19,6 +19,9 @@ $cost = static function (array $price) use ($lang): string {
 };
 $tax = $rules->population()['tax_rate'] ?? null;
 $meters = $rules->meters();
+$settings = $rules->empireSettings();
+$kind = static fn(string $k): string => isset($rules->units()[$k]) ? 'unit' : 'resource';
+$settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): bool => $t['settle'] ?? true));
 ?>
 <h1><?= e($empire->name) ?></h1>
 
@@ -67,6 +70,56 @@ $meters = $rules->meters();
     </form>
     <?php endif; ?>
 </section>
+
+<?php if ($settings !== []): ?>
+<section class="card">
+    <h2>Settings</h2>
+    <?php foreach ($settings as $key => $def): $value = $rules->setting($s, $key); ?>
+        <form method="post" action="/empire/act/set_setting" class="stack">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="back" value="/empire">
+            <input type="hidden" name="setting" value="<?= e($key) ?>">
+            <h3><?= e($lang->name($key, 'setting')) ?></h3>
+            <?php if ($def['kind'] === 'shares'): ?>
+                <?php foreach ($def['targets'] as $t): ?>
+                    <label for="set-<?= e($key . '-' . $t) ?>"><?= e($lang->name((string)$t, $kind((string)$t))) ?> (%)</label>
+                    <input id="set-<?= e($key . '-' . $t) ?>" name="value[<?= e((string)$t) ?>]" type="number" min="0" max="100" value="<?= e((int)($value[$t] ?? 0)) ?>">
+                <?php endforeach; ?>
+                <p class="muted">The rest, <?= e(max(0, 100 - array_sum($value))) ?>% now, goes to <?= e($lang->name((string)$def['rest'], $kind((string)$def['rest']))) ?>.</p>
+                <button type="submit" class="small">Set</button>
+            <?php elseif ($def['kind'] === 'rate'): ?>
+                <label for="set-<?= e($key) ?>"><?= e($def['min']) ?> to <?= e($def['max']) ?></label>
+                <input id="set-<?= e($key) ?>" name="value" type="number" min="<?= e($def['min']) ?>" max="<?= e($def['max']) ?>" value="<?= e((int)$value) ?>">
+                <button type="submit" class="small">Set</button>
+            <?php elseif ($value !== null): ?>
+                <p>You chose <?= e($lang->name((string)$value, 'option')) ?>, for good.</p>
+            <?php else: ?>
+                <label for="set-<?= e($key) ?>">Choose once, for good</label>
+                <select id="set-<?= e($key) ?>" name="value" required>
+                    <?php foreach (array_keys($def['options']) as $o): ?><option value="<?= e((string)$o) ?>"><?= e($lang->name((string)$o, 'option')) ?></option><?php endforeach; ?>
+                </select>
+                <button type="submit" class="small">Choose</button>
+            <?php endif; ?>
+        </form>
+    <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($s->unsettled > 0 && $settleable !== []): ?>
+<section class="card">
+    <h2>Land to settle</h2>
+    <p><?= e($lang->number($s->unsettled)) ?> acres wait for you to give them a type.</p>
+    <form method="post" action="/empire/act/settle" class="stack">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire">
+        <?php foreach ($settleable as $t): ?>
+            <label for="settle-<?= e((string)$t) ?>"><?= e($lang->name((string)$t, 'land_type')) ?></label>
+            <input id="settle-<?= e((string)$t) ?>" name="land[<?= e((string)$t) ?>]" type="number" min="0" max="<?= e($s->unsettled) ?>" value="0">
+        <?php endforeach; ?>
+        <button type="submit">Settle</button>
+    </form>
+</section>
+<?php endif; ?>
 
 <section class="card">
     <h2>Stores</h2>

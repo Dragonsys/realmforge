@@ -74,10 +74,10 @@ interface RulesetInterface
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
      * to wait), page (the page it is offered on), and the settings ConfigRuleset::perform() reads: gives, meters,
-     * effects and news.
+     * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
      *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, gives:array<string,int|float>,
-     *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool}>
+     *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;
 
@@ -300,6 +300,26 @@ interface RulesetInterface
 
     /** True when the empire may cast the op now, beyond its group and tier (ConfigRuleset: always). */
     public function mayCast(EmpireState $state, string $op): bool;
+
+    /**
+     * The settings a player sets for the empire, with defaults filled in: key => kind (shares, rate or choice) and
+     * for shares: targets (keys of resources or units), rest (the key that gets what is left), start (target =>
+     * percent); for a rate: min, max, start; for a choice: options (option key => modifiers), made once for good.
+     * @return array<string,array<string,mixed>>
+     */
+    public function empireSettings(): array;
+
+    /**
+     * A setting's value for the empire: the player's, or the default (shares: target => percent, the rest left out;
+     * a rate; a choice: the option, or null before it is made).
+     */
+    public function setting(EmpireState $state, string $key): mixed;
+
+    /**
+     * The ruleset's own check on a new value for a setting, after the engine's (shares within 0-100%, a rate within
+     * its bounds, a known option): a language error key to refuse it, or null to allow it. ConfigRuleset allows all.
+     */
+    public function validateSetting(string $key, mixed $value, EmpireState $state): ?string;
 
     // ---------------------------------------------------------------- hooks the engine calls
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\GameError;
 use RealmForge\Core\Random;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
@@ -142,9 +143,39 @@ class ConfigRuleset implements RulesetInterface
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),
                 'news' => (bool)($a['news'] ?? false),
+                'convert' => $a['convert'] ?? null,
             ];
         }
         return $out;
+    }
+
+    public function empireSettings(): array
+    {
+        $out = [];
+        foreach ($this->config['empire_settings'] ?? [] as $k => $d) {
+            $out[(string)$k] = match ($d['kind']) {
+                'shares' => ['kind' => 'shares', 'targets' => array_values($d['targets']), 'rest' => (string)$d['rest'],
+                    'start' => array_map('intval', $d['start'] ?? [])],
+                'rate' => ['kind' => 'rate', 'min' => (int)$d['min'], 'max' => (int)$d['max'], 'start' => (int)($d['start'] ?? $d['min'])],
+                default => ['kind' => 'choice', 'options' => array_map(
+                    static fn(array $o): array => ['modifiers' => $o['modifiers'] ?? []], $d['options'])],
+            };
+        }
+        return $out;
+    }
+
+    public function setting(EmpireState $state, string $key): mixed
+    {
+        $def = $this->empireSettings()[$key] ?? throw new \InvalidArgumentException("Unknown empire setting '$key'");
+        return $state->settings[$key] ?? match ($def['kind']) {
+            'shares', 'rate' => $def['start'],
+            default => null,
+        };
+    }
+
+    public function validateSetting(string $key, mixed $value, EmpireState $state): ?string
+    {
+        return null;
     }
 
     public function attackTypes(): array
@@ -398,7 +429,12 @@ class ConfigRuleset implements RulesetInterface
             $def = $this->meters()[$m];
             $meters[$m] = round(max($def['min'], min($def['max'], ($meters[$m] ?? $def['start']) + $change * $times)), 4);
         }
-        $out = new ActionResult(Costs::receive($self->with(['meters' => $meters]), array_filter($gives)), $target);
+        $self = $self->with(['meters' => $meters]);
+        $converted = null;
+        if ($a['convert'] !== null) {
+            [$self, $converted] = $this->convert($self, $a['convert'], $params, $times);
+        }
+        $out = new ActionResult(Costs::receive($self, array_filter($gives)), $target);
         foreach ($a['effects'] as $fx) {
             $out->effect('self', (string)$fx['modifier'], (float)$fx['value'], (int)$fx['minutes']);
         }
@@ -410,8 +446,34 @@ class ConfigRuleset implements RulesetInterface
         if ($a['news']) {
             $out->post('acted_public', $words);
         }
-        $out->result = array_filter($gives);
+        $out->result = array_filter($gives) + ($converted === null ? [] : ['converted' => $converted]);
         return $out;
+    }
+
+    /**
+     * An action's `convert`: acres of the `from` land type become `to` (a type, or `item`: the type the player picked),
+     * `acres` a use or a `share` of the from land a use, times the amount.
+     * @param array<string,mixed> $c @param array<string,mixed> $params
+     * @return array{0:EmpireState, 1:array{from:string, to:string, acres:int}}
+     * @throws GameError nothing_to_convert, bad_item
+     */
+    protected function convert(EmpireState $s, array $c, array $params, int $times): array
+    {
+        $from = (string)$c['from'];
+        $to = $c['to'] === 'item' ? (string)($params['item'] ?? '') : (string)$c['to'];
+        if (!isset($this->landTypes()[$to]) || $to === $from) {
+            throw new GameError('bad_item', ['item' => $to]);
+        }
+        $have = $s->land[$from] ?? 0;
+        $want = isset($c['acres']) ? (int)$c['acres'] * $times : (int)floor($have * min(1.0, (float)$c['share'] * $times) + 1e-9);
+        $n = min($have, $want);
+        if ($n < 1) {
+            throw new GameError('nothing_to_convert', ['land_type' => $from]);
+        }
+        $land = $s->land;
+        $land[$from] = $have - $n;
+        $land[$to] = ($land[$to] ?? 0) + $n;
+        return [$s->with(['land' => $land]), ['from' => $from, 'to' => $to, 'acres' => $n]];
     }
 
     /** An ordinary attack's power is left as the battle worked it out. */
@@ -512,6 +574,12 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $out['defender'] = $defender->with([$takes => $from]);
+        if ($takes === 'land' && ($this->attackTypes()[$type]['captured'] ?? null) === 'unsettled') {
+            // captured land arrives without a type, for the attacker to settle
+            $out['attacker'] = $attacker->with(['unsettled' => $attacker->unsettled + array_sum($moved)]);
+            $out['gains'] = ['unsettled' => array_sum($moved)];
+            return $out;
+        }
         $out['attacker'] = $attacker->with([$takes => $to]);
         $out[$takes === 'buildings' ? 'destroyed' : 'gains'] = $moved;
         return $out;
@@ -534,6 +602,9 @@ class ConfigRuleset implements RulesetInterface
         if ($action !== null) {
             $m *= $this->actions()[$action]['boost'][$name] ?? 1.0;
         }
+        foreach ($this->chosen($state) as $mods) {
+            $m *= $mods[$name] ?? 1.0;
+        }
         return $m * ($state->effects[$name] ?? 1.0);
     }
 
@@ -553,7 +624,26 @@ class ConfigRuleset implements RulesetInterface
         if ($action !== null) {
             $b += $this->actions()[$action]['boost'][$name] ?? 0.0;
         }
+        foreach ($this->chosen($state) as $mods) {
+            $b += $mods[$name] ?? 0.0;
+        }
         return $b + ($state->effects[$name] ?? 0.0);
+    }
+
+    /**
+     * The modifiers of the options the empire has chosen in its choice settings.
+     * @return list<array<string,float>>
+     */
+    private function chosen(EmpireState $state): array
+    {
+        $out = [];
+        foreach ($state->settings as $key => $value) {
+            $def = $this->config['empire_settings'][$key] ?? null;
+            if ($def !== null && $def['kind'] === 'choice' && is_string($value)) {
+                $out[] = $def['options'][$value]['modifiers'] ?? [];
+            }
+        }
+        return $out;
     }
 
     // ---------------------------------------------------------------- the tick
@@ -606,12 +696,33 @@ class ConfigRuleset implements RulesetInterface
         return $produces;
     }
 
+    /**
+     * A source's output split by its `mix`, a shares setting: each target makes its `produces` amount times its share,
+     * and the setting's rest target makes its amount times what is left. Without a mix, the output as it is.
+     * @param array<string,mixed> $def @param array<string,int|float> $produces @return array<string,int|float>
+     */
+    protected function mixed(EmpireState $s, array $def, array $produces): array
+    {
+        if (!isset($def['mix'])) {
+            return $produces;
+        }
+        $shares = (array)$this->setting($s, (string)$def['mix']);
+        $rest = (string)$this->empireSettings()[$def['mix']]['rest'];
+        $shares[$rest] = max(0, 100 - array_sum($shares));
+        $out = [];
+        foreach ($produces as $target => $amount) {
+            $out[$target] = $amount * ($shares[$target] ?? 0) / 100;
+        }
+        return $out;
+    }
+
     protected function produce(EmpireState $s, TickContext $c, TickReport $r): EmpireState
     {
         $gain = [];
         foreach ($s->land as $k => $n) {
             if ($n > 0 && isset($this->landTypes()[$k])) {
-                $output = $this->landOutput($s, $k, $this->landTypes()[$k]['produces'] ?? [], $c);
+                $output = $this->mixed($s, $this->landTypes()[$k],
+                    $this->landOutput($s, $k, $this->landTypes()[$k]['produces'] ?? [], $c));
                 foreach ($output as $target => $amount) {
                     $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
                 }
@@ -623,7 +734,7 @@ class ConfigRuleset implements RulesetInterface
         ];
         foreach ($sources as [$defs, $owned]) {
             foreach ($owned as $k => $n) {
-                foreach ($defs[$k]['produces'] ?? [] as $target => $amount) {
+                foreach ($this->mixed($s, $defs[$k] ?? [], $defs[$k]['produces'] ?? []) as $target => $amount) {
                     $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
                 }
             }

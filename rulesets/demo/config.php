@@ -44,6 +44,8 @@ return [
             'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
             'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1],
                 'release' => true],
+            // marsh grows nothing and can't be settled; draining turns it into plains
+            'marsh' => ['start' => 5, 'settle' => false],
         ],
         // 100 acres for sale at the start, 48 more a day (2 an hour) up to 200; an acre costs 50 gold plus 1 for each
         // acre the buyer owns (60 acres: 110 gold); 10 acres a turn; a protected newcomer may buy 20 even when none
@@ -64,7 +66,8 @@ return [
         'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
         'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
             'modifiers' => ['growth' => 1.5]],
-        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1],
+        // a muster hall makes a soldier a turn, or 25 gold, as its drill shares say
+        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1, 'gold' => 25], 'mix' => 'drill',
             'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
         'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
@@ -107,7 +110,18 @@ return [
     // The ruleset's own actions, on the Actions page. Alms: give gold to the poor, 20 a family, for +1 cheer each.
     // An envoy: gifts to another realm for 1-2 turns and 30 gold. It arrives at the next nightly run: the sender gains
     // 5 cheer, the other realm is told who sent it, and the round hears of it.
+    // the muster halls' drill (all soldiers at first, the rest gold), and a calling chosen once, for good
+    'empire_settings' => [
+        'drill' => ['kind' => 'shares', 'targets' => ['soldier'], 'rest' => 'gold', 'start' => ['soldier' => 100]],
+        'calling' => ['kind' => 'choice', 'options' => [
+            'warlike' => ['modifiers' => ['attack' => 1.05]],
+            'pious' => ['modifiers' => ['growth' => 1.1]],
+        ]],
+    ],
+
     'ruleset_actions' => [
+        // a quarter of the marsh drained into plains a use
+        'drain' => ['turns' => 1, 'cost' => ['gold' => 40], 'convert' => ['from' => 'marsh', 'to' => 'plains', 'share' => 0.25]],
         'alms' => ['params' => ['amount'], 'max_amount' => 20, 'turns' => 0, 'cost' => ['gold' => 20], 'meters' => ['cheer' => 1]],
         'envoy' => ['params' => ['target'], 'turns' => [1, 2], 'cost' => ['gold' => 30], 'meters' => ['cheer' => 5],
             'queue' => 'nightly', 'news' => true],
@@ -132,6 +146,8 @@ return [
         'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
         'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
             'takes' => 'people', 'share' => 0.05],
+        // a march takes 5% of the land, which arrives unsettled
+        'march' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.05, 'captured' => 'unsettled'],
         // fire arrows: no battle, 100 gold and 1 turn, once a day and outside the daily caps; burns 2% of the buildings
         'fire_arrows' => ['battle' => false, 'turns' => 1, 'cost' => ['gold' => 100], 'daily' => 1, 'counts' => false,
             'takes' => 'buildings', 'share' => 0.02],
