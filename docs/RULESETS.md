@@ -133,7 +133,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection) and `retreat` (as on `combat`) |
 | `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), and `leave_protection` (true: an empire may give up its protection early) |
-| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, or treaties); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
+| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
 | `op_groups` | Optional op groups, spell books: `max` (how many an empire may learn, plus its `+books` bonus) and `groups` (group key => optionally `races`, the races that may learn it). A group is learned for good on the war page |
 | `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
@@ -145,6 +145,8 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
+| `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
+| `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
 unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
@@ -169,7 +171,7 @@ order (explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unr
 formula. `TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are
 stated, and `TickContext::$random` is the engine's dice: a ruleset that rolls anything asks it, never PHP's own
 functions, so its tests can pass known numbers. `TickContext::$world` holds the round-wide numbers (`Engine\World`:
-the number of empires, and totals per land type, unit, job and resource, people and score), and
+the number of empires, and totals per land type, unit, job and resource, people, score and net worth), and
 `TickContext::$nightly` is true in the nightly run.
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
@@ -219,6 +221,10 @@ with `{empire}` the actor's name when `named`), public news (`post()`), timed ef
 numbers the player sees. Throwing a `GameError` refuses the action and keeps nothing, the cost included.
 `ConfigRuleset::perform()` applies `gives`, `meters` and `effects`; a class calls `parent::perform()` for the actions
 it leaves alone. A queued action is paid for when it is ordered and performed when its time comes, checked again then.
+
+**Net worth and ranking columns.** `networth($state)` and `rankingColumns($state)` are worked out with
+`score($state)` each time an empire is saved; a class overrides them for worth that the weights can't express (land
+worth more near the capital, say) or columns of its own, such as a rank title's number.
 
 **Once a day and once a night.** `daily(World $world, array $empires, Random $random)` runs once a day with every
 empire's state and score. It returns news items; one that names an empire may also carry `resources` to add (or take,

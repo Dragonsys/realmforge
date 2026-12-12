@@ -12,10 +12,25 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   queue; upkeep debt, round pools, shared tax and bank pieces; raiders; uneven treaties; trade, protection and
   management costs; daily titles; and player-page improvements. It also places the engine's other new issues in 0.4.0
   or later.
+- Net worth and ranking columns, 0.3.0 part 1 ([#89](https://github.com/Dragonsys/realmforge/issues/89)):
+  - A ruleset hook `networth()`, worked out with the score whenever an empire is saved. `ConfigRuleset` reads it from
+    an optional `networth` section of weights per acre, land type, person, resource, unit, building and worker.
+  - A ruleset hook `rankingColumns()`, read by `ConfigRuleset` from an optional `ranking_columns` section, labelled by
+    lang `ranking.<key>` and saved with the empire.
+  - The rankings show net worth (once above 0) and the columns, and sort by any of them, score, land or population
+    (`/rankings?sort=`, and `?sort=` on `GET /api/v1/rankings`). The empire page and `GET /api/v1/me` show them too.
+  - `World` has `totalNetworth` and `averageNetworth()`; ruleset `daily()` gets each empire's `networth`.
+  - An op effect `reveal` with `reveals: networth` tells a rival's score and net worth; an empire report includes
+    net worth.
+  - Past rounds' final standings keep each empire's net worth.
+  - Migration `empire/0011_networth.sql`: columns `empires.networth` and `empires.ranking_columns`.
 
 ### Changed
 
 - The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
+- The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
+  and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)).
+- `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12
 

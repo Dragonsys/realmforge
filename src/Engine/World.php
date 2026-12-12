@@ -25,6 +25,7 @@ final readonly class World
         public array $resources = [],
         public int $population = 0,
         public int $totalScore = 0,
+        public int $totalNetworth = 0,
     ) {}
 
     public function totalLand(): int
@@ -40,5 +41,10 @@ final readonly class World
     public function averageScore(): float
     {
         return $this->empires === 0 ? 0.0 : $this->totalScore / $this->empires;
+    }
+
+    public function averageNetworth(): float
+    {
+        return $this->empires === 0 ? 0.0 : $this->totalNetworth / $this->empires;
     }
 }

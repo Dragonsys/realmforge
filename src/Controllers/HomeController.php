@@ -27,10 +27,12 @@ class HomeController
     public function rankings(): string
     {
         $round = $this->game?->rounds()->current();
+        $sort = (string)($_GET['sort'] ?? 'score');
         return $this->view->render('rankings', [
             'title' => 'Rankings',
             'round' => $round,
-            'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500),
+            'sort' => $sort,
+            'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
         ]);
     }
 

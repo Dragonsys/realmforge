@@ -30,7 +30,8 @@ final class WorldService
     private function snapshot(int $roundId): World
     {
         $row = $this->db->fetchOne(
-            'SELECT COUNT(*) AS n, COALESCE(SUM(population), 0) AS people, COALESCE(SUM(score), 0) AS score
+            'SELECT COUNT(*) AS n, COALESCE(SUM(population), 0) AS people, COALESCE(SUM(score), 0) AS score,
+                    COALESCE(SUM(networth), 0) AS networth
              FROM empires WHERE round_id = :r',
             ['r' => $roundId]
         ) ?? [];
@@ -53,6 +54,7 @@ final class WorldService
             resources: $totals['resources'],
             population: (int)($row['people'] ?? 0),
             totalScore: (int)($row['score'] ?? 0),
+            totalNetworth: (int)($row['networth'] ?? 0),
         );
     }
 }

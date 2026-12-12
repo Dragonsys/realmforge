@@ -325,6 +325,10 @@ final class RulesetSchema
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
         $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        $jobKeys = array_keys($jobs);
+        $this->checkNetworth($c['networth'] ?? null, $landKeys, $resKeys, $unitKeys, $buildingKeys, $jobKeys);
+        $this->checkRankingColumns($c['ranking_columns'] ?? null, ['resources' => $resKeys, 'land' => $landKeys,
+            'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'meters' => $meterKeys]);
         return $this->errors;
     }
 
@@ -444,8 +448,8 @@ final class RulesetSchema
             return;
         }
         if ($effect === 'reveal') {
-            if (!in_array($o['reveals'] ?? 'empire', ['empire', 'treaties'], true)) {
-                $this->error("$p.reveals", 'must be empire or treaties');
+            if (!in_array($o['reveals'] ?? 'empire', ['empire', 'treaties', 'networth'], true)) {
+                $this->error("$p.reveals", 'must be empire, treaties or networth');
             }
         } elseif ($effect === 'steal') {
             $what = $o['resource'] ?? null;
@@ -1043,6 +1047,52 @@ final class RulesetSchema
         $this->amounts($s['resources'] ?? [], 'score.resources', $resKeys);
         $this->amounts($s['units'] ?? [], 'score.units', $unitKeys);
         $this->amounts($s['buildings'] ?? [], 'score.buildings', $buildingKeys);
+    }
+
+    private function checkNetworth(mixed $n, array $landKeys, array $resKeys, array $unitKeys, array $buildingKeys, array $jobKeys): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n)) {
+            $this->error('networth', 'must be a list of weights');
+            return;
+        }
+        $this->number($n, 'land', 'networth', 0, null, false);
+        $this->number($n, 'population', 'networth', 0, null, false);
+        foreach (['land_types' => $landKeys, 'resources' => $resKeys, 'units' => $unitKeys, 'buildings' => $buildingKeys,
+            'workers' => $jobKeys] as $field => $keys) {
+            $this->amounts($n[$field] ?? [], "networth.$field", $keys);
+        }
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, ['land', 'population', 'land_types', 'resources', 'units', 'buildings', 'workers'], true)) {
+                $this->error("networth.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /** @param array<string,list<int|string>> $fields field => its item keys */
+    private function checkRankingColumns(mixed $cols, array $fields): void
+    {
+        if ($cols === null) {
+            return;
+        }
+        if (!is_array($cols)) {
+            $this->error('ranking_columns', 'must be a list of columns');
+            return;
+        }
+        foreach ($cols as $key => $source) {
+            $p = "ranking_columns.$key";
+            if (!is_string($key) || preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1 || in_array($key, ['rank', 'name', 'score'], true)) {
+                $this->error($p, 'needs a key of lower-case letters, digits and _, other than rank, name and score');
+            }
+            [$field, $item] = array_pad(explode('.', is_string($source) ? $source : '', 2), 2, null);
+            $ok = is_string($source) && (in_array($source, ['land', 'population', 'networth', 'units', 'buildings', 'workers'], true)
+                || ($item !== null && in_array($item, array_map('strval', $fields[$field] ?? []), true)));
+            if (!$ok) {
+                $this->error($p, 'must be land, population, networth, units, buildings, workers, or <field>.<key> for a known item');
+            }
+        }
     }
 
     // ---------------------------------------------------------------- building blocks

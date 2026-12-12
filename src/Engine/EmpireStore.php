@@ -70,43 +70,64 @@ final class EmpireStore
             $this->db->fetchAll('SELECT empire_id, name, user_id FROM empires WHERE round_id = :r ORDER BY name', ['r' => $roundId]));
     }
 
+    /** What the rankings can be sorted by besides the ruleset's ranking columns. */
+    public const SORTS = ['score', 'networth', 'land', 'population'];
+
     /**
-     * The round's empires by score, best first.
-     * @return list<array{rank:int, empire_id:int, name:string, score:int, population:int, land:int, race:?string}>
+     * The round's empires, best first: by score, or by net worth, land, population or one of the ruleset's ranking
+     * columns ($sort; an unknown one sorts by score). Ties go to the higher score, then the older empire.
+     * @return list<array{rank:int, empire_id:int, name:string, score:int, networth:int, population:int, land:int,
+     *     race:?string, columns:array<string,int|float>}>
      */
-    public function rankings(int $roundId, int $limit = 100): array
+    public function rankings(int $roundId, int $limit = 100, string $sort = 'score'): array
     {
+        $limit = max(1, min(1000, $limit));
+        $order = $sort === 'networth' ? 'e.networth DESC, e.score DESC, e.empire_id' : 'e.score DESC, e.empire_id';
+        $byColumn = !in_array($sort, ['score', 'networth'], true);
         $rows = $this->db->fetchAll(
-            'SELECT e.empire_id, e.name, e.score, e.population, e.race,
+            'SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, e.ranking_columns,
                     (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
-             FROM empires e WHERE e.round_id = :round ORDER BY e.score DESC, e.empire_id LIMIT ' . max(1, min(1000, $limit)),
+             FROM empires e WHERE e.round_id = :round ORDER BY ' . $order . ($byColumn ? '' : ' LIMIT ' . $limit),
             ['round' => $roundId]
         );
-        $out = [];
-        foreach ($rows as $i => $r) {
-            $out[] = ['rank' => $i + 1, 'empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
-                'score' => (int)$r['score'], 'population' => (int)$r['population'], 'land' => (int)$r['land'],
-                'race' => $r['race'] === null ? null : (string)$r['race']];
+        $out = array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
+            'score' => (int)$r['score'], 'networth' => (int)$r['networth'], 'population' => (int)$r['population'],
+            'land' => (int)$r['land'], 'race' => $r['race'] === null ? null : (string)$r['race'],
+            'columns' => self::columns($r['ranking_columns'])], $rows);
+        if ($byColumn) {
+            // Rows come by score, so a stable sort leaves ties by score, then the older empire.
+            $value = static fn(array $r): int|float => in_array($sort, ['land', 'population'], true) ? $r[$sort] : ($r['columns'][$sort] ?? 0);
+            if ($sort === 'land' || $sort === 'population' || array_filter($out, static fn(array $r): bool => isset($r['columns'][$sort])) !== []) {
+                usort($out, static fn(array $a, array $b): int => $value($b) <=> $value($a));
+            }
+            $out = array_slice($out, 0, $limit);
+        }
+        foreach ($out as $i => $r) {
+            $out[$i] = ['rank' => $i + 1] + $r;
         }
         return $out;
     }
 
-    /** Insert a new empire and return it with its id. */
+    /**
+     * Insert a new empire and return it with its id.
+     * @param array<string,int|float> $columns the ranking columns
+     */
     public function insert(int $roundId, int $userId, string $name, EmpireState $state, int $turns, int $score, int $now,
-        ?int $tickedAt = null, ?int $worldDay = null): Empire
+        ?int $tickedAt = null, ?int $worldDay = null, int $networth = 0, array $columns = []): Empire
     {
         $this->db->execute(
-            'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, extra,
-                                  created_at, ticked_at, world_day, nightly_at)
-             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :extra, :now, :ticked, :day,
-                     :nightly)',
+            'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, networth,
+                                  ranking_columns, extra, created_at, ticked_at, world_day, nightly_at)
+             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :extra,
+                     :now, :ticked, :day, :nightly)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
+                'networth' => $networth, 'columns' => self::numbers($columns),
                 'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
-            createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay, nightlyAt: $now);
+            createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay, nightlyAt: $now, networth: $networth, columns: $columns);
         $this->saveItems($empire->id, $state);
         return $empire;
     }
@@ -116,13 +137,15 @@ final class EmpireStore
         $s = $e->state;
         $this->db->execute(
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
-                    turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
+                    turns_used = :used, turn_bonus = :bonus, score = :score, networth = :networth,
+                    ranking_columns = :columns, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
                     nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier,
                     unsettled_land = :unsettled
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
-                'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
+                'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score,
+                'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
                 'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled, 'id' => $e->id]
@@ -265,7 +288,27 @@ final class EmpireStore
             worldDay: $row['world_day'] === null ? null : (int)$row['world_day'],
             nightlyAt: $row['nightly_at'] === null ? null : (int)$row['nightly_at'],
             protectionEndedAt: $row['protection_ended_at'] === null ? null : (int)$row['protection_ended_at'],
+            networth: (int)($row['networth'] ?? 0),
+            columns: self::columns($row['ranking_columns'] ?? null),
         );
+    }
+
+    /** @return array<string,int|float> the saved ranking columns */
+    private static function columns(mixed $json): array
+    {
+        $out = [];
+        foreach ((array)json_decode((string)($json ?? ''), true) as $k => $v) {
+            if (is_int($v) || is_float($v)) {
+                $out[(string)$k] = $v;
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string,int|float> $columns as JSON that keeps a float a float, so it loads as it was saved */
+    private static function numbers(array $columns): string
+    {
+        return (string)json_encode($columns === [] ? new \stdClass() : $columns, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     }
 
     /** @param array<string,mixed> $value */

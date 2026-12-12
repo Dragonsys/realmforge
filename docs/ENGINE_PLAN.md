@@ -207,6 +207,11 @@ engine's own issue list, so every 0.3.0 feature is easy to use from the start.
 - **Round-wide numbers.** `World` gains total and average net worth.
 - **Reports.** Spy and scout reports may include net worth (an op effect `reveal: networth`).
 
+Done in [#89](https://github.com/Dragonsys/realmforge/issues/89). Besides the plan: net worth also has a `land_types`
+weight on top of `land`; ranking columns come from a `ranking_columns` section of sources (`land`, `population`,
+`networth`, a field's total or `<field>.<key>`); the empire page shows net worth and the columns; an empire report
+includes net worth; and past rounds' final standings keep each empire's net worth.
+
 ### Part 2: workers and the building queue (items 19, 20)
 
 - **Hiring and firing.** `EmpireService::hire()` and `fire()`, a Workers section on the empire page, and the API

@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.5.1 |
+| Version | 1.6.0 |
 | Family | empire |
-| Engine | RealmForge `^0.2 || ^0.3` |
+| Engine | RealmForge `^0.3` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 or later |
 
@@ -29,10 +29,11 @@ example to copy.
 - **Actions:** alms for the poor, and envoys to other realms that arrive at the nightly run (03:00 UTC).
 - **War:** a raid takes land, an archers' volley takes people, and fire arrows burn buildings without a battle;
   watchtowers stand against raids; spies scout (even under protection), pilfer, spread
-  rumours and reckon treaties; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
+  rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
   gloom), and elves may learn both; six ops a day in all. A newcomer may give up its protection early.
 - **Diplomacy and trade:** peace treaties and pacts, a food and ore market, and trades between players.
-- **The round:** unrest, good cheer, honours, a daily prize, and a score from land, people, troops and buildings.
+- **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
+  net worth from everything a realm owns; the rankings also show each realm's muster and gold.
 
 ## State
 
@@ -41,7 +42,8 @@ RealmForge 0.2: it uses a meter, a paid focus action, bonuses, the wage and deca
 be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions, one of them queued, and a nightly
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
-halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Its numbers keep a test round short and lively; they are not balanced for a real game.
+halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
+RealmForge 0.3: it adds net worth, two ranking columns and an appraisal. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

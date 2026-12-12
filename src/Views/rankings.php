@@ -1,4 +1,4 @@
-<?php /** @var ?array $round @var array $rows @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var ?array $round @var array $rows @var string $sort @var \RealmForge\Core\Lang $lang */ ?>
 <h1>Rankings</h1>
 <?php if ($round === null): ?>
     <p class="muted">No round is running.</p>

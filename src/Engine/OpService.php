@@ -549,8 +549,11 @@ final class OpService
                     return ['treaties' => array_values(array_map(static fn(array $x): array =>
                         ['type' => $x['type'], 'with' => $x['other']], $active)), 'of' => $t->name];
                 }
+                if (($def['reveals'] ?? 'empire') === 'networth') {
+                    return ['worth' => ['name' => $t->name, 'score' => $t->score, 'networth' => $t->networth]];
+                }
                 $s = $t->state;
-                return ['report' => ['name' => $t->name, 'score' => $t->score, 'population' => $s->population,
+                return ['report' => ['name' => $t->name, 'score' => $t->score, 'networth' => $t->networth, 'population' => $s->population,
                     'resources' => $s->resources, 'land' => $s->land, 'buildings' => $s->buildings, 'units' => $s->units]];
             case 'steal':
                 $what = (string)$def['resource'];

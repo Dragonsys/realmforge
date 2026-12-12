@@ -185,6 +185,9 @@ return [
             'meters' => ['cheer' => -10], 'daily_per_target' => 1],
         'reckoning' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'reveal',
             'reveals' => 'treaties'],
+        // an appraisal tells what a rival is worth
+        'appraise' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 0.5, 'target' => 'enemy', 'effect' => 'reveal',
+            'reveals' => 'networth'],
         'cleanse' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 50], 'difficulty' => 1, 'target' => 'self',
             'effect' => 'dispel', 'group' => 'hearth'],
         'gloom' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'unrest',
@@ -242,4 +245,18 @@ return [
         'units' => ['soldier' => 2, 'archer' => 2],
         'buildings' => ['house' => 5],
     ],
+
+    // what a realm is worth: its land (marsh less), people, stores, troops, buildings and miners
+    'networth' => [
+        'land' => 20,
+        'land_types' => ['plains' => 5],
+        'population' => 1,
+        'resources' => ['gold' => 0.1, 'food' => 0.05, 'ore' => 0.2],
+        'units' => ['soldier' => 5, 'archer' => 6, 'spy' => 3, 'mage' => 10],
+        'buildings' => ['house' => 10, 'farm' => 20, 'temple' => 50, 'barracks' => 50, 'granary' => 15, 'grove' => 30,
+            'watchtower' => 25],
+        'workers' => ['miner' => 2],
+    ],
+    // the rankings also show each realm's whole muster and its gold
+    'ranking_columns' => ['muster' => 'units', 'gold' => 'resources.gold'],
 ];

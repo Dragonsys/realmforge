@@ -963,6 +963,63 @@ class ConfigRuleset implements RulesetInterface
     }
 
     /**
+     * The optional `networth` weights: per acre (`land`), plus per acre of a type (`land_types`), per person
+     * (`population`), and per resource, unit, building and worker (`resources`, `units`, `buildings`, `workers`).
+     * Without the section, net worth is 0.
+     */
+    public function networth(EmpireState $state): int
+    {
+        $w = $this->config['networth'] ?? null;
+        if (!is_array($w)) {
+            return 0;
+        }
+        $worth = $state->totalLand() * ($w['land'] ?? 0) + $state->population * ($w['population'] ?? 0);
+        foreach (['land_types' => $state->land, 'resources' => $state->resources, 'units' => $state->units,
+            'buildings' => $state->buildings, 'workers' => $state->workers] as $field => $owned) {
+            foreach ($w[$field] ?? [] as $k => $weight) {
+                $worth += ($owned[$k] ?? 0) * $weight;
+            }
+        }
+        return (int)round($worth);
+    }
+
+    /**
+     * The optional `ranking_columns`: column key => what it shows. `land`, `population`, `networth`, a whole field
+     * (`units`, `buildings`, `workers`: their total), or one item as `<field>.<key>` (`resources.gold`,
+     * `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`).
+     */
+    public function rankingColumns(EmpireState $state): array
+    {
+        $out = [];
+        foreach ($this->config['ranking_columns'] ?? [] as $key => $source) {
+            $out[(string)$key] = self::column($state, (string)$source, $this);
+        }
+        return $out;
+    }
+
+    /** One ranking column's number. */
+    private static function column(EmpireState $s, string $source, self $r): int|float
+    {
+        if ($source === 'population') {
+            return $s->population;
+        }
+        if ($source === 'networth') {
+            return $r->networth($s);
+        }
+        [$field, $item] = array_pad(explode('.', $source, 2), 2, null);
+        $owned = match ($field) {
+            'resources' => $s->resources,
+            'land' => $s->land,
+            'units' => $s->units,
+            'buildings' => $s->buildings,
+            'workers' => $s->workers,
+            'meters' => $s->meters,
+            default => [],
+        };
+        return $item === null ? array_sum($owned) : $owned[$item] ?? 0;
+    }
+
+    /**
      * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
      */
     public function daily(World $world, array $empires, Random $random): array

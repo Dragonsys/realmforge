@@ -46,7 +46,7 @@ final class ApiController
         $router->get("$base/rounds/{id}/hall-of-fame", $this->guarded(fn(string $id): array =>
             ['hall_of_fame' => $this->game->rounds()->hallOfFame(self::id($id))]));
         $router->get("$base/rankings", $this->guarded(fn(): array => ['rankings' => $this->currentRound(
-            fn(int $r): array => $this->game->rankings($r, 500))]));
+            fn(int $r): array => $this->game->rankings($r, 500, (string)($_GET['sort'] ?? 'score')))]));
         $router->get("$base/news", $this->guarded(fn(): array => ['news' => $this->currentRound(
             fn(int $r): array => $this->game->news()->feed($r, 100))]));
         $router->get("$base/actions", $this->guarded(fn(): array => ['actions' => array_map(
