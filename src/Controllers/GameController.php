@@ -153,7 +153,7 @@ class GameController
         }
         $trainable = [];
         foreach (array_keys($r->units()) as $k) {
-            $trainable[$k] = $r->mayTrain($e->state, $k);
+            $trainable[$k] = $this->game->military->buyable($k) && $r->mayTrain($e->state, $k);
         }
         return [
             'empire' => $e,
@@ -162,6 +162,7 @@ class GameController
             'buildable' => $buildable,
             'trainable' => $trainable,
             'turnCosts' => array_map(fn(string $a): int => $this->game->turns->cost($a), array_combine(array_keys($r->actions()), array_keys($r->actions()))),
+            'releasable' => array_keys(array_filter($r->landTypes(), static fn(array $t): bool => (bool)($t['release'] ?? false))),
             'maxAtOnce' => TurnService::MAX_AT_ONCE,
             'market' => $land->enabled() ? [
                 'price' => $land->price($e),

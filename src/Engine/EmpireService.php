@@ -150,10 +150,10 @@ final class EmpireService
         });
     }
 
-    /** @throws GameError bad_tax_rate */
+    /** @throws GameError no_tax, bad_tax_rate */
     public function setTaxRate(int $empireId, int $rate): Empire
     {
-        $range = $this->ruleset->population()['tax_rate'];
+        $range = $this->ruleset->population()['tax_rate'] ?? throw new GameError('no_tax');
         if ($rate < $range['min'] || $rate > $range['max']) {
             throw new GameError('bad_tax_rate', ['min' => $range['min'], 'max' => $range['max']]);
         }

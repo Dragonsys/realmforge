@@ -19,6 +19,7 @@ return [
     'event.decay' => '{amount} {resource} spoiled.',
     'event.unrest_worse' => 'Your people grow restless: they are now {level}.',
     'event.unrest_better' => 'Your people settle down: they are now {level}.',
+    'event.meter' => '{meter} changed by {change}, to {value}.',
 
     // ---------------------------------------------------------------- news (news.<event>)
     'news.founded' => 'The realm of {empire} was founded.',
@@ -97,6 +98,12 @@ return [
     'error.wrong_race' => 'Your race cannot train {unit}.',
     'error.too_few' => 'You only have {have} {unit}.',
     'error.bad_tax_rate' => 'The tax rate must be from {min}% to {max}%.',
+    'error.no_tax' => 'This game has no tax rate.',
+    'error.not_buyable' => '{unit} cannot be trained.',
+    'error.unit_max' => 'You may have at most {max} {unit}.',
+    'error.ops_limit' => 'You have used {max} ops in the last day, the most you may.',
+    'error.not_releasable' => '{land_type} cannot be released.',
+    'error.too_little_land' => 'You only have {have} acres of {land_type}.',
     'error.no_market' => 'This game has no land market.',
     'error.market_limit' => 'You may buy only {acres} more acres before your next turn.',
     'error.market_empty' => 'Only {acres} acres are for sale.',
@@ -199,6 +206,7 @@ return [
     'done.train' => 'Trained.',
     'done.release' => 'Released.',
     'done.buy_land' => 'You bought the land.',
+    'done.release_land' => 'You released the land.',
     'done.tax' => 'The tax rate is now {rate}%.',
     'error.no_units' => 'Choose how many units go on the {action}: it takes {units}.',
     'error.no_agent' => '{op} needs at least one {unit}, and you have none. Train some on the Empire page.',

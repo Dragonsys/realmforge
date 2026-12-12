@@ -69,19 +69,20 @@ final class Game implements FamilyGame, RoundHooks
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
-        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks);
+        $random ??= new SystemRandom();
+        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,
+            $random);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
             $this->news, $clock);
-        $random ??= new SystemRandom();
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
-            $this->turns, $this->protection, $this->news, $clock);
+            $this->turns, $this->news, $clock);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
@@ -191,11 +192,13 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * The daily reset for the active round: the ruleset's dailyReset() news, and the resources it gives.
+     * The daily reset for the active round: each empire's +turns bonus, the ruleset's dailyReset() news, and the
+     * resources it gives.
      * @return int news posted
      */
     public function daily(): int
     {
+        $this->turns->dailyBonus();
         $round = $this->rounds->current();
         if ($round === null) {
             return 0;

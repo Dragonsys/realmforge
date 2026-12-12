@@ -70,7 +70,7 @@ final class RulesetSchemaTest extends TestCase
     {
         $this->assertProblem('resources', function (array &$c): void { unset($c['resources']); });
         $this->assertProblem('land', function (array &$c): void { $c['land'] = 'none'; });
-        $this->assertProblem('population', function (array &$c): void { unset($c['population']); });
+        $this->assertProblem('population.start', function (array &$c): void { unset($c['population']['start']); });
         $this->assertProblem('unrest.levels', function (array &$c): void { $c['unrest']['levels'] = []; });
         $this->assertProblem('score', function (array &$c): void { unset($c['score']); });
     }

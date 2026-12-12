@@ -18,8 +18,9 @@ final readonly class EmpireState
      * @param array<string,int>   $workers   people assigned to each job (rulesets with workers)
      * @param array<string,mixed> $extra     ruleset-only state, stored as JSON
      * @param array<string,float> $effects   timed effects active now: modifier name => multiplier (all of them for one
-     *                                       name multiplied together); loaded from empire_effects, never saved with
-     *                                       the state
+     *                                       name multiplied together; for a `+` name, added together); loaded from
+     *                                       empire_effects, never saved with the state
+     * @param array<string,float> $meters    the ruleset's meters (support, morale, approval): meter key => value
      */
     public function __construct(
         public array $resources = [],
@@ -33,6 +34,7 @@ final readonly class EmpireState
         public int $taxRate = 0,
         public array $extra = [],
         public array $effects = [],
+        public array $meters = [],
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */
@@ -56,5 +58,10 @@ final readonly class EmpireState
     public function resource(string $key): int
     {
         return $this->resources[$key] ?? 0;
+    }
+
+    public function meter(string $key): float
+    {
+        return $this->meters[$key] ?? 0.0;
     }
 }

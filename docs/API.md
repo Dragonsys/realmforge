@@ -44,7 +44,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | Call | Answers |
 |------|---------|
 | `GET /api/v1` | The API version and limits; needs no token |
-| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans` and recent `news` |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans` and recent `news` |
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings` |
 | `GET /api/v1/news` | The running round's public `news` |
@@ -67,6 +67,7 @@ on.
 | `build` | `building`, `count` | Build |
 | `train`, `release` | `unit`, `count` | Train or release units |
 | `buy_land` | `land_type`, `acres` | Buy land from the land market |
+| `release_land` | `land_type`, `acres` | Give up land of a type that may be released, for nothing |
 | `tax` | `rate` | Set the tax rate |
 | `send_order` | `order`, `units` | Send units on an order |
 | `attack` | `target` (an empire id), `type`, `units` | Attack; answers the `battle` report, or null while the army is on its way |

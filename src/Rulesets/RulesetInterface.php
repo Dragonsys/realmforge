@@ -57,7 +57,11 @@ interface RulesetInterface
 
     // ---------------------------------------------------------------- what an empire can do
 
-    /** @return array<string,array<string,mixed>> focus action key => turns, boost, explore (farm, mine, explore...) */
+    /**
+     * Focus actions (farm, mine, explore...): turns, boost, explore, and what one use costs and does besides the tick:
+     * cost (resources), meters (meter key => change) and effects (timed modifiers: modifier, value, minutes).
+     * @return array<string,array<string,mixed>>
+     */
     public function actions(): array;
 
     /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
@@ -115,11 +119,39 @@ interface RulesetInterface
      */
     public function treaties(): array;
 
-    /** @return list<string> unrest levels from best to worst; an empire starts on the first */
+    /**
+     * @return list<string> unrest levels from best to worst; an empire starts on the first. Empty when the ruleset
+     *         has no unrest: the tick leaves the level alone and the pages hide it.
+     */
     public function unrestLevels(): array;
 
-    /** @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... */
+    /**
+     * @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... Empty when
+     *         the ruleset has no people: the tick collects no tax, feeds nobody and grows nothing, and the pages hide
+     *         the population and the tax rate.
+     */
     public function population(): array;
+
+    /**
+     * Meters: figures an empire holds between a lowest and a highest value (popular support, morale, approval), with
+     * defaults filled in: start, min, max, toward (null: no drift), drift (moved toward `toward` per tick), hungry
+     * and unpaid (the change in a tick when the empire goes hungry or leaves upkeep unpaid). Empty: no meters.
+     * @return array<string,array{start:float, min:float, max:float, toward:?float, drift:float, hungry:float, unpaid:float}>
+     */
+    public function meters(): array;
+
+    /**
+     * The daily cap on ops across all of them, or null for none: per_day, and the ops that do not count (exempt).
+     * Each empire's `+ops` bonus raises its own cap.
+     * @return array{per_day:int, exempt:list<string>}|null
+     */
+    public function opLimits(): ?array;
+
+    /**
+     * Military settings with defaults filled in: buy (false: units come only from production, never from training).
+     * @return array{buy:bool}
+     */
+    public function military(): array;
 
     /**
      * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
@@ -134,6 +166,12 @@ interface RulesetInterface
 
     /** The product of every modifier with this name that applies to the empire (1.0 when none). */
     public function modifier(EmpireState $state, string $name, ?string $action = null): float;
+
+    /**
+     * The sum of every additive bonus with this name (a modifier named `+attacks`, `+turns` and so on) that applies
+     * to the empire (0.0 when none). Bonuses come from the same places as modifiers.
+     */
+    public function bonus(EmpireState $state, string $name, ?string $action = null): float;
 
     /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
@@ -179,8 +217,18 @@ interface RulesetInterface
     /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
     public function newEmpireChoices(): array;
 
-    /** One tick for one empire: income, production, upkeep, food, growth, decay, unrest. */
+    /** One tick for one empire: income, production, upkeep, food, growth, decay, meters, unrest. */
     public function tick(EmpireState $state, TickContext $context): TickReport;
+
+    /**
+     * What one land type makes in one tick, before the production modifiers: $produces is the land type's own
+     * `produces` (target => amount per acre). Return it unchanged for ordinary land; a ruleset can make output
+     * depend on a meter, the season or the dice ($context->random). The engine multiplies the result by the acres.
+     *
+     * @param array<string,int|float> $produces
+     * @return array<string,int|float>
+     */
+    public function landOutput(EmpireState $state, string $landType, array $produces, TickContext $context): array;
 
     /** The empire's score for rankings. */
     public function score(EmpireState $state): int;

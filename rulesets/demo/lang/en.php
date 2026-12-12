@@ -20,6 +20,7 @@ return [
     'name.temple' => 'Shrine',
     'name.barracks' => 'Muster hall',
     'name.grove' => 'Elder grove',
+    'name.granary' => 'Granary',
     // units and jobs
     'name.soldier' => 'Spearman',
     'name.archer' => 'Longbow',
@@ -34,6 +35,7 @@ return [
     'action.farm' => 'Work the fields',
     'name.tax' => 'Collect rents',
     'name.explore' => 'Walk the borders',
+    'name.feast' => 'Hold a feast',
     'name.expedition' => 'Border march',
     // attacks, covert ops and spells
     'name.raid' => 'Raid',
@@ -45,6 +47,8 @@ return [
     // treaties
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',
+    // meters
+    'name.cheer' => 'Good cheer',
     // moods
     'level.calm' => 'Content',
     'level.uneasy' => 'Grumbling',
