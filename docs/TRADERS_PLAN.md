@@ -76,6 +76,8 @@ spec and its status.
 
 ```
 src/Core/              shared (after REALMFORGE_PLAN phase 4b), including modules
+src/Shared/            shared features allowed per family (REALMFORGE_PLAN, "Shared features"): the bank, round
+                       pools, daily titles; Traders writes adapters (a ship or player as Owner, credits as Purse)
 src/Traders/           the Traders engine
   UniverseService      sectors, links, layouts (generators), regions, protected space
   ShipService          classes, upgrades, devices, cargo, fuel

@@ -27,6 +27,9 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
 3. Rules and content are data: stats, items, monsters, shops, maps, events and quests live in config and data files,
    not in services.
 4. Shared core: accounts, rounds, news, messages, scheduler, admin and Hall of Fame come from `src/Core`, unchanged.
+   Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools and daily titles come from
+   `src/Shared`: Saga adds itself to `config/features.php` and writes the adapters (a character as `Owner`, its gold
+   and bank as `Purse`) instead of building its own.
 5. Same stack and rules as the empire family: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework, no third-party
    runtime dependencies, the project's license (CC BY-NC-SA 4.0 or later, see
    [CLEAN_ROOM.md](CLEAN_ROOM.md)), transactions around every action, tests for every formula.
@@ -63,6 +66,7 @@ forest and village flow, daily new-day logic); no code is copied from it.
 
 ```
 src/Core/            shared with the empire family (after phase 4b)
+src/Shared/          shared features allowed per family (REALMFORGE_PLAN, "Shared features"): bank, pools, titles
 src/Saga/            the Saga engine (ruleset-agnostic)
   CharacterService   create, stats, levels, death and revival, daily reset
   InventoryService   items, equipment slots, stacking, carry limits
