@@ -82,6 +82,8 @@ final class EmpireApi
             'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
                     isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
+            'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
+                $id($g->combat->leaveProtection($e($u)->id))],
             'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null)]],
             'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target'], 'run' => static fn(int $u, array $p): array =>

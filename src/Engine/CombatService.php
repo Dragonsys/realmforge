@@ -24,6 +24,12 @@ use RealmForge\Rulesets\TurnModel;
  * WorldCalendar) an empire sends at most max_attacks and receives at most max_hits. Each earlier attack by the same
  * attacker on the same target that day cuts what a win takes by repeat_gain.
  *
+ * The battle is the ruleset's fight() (Engine\Battle by default), checked for its shape. An attack type may set:
+ * `battle: false` (no units sent and no battle: battleOutcome() gets an empty battle, won, with a `roll` from 0 to 1),
+ * `cost` (resources) and `consumes` (units or resources used up), `daily` (a cap on this type), `allies: false` (no
+ * treaty partner helps the defender), `counts: false` (outside max_attacks and max_hits) and `in_protection: true`
+ * (the attacker may be under protection). A ruleset's extraDefenders() join the defence for the battle only.
+ *
  * After the battle the ruleset's battleOutcome() says what the attack does. ConfigRuleset's: on a win the attack type's
  * `takes` applies, `share` of it (after repeats): land (acres of each type move to the attacker), people (move to the
  * attacker), resources (each moves to the attacker) or buildings (destroyed). A ruleset can override it to destroy
@@ -76,7 +82,8 @@ final class CombatService
         $cost = $this->cost($type);
         if ($this->travelMinutes($type) > 0) {
             $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost): void {
-                $this->check($a, $this->target($targetId));
+                $this->check($a, $this->target($targetId), $type);
+                $this->payExtras($a, $type);
                 $this->turns->pay($a, $cost);
                 $this->dispatch($a, $type, $units, $targetId, $this->clock->now());
             });
@@ -86,9 +93,10 @@ final class CombatService
             throw new GameError('self_target');
         }
         $report = null;
-        $this->withDefenders($attackerId, $targetId,
+        $this->withDefenders($attackerId, $targetId, $type,
             function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report): void {
-                $this->check($a, $d);
+                $this->check($a, $d, $type);
+                $this->payExtras($a, $type);
                 $this->turns->pay($a, $cost);
                 $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
                 $report = $this->fight($a, $d, $id, $helpers);
@@ -104,7 +112,10 @@ final class CombatService
      */
     public function checkUnits(string $type, array $units): array
     {
-        $def = $this->ruleset->attackTypes()[$type] ?? throw new GameError('unknown', ['item' => $type]);
+        $def = $this->def($type);
+        if (!$def['battle']) {
+            return [];
+        }
         $out = [];
         foreach ($units as $unit => $count) {
             $count = is_int($count) ? $count : (is_string($count) && ctype_digit($count) ? (int)$count : -1);
@@ -137,19 +148,32 @@ final class CombatService
     }
 
     /**
-     * May $a attack $d now? Reads the caps from `attacks`.
-     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied, no_war,
-     *     out_of_range, attack_limit, target_limit
+     * An attack type's settings with the optional ones filled in.
+     * @return array<string,mixed>
+     * @throws GameError unknown
      */
-    public function check(Empire $a, Empire $d): void
+    public function def(string $type): array
     {
+        $def = $this->ruleset->attackTypes()[$type] ?? throw new GameError('unknown', ['item' => $type]);
+        return $def + ['battle' => true, 'cost' => [], 'consumes' => [], 'daily' => null, 'allies' => true,
+            'counts' => true, 'in_protection' => false];
+    }
+
+    /**
+     * May $a attack $d now (with $type, when it is known)? Reads the caps from `attacks`.
+     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied, no_war,
+     *     out_of_range, attack_limit, target_limit, type_limit
+     */
+    public function check(Empire $a, Empire $d, ?string $type = null): void
+    {
+        $def = $type === null ? null : $this->def($type);
         if ($a->id === $d->id) {
             throw new GameError('self_target');
         }
         if ($a->roundId !== $d->roundId) {
             throw new GameError('no_target');
         }
-        if ($this->protection->active($a)) {
+        if (!($def['in_protection'] ?? false) && $this->protection->active($a)) {
             throw new GameError('you_protected');
         }
         if ($this->protection->active($d)) {
@@ -163,6 +187,18 @@ final class CombatService
                 'share' => (int)round($combat['min_score_ratio'] * 100)]);
         }
         $since = $this->clock->now() - $this->window();
+        if ($def !== null && $def['daily'] !== null) {
+            $used = (int)$this->db->fetchValue(
+                'SELECT COUNT(*) FROM attacks WHERE attacker_id = :id AND attack_type = :t AND sent_at > :since',
+                ['id' => $a->id, 't' => $type, 'since' => $since]
+            );
+            if ($used >= (int)$def['daily']) {
+                throw new GameError('type_limit', ['type' => (string)$type, 'max' => (int)$def['daily']]);
+            }
+        }
+        if (!($def['counts'] ?? true)) {
+            return;
+        }
         $max = $this->maxAttacks($a);
         if ($max !== null && $this->count('attacker_id', $a->id, $since) >= $max) {
             throw new GameError('attack_limit', ['max' => $max]);
@@ -170,6 +206,53 @@ final class CombatService
         if ($combat['max_hits'] !== null && $this->count('defender_id', $d->id, $since) >= $combat['max_hits']) {
             throw new GameError('target_limit', ['name' => $d->name, 'max' => $combat['max_hits']]);
         }
+    }
+
+    /**
+     * Inside the attacker's change: pay the attack type's cost in resources and what it consumes (units or
+     * resources).
+     * @throws GameError not_enough, too_few
+     */
+    public function payExtras(Empire $a, string $type): void
+    {
+        $def = $this->def($type);
+        $resources = $a->state->resources;
+        $units = $a->state->units;
+        foreach ([$def['cost'], $def['consumes']] as $list) {
+            foreach ($list as $key => $n) {
+                $n = (int)ceil($n - 1e-9);
+                if (isset($this->ruleset->units()[$key])) {
+                    if (($units[$key] ?? 0) < $n) {
+                        throw new GameError('too_few', ['unit' => $key, 'have' => $units[$key] ?? 0]);
+                    }
+                    $units[$key] -= $n;
+                    continue;
+                }
+                if (($resources[$key] ?? 0) < $n) {
+                    throw new GameError('not_enough', ['resource' => $key, 'need' => $n, 'have' => $resources[$key] ?? 0]);
+                }
+                $resources[$key] -= $n;
+            }
+        }
+        $a->state = $a->state->with(['resources' => $resources, 'units' => $units]);
+    }
+
+    /**
+     * Give up the empire's new-empire protection now, when combat.leave_protection allows it.
+     * @throws GameError not_allowed, not_protected
+     */
+    public function leaveProtection(int $empireId): Empire
+    {
+        if (!$this->ruleset->combat()['leave_protection']) {
+            throw new GameError('not_allowed');
+        }
+        return $this->empires->change($empireId, function (Empire $e): void {
+            if (!$this->protection->active($e)) {
+                throw new GameError('not_protected');
+            }
+            $e->protectionEndedAt = $this->clock->now();
+            $this->news->post($e->roundId, $e->id, 'left_protection', ['empire' => $e->name], true, $e->name);
+        });
     }
 
     /**
@@ -211,7 +294,8 @@ final class CombatService
      */
     public function sendPlanned(Empire $a, string $type, array $units, int $targetId, int $at): void
     {
-        $this->check($a, $this->target($targetId));
+        $this->check($a, $this->target($targetId), $type);
+        $this->payExtras($a, $type);
         $this->dispatch($a, $type, $this->checkUnits($type, $units), $targetId, $at);
     }
 
@@ -242,7 +326,7 @@ final class CombatService
     public function resolve(int $limit = self::BATCH): int
     {
         $due = $this->db->fetchAll(
-            'SELECT attack_id, attacker_id, defender_id FROM attacks WHERE resolved_at IS NULL AND arrives_at <= :now
+            'SELECT attack_id, attacker_id, defender_id, attack_type FROM attacks WHERE resolved_at IS NULL AND arrives_at <= :now
              ORDER BY arrives_at, attack_id LIMIT ' . max(1, min(1000, $limit)),
             ['now' => $this->clock->now()]
         );
@@ -250,7 +334,7 @@ final class CombatService
         $failed = [];
         foreach ($due as $row) {
             try {
-                $this->withDefenders((int)$row['attacker_id'], (int)$row['defender_id'],
+                $this->withDefenders((int)$row['attacker_id'], (int)$row['defender_id'], (string)$row['attack_type'],
                     fn(Empire $a, Empire $d, array $helpers) => $this->fight($a, $d, (int)$row['attack_id'], $helpers));
                 $done++;
             } catch (\Throwable $ex) {
@@ -265,12 +349,15 @@ final class CombatService
 
     /**
      * Change the attacker, the defender and the partners whose treaties lend the defender part of their army, all in
-     * one transaction (EmpireService::changeAll locks them lowest id first).
+     * one transaction (EmpireService::changeAll locks them lowest id first). An attack type with `allies: false` or
+     * no battle brings no helpers.
      * @param callable(Empire, Empire, array<int,array{Empire,float}>): mixed $change gets the helpers as id => [empire, share]
      */
-    private function withDefenders(int $attackerId, int $defenderId, callable $change): void
+    private function withDefenders(int $attackerId, int $defenderId, string $type, callable $change): void
     {
-        $shares = $this->diplomacy?->helpers($defenderId, 'defend') ?? [];
+        $def = $this->ruleset->attackTypes()[$type] ?? [];
+        $shares = ($def['allies'] ?? true) && ($def['battle'] ?? true)
+            ? $this->diplomacy?->helpers($defenderId, 'defend') ?? [] : [];
         unset($shares[$attackerId]);
         $this->empires->changeAll([$attackerId, $defenderId, ...array_keys($shares)],
             function (array $e) use ($attackerId, $defenderId, $shares, $change): void {
@@ -318,14 +405,31 @@ final class CombatService
         $now = $this->clock->now();
         $lent = [];
         $defending = $d->state->units;
+        $withBattle = $this->def($type)['battle'];
+        $extra = $withBattle ? array_filter($this->ruleset->extraDefenders($type, $d->state), static fn(int $n): bool => $n > 0) : [];
+        foreach ($extra as $unit => $count) {
+            $defending[$unit] = ($defending[$unit] ?? 0) + $count;
+        }
         foreach ($helpers as $id => [$helper, $share]) {
             $lent[$id] = $this->lent($helper, $share);
             foreach ($lent[$id] as $unit => $count) {
                 $defending[$unit] = ($defending[$unit] ?? 0) + $count;
             }
         }
-        $battle = (new Battle($this->ruleset, $this->random))->fight($a->state, $sent, $d->state->with(['units' => $defending]), $type);
+        if ($withBattle) {
+            $battle = self::checked($this->ruleset->fight($type, $a->state, $sent, $d->state->with(['units' => $defending]),
+                $this->random), $sent, $defending);
+        } else {
+            $battle = ['won' => true, 'rounds' => 0, 'attack' => 0.0, 'defence' => 0.0, 'attacker_losses' => [],
+                'defender_losses' => [], 'defenders' => [], 'battle' => false, 'roll' => $this->random->between(0.0, 1.0)];
+        }
         $ownLosses = $battle['defender_losses'];
+        $survivors = [];
+        foreach ($extra as $unit => $count) {
+            $dead = min($count, (int)floor(($battle['defender_losses'][$unit] ?? 0) * $count / max(1, $defending[$unit])));
+            $ownLosses[$unit] = ($ownLosses[$unit] ?? 0) - $dead;
+            $survivors[$unit] = $count - $dead;
+        }
         $helped = [];
         foreach ($lent as $id => $units) {
             $helper = $helpers[$id][0];
@@ -353,6 +457,9 @@ final class CombatService
             $defUnits[$unit] = max(0, ($defUnits[$unit] ?? 0) - $dead);
         }
         $d->state = $d->state->with(['units' => $defUnits]);
+        if ($extra !== []) {
+            $d->state = $this->ruleset->settleExtraDefenders($type, $d->state, $extra, $survivors);
+        }
 
         $repeats = (int)$this->db->fetchValue(
             'SELECT COUNT(*) FROM attacks WHERE attacker_id = :a AND defender_id = :d AND resolved_at IS NOT NULL
@@ -424,6 +531,34 @@ final class CombatService
         return [$out['gains'], $out['destroyed'], $effects];
     }
 
+    /**
+     * A battle from the ruleset's fight(), checked: every key there, wins a bool, and no side losing more of a unit
+     * than it fought with.
+     * @param array<string,mixed> $b @param array<string,int> $sent @param array<string,int> $defending
+     * @return array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>}
+     */
+    private static function checked(array $b, array $sent, array $defending): array
+    {
+        foreach (['won', 'rounds', 'attack', 'defence', 'attacker_losses', 'defender_losses', 'defenders'] as $k) {
+            if (!array_key_exists($k, $b)) {
+                throw new \LogicException("A battle from the ruleset's fight() has no '$k'");
+            }
+        }
+        if (!is_bool($b['won']) || !is_array($b['attacker_losses']) || !is_array($b['defender_losses'])) {
+            throw new \LogicException("A battle from the ruleset's fight() must say won (true or false) and list the losses");
+        }
+        foreach ([[$b['attacker_losses'], $sent], [$b['defender_losses'], $defending]] as [$losses, $had]) {
+            foreach ($losses as $unit => $n) {
+                if (!is_int($n) || $n < 0 || $n > ($had[$unit] ?? 0)) {
+                    throw new \LogicException("A battle from the ruleset's fight() loses $n of '$unit', more than fought");
+                }
+            }
+        }
+        /** @var array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>, defender_losses:array<string,int>, defenders:array<string,int>} $b */
+        return $b;
+    }
+
     private function cost(string $type): int
     {
         return (int)($this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns']);
@@ -447,12 +582,18 @@ final class CombatService
         return $max === null ? null : max(0, $max + (int)round($this->ruleset->bonus($a->state, '+attacks')));
     }
 
+    /** Attacks in the window that count toward the daily caps (attack types with `counts: false` do not). */
     private function count(string $side, int $empireId, int $since): int
     {
         $sql = $side === 'defender_id'
-            ? 'SELECT COUNT(*) FROM attacks WHERE defender_id = :id AND sent_at > :since'
-            : 'SELECT COUNT(*) FROM attacks WHERE attacker_id = :id AND sent_at > :since';
-        return (int)$this->db->fetchValue($sql, ['id' => $empireId, 'since' => $since]);
+            ? 'SELECT attack_type, COUNT(*) AS n FROM attacks WHERE defender_id = :id AND sent_at > :since GROUP BY attack_type'
+            : 'SELECT attack_type, COUNT(*) AS n FROM attacks WHERE attacker_id = :id AND sent_at > :since GROUP BY attack_type';
+        $types = $this->ruleset->attackTypes();
+        $n = 0;
+        foreach ($this->db->fetchAll($sql, ['id' => $empireId, 'since' => $since]) as $row) {
+            $n += ($types[(string)$row['attack_type']]['counts'] ?? true) ? (int)$row['n'] : 0;
+        }
+        return $n;
     }
 
     /** @return array<string,int> */

@@ -68,6 +68,9 @@ return [
             'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
         'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
+        // each watchtower adds 5% to the defence against raids, and 5% to archers' defence
+        'watchtower' => ['cost' => ['gold' => 250], 'per_building' => true,
+            'modifiers' => ['against.raid' => 1.05, 'defence.archer' => 1.05]],
     ],
 
     'units' => [
@@ -129,6 +132,9 @@ return [
         'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
         'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
             'takes' => 'people', 'share' => 0.05],
+        // fire arrows: no battle, 100 gold and 1 turn, once a day and outside the daily caps; burns 2% of the buildings
+        'fire_arrows' => ['battle' => false, 'turns' => 1, 'cost' => ['gold' => 100], 'daily' => 1, 'counts' => false,
+            'takes' => 'buildings', 'share' => 0.02],
     ],
 
     // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
@@ -143,6 +149,7 @@ return [
         'repeat_gain' => 0.5,
         'min_score_ratio' => 0.25,
         'morale' => [1.0, 0.95, 0.85, 0.7],
+        'leave_protection' => true,   // a newcomer may give up its protection early
     ],
 
     'ops' => [

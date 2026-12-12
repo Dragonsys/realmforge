@@ -149,7 +149,10 @@ every family shares:
 | `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
 | `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
 | `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
-| `CombatService` | Attacks: who may attack whom, the daily caps, sending (at once or in flight), the batched task that fights arrived attacks, and what a win takes. The maths is in `Battle`, which has no database |
+| `CombatService` | Attacks: who may attack whom, the daily caps (overall and per attack type), the cost and what an attack consumes, sending (at once or in flight), the batched task that fights arrived attacks, extra defenders, and what a win takes; leaving protection early. The battle is the ruleset's `fight()`, by default `Battle`, which has no database |
+| `ActionService` | The ruleset's own actions: checking and paying for them, performing them with both empires locked, the queue and its batched task |
+| `NightlyService` | The nightly run at the ruleset's hour: each empire's queued actions for the night and `nightly()`, and the report shown at the next visit |
+| `WorldService` | The round-wide numbers (`World`), summed once a request |
 | `OpService` | Covert ops and spells: the caster's agents and costs, success against the target's agents, the four effects, timed effects, and the batched task for ops planned in WorldCalendar |
 | `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid, and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
 | `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings |

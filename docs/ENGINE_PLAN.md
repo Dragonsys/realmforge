@@ -112,6 +112,14 @@ Done in [#54](https://github.com/Dragonsys/realmforge/issues/54). Where it diffe
 
 ### Part 3: battles and attack types (items 14, 15, 6)
 
+Done in [#56](https://github.com/Dragonsys/realmforge/issues/56). Where it differs from the plan:
+
+- `attackPower()` keeps its signature, since ruleset classes already override it; `defencePower()` gets the units
+  fighting, and `fight()` covers whatever else needs them.
+- The morale hook is `battleMorale()`, so it does not clash with a ruleset's own `morale()`.
+- The defence against one attack type is the modifier `against.<attack type>`.
+- `battleOutcome()` keeps its signature too: for an attack with no battle, the dice come as `roll` in the battle.
+
 - **The defender's side** (14). `defencePower($type, $power, $attacker, $defender, $units)`, mirroring
   `attackPower()`, which also gains the units sent and the defender's units. Defence modifiers see the attack type, so
   forts can count only against the regular attack.

@@ -21,9 +21,15 @@ final class Protection
         return $this->remaining($e) > 0;
     }
 
-    /** What is left of the protection: turns for DailyTurns, otherwise seconds. 0 when it is over. */
+    /**
+     * What is left of the protection: turns for DailyTurns, otherwise seconds. 0 when it is over, or when the empire
+     * left it early.
+     */
     public function remaining(Empire $e): int
     {
+        if ($e->protectionEndedAt !== null) {
+            return 0;
+        }
         $pace = $this->ruleset->pace();
         $left = match ($this->ruleset->turnModel()) {
             TurnModel::DailyTurns => $pace['protection_turns'] - $e->turnsUsed,

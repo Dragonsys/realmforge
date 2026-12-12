@@ -81,7 +81,11 @@ interface RulesetInterface
      */
     public function rulesetActions(): array;
 
-    /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
+    /**
+     * attack type key => attackers, defenders, bonus, takes, share, and the optional battle (false: no units, no
+     * battle), cost, consumes, daily, allies, counts, in_protection and retreat (docs/RULESETS.md).
+     * @return array<string,array<string,mixed>>
+     */
     public function attackTypes(): array;
 
     /**
@@ -95,9 +99,12 @@ interface RulesetInterface
 
     /**
      * Combat settings with their defaults filled in: rounds, luck [min, max], loss_rate, turns, max_attacks (null: no
-     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier).
+     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier), retreat (null: fight
+     * the rounds), fronts (none: one battle), win (most or all fronts), leave_protection (false).
      * @return array{rounds:int, luck:array{0:float,1:float}, loss_rate:float, turns:int, max_attacks:?int,
-     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>}
+     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>, retreat:?float,
+     *     fronts:list<array{attackers:'all'|list<string>, defenders:'all'|list<string>}>, win:string,
+     *     leave_protection:bool}
      */
     public function combat(): array;
 
@@ -196,6 +203,40 @@ interface RulesetInterface
      * The defender's units include any its allies lent.
      */
     public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float;
+
+    /**
+     * The defence's power in one battle round, after the unit stats, modifiers (against.<type> included), morale and
+     * the dice. $units holds the units fighting this round: attackers and defenders (allies' and extra defenders
+     * included). Return it unchanged for an ordinary battle.
+     * @param array{attackers:array<string,int>, defenders:array<string,int>} $units
+     */
+    public function defencePower(string $type, float $power, EmpireState $attacker, EmpireState $defender, array $units): float;
+
+    /** A side's morale in battle, a multiplier on its power; ConfigRuleset reads combat.morale by unrest level. */
+    public function battleMorale(EmpireState $state): float;
+
+    /**
+     * Fight a battle. ConfigRuleset fights Engine\Battle; a ruleset may fight its own, returning the same shape (the
+     * engine checks it): won, rounds, attack, defence, attacker_losses and defender_losses (unit => lost, never more
+     * than fought), and defenders (the units that defended).
+     * @param array<string,int> $sent the attacker's units
+     * @return array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>}
+     */
+    public function fight(string $type, EmpireState $attacker, array $sent, EmpireState $defender, Random $random): array;
+
+    /**
+     * Units that join the defence for this battle only (a draft), on top of the defender's own; none by default.
+     * @return array<string,int>
+     */
+    public function extraDefenders(string $type, EmpireState $defender): array;
+
+    /**
+     * After a battle with extra defenders: what becomes of those that survived ($survivors, unit => count). The
+     * defender's own losses are already taken off; by default the survivors go home and are not kept.
+     * @param array<string,int> $extra @param array<string,int> $survivors
+     */
+    public function settleExtraDefenders(string $type, EmpireState $defender, array $extra, array $survivors): EmpireState;
 
     /**
      * What an attack does once its battle is over, won or lost. The engine has already brought the attacker's
