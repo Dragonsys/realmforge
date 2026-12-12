@@ -281,6 +281,19 @@ class ConfigRuleset implements RulesetInterface
         return $l === null ? null : ['per_day' => (int)$l['per_day'], 'exempt' => array_values($l['exempt'] ?? [])];
     }
 
+    public function opGroups(): ?array
+    {
+        $g = $this->config['op_groups'] ?? null;
+        if ($g === null) {
+            return null;
+        }
+        $groups = [];
+        foreach ($g['groups'] as $k => $def) {
+            $groups[(string)$k] = ['races' => array_values($def['races'] ?? [])];
+        }
+        return ['max' => (int)$g['max'], 'groups' => $groups];
+    }
+
     public function military(): array
     {
         return ['buy' => (bool)($this->config['military']['buy'] ?? true)];
@@ -416,6 +429,34 @@ class ConfigRuleset implements RulesetInterface
     public function battleMorale(EmpireState $state): float
     {
         return $this->combat()['morale'][$state->unrest] ?? 1.0;
+    }
+
+    public function mayCast(EmpireState $state, string $op): bool
+    {
+        return true;
+    }
+
+    public function opChance(string $op, float $ratio, EmpireState $caster, EmpireState $target): array
+    {
+        $def = $this->ops()[$op] ?? throw new \InvalidArgumentException("Unknown op '$op'");
+        [$low, $high] = $this->combat()['luck'];
+        $difficulty = (float)$def['difficulty'];
+        if (is_infinite($ratio)) {
+            $chance = 1.0;
+        } elseif ($ratio <= 0) {
+            $chance = 0.0;
+        } elseif ($high <= $low) {
+            $chance = $ratio * $low >= $difficulty ? 1.0 : 0.0;
+        } else {
+            $chance = max(0.0, min(1.0, ($high - $difficulty / $ratio) / ($high - $low)));
+        }
+        $exposure = (float)($def['exposure'] ?? 0.5) * $this->modifier($caster, 'exposure');
+        return ['chance' => $chance, 'exposure' => max(0.0, min(1.0, $exposure))];
+    }
+
+    public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array
+    {
+        return ['caster' => $caster, 'target' => $target, 'effects' => [], 'notices' => [], 'result' => []];
     }
 
     public function fight(string $type, EmpireState $attacker, array $sent, EmpireState $defender, Random $random): array

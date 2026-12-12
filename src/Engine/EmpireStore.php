@@ -118,13 +118,13 @@ final class EmpireStore
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
-                    nightly_at = :nightly, protection_ended_at = :unprotected
+                    nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
-                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'id' => $e->id]
+                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
@@ -138,6 +138,15 @@ final class EmpireStore
     /** Replace the empire's item rows with the state's non-zero amounts, and its meters. */
     private function saveItems(int $empireId, EmpireState $s): void
     {
+        $had = $this->db->fetchAll('SELECT group_key FROM empire_op_groups WHERE empire_id = :id', ['id' => $empireId]);
+        $had = array_map(static fn(array $r): string => (string)$r['group_key'], $had);
+        foreach (array_diff($had, $s->opGroups) as $gone) {
+            $this->db->execute('DELETE FROM empire_op_groups WHERE empire_id = :id AND group_key = :g', ['id' => $empireId, 'g' => $gone]);
+        }
+        foreach (array_diff($s->opGroups, $had) as $new) {
+            $this->db->execute('INSERT INTO empire_op_groups (empire_id, group_key, learned_at) VALUES (:id, :g, :now)',
+                ['id' => $empireId, 'g' => $new, 'now' => ($this->clock ?? new Clock())->now()]);
+        }
         $this->db->execute('DELETE FROM empire_meters WHERE empire_id = :id', ['id' => $empireId]);
         foreach ($s->meters as $key => $value) {
             $this->db->execute('INSERT INTO empire_meters (empire_id, item_key, amount) VALUES (:id, :item, :amount)',
@@ -161,7 +170,7 @@ final class EmpireStore
      * multiplied together per modifier; bonuses (`+` names) added together.
      * @return array<string,float>
      */
-    private function effects(int $empireId): array
+    public function effects(int $empireId): array
     {
         $out = [];
         foreach ($this->db->fetchAll(
@@ -219,6 +228,9 @@ final class EmpireStore
             extra: is_array($extra) ? $extra : [],
             effects: $this->effects($id),
             meters: $meters,
+            opGroups: array_map(static fn(array $r): string => (string)$r['group_key'], $this->db->fetchAll(
+                'SELECT group_key FROM empire_op_groups WHERE empire_id = :id ORDER BY learned_at, group_key', ['id' => $id])),
+            opTier: (int)($row['op_tier'] ?? 0),
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,

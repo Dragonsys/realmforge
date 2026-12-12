@@ -314,8 +314,8 @@ final class ActionService
                 continue;
             }
             $this->db->execute(
-                'INSERT INTO empire_effects (empire_id, modifier, value, source, expires_at) VALUES (:e, :m, :v, :s, :until)',
-                ['e' => $who->id, 'm' => $fx['modifier'], 'v' => $fx['value'], 's' => "action:$key",
+                'INSERT INTO empire_effects (empire_id, modifier, value, source, hostile, expires_at) VALUES (:e, :m, :v, :s, :h, :until)',
+                ['e' => $who->id, 'm' => $fx['modifier'], 'v' => $fx['value'], 's' => "action:$key", 'h' => $who === $t ? 1 : 0,
                     'until' => $now + $fx['minutes'] * 60]
             );
             $effects = $who->state->effects;

@@ -2,7 +2,7 @@
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "family": "empire",
     "engine": "^0.2",
     "author": "Dragonsys",

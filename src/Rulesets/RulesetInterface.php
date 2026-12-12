@@ -136,6 +136,13 @@ interface RulesetInterface
     public function ops(): array;
 
     /**
+     * Op groups (spell books), or null when ops need none: max (how many an empire may learn, plus its `+books` bonus)
+     * and groups (group key => races, the races that may learn it; empty for all).
+     * @return array{max:int, groups:array<string,array{races:list<string>}>}|null
+     */
+    public function opGroups(): ?array;
+
+    /**
      * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
      * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
      * that count against hostile ops), aid (may send aid).
@@ -216,6 +223,26 @@ interface RulesetInterface
     public function battleMorale(EmpireState $state): float;
 
     /**
+     * An op on another empire: the chance it works (0 to 1) and the chance a failed caster is named to the target.
+     * $ratio is the caster's strength over the target's (OpService::ratio(), INF when the target has no agents).
+     * ConfigRuleset: the chance that ratio x a roll on combat.luck reaches the op's difficulty, and the op's exposure
+     * (default 0.5) times the caster's `exposure` modifier.
+     * @return array{chance:float, exposure:float}
+     */
+    public function opChance(string $op, float $ratio, EmpireState $caster, EmpireState $target): array;
+
+    /**
+     * Runs after an op, worked or failed, once its built-in effect is applied. Returns caster and target (the new
+     * states; for an op on the caster's own empire $target is the caster too, and the engine keeps `caster`), effects
+     * (timed: side caster or target, modifier, value, minutes), notices (private news: side, event, params) and
+     * result (added to what the caster is told). ConfigRuleset changes nothing.
+     * @return array{caster:EmpireState, target:EmpireState, effects:list<array{side:string, modifier:string,
+     *     value:float, minutes:int}>, notices:list<array{side:string, event:string, params:array<string,mixed>}>,
+     *     result:array<string,mixed>}
+     */
+    public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array;
+
+    /**
      * Fight a battle. ConfigRuleset fights Engine\Battle; a ruleset may fight its own, returning the same shape (the
      * engine checks it): won, rounds, attack, defence, attacker_losses and defender_losses (unit => lost, never more
      * than fought), and defenders (the units that defended).
@@ -270,6 +297,9 @@ interface RulesetInterface
 
     /** True when the empire's race may train the unit. */
     public function mayTrain(EmpireState $state, string $unit): bool;
+
+    /** True when the empire may cast the op now, beyond its group and tier (ConfigRuleset: always). */
+    public function mayCast(EmpireState $state, string $op): bool;
 
     // ---------------------------------------------------------------- hooks the engine calls
 

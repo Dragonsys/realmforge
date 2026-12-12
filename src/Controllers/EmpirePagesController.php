@@ -68,10 +68,16 @@ final class EmpirePagesController
             $attack = $g->combat->enabled() && !$calendar
                 ? $this->eligible($e, fn(Empire $d) => $g->combat->check($e, $d)) : [[], []];
             $op = $g->ops->enabled() && !$calendar
-                ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t)) : [[], []];
+                ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t, $g->ops->inProtection())) : [[], []];
             return [
                 'combat' => $g->combat->enabled(),
                 'ops' => $g->ops->enabled() ? $g->ruleset->ops() : [],
+                'opBlocked' => $g->ops->enabled() ? array_filter(array_map(
+                    static fn(string $k): ?string => $g->ops->whyNot($e->state, $k)?->key, array_keys($g->ruleset->ops())
+                ), static fn(?string $x): bool => $x !== null) : [],
+                'opGroups' => $g->ops->enabled() ? $g->ruleset->opGroups() : null,
+                'maxGroups' => $g->ops->maxGroups($e),
+                'learned' => $e->state->opGroups,
                 'orders' => $g->orders->enabled() ? $g->ruleset->orders() : [],
                 'attackTypes' => $g->ruleset->attackTypes(),
                 'outgoing' => $g->combat->enabled() ? $g->combat->outgoing($e->id) : [],
@@ -253,7 +259,8 @@ final class EmpirePagesController
         try {
             $result = ($actions[$action]['run'])($player['user_id'], $params);
             $this->session->set('_outcome', ['action' => $action, 'result' => $result]);
-            $sent = $action === 'attack' && is_array($result) && ($result['battle'] ?? null) === null;
+            $sent = is_array($result) && (($action === 'attack' && ($result['battle'] ?? null) === null)
+                || ($action === 'cast' && ($result['result']['queued'] ?? false) === true));
             $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ''),
                 $this->words($params, is_array($result) ? $result : [])));
         } catch (GameError $e) {

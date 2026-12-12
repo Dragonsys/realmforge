@@ -46,6 +46,12 @@ return [
     'name.pilfer' => 'Pilfer',
     'name.bless' => 'Harvest blessing',
     'name.blight' => 'Blight',
+    'name.rumour' => 'Spread rumours',
+    'name.reckoning' => 'Reckoning',
+    'name.cleanse' => 'Cleansing',
+    'name.gloom' => 'Gloom',
+    'op_group.hearth' => 'Book of the Hearth',
+    'op_group.thorn' => 'Book of Thorns',
     // treaties
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',

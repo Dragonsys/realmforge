@@ -143,6 +143,14 @@ Done in [#56](https://github.com/Dragonsys/realmforge/issues/56). Where it diffe
 
 ### Part 4: ops (item 16)
 
+Done in [#62](https://github.com/Dragonsys/realmforge/issues/62). Where it differs from the plan:
+
+- The defence modifiers are `covert_defence` and `magic_defence`, and the strength with one group is
+  `covert.<group>` or `magic.<group>`.
+- An op has one `group`; an op in every book is one with no group, or one the ruleset allows through `mayCast()`.
+- The engine stores the op tier (`EmpireState::$opTier`) and checks it; the ruleset raises or lowers it.
+- `dispel` ends the timed effects an enemy set: the engine now marks those in `empire_effects.hostile`.
+
 - **Modifier names:** `magic_defence`, `magic.<group>` and `exposure`.
 - **Hooks.** `opChance($op, $ratio, $caster, $target)` sets the chance and whether a failed caster is revealed;
   `opOutcome($op, $success, $ratio, $caster, $target)` returns new states, effects and notices, like `battleOutcome`.

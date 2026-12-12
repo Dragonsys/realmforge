@@ -520,8 +520,9 @@ final class CombatService
             }
             $until = $now + $e['minutes'] * 60;
             $this->db->execute(
-                'INSERT INTO empire_effects (empire_id, modifier, value, source, expires_at) VALUES (:e, :m, :v, :s, :until)',
-                ['e' => $target->id, 'm' => $e['modifier'], 'v' => $e['value'], 's' => "attack:$type", 'until' => $until]
+                'INSERT INTO empire_effects (empire_id, modifier, value, source, hostile, expires_at) VALUES (:e, :m, :v, :s, :h, :until)',
+                ['e' => $target->id, 'm' => $e['modifier'], 'v' => $e['value'], 's' => "attack:$type", 'h' => $target === $d ? 1 : 0,
+                    'until' => $until]
             );
             $live = $target->state->effects;
             $live[$e['modifier']] = ($live[$e['modifier']] ?? 1.0) * $e['value'];
