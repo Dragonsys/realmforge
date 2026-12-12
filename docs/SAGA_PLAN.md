@@ -38,7 +38,7 @@ TypeScript + Node.js), graphics beyond simple maps and icons.
 
 | Ruleset | Remake of | Working name | Main systems beyond the common ones |
 |---------|-----------|--------------|-------------------------------------|
-| `wyrm` | Legend of the Green Dragon (Eric Stevens and JT Traub), as extended in the owner's Resurrection Enhanced | Wyrmhaven | Forest, village, masters, the dragon reset, inn, graveyard, mounts, companions, clans, PvP, and LotGD-style modules |
+| `wyrm` | Legend of the Green Dragon (Eric Stevens and JT Traub), as extended in my Resurrection Enhanced | Wyrmhaven | Forest, village, masters, the dragon reset, inn, graveyard, mounts, companions, clans, PvP, and LotGD-style modules |
 | `foodfight` | Food Fight (Michael Wilson, 1995) | Cafeteria Chaos | Thrown items, protection, lottery, bank and loans, stealing, spies |
 | `netrunner` | NetRunner (Rob Jacob, 1992) | Deckrunner | Grid map of systems, node graphs inside systems, programs as gear, viruses |
 | `honor` | Falcon's Honor (John Dailey Software) | Houses of Halvenreach | Quest-giving houses, town places, character classes |
@@ -159,7 +159,7 @@ Each module is switched on by the ruleset's config; a ruleset pays only for what
 ## Ruleset: wyrm (Wyrmhaven)
 
 A clean rewrite of Legend of the Green Dragon's gameplay (decided 2026-12-10): no LotGD, Resurrection or module code,
-text, names, creatures or art. It replaces the owner's LotGD fork, Resurrection Enhanced, once it reaches parity.
+text, names, creatures or art. It replaces my LotGD fork, Resurrection Enhanced, once it reaches parity.
 
 Feature parity (specs written from LotGD play and documentation, then a checklist in `docs/WYRM_PARITY.md`):
 
@@ -181,7 +181,7 @@ Feature parity (specs written from LotGD play and documentation, then a checklis
 **Modules.** LotGD's strength is its module system, and Resurrection Enhanced adds safe installation of tested modules.
 `wyrm` uses the core module system (REALMFORGE_PLAN, "Modules") with LotGD-like hooks (village and forest navigation,
 new day, battle, dragon kill, character creation, pages). The 211 community modules converted in Dragonsys/lotgd-modules
-belong to their authors and are not copied; the owner picks which **ideas** to rebuild, and each is specced and written
+belong to their authors and are not copied; I pick which **ideas** to rebuild, and each is specced and written
 new as a RealmForge module.
 
 ## Content: events, quests and scripts

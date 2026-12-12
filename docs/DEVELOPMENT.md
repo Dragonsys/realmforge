@@ -220,4 +220,5 @@ life, raise the minimum in the same change in all of these places: `src/autoload
 
 Work happens on `dev`, in short `feature/`, `fix/`, `docs/` or `chore/` branches merged by pull request. Only releases
 go to `main`. Versions follow Semantic Versioning 2.0.0: `src/Version.php` holds the next version with a `-dev`
-suffix until it is released.
+suffix until it is released. A release merges `dev` into `main`, is tagged `v<version>` with notes on GitHub, and
+starts `dev` again from `main` at the next `-dev` version.

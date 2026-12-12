@@ -3,7 +3,7 @@
 Status: planned. Written 2026-12-10. Traders is RealmForge's third engine family: browser **space trading and combat**
 games in the style of BlackNova Traders and TradeWars, built on the same core as the Empire and Saga families
 ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
-it replaces the owner's bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly the owner's, under
+it replaces my bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly mine, under
 CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 
 - [Goals](#goals)
@@ -29,15 +29,15 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 | `traders` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
 | `frontier` | Planets: The Exploration of Space (Seth Robinson) | Frontier | Exploration rounds: star systems, an exploration modifier, encounters, daily turns |
 
-`frontier` follows the owner's Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, the owner's
+`frontier` follows my Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, my
 own design, so it may be reused as a design). It can also be a game mode of `traders` rather than its own ruleset;
 decide when building it.
 
 ## Feature parity with bnt-enhanced
 
 Specs for each item are written from bnt-enhanced's documentation and from play (spec work), never from its code.
-Names that come from the original BlackNova Traders (its alien race, its bank, its federation) get new names; names the
-owner invented for bnt-enhanced may be kept.
+Names that come from the original BlackNova Traders (its alien race, its bank, its federation) get new names; names I
+invented for bnt-enhanced may be kept.
 
 **Ships and captains.** Ship classes (scout, merchant, warship, balanced, stealth, detection) with their own cargo,
 combat, escape, starting resources and upgrade limits; upgrades and devices; skills earned through play (trading,
