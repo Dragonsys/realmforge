@@ -21,6 +21,8 @@ final readonly class EmpireState
      *                                       name multiplied together; for a `+` name, added together); loaded from
      *                                       empire_effects, never saved with the state
      * @param array<string,float> $meters    the ruleset's meters (support, morale, approval): meter key => value
+     * @param list<string>        $opGroups  the op groups (spell books) the empire has learned for good
+     * @param int                 $opTier    the highest op tier the empire may use (ops learned in order)
      */
     public function __construct(
         public array $resources = [],
@@ -35,6 +37,8 @@ final readonly class EmpireState
         public array $extra = [],
         public array $effects = [],
         public array $meters = [],
+        public array $opGroups = [],
+        public int $opTier = 0,
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */

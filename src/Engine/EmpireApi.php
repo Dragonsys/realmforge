@@ -31,6 +31,7 @@ final class EmpireApi
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
             'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
+            'op_groups' => $s->opGroups, 'op_tier' => $s->opTier,
         ];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
@@ -86,6 +87,10 @@ final class EmpireApi
                 $id($g->combat->leaveProtection($e($u)->id))],
             'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null)]],
+            'op_chance' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
+                $g->ops->chance($e($u)->id, self::text($p, 'op'), self::int($p, 'target'))],
+            'learn_group' => ['params' => ['group'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->ops->learn($e($u)->id, self::text($p, 'group')))],
             'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target'], 'run' => static fn(int $u, array $p): array =>
                 ['day' => $g->calendar->plan($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'), self::text($p, 'action'),
                     self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null)]],

@@ -90,7 +90,7 @@ return [
 
     'races' => [
         'human' => ['modifiers' => []],
-        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2], 'units' => ['archer'],
+        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2, '+books' => 1], 'units' => ['archer'],
             'buildings' => ['grove']],
         'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5, 'wage' => 0.5]],
     ],
@@ -153,15 +153,30 @@ return [
     ],
 
     'ops' => [
-        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal'],
+        // scouting is allowed while protected
+        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
+            'in_protection' => true],
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
             'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
         'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
             'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
-            'repeat_cost' => 2],
+            'repeat_cost' => 2, 'group' => 'hearth'],
         'blight' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'destroy',
-            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
+            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2, 'group' => 'thorn'],
+        // the rest: rumours lower a rival's cheer once a day each, a reckoning reveals its treaties, a cleansing ends
+        // what enemies cast on you (the hearth book), and a gloom spell makes a rival uneasy an hour later (thorn)
+        'rumour' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'meter',
+            'meters' => ['cheer' => -10], 'daily_per_target' => 1],
+        'reckoning' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'reveal',
+            'reveals' => 'treaties'],
+        'cleanse' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 50], 'difficulty' => 1, 'target' => 'self',
+            'effect' => 'dispel', 'group' => 'hearth'],
+        'gloom' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'unrest',
+            'steps' => 1, 'delay_minutes' => 60, 'group' => 'thorn'],
     ],
+
+    // two books of spells; an empire learns one for good, and elves may also learn a second
+    'op_groups' => ['max' => 1, 'groups' => ['hearth' => [], 'thorn' => []]],
 
     // at most 6 ops a day in all, scouting aside
     'op_limits' => ['per_day' => 6, 'exempt' => ['scout']],

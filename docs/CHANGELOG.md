@@ -60,6 +60,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `consumes`, `daily`, `allies: false`, `counts: false` and `in_protection: true`.
   - `combat.leave_protection`: an empire may give up its protection early (a button on the empire page, the API
     action `leave_protection`, new column `empires.protection_ended_at`).
+- Engine 0.2.0 part 4: ops ([#62](https://github.com/Dragonsys/realmforge/issues/62)):
+  - New hooks: `opChance()` (the chance an op works and that a failed caster is named), `opOutcome()` (runs after
+    every op, like `battleOutcome()`) and `mayCast()`.
+  - New effects: steal or destroy population and workers, `grant`, `dispel`, `meter`, `unrest`, and reveal
+    `treaties`.
+  - An op may cost population, its agent may be a job, and it may have `delay_minutes`, `daily_per_target` and
+    `in_protection`. The war page and the API action `op_chance` show the chance in eight bands.
+  - Op groups (spell books): `group` on an op, `op_groups` with `+books`, learned for good on the war page or with
+    the API action `learn_group`. Op tiers: `tier` on an op against the empire's op tier.
+  - Modifiers `covert_defence`, `magic_defence`, `exposure`, `covert.<group>` and `magic.<group>`.
+  - Migration `empire/0009_ops.sql`: table `empire_op_groups`, columns `empires.op_tier` and
+    `empire_effects.hostile`.
 
 ### Changed
 
@@ -74,7 +86,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to `daily()` and reads each score from `$empires[$id]['score']`. `RulesetInterface` also gains `rulesetActions()`,
   `perform()`, `nightlyHour()` and `nightly()`; `ConfigRuleset` implements them all.
 - The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run. Version 1.3.0
-  adds watchtowers, fire arrows that burn buildings without a battle, and leaving protection early.
+  adds watchtowers, fire arrows that burn buildings without a battle, and leaving protection early. Version
+  1.4.0 adds two books of spells, rumours, a reckoning of treaties, a cleansing and a delayed gloom.
+- `RulesetInterface` gains `opGroups()`, `opChance()`, `opOutcome()` and `mayCast()`, and `EmpireState` gains
+  `opGroups` and `opTier`. An op's default chance works exactly as before.
 - `RulesetInterface` gains `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and
   `settleExtraDefenders()`; `ConfigRuleset` implements them all. `Engine\Battle` fights with them, and an ordinary
   battle comes out as before.

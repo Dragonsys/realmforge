@@ -8,6 +8,8 @@
  * @var list<array{empire_id:int, name:string}> $attackTargets @var list<array{name:string, reason:string}> $attackSkipped
  * @var list<array{text:string, at:int}> $recent
  * @var list<array{empire_id:int, name:string}> $opTargets @var list<array{name:string, reason:string}> $opSkipped
+ * @var array<string,string> $opBlocked why an op can't be cast (lang error key) @var ?array $opGroups
+ * @var int $maxGroups @var list<string> $learned
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
@@ -44,8 +46,21 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <?php if ($b['helpers'] !== []): ?><dt>Their allies</dt><dd>helped defend</dd><?php endif; ?>
         </dl>
     </section>
-<?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
+<?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
+    <?php $r = $outcome['result']; ?>
+    <section class="card report">
+        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
+        <p>Your chance: <strong><?= e($lang->t('op_band.' . (int)$r['band'])) ?></strong>.</p>
+    </section>
+<?php elseif ($outcome !== null && $outcome['action'] === 'cast' && isset($outcome['result']['result']['queued'])): ?>
     <?php $r = $outcome['result']['result']; ?>
+    <section class="card report">
+        <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
+        <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
+    </section>
+<?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
+    <?php $r = $outcome['result']['result'];
+    $kinds = ['units' => 'unit', 'buildings' => 'building', 'workers' => 'job', 'resources' => 'resource']; ?>
     <section class="card report">
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
         <p><strong><?= $r['success'] ? 'It worked.' : 'It failed.' ?></strong>
@@ -60,8 +75,19 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
                 <dt>Buildings</dt><dd><?= e($items($t['buildings'], 'building')) ?></dd>
                 <dt>Forces</dt><dd><?= e($items($t['units'], 'unit')) ?></dd>
             </dl>
-        <?php elseif (isset($r['stolen'])): ?><p>You took <?= e($items($r['stolen'], 'resource')) ?>.</p>
-        <?php elseif (isset($r['destroyed'])): ?><p>It destroyed <?= e($items($r['destroyed'], 'resource')) ?>.</p>
+        <?php elseif (isset($r['treaties'])): ?>
+            <?php if ($r['treaties'] === []): ?><p><?= e((string)$r['of']) ?> has no treaties.</p>
+            <?php else: ?><p><?= e((string)$r['of']) ?> has treaties with:</p><ul>
+                <?php foreach ($r['treaties'] as $x): ?><li><?= e((string)$x['with']) ?> (<?= e($lang->name((string)$x['type'], 'treaty')) ?>)</li><?php endforeach; ?>
+            </ul><?php endif; ?>
+        <?php elseif (isset($r['stolen'])): ?><p>You took <?= ($r['what'] ?? '') === 'population'
+            ? e($lang->number((int)$r['stolen']['population'])) . ' people' : e($items($r['stolen'], $kinds[$r['what'] ?? 'resources'] ?? 'resource')) ?>.</p>
+        <?php elseif (isset($r['destroyed'])): ?><p>It destroyed <?= ($r['what'] ?? '') === 'population'
+            ? e($lang->number((int)$r['destroyed']['population'])) . ' people' : e($items($r['destroyed'], $kinds[$r['what'] ?? 'resources'] ?? 'resource')) ?>.</p>
+        <?php elseif (isset($r['granted'])): ?><p>You gained <?= e($items($r['granted'], 'resource')) ?>.</p>
+        <?php elseif (isset($r['dispelled'])): ?><p>It ended <?= e($lang->number((int)$r['dispelled'])) ?> effects set by enemies.</p>
+        <?php elseif (isset($r['unrest'])): ?><p>Their unrest is now <?= e($lang->name((string)$r['unrest'], 'unrest')) ?>.</p>
+        <?php elseif (isset($r['meters'])): ?><p>It moved <?= e(implode(', ', array_map(fn($k, $v) => $lang->name((string)$k, 'meter') . ' ' . ($v > 0 ? '+' : '') . $lang->number((float)$v), array_keys($r['meters']), $r['meters']))) ?>.</p>
         <?php elseif (isset($r['until'])): ?><p>It lasts until <?= e($when((int)$r['until'])) ?>.</p>
         <?php endif; ?>
     </section>
@@ -134,15 +160,41 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <input type="hidden" name="back" value="/empire/war">
         <label for="op">Op</label>
         <select id="op" name="op" required>
-            <?php foreach ($ops as $k => $def): ?>
-                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'op')) ?> (<?= e($def['family']) ?>, <?= $def['target'] === 'self' ? 'on your own empire' : 'on another empire' ?>, needs <?= e($lang->name((string)$def['agent'], 'unit')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?>)</option>
+            <?php foreach ($ops as $k => $def): $blocked = $opBlocked[$k] ?? null; ?>
+                <option value="<?= e($k) ?>"<?= $blocked !== null ? ' disabled' : '' ?>><?= e($lang->name($k, 'op')) ?> (<?= e($def['family']) ?>, <?= $def['target'] === 'self' ? 'on your own empire' : 'on another empire' ?>, needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?><?= isset($def['delay_minutes']) ? ', takes ' . (int)$def['delay_minutes'] . ' minutes' : '' ?><?= match ($blocked) { 'not_learned' => ', book not learned', 'tier_locked' => ', tier not reached', null => '', default => ', not now' } ?>)</option>
             <?php endforeach; ?>
         </select>
         <?php $name = 'target'; $id = 'op-target'; $label = 'Target (for ops on another empire)'; $optional = true; $options = $opTargets;
         include dirname(__DIR__) . '/partials/empire_select.php'; ?>
         <?php $skipped = $opSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
         <button type="submit">Cast</button>
+        <button type="submit" formaction="/empire/act/op_chance" class="secondary">Check the chance</button>
     </form>
+</section>
+<?php endif; ?>
+
+<?php if ($ops !== [] && $opGroups !== null): ?>
+<section class="card">
+    <h2>Books</h2>
+    <p>You have learned <?= count($learned) ?> of the <?= $maxGroups ?> books you may learn. A book is learned for good.</p>
+    <ul>
+    <?php foreach ($opGroups['groups'] as $g => $gdef):
+        $spells = array_keys(array_filter($ops, static fn(array $d): bool => ($d['group'] ?? null) === $g)); ?>
+        <li><strong><?= e($lang->name((string)$g, 'op_group')) ?></strong>:
+            <?= e(implode(', ', array_map(fn($k) => $lang->name((string)$k, 'op'), $spells))) ?>
+            <?php if (in_array($g, $learned, true)): ?> (learned)
+            <?php elseif ($gdef['races'] !== [] && !in_array($s->race, $gdef['races'], true)): ?> (not for your people)
+            <?php elseif (count($learned) < $maxGroups): ?>
+                <form method="post" action="/empire/act/learn_group" class="inline">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="back" value="/empire/war">
+                    <input type="hidden" name="group" value="<?= e((string)$g) ?>">
+                    <button type="submit">Learn</button>
+                </form>
+            <?php endif; ?>
+        </li>
+    <?php endforeach; ?>
+    </ul>
 </section>
 <?php endif; ?>
 

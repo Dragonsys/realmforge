@@ -24,14 +24,15 @@ final class RulesetSchema
 
     /** Modifier names: multipliers that races, buildings and actions apply. */
     public const MODIFIERS = ['income', 'food_consumption', 'growth', 'housing', 'attack', 'defence', 'covert', 'magic',
-        'build_cost', 'unit_cost', 'explore', 'wage'];
+        'build_cost', 'unit_cost', 'explore', 'wage', 'covert_defence', 'magic_defence', 'exposure'];
 
     /**
      * Prefixed modifiers: production.<resource or unit>, upkeep.<resource>, decay.<resource> (its decay rate),
      * price.<resource> (what the empire pays for it on the world market), attack.<unit> and defence.<unit> (one unit's
-     * strength) and against.<attack type> (the defence against that attack type).
+     * strength), against.<attack type> (the defence against that attack type), and covert.<op group> and
+     * magic.<op group> (the caster's strength with the ops of one group, a spell book).
      */
-    public const MODIFIER_PREFIXES = ['production', 'upkeep', 'decay', 'price', 'attack', 'defence', 'against'];
+    public const MODIFIER_PREFIXES = ['production', 'upkeep', 'decay', 'price', 'attack', 'defence', 'against', 'covert', 'magic'];
 
     /** How a battle on fronts is won: most fronts, or all of them. */
     public const FRONT_WINS = ['most', 'all'];
@@ -46,7 +47,7 @@ final class RulesetSchema
     public const BONUS = '/^\+[a-z][a-z0-9_]{0,31}$/';
 
     /** Bonuses the engine reads itself; a ruleset may name others for its own rules. */
-    public const ENGINE_BONUSES = ['+attacks', '+ops', '+turns'];
+    public const ENGINE_BONUSES = ['+attacks', '+ops', '+turns', '+books'];
 
     public const UNIT_ROLES = ['military', 'agent', 'mage'];
     public const ATTACK_TAKES = ['land', 'people', 'resources', 'buildings', 'none'];
@@ -54,9 +55,9 @@ final class RulesetSchema
     /** What an order does when it arrives. */
     public const ORDER_EFFECTS = ['explore'];
     /** What a covert op or spell does when it succeeds. */
-    public const OP_EFFECTS = ['reveal', 'steal', 'destroy', 'modifier'];
+    public const OP_EFFECTS = ['reveal', 'steal', 'destroy', 'modifier', 'grant', 'dispel', 'meter', 'unrest'];
     /** What a destroy op destroys. */
-    public const DESTROYS = ['units', 'buildings', 'resources'];
+    public const DESTROYS = ['units', 'buildings', 'resources', 'workers', 'population'];
 
     /** @var list<string> */
     private array $errors = [];
@@ -66,6 +67,9 @@ final class RulesetSchema
 
     /** @var list<string> attack type keys, for against.<type> */
     private array $attackTypeKeys = [];
+
+    /** @var list<string> op group keys, for covert.<group> and magic.<group> */
+    private array $opGroupKeys = [];
 
     /** @return list<string> problems with the identity part, which every ruleset file must have */
     public function identity(array $c): array
@@ -107,6 +111,8 @@ final class RulesetSchema
         $producible = array_merge($resKeys, $unitKeys);
         $this->unitKeys = array_map('strval', $unitKeys);
         $this->attackTypeKeys = array_map('strval', array_keys(is_array($c['attack_types'] ?? null) ? $c['attack_types'] : []));
+        $opGroups = $c['op_groups'] ?? null;
+        $this->opGroupKeys = is_array($opGroups) && is_array($opGroups['groups'] ?? null) ? array_map('strval', array_keys($opGroups['groups'])) : [];
 
         $this->checkResources($resources);
         // population and unrest may be left out: a ruleset such as cornerkings has no people and no unrest
@@ -254,10 +260,17 @@ final class RulesetSchema
             if (!in_array($o['family'] ?? null, self::OP_FAMILIES, true)) {
                 $this->error("$p.family", 'must be covert or magic');
             }
-            if (!in_array($o['agent'] ?? null, $unitKeys, true)) {
-                $this->error("$p.agent", 'must name the unit that carries out the op');
+            if (!in_array($o['agent'] ?? null, array_merge($unitKeys, array_keys($jobs)), true)) {
+                $this->error("$p.agent", 'must name the unit or job that carries out the op');
             }
-            $this->amounts($o['cost'] ?? [], "$p.cost", $resKeys);
+            $this->amounts($o['cost'] ?? [], "$p.cost", array_merge($resKeys, ['population']));
+            $this->int($o, 'delay_minutes', $p, 1, false, 43200);
+            $this->int($o, 'daily_per_target', $p, 1, false);
+            $this->bool($o, 'in_protection', $p);
+            $this->int($o, 'tier', $p, 1, false);
+            if (array_key_exists('group', $o) && !in_array($o['group'], $this->opGroupKeys, true)) {
+                $this->error("$p.group", 'must name a group in op_groups.groups');
+            }
             $this->number($o, 'difficulty', $p, 0.01);
             if (!in_array($o['target'] ?? null, ['self', 'enemy'], true)) {
                 $this->error("$p.target", 'must be self or enemy');
@@ -267,7 +280,8 @@ final class RulesetSchema
             $this->number($o, 'exposure', $p, 0, 1, false);
             $this->int($o, 'daily', $p, 1, false);
             $this->number($o, 'repeat_cost', $p, 1, null, false);
-            $this->checkOpEffect($o, $p, $resKeys, $unitKeys, $buildingKeys, $producible);
+            $this->checkOpEffect($o, $p, $resKeys, $unitKeys, $buildingKeys, $producible, array_keys($jobs), $meterKeys,
+                isset($c['unrest']['levels']));
         }
 
         foreach ($this->section($c, 'treaties', false) as $k => $t) {
@@ -300,6 +314,7 @@ final class RulesetSchema
             $this->checkRulesetAction($a, "ruleset_actions.$k", $resKeys, $meterKeys, $producible, isset($c['nightly']['hour']));
         }
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
+        $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         return $this->errors;
     }
@@ -411,16 +426,24 @@ final class RulesetSchema
         }
     }
 
-    private function checkOpEffect(array $o, string $p, array $resKeys, array $unitKeys, array $buildingKeys, array $producible): void
+    private function checkOpEffect(array $o, string $p, array $resKeys, array $unitKeys, array $buildingKeys, array $producible,
+        array $jobKeys, array $meterKeys, bool $unrest): void
     {
         $effect = $o['effect'] ?? null;
         if (!in_array($effect, self::OP_EFFECTS, true)) {
             $this->error("$p.effect", 'must be one of ' . implode(', ', self::OP_EFFECTS));
             return;
         }
-        if ($effect === 'steal') {
-            if (!in_array($o['resource'] ?? null, $resKeys, true)) {
-                $this->error("$p.resource", 'must name the resource taken');
+        if ($effect === 'reveal') {
+            if (!in_array($o['reveals'] ?? 'empire', ['empire', 'treaties'], true)) {
+                $this->error("$p.reveals", 'must be empire or treaties');
+            }
+        } elseif ($effect === 'steal') {
+            $what = $o['resource'] ?? null;
+            if (!in_array($what, array_merge($resKeys, ['population', 'workers']), true)) {
+                $this->error("$p.resource", 'must name the resource taken, or population or workers');
+            } elseif ($what === 'workers' && array_key_exists('keys', $o)) {
+                $this->keyList($o['keys'], "$p.keys", $jobKeys);
             }
             $this->number($o, 'share', $p, 0, 1);
         } elseif ($effect === 'destroy') {
@@ -428,9 +451,30 @@ final class RulesetSchema
             if (!in_array($what, self::DESTROYS, true)) {
                 $this->error("$p.destroys", 'must be one of ' . implode(', ', self::DESTROYS));
             } elseif (array_key_exists('keys', $o)) {
-                $this->keyList($o['keys'], "$p.keys", match ($what) { 'units' => $unitKeys, 'buildings' => $buildingKeys, default => $resKeys });
+                $this->keyList($o['keys'], "$p.keys", match ($what) {
+                    'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'population' => [], default => $resKeys,
+                });
             }
             $this->number($o, 'share', $p, 0, 1);
+        } elseif ($effect === 'grant') {
+            if (!is_array($o['gives'] ?? null) || $o['gives'] === []) {
+                $this->error("$p.gives", 'must list what the caster gains');
+            } else {
+                $this->amounts($o['gives'], "$p.gives", $producible);
+            }
+        } elseif ($effect === 'meter') {
+            if (!is_array($o['meters'] ?? null) || $o['meters'] === []) {
+                $this->error("$p.meters", 'must list the meters the op moves');
+            } else {
+                $this->changes($o['meters'], "$p.meters", $meterKeys);
+            }
+        } elseif ($effect === 'unrest') {
+            if (!$unrest) {
+                $this->error("$p.effect", 'unrest needs unrest levels');
+            }
+            if (!is_int($o['steps'] ?? null) || $o['steps'] === 0) {
+                $this->error("$p.steps", 'must be a whole number of levels, worse above 0 and better below');
+            }
         } elseif ($effect === 'modifier') {
             if (!is_array($o['modifiers'] ?? null) || $o['modifiers'] === []) {
                 $this->error("$p.modifiers", 'must list the modifiers the op sets');
@@ -438,6 +482,37 @@ final class RulesetSchema
                 $this->modifiers($o['modifiers'], "$p.modifiers", $producible, $resKeys);
             }
             $this->int($o, 'minutes', $p, 1);
+        }
+    }
+
+    /**
+     * Op groups, spell books (optional): max (how many an empire may learn, 0 or more) and groups (group key =>
+     * optionally races, the races that may learn it).
+     * @param list<string|int> $raceKeys
+     */
+    private function checkOpGroups(mixed $g, array $raceKeys): void
+    {
+        if ($g === null) {
+            return;
+        }
+        if (!is_array($g)) {
+            $this->error('op_groups', 'must be a list of settings');
+            return;
+        }
+        $this->int($g, 'max', 'op_groups', 0);
+        if (!is_array($g['groups'] ?? null) || $g['groups'] === []) {
+            $this->error('op_groups.groups', 'must list the groups');
+            return;
+        }
+        foreach ($g['groups'] as $k => $def) {
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error("op_groups.groups.$k", 'must be a key');
+            }
+            if (!is_array($def)) {
+                $this->error("op_groups.groups.$k", 'must be a list of settings');
+                continue;
+            }
+            $this->keyList($def['races'] ?? [], "op_groups.groups.$k.races", $raceKeys);
         }
     }
 
@@ -910,6 +985,7 @@ final class RulesetSchema
             'upkeep', 'decay', 'price' => in_array($parts[1], $resKeys, true),
             'attack', 'defence' => in_array($parts[1], $this->unitKeys, true),
             'against' => in_array($parts[1], $this->attackTypeKeys, true),
+            'covert', 'magic' => in_array($parts[1], $this->opGroupKeys, true),
             default => false,
         };
     }
