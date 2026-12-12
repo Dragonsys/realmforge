@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\SystemRandom;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
+use RealmForge\Engine\World;
 use RealmForge\Rulesets\ConfigRuleset;
 use RealmForge\Rulesets\InvalidRulesetException;
 use RealmForge\Rulesets\TurnModel;
@@ -228,9 +230,11 @@ final class ConfigRulesetTest extends TestCase
         // 60 acres x 10 + 100 people + 10 soldiers x 2
         $this->assertSame(720, $this->r->score($this->human()));
         $this->assertSame(730, $this->r->score($this->human()->with(['buildings' => ['house' => 2]])));
-        $this->assertSame([], $this->r->dailyReset([]));
-        $this->assertSame([2, 3], array_column($this->r->dailyReset([1 => 50, 2 => 720, 3 => 720]), 'empire'), 'top two, ties to the older');
-        $this->assertSame(['gold' => 100], $this->r->dailyReset([1 => 720])[0]['resources']);
+        $daily = fn(array $scores): array => $this->r->daily(new World(), array_map(
+            fn(int $score): array => ['state' => $this->human(), 'score' => $score, 'name' => 'x'], $scores), new SystemRandom());
+        $this->assertSame([], $daily([]));
+        $this->assertSame([2, 3], array_column($daily([1 => 50, 2 => 720, 3 => 720]), 'empire'), 'top two, ties to the older');
+        $this->assertSame(['gold' => 100], $daily([1 => 720])[0]['resources']);
     }
 
     public function testARulesetWithNoLandUnitsOrBuildingsTicks(): void

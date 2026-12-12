@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\GameError;
+use RealmForge\Core\Random;
+use RealmForge\Engine\ActionContext;
+use RealmForge\Engine\ActionResult;
+use RealmForge\Engine\Battle;
+use RealmForge\Engine\Costs;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
+use RealmForge\Engine\World;
 
 /**
  * A ruleset that runs entirely from its config file. Most games need nothing more; one with its own rules extends
@@ -16,22 +23,31 @@ use RealmForge\Engine\TickReport;
  * One tick runs these steps in order, each a protected method:
  *
  *  1. explore     the focus action's `explore` acres of its `land_type` (scaled by the `explore` modifier)
- *  2. produce     land, buildings and workers make resources or units: amount x produces x production.<target>
+ *  2. produce     land (through landOutput()), buildings and workers make resources or units: amount x produces x
+ *                 production.<target>; a unit never goes above its `max`
  *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource
- *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource>; a shortfall empties the
- *                 resource and counts as unpaid
+ *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource> (wages x wage too); a
+ *                 shortfall empties the resource and counts as unpaid
  *  5. feed        population x food_per_person + units' food, x food_consumption; a shortfall empties the food and
  *                 loses starvation_loss of the people in proportion to the shortfall
  *  6. grow        toward housing capacity (base_housing + land and building housing, x housing) at growth x growth
  *                 modifier; above capacity, overcrowd_loss of the excess leaves. No growth while starving.
- *  7. decay       each resource with `decay` loses that share of its stock
- *  8. unrest      one level worse for hunger, one for unpaid upkeep; otherwise one level better
+ *  7. decay       each resource with `decay` loses that share of its stock, x decay.<resource>
+ *  8. moveMeters  the focus action's `meters` changes, then each meter's hungry and unpaid changes and its drift
+ *                 toward `toward`, kept between min and max
+ *  9. unrest      one level worse for hunger, one for unpaid upkeep, otherwise one level better; or, with
+ *                 unrest.meter, the level the meter's value reaches on unrest.thresholds
  *
- * Every per-turn amount is multiplied by TickContext::$scale. Amounts are rounded to whole numbers at each step;
- * food needs round up, everything else rounds to the nearest whole number.
+ * A ruleset without `population` skips steps 3, 5 and 6, and one without `unrest` skips step 9.
+ *
+ * Every per-turn amount is multiplied by TickContext::$scale (a focus action's meter changes are per use, so they are
+ * not). Amounts are rounded to whole numbers at each step; food needs round up, everything else rounds to the
+ * nearest whole number. Meters keep fractions.
  *
  * Modifiers (RulesetSchema::MODIFIERS) multiply together from four places: the empire's race, each building type
- * it owns at least one of, the focus action of this turn (`boost`), and the timed effects on the empire (ops).
+ * it owns at least one of, the focus action of this turn (`boost`), and the timed effects on the empire (ops,
+ * attacks, actions, treaties). A modifier whose name starts with `+` is a bonus: bonuses from the same places add up
+ * instead (bonus()).
  */
 class ConfigRuleset implements RulesetInterface
 {
@@ -109,6 +125,59 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['actions'] ?? [];
     }
 
+    public function rulesetActions(): array
+    {
+        $out = [];
+        foreach ($this->config['ruleset_actions'] ?? [] as $k => $a) {
+            $turns = $a['turns'] ?? 1;
+            $out[(string)$k] = [
+                'params' => array_values($a['params'] ?? []),
+                'items' => array_values($a['items'] ?? []),
+                'max_amount' => (int)($a['max_amount'] ?? 1_000_000),
+                'turns' => is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : [(int)$turns, (int)$turns],
+                'cost' => $a['cost'] ?? [],
+                'in_protection' => (bool)($a['in_protection'] ?? !in_array('target', $a['params'] ?? [], true)),
+                'queue' => $a['queue'] ?? null,
+                'page' => (string)($a['page'] ?? 'actions'),
+                'gives' => $a['gives'] ?? [],
+                'meters' => $a['meters'] ?? [],
+                'effects' => array_values($a['effects'] ?? []),
+                'news' => (bool)($a['news'] ?? false),
+                'convert' => $a['convert'] ?? null,
+            ];
+        }
+        return $out;
+    }
+
+    public function empireSettings(): array
+    {
+        $out = [];
+        foreach ($this->config['empire_settings'] ?? [] as $k => $d) {
+            $out[(string)$k] = match ($d['kind']) {
+                'shares' => ['kind' => 'shares', 'targets' => array_values($d['targets']), 'rest' => (string)$d['rest'],
+                    'start' => array_map('intval', $d['start'] ?? [])],
+                'rate' => ['kind' => 'rate', 'min' => (int)$d['min'], 'max' => (int)$d['max'], 'start' => (int)($d['start'] ?? $d['min'])],
+                default => ['kind' => 'choice', 'options' => array_map(
+                    static fn(array $o): array => ['modifiers' => $o['modifiers'] ?? []], $d['options'])],
+            };
+        }
+        return $out;
+    }
+
+    public function setting(EmpireState $state, string $key): mixed
+    {
+        $def = $this->empireSettings()[$key] ?? throw new \InvalidArgumentException("Unknown empire setting '$key'");
+        return $state->settings[$key] ?? match ($def['kind']) {
+            'shares', 'rate' => $def['start'],
+            default => null,
+        };
+    }
+
+    public function validateSetting(string $key, mixed $value, EmpireState $state): ?string
+    {
+        return null;
+    }
+
     public function attackTypes(): array
     {
         return $this->config['attack_types'] ?? [];
@@ -122,7 +191,7 @@ class ConfigRuleset implements RulesetInterface
     public function combat(): array
     {
         $c = $this->config['combat'] ?? [];
-        $levels = $this->config['unrest']['levels'];
+        $levels = $this->unrestLevels();
         $morale = $c['morale'] ?? array_fill(0, count($levels), 1.0);
         return [
             'rounds' => (int)($c['rounds'] ?? 3),
@@ -134,6 +203,11 @@ class ConfigRuleset implements RulesetInterface
             'repeat_gain' => (float)($c['repeat_gain'] ?? 1.0),
             'min_score_ratio' => (float)($c['min_score_ratio'] ?? 0.0),
             'morale' => array_combine($levels, array_map('floatval', $morale)),
+            'retreat' => isset($c['retreat']) ? (float)$c['retreat'] : null,
+            'fronts' => array_values(array_map(static fn(array $f): array => ['attackers' => $f['attackers'] ?? 'all',
+                'defenders' => $f['defenders'] ?? 'all'], $c['fronts'] ?? [])),
+            'win' => (string)($c['win'] ?? 'most'),
+            'leave_protection' => (bool)($c['leave_protection'] ?? false),
         ];
     }
 
@@ -207,12 +281,53 @@ class ConfigRuleset implements RulesetInterface
 
     public function unrestLevels(): array
     {
-        return $this->config['unrest']['levels'];
+        return $this->config['unrest']['levels'] ?? [];
     }
 
     public function population(): array
     {
-        return $this->config['population'];
+        return $this->config['population'] ?? [];
+    }
+
+    public function meters(): array
+    {
+        $out = [];
+        foreach ($this->config['meters'] ?? [] as $k => $m) {
+            $out[(string)$k] = [
+                'start' => (float)$m['start'],
+                'min' => (float)($m['min'] ?? 0),
+                'max' => (float)($m['max'] ?? 100),
+                'toward' => isset($m['toward']) ? (float)$m['toward'] : null,
+                'drift' => (float)($m['drift'] ?? 0),
+                'hungry' => (float)($m['hungry'] ?? 0),
+                'unpaid' => (float)($m['unpaid'] ?? 0),
+            ];
+        }
+        return $out;
+    }
+
+    public function opLimits(): ?array
+    {
+        $l = $this->config['op_limits'] ?? null;
+        return $l === null ? null : ['per_day' => (int)$l['per_day'], 'exempt' => array_values($l['exempt'] ?? [])];
+    }
+
+    public function opGroups(): ?array
+    {
+        $g = $this->config['op_groups'] ?? null;
+        if ($g === null) {
+            return null;
+        }
+        $groups = [];
+        foreach ($g['groups'] as $k => $def) {
+            $groups[(string)$k] = ['races' => array_values($def['races'] ?? [])];
+        }
+        return ['max' => (int)$g['max'], 'groups' => $groups];
+    }
+
+    public function military(): array
+    {
+        return ['buy' => (bool)($this->config['military']['buy'] ?? true)];
     }
 
     public function landMarket(): ?array
@@ -246,16 +361,17 @@ class ConfigRuleset implements RulesetInterface
                 throw new \InvalidArgumentException('Choose one of the races: ' . implode(', ', array_keys($this->races())));
             }
         }
-        $pop = $this->config['population'];
+        $pop = $this->population();
         return new EmpireState(
             resources: array_map(static fn(array $r): int => $r['start'], $this->resources()),
-            population: $pop['start'],
+            population: $pop['start'] ?? 0,
             land: array_map(static fn(array $t): int => $t['start'], $this->landTypes()),
             buildings: array_filter(array_map(static fn(array $b): int => $b['start'] ?? 0, $this->buildings())),
             units: array_filter(array_map(static fn(array $u): int => $u['start'] ?? 0, $this->units())),
             race: $race,
-            unrest: $this->unrestLevels()[0],
-            taxRate: $pop['tax_rate']['default'],
+            unrest: $this->unrestLevels()[0] ?? '',
+            taxRate: $pop['tax_rate']['default'] ?? 0,
+            meters: array_map(static fn(array $m): float => $m['start'], $this->meters()),
         );
     }
 
@@ -294,10 +410,130 @@ class ConfigRuleset implements RulesetInterface
         return ($u['races'] ?? []) === [] || in_array($state->race, $u['races'], true);
     }
 
+    /**
+     * A ruleset action from config alone: the acting empire gains `gives` (times the amount), its meters move by
+     * `meters` (times the amount, kept within each meter's bounds) and it gets the timed `effects`. The acting player
+     * is told (news `acted`), the target too when there is one (`acted_on`), and with `news` the round hears of it
+     * (`acted_public`). A class overrides this for anything more, calling parent::perform() for the keys it leaves.
+     */
+    public function perform(string $key, EmpireState $self, ?EmpireState $target, array $params, ActionContext $context): ActionResult
+    {
+        $a = $this->rulesetActions()[$key] ?? throw new \InvalidArgumentException("Unknown ruleset action '$key'");
+        $times = (int)($params['amount'] ?? 1);
+        $gives = [];
+        foreach ($a['gives'] as $resource => $n) {
+            $gives[$resource] = (int)floor($n * $times + 1e-9);
+        }
+        $meters = $self->meters;
+        foreach ($a['meters'] as $m => $change) {
+            $def = $this->meters()[$m];
+            $meters[$m] = round(max($def['min'], min($def['max'], ($meters[$m] ?? $def['start']) + $change * $times)), 4);
+        }
+        $self = $self->with(['meters' => $meters]);
+        $converted = null;
+        if ($a['convert'] !== null) {
+            [$self, $converted] = $this->convert($self, $a['convert'], $params, $times);
+        }
+        $out = new ActionResult(Costs::receive($self, array_filter($gives)), $target);
+        foreach ($a['effects'] as $fx) {
+            $out->effect('self', (string)$fx['modifier'], (float)$fx['value'], (int)$fx['minutes']);
+        }
+        $words = ['action' => $key] + (isset($params['item']) ? ['item' => $params['item']] : []) + ['amount' => $times];
+        $out->notify('self', 'acted', $words);
+        if ($target !== null) {
+            $out->notify('target', 'acted_on', $words);
+        }
+        if ($a['news']) {
+            $out->post('acted_public', $words);
+        }
+        $out->result = array_filter($gives) + ($converted === null ? [] : ['converted' => $converted]);
+        return $out;
+    }
+
+    /**
+     * An action's `convert`: acres of the `from` land type become `to` (a type, or `item`: the type the player picked),
+     * `acres` a use or a `share` of the from land a use, times the amount.
+     * @param array<string,mixed> $c @param array<string,mixed> $params
+     * @return array{0:EmpireState, 1:array{from:string, to:string, acres:int}}
+     * @throws GameError nothing_to_convert, bad_item
+     */
+    protected function convert(EmpireState $s, array $c, array $params, int $times): array
+    {
+        $from = (string)$c['from'];
+        $to = $c['to'] === 'item' ? (string)($params['item'] ?? '') : (string)$c['to'];
+        if (!isset($this->landTypes()[$to]) || $to === $from) {
+            throw new GameError('bad_item', ['item' => $to]);
+        }
+        $have = $s->land[$from] ?? 0;
+        $want = isset($c['acres']) ? (int)$c['acres'] * $times : (int)floor($have * min(1.0, (float)$c['share'] * $times) + 1e-9);
+        $n = min($have, $want);
+        if ($n < 1) {
+            throw new GameError('nothing_to_convert', ['land_type' => $from]);
+        }
+        $land = $s->land;
+        $land[$from] = $have - $n;
+        $land[$to] = ($land[$to] ?? 0) + $n;
+        return [$s->with(['land' => $land]), ['from' => $from, 'to' => $to, 'acres' => $n]];
+    }
+
     /** An ordinary attack's power is left as the battle worked it out. */
     public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float
     {
         return $power;
+    }
+
+    /** An ordinary defence's power is left as the battle worked it out. */
+    public function defencePower(string $type, float $power, EmpireState $attacker, EmpireState $defender, array $units): float
+    {
+        return $power;
+    }
+
+    public function battleMorale(EmpireState $state): float
+    {
+        return $this->combat()['morale'][$state->unrest] ?? 1.0;
+    }
+
+    public function mayCast(EmpireState $state, string $op): bool
+    {
+        return true;
+    }
+
+    public function opChance(string $op, float $ratio, EmpireState $caster, EmpireState $target): array
+    {
+        $def = $this->ops()[$op] ?? throw new \InvalidArgumentException("Unknown op '$op'");
+        [$low, $high] = $this->combat()['luck'];
+        $difficulty = (float)$def['difficulty'];
+        if (is_infinite($ratio)) {
+            $chance = 1.0;
+        } elseif ($ratio <= 0) {
+            $chance = 0.0;
+        } elseif ($high <= $low) {
+            $chance = $ratio * $low >= $difficulty ? 1.0 : 0.0;
+        } else {
+            $chance = max(0.0, min(1.0, ($high - $difficulty / $ratio) / ($high - $low)));
+        }
+        $exposure = (float)($def['exposure'] ?? 0.5) * $this->modifier($caster, 'exposure');
+        return ['chance' => $chance, 'exposure' => max(0.0, min(1.0, $exposure))];
+    }
+
+    public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array
+    {
+        return ['caster' => $caster, 'target' => $target, 'effects' => [], 'notices' => [], 'result' => []];
+    }
+
+    public function fight(string $type, EmpireState $attacker, array $sent, EmpireState $defender, Random $random): array
+    {
+        return (new Battle($this, $random))->fight($attacker, $sent, $defender, $type);
+    }
+
+    public function extraDefenders(string $type, EmpireState $defender): array
+    {
+        return [];
+    }
+
+    public function settleExtraDefenders(string $type, EmpireState $defender, array $extra, array $survivors): EmpireState
+    {
+        return $defender;
     }
 
     /**
@@ -338,6 +574,12 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $out['defender'] = $defender->with([$takes => $from]);
+        if ($takes === 'land' && ($this->attackTypes()[$type]['captured'] ?? null) === 'unsettled') {
+            // captured land arrives without a type, for the attacker to settle
+            $out['attacker'] = $attacker->with(['unsettled' => $attacker->unsettled + array_sum($moved)]);
+            $out['gains'] = ['unsettled' => array_sum($moved)];
+            return $out;
+        }
         $out['attacker'] = $attacker->with([$takes => $to]);
         $out[$takes === 'buildings' ? 'destroyed' : 'gains'] = $moved;
         return $out;
@@ -351,14 +593,57 @@ class ConfigRuleset implements RulesetInterface
             $m *= $this->races()[$state->race]['modifiers'][$name] ?? 1.0;
         }
         foreach ($this->buildings() as $k => $b) {
-            if (($state->buildings[$k] ?? 0) > 0) {
-                $m *= $b['modifiers'][$name] ?? 1.0;
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned > 0 && isset($b['modifiers'][$name])) {
+                // per_building: each one owned adds the modifier's share again (1.05 x 3 owned = 1.15)
+                $m *= ($b['per_building'] ?? false) ? 1 + ($b['modifiers'][$name] - 1) * $owned : $b['modifiers'][$name];
             }
         }
         if ($action !== null) {
             $m *= $this->actions()[$action]['boost'][$name] ?? 1.0;
         }
+        foreach ($this->chosen($state) as $mods) {
+            $m *= $mods[$name] ?? 1.0;
+        }
         return $m * ($state->effects[$name] ?? 1.0);
+    }
+
+    /** The sum of every bonus with this name (a `+` modifier) that applies to the empire this turn (0.0 when none). */
+    public function bonus(EmpireState $state, string $name, ?string $action = null): float
+    {
+        $b = 0.0;
+        if ($state->race !== null) {
+            $b += $this->races()[$state->race]['modifiers'][$name] ?? 0.0;
+        }
+        foreach ($this->buildings() as $k => $def) {
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned > 0) {
+                $b += ($def['modifiers'][$name] ?? 0.0) * (($def['per_building'] ?? false) ? $owned : 1);
+            }
+        }
+        if ($action !== null) {
+            $b += $this->actions()[$action]['boost'][$name] ?? 0.0;
+        }
+        foreach ($this->chosen($state) as $mods) {
+            $b += $mods[$name] ?? 0.0;
+        }
+        return $b + ($state->effects[$name] ?? 0.0);
+    }
+
+    /**
+     * The modifiers of the options the empire has chosen in its choice settings.
+     * @return list<array<string,float>>
+     */
+    private function chosen(EmpireState $state): array
+    {
+        $out = [];
+        foreach ($state->settings as $key => $value) {
+            $def = $this->config['empire_settings'][$key] ?? null;
+            if ($def !== null && $def['kind'] === 'choice' && is_string($value)) {
+                $out[] = $def['options'][$value]['modifiers'] ?? [];
+            }
+        }
+        return $out;
     }
 
     // ---------------------------------------------------------------- the tick
@@ -370,14 +655,22 @@ class ConfigRuleset implements RulesetInterface
         }
         $report = new TickReport($state);
         $flags = ['hungry' => false, 'unpaid' => false];
+        $people = $this->population() !== [];
         $report->state = $this->explore($report->state, $context, $report);
         $report->state = $this->produce($report->state, $context, $report);
-        $report->state = $this->collectTax($report->state, $context, $report);
+        if ($people) {
+            $report->state = $this->collectTax($report->state, $context, $report);
+        }
         $report->state = $this->payUpkeep($report->state, $context, $report, $flags);
-        $report->state = $this->feed($report->state, $context, $report, $flags);
-        $report->state = $this->grow($report->state, $context, $report, $flags);
+        if ($people) {
+            $report->state = $this->feed($report->state, $context, $report, $flags);
+            $report->state = $this->grow($report->state, $context, $report, $flags);
+        }
         $report->state = $this->decay($report->state, $context, $report);
-        $report->state = $this->unrest($report->state, $context, $report, $flags);
+        $report->state = $this->moveMeters($report->state, $context, $report, $flags);
+        if ($this->unrestLevels() !== []) {
+            $report->state = $this->unrest($report->state, $context, $report, $flags);
+        }
         return $report;
     }
 
@@ -397,17 +690,51 @@ class ConfigRuleset implements RulesetInterface
         return $s->with(['land' => $land]);
     }
 
+    /** Ordinary land makes what its land type `produces`. */
+    public function landOutput(EmpireState $state, string $landType, array $produces, TickContext $context): array
+    {
+        return $produces;
+    }
+
+    /**
+     * A source's output split by its `mix`, a shares setting: each target makes its `produces` amount times its share,
+     * and the setting's rest target makes its amount times what is left. Without a mix, the output as it is.
+     * @param array<string,mixed> $def @param array<string,int|float> $produces @return array<string,int|float>
+     */
+    protected function mixed(EmpireState $s, array $def, array $produces): array
+    {
+        if (!isset($def['mix'])) {
+            return $produces;
+        }
+        $shares = (array)$this->setting($s, (string)$def['mix']);
+        $rest = (string)$this->empireSettings()[$def['mix']]['rest'];
+        $shares[$rest] = max(0, 100 - array_sum($shares));
+        $out = [];
+        foreach ($produces as $target => $amount) {
+            $out[$target] = $amount * ($shares[$target] ?? 0) / 100;
+        }
+        return $out;
+    }
+
     protected function produce(EmpireState $s, TickContext $c, TickReport $r): EmpireState
     {
         $gain = [];
+        foreach ($s->land as $k => $n) {
+            if ($n > 0 && isset($this->landTypes()[$k])) {
+                $output = $this->mixed($s, $this->landTypes()[$k],
+                    $this->landOutput($s, $k, $this->landTypes()[$k]['produces'] ?? [], $c));
+                foreach ($output as $target => $amount) {
+                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
+                }
+            }
+        }
         $sources = [
-            [$this->landTypes(), $s->land],
             [$this->buildings(), $s->buildings],
             [$this->jobs(), $s->workers],
         ];
         foreach ($sources as [$defs, $owned]) {
             foreach ($owned as $k => $n) {
-                foreach ($defs[$k]['produces'] ?? [] as $target => $amount) {
+                foreach ($this->mixed($s, $defs[$k] ?? [], $defs[$k]['produces'] ?? []) as $target => $amount) {
                     $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
                 }
             }
@@ -422,6 +749,11 @@ class ConfigRuleset implements RulesetInterface
             if (isset($this->resources()[$target])) {
                 $resources[$target] = ($resources[$target] ?? 0) + $made;
             } else {
+                $max = $this->units()[$target]['max'] ?? null;
+                $made = $max === null ? $made : max(0, min($made, $max - ($units[$target] ?? 0)));
+                if ($made === 0) {
+                    continue;
+                }
                 $units[$target] = ($units[$target] ?? 0) + $made;
             }
             $r->add('produced', ['target' => $target, 'amount' => $made]);
@@ -460,7 +792,15 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $resources = $s->resources;
+        $wages = [];
+        foreach ($s->workers as $k => $n) {
+            foreach ($this->jobs()[$k]['wage'] ?? [] as $res => $amount) {
+                $wages[$res] = ($wages[$res] ?? 0) + $n * $amount;
+            }
+        }
+        $wage = $this->modifier($s, 'wage', $c->action);
         foreach ($cost as $res => $amount) {
+            $amount += ($wages[$res] ?? 0) * ($wage - 1);
             $due = (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action));
             if ($due <= 0) {
                 continue;
@@ -546,8 +886,8 @@ class ConfigRuleset implements RulesetInterface
     {
         $resources = $s->resources;
         foreach ($this->resources() as $k => $def) {
-            $rate = $def['decay'] ?? 0;
-            $lost = (int)round(($resources[$k] ?? 0) * $rate * $c->scale);
+            $rate = ($def['decay'] ?? 0) * $this->modifier($s, "decay.$k", $c->action);
+            $lost = (int)min($resources[$k] ?? 0, round(($resources[$k] ?? 0) * $rate * $c->scale));
             if ($lost > 0) {
                 $resources[$k] -= $lost;
                 $r->add('decay', ['resource' => $k, 'amount' => $lost]);
@@ -557,13 +897,50 @@ class ConfigRuleset implements RulesetInterface
     }
 
     /** @param array{hungry:bool,unpaid:bool} $flags */
+    protected function moveMeters(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $defs = $this->meters();
+        if ($defs === []) {
+            return $s;
+        }
+        $use = $c->action !== null ? ($this->actions()[$c->action]['meters'] ?? []) : [];
+        $meters = $s->meters;
+        foreach ($defs as $k => $m) {
+            $before = $meters[$k] ?? $m['start'];
+            $v = $before + ($use[$k] ?? 0)
+                + ($flags['hungry'] ? $m['hungry'] * $c->scale : 0) + ($flags['unpaid'] ? $m['unpaid'] * $c->scale : 0);
+            if ($m['toward'] !== null && $m['drift'] > 0) {
+                $step = $m['drift'] * $c->scale;
+                $v = $v < $m['toward'] ? min($m['toward'], $v + $step) : max($m['toward'], $v - $step);
+            }
+            $v = round(max($m['min'], min($m['max'], $v)), 4);
+            $meters[$k] = $v;
+            if (abs($v - $before) >= 0.00005) {
+                $r->add('meter', ['meter' => $k, 'change' => round($v - $before, 4), 'value' => $v]);
+            }
+        }
+        return $s->with(['meters' => $meters]);
+    }
+
+    /** @param array{hungry:bool,unpaid:bool} $flags */
     protected function unrest(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
     {
         $levels = $this->unrestLevels();
         $i = array_search($s->unrest, $levels, true);
         $i = $i === false ? 0 : $i;
-        $worse = (int)$flags['hungry'] + (int)$flags['unpaid'];
-        $next = $worse > 0 ? min(count($levels) - 1, $i + $worse) : max(0, $i - 1);
+        $meter = $this->config['unrest']['meter'] ?? null;
+        if ($meter !== null) {
+            $next = count($levels) - 1;
+            foreach ($this->config['unrest']['thresholds'] as $level => $min) {
+                if ($s->meter($meter) >= $min) {
+                    $next = $level;
+                    break;
+                }
+            }
+        } else {
+            $worse = (int)$flags['hungry'] + (int)$flags['unpaid'];
+            $next = $worse > 0 ? min(count($levels) - 1, $i + $worse) : max(0, $i - 1);
+        }
         if ($levels[$next] === $s->unrest) {
             return $s;
         }
@@ -588,9 +965,10 @@ class ConfigRuleset implements RulesetInterface
     /**
      * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
      */
-    public function dailyReset(array $scores): array
+    public function daily(World $world, array $empires, Random $random): array
     {
         $prize = $this->config['daily_prize'] ?? null;
+        $scores = array_map(static fn(array $e): int => $e['score'], $empires);
         if ($prize === null || $scores === []) {
             return [];
         }
@@ -601,6 +979,17 @@ class ConfigRuleset implements RulesetInterface
                 'resources' => array_map('intval', $prize['resources'])];
         }
         return $out;
+    }
+
+    public function nightlyHour(): ?int
+    {
+        return isset($this->config['nightly']['hour']) ? (int)$this->config['nightly']['hour'] : null;
+    }
+
+    /** With nightly.tick, the nightly run is one plain tick; otherwise it changes nothing. */
+    public function nightly(EmpireState $state, TickContext $context): TickReport
+    {
+        return ($this->config['nightly']['tick'] ?? false) ? $this->tick($state, $context) : new TickReport($state);
     }
 
     public function honours(): array

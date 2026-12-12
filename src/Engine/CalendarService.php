@@ -35,7 +35,6 @@ final class CalendarService
         private CombatService $combat,
         private OpService $ops,
         private TurnService $turns,
-        private Protection $protection,
         private NewsService $news,
         private Clock $clock,
     ) {}
@@ -247,9 +246,21 @@ final class CalendarService
                     }
                 }
                 $action = $plan['action'] ?? $this->ruleset->autoAction($e->state);
+                if ($plan !== null && !$this->turns->canPayAction($e, $action)) {
+                    // The planned action costs more than the empire holds: the slot is auto-played instead.
+                    $this->news->post($e->roundId, $e->id, 'plan_failed',
+                        ['plan' => (string)$action, 'day' => $day + 1, 'reason' => 'not_enough'], false, $e->name);
+                    $plan = null;
+                    $action = $this->ruleset->autoAction($e->state);
+                }
+                if (!$this->turns->canPayAction($e, $action)) {
+                    $action = null; // an auto-played action the empire can't pay for: a plain tick
+                }
                 $auto += $plan === null ? 1 : 0;
-                $report = $this->ruleset->tick($e->state, new TickContext($action, $scale, $this->protection->active($e), $end));
+                $this->turns->payAction($e, $action);
+                $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
                 $e->state = $report->state;
+                $this->turns->actionEffects($e, $action, $end);
                 array_push($events, ...$report->events());
             }
         }

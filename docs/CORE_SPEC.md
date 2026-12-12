@@ -225,8 +225,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ### Migrations
 
-- SQL files live in `database/migrations/<folder>/`. A ruleset's migrations are `core/`, then its family's folder, then
-  its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+- SQL files live in `database/migrations/<folder>/`, and a ruleset's own in `rulesets/<key>/migrations/`. A ruleset's
+  migrations are `core/`, then its family's folder, then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
   `.sql`.
 - Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
   checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file

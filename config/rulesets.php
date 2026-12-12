@@ -9,6 +9,42 @@ declare(strict_types=1);
  */
 return [
     'demo' => [
+        '1.5.0' => [
+            'README.md' => '678d8c008a6323ea85dcf12240a7914d96a11896bcb5a95e10c27d1d06d8b663',
+            'config.php' => 'a5b876730077b95453f5b3bb5c3ef2c22f8e1c68dea34cd025f4ed916ba12531',
+            'lang/en.php' => '2eefcf1d24a4c23673bfb4d1d7269baff5e793f2b0ad8ce86949fc470b9bc766',
+            'ruleset.json' => '43215ca9400fbcb42fbe27df7d9f7a1a9c41baf5403b1566c0763d3538a6f8c7',
+        ],
+        '1.4.0' => [
+            'README.md' => '39277cc679e687490f7a0be7fcd1a028f500042f3350b281a2ca8d08a58a47f7',
+            'config.php' => '39daab1d96c763baf202dda7f9335034c7decb1ffbda85acb241e8549ed87a77',
+            'lang/en.php' => 'ee210dd7a5c09b488c69fe4dc9570996421dd9bc602e990871769f6e9d3d0b4b',
+            'ruleset.json' => '49df32307a8548bb555c4a5c9cb23bc05f2e60f7f22741c301a5b289c7d86aa3',
+        ],
+        '1.3.0' => [
+            'README.md' => '0fad62ad72eb0f5ff042b2f60effa81b819d9c4674fbbd4bd223774d7146881e',
+            'config.php' => '474f4bc855f404fdc42e01a98b4af2470274a261f1e92c146da592f1ade645a8',
+            'lang/en.php' => '86398f57cce1201d161cb80dc257b0587aa30e69581b1af87e67d001ca38d536',
+            'ruleset.json' => '0fee67fa768fea2bb170f038823aa212a6012f8b831f676f72cbdeeac2906619',
+        ],
+        '1.2.0' => [
+            'README.md' => '20d30a288f6307c13316adc5701c066e096dc76b7f8781f6899ff650dca598a0',
+            'config.php' => '74d33e2a90b87234761123fa19f9a3cf6cfd6e59fb7cc8b9527059d2d36d3f33',
+            'lang/en.php' => '22856aafc858de13328d5b87ba3557186f1c6d77b2e5cda7358141d0da07bd40',
+            'ruleset.json' => 'c07d6a7e9ff6075d185c0b04893c5cc46844490fe0bed3c84a2b6a6c5aa8fdfc',
+        ],
+        '1.1.0' => [
+            'README.md' => 'e7f5143275c8ddc80da9e6bc12a8834e09c324c1905eb107cb81c267863de51b',
+            'config.php' => '726fbe12271c102f08cac3dc49f72da39cccb8bd392caf5b2e08ed31dd270778',
+            'lang/en.php' => 'a4230f01b235c4ac1c73e1f8c113513e190c82bd6e2773ddae3fd06be3710b12',
+            'ruleset.json' => '28da0fcfb48a36f46342f53686ff952d8ec160093783fde5515be39647838c66',
+        ],
+        '1.0.1' => [
+            'README.md' => 'c7e7e7e281dd381b88a68f68a1aece6a5088ee72cd3abb9c13811caf1fb042f8',
+            'config.php' => '402c324deefbd78a6f6e8e4217377259f8979a1e9db39f04df82d520fba92ba7',
+            'lang/en.php' => '04b318ddc35afdddb2eaa7bcb9a31b20c92d52f19d9da71beb59847e72e39621',
+            'ruleset.json' => '0ec4ec748e6f3d10b01e006b0201ded8e2956528294e809aa7bf44339ff2466f',
+        ],
         '1.0.0' => [
             'README.md' => '70ab3121b543f52c40a1f832aa864e190ddce51d7fe0a6c14b8bd214600ad0c6',
             'config.php' => '402c324deefbd78a6f6e8e4217377259f8979a1e9db39f04df82d520fba92ba7',

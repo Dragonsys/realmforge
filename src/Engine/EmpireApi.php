@@ -30,7 +30,11 @@ final class EmpireApi
             'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score, 'turns' => $empire->turns,
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
-            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers,
+            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
+            'op_groups' => $s->opGroups, 'op_tier' => $s->opTier,
+            'settings' => array_combine(array_keys($g->ruleset->empireSettings()), array_map(
+                static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
+            'unsettled_land' => $s->unsettled,
         ];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
@@ -39,6 +43,7 @@ final class EmpireApi
         $out['market'] = $g->market->enabled() ? $g->market->prices($empire) : null;
         $out['outgoing'] = $g->combat->enabled() ? $g->combat->outgoing($empire->id) : [];
         $out['plans'] = $g->calendar->enabled() ? $g->calendar->plans($empire->id) : [];
+        $out['queued_actions'] = $g->actions->enabled() ? $g->actions->queued($empire->id) : [];
         $out['news'] = $g->news->forSubject($empire->roundId, $empire->id, 20);
         return $out;
     }
@@ -70,14 +75,29 @@ final class EmpireApi
                 $id($g->military->release($e($u)->id, self::text($p, 'unit'), self::int($p, 'count')))],
             'buy_land' => ['params' => ['land_type', 'acres'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->land->buy($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
+            'release_land' => ['params' => ['land_type', 'acres'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->land->release($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
+            'set_setting' => ['params' => ['setting', 'value'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->setSetting($e($u)->id, self::text($p, 'setting'), $p['value'] ?? null))],
+            'settle' => ['params' => ['land'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->settle($e($u)->id, self::map($p, 'land')))],
             'tax' => ['params' => ['rate'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->setTaxRate($e($u)->id, self::int($p, 'rate')))],
             'send_order' => ['params' => ['order', 'units'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->orders->send($e($u)->id, self::text($p, 'order'), self::map($p, 'units')))],
             'attack' => ['params' => ['target', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
                 ['battle' => $g->combat->attack($e($u)->id, self::int($p, 'target'), self::text($p, 'type'), self::map($p, 'units'))]],
+            'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
+                    isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
+            'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
+                $id($g->combat->leaveProtection($e($u)->id))],
             'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null)]],
+            'op_chance' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
+                $g->ops->chance($e($u)->id, self::text($p, 'op'), self::int($p, 'target'))],
+            'learn_group' => ['params' => ['group'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->ops->learn($e($u)->id, self::text($p, 'group')))],
             'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target'], 'run' => static fn(int $u, array $p): array =>
                 ['day' => $g->calendar->plan($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'), self::text($p, 'action'),
                     self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null)]],

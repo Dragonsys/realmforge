@@ -18,8 +18,14 @@ final readonly class EmpireState
      * @param array<string,int>   $workers   people assigned to each job (rulesets with workers)
      * @param array<string,mixed> $extra     ruleset-only state, stored as JSON
      * @param array<string,float> $effects   timed effects active now: modifier name => multiplier (all of them for one
-     *                                       name multiplied together); loaded from empire_effects, never saved with
-     *                                       the state
+     *                                       name multiplied together; for a `+` name, added together); loaded from
+     *                                       empire_effects, never saved with the state
+     * @param array<string,float> $meters    the ruleset's meters (support, morale, approval): meter key => value
+     * @param list<string>        $opGroups  the op groups (spell books) the empire has learned for good
+     * @param int                 $opTier    the highest op tier the empire may use (ops learned in order)
+     * @param array<string,mixed> $settings  the player's empire settings (empire_settings): key => a map of shares,
+     *                                       a rate, or the option chosen; a missing key is its default
+     * @param int                 $unsettled acres won or bought that wait for the player to give them a land type
      */
     public function __construct(
         public array $resources = [],
@@ -33,6 +39,11 @@ final readonly class EmpireState
         public int $taxRate = 0,
         public array $extra = [],
         public array $effects = [],
+        public array $meters = [],
+        public array $opGroups = [],
+        public int $opTier = 0,
+        public array $settings = [],
+        public int $unsettled = 0,
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */
@@ -56,5 +67,10 @@ final readonly class EmpireState
     public function resource(string $key): int
     {
         return $this->resources[$key] ?? 0;
+    }
+
+    public function meter(string $key): float
+    {
+        return $this->meters[$key] ?? 0.0;
     }
 }

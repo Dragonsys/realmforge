@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\Random;
+use RealmForge\Engine\ActionContext;
+use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
+use RealmForge\Engine\World;
 
 /**
  * The contract between the engine and a game. The engine owns storage, time, transactions and every page; a ruleset
@@ -57,10 +61,31 @@ interface RulesetInterface
 
     // ---------------------------------------------------------------- what an empire can do
 
-    /** @return array<string,array<string,mixed>> focus action key => turns, boost, explore (farm, mine, explore...) */
+    /**
+     * Focus actions (farm, mine, explore...): turns, boost, explore, and what one use costs and does besides the tick:
+     * cost (resources), meters (meter key => change) and effects (timed modifiers: modifier, value, minutes).
+     * @return array<string,array<string,mixed>>
+     */
     public function actions(): array;
 
-    /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
+    /**
+     * The ruleset's own actions, beyond focus actions, attacks and ops (set up a stand, show respect, settle land),
+     * with defaults filled in: params (a list of target, item, amount), items (the keys an item may be), max_amount,
+     * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
+     * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
+     * to wait), page (the page it is offered on), and the settings ConfigRuleset::perform() reads: gives, meters,
+     * effects, news and convert (land of one type turned into another: from, to, acres or share).
+     * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, gives:array<string,int|float>,
+     *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
+     */
+    public function rulesetActions(): array;
+
+    /**
+     * attack type key => attackers, defenders, bonus, takes, share, and the optional battle (false: no units, no
+     * battle), cost, consumes, daily, allies, counts, in_protection and retreat (docs/RULESETS.md).
+     * @return array<string,array<string,mixed>>
+     */
     public function attackTypes(): array;
 
     /**
@@ -74,9 +99,12 @@ interface RulesetInterface
 
     /**
      * Combat settings with their defaults filled in: rounds, luck [min, max], loss_rate, turns, max_attacks (null: no
-     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier).
+     * cap), max_hits (null), repeat_gain, min_score_ratio, morale (unrest level => multiplier), retreat (null: fight
+     * the rounds), fronts (none: one battle), win (most or all fronts), leave_protection (false).
      * @return array{rounds:int, luck:array{0:float,1:float}, loss_rate:float, turns:int, max_attacks:?int,
-     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>}
+     *     max_hits:?int, repeat_gain:float, min_score_ratio:float, morale:array<string,float>, retreat:?float,
+     *     fronts:list<array{attackers:'all'|list<string>, defenders:'all'|list<string>}>, win:string,
+     *     leave_protection:bool}
      */
     public function combat(): array;
 
@@ -108,6 +136,13 @@ interface RulesetInterface
     public function ops(): array;
 
     /**
+     * Op groups (spell books), or null when ops need none: max (how many an empire may learn, plus its `+books` bonus)
+     * and groups (group key => races, the races that may learn it; empty for all).
+     * @return array{max:int, groups:array<string,array{races:list<string>}>}|null
+     */
+    public function opGroups(): ?array;
+
+    /**
      * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
      * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
      * that count against hostile ops), aid (may send aid).
@@ -115,11 +150,39 @@ interface RulesetInterface
      */
     public function treaties(): array;
 
-    /** @return list<string> unrest levels from best to worst; an empire starts on the first */
+    /**
+     * @return list<string> unrest levels from best to worst; an empire starts on the first. Empty when the ruleset
+     *         has no unrest: the tick leaves the level alone and the pages hide it.
+     */
     public function unrestLevels(): array;
 
-    /** @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... */
+    /**
+     * @return array<string,mixed> population settings: start, growth, tax_rate (min, default, max), ... Empty when
+     *         the ruleset has no people: the tick collects no tax, feeds nobody and grows nothing, and the pages hide
+     *         the population and the tax rate.
+     */
     public function population(): array;
+
+    /**
+     * Meters: figures an empire holds between a lowest and a highest value (popular support, morale, approval), with
+     * defaults filled in: start, min, max, toward (null: no drift), drift (moved toward `toward` per tick), hungry
+     * and unpaid (the change in a tick when the empire goes hungry or leaves upkeep unpaid). Empty: no meters.
+     * @return array<string,array{start:float, min:float, max:float, toward:?float, drift:float, hungry:float, unpaid:float}>
+     */
+    public function meters(): array;
+
+    /**
+     * The daily cap on ops across all of them, or null for none: per_day, and the ops that do not count (exempt).
+     * Each empire's `+ops` bonus raises its own cap.
+     * @return array{per_day:int, exempt:list<string>}|null
+     */
+    public function opLimits(): ?array;
+
+    /**
+     * Military settings with defaults filled in: buy (false: units come only from production, never from training).
+     * @return array{buy:bool}
+     */
+    public function military(): array;
 
     /**
      * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
@@ -136,11 +199,71 @@ interface RulesetInterface
     public function modifier(EmpireState $state, string $name, ?string $action = null): float;
 
     /**
+     * The sum of every additive bonus with this name (a modifier named `+attacks`, `+turns` and so on) that applies
+     * to the empire (0.0 when none). Bonuses come from the same places as modifiers.
+     */
+    public function bonus(EmpireState $state, string $name, ?string $action = null): float;
+
+    /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
      * dice. Return it unchanged for an ordinary attack; a ruleset can scale it, say by the size of the defender's army.
      * The defender's units include any its allies lent.
      */
     public function attackPower(string $type, float $power, EmpireState $attacker, EmpireState $defender): float;
+
+    /**
+     * The defence's power in one battle round, after the unit stats, modifiers (against.<type> included), morale and
+     * the dice. $units holds the units fighting this round: attackers and defenders (allies' and extra defenders
+     * included). Return it unchanged for an ordinary battle.
+     * @param array{attackers:array<string,int>, defenders:array<string,int>} $units
+     */
+    public function defencePower(string $type, float $power, EmpireState $attacker, EmpireState $defender, array $units): float;
+
+    /** A side's morale in battle, a multiplier on its power; ConfigRuleset reads combat.morale by unrest level. */
+    public function battleMorale(EmpireState $state): float;
+
+    /**
+     * An op on another empire: the chance it works (0 to 1) and the chance a failed caster is named to the target.
+     * $ratio is the caster's strength over the target's (OpService::ratio(), INF when the target has no agents).
+     * ConfigRuleset: the chance that ratio x a roll on combat.luck reaches the op's difficulty, and the op's exposure
+     * (default 0.5) times the caster's `exposure` modifier.
+     * @return array{chance:float, exposure:float}
+     */
+    public function opChance(string $op, float $ratio, EmpireState $caster, EmpireState $target): array;
+
+    /**
+     * Runs after an op, worked or failed, once its built-in effect is applied. Returns caster and target (the new
+     * states; for an op on the caster's own empire $target is the caster too, and the engine keeps `caster`), effects
+     * (timed: side caster or target, modifier, value, minutes), notices (private news: side, event, params) and
+     * result (added to what the caster is told). ConfigRuleset changes nothing.
+     * @return array{caster:EmpireState, target:EmpireState, effects:list<array{side:string, modifier:string,
+     *     value:float, minutes:int}>, notices:list<array{side:string, event:string, params:array<string,mixed>}>,
+     *     result:array<string,mixed>}
+     */
+    public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array;
+
+    /**
+     * Fight a battle. ConfigRuleset fights Engine\Battle; a ruleset may fight its own, returning the same shape (the
+     * engine checks it): won, rounds, attack, defence, attacker_losses and defender_losses (unit => lost, never more
+     * than fought), and defenders (the units that defended).
+     * @param array<string,int> $sent the attacker's units
+     * @return array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
+     *     defender_losses:array<string,int>, defenders:array<string,int>}
+     */
+    public function fight(string $type, EmpireState $attacker, array $sent, EmpireState $defender, Random $random): array;
+
+    /**
+     * Units that join the defence for this battle only (a draft), on top of the defender's own; none by default.
+     * @return array<string,int>
+     */
+    public function extraDefenders(string $type, EmpireState $defender): array;
+
+    /**
+     * After a battle with extra defenders: what becomes of those that survived ($survivors, unit => count). The
+     * defender's own losses are already taken off; by default the survivors go home and are not kept.
+     * @param array<string,int> $extra @param array<string,int> $survivors
+     */
+    public function settleExtraDefenders(string $type, EmpireState $defender, array $extra, array $survivors): EmpireState;
 
     /**
      * What an attack does once its battle is over, won or lost. The engine has already brought the attacker's
@@ -160,11 +283,43 @@ interface RulesetInterface
      */
     public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
 
+    /**
+     * Perform one of the ruleset's own actions (rulesetActions()). The engine has checked the parameters, the
+     * protection and the round, and paid the turns and the cost; it saves what this returns in the same transaction.
+     *
+     * @param array{item?:string, amount?:int} $params the action's item and amount, when it takes them
+     * @throws \RealmForge\Core\GameError to refuse (nothing is kept, the cost included)
+     */
+    public function perform(string $key, EmpireState $self, ?EmpireState $target, array $params, ActionContext $context): ActionResult;
+
     /** Why the empire may not build one more of a building (race, requires, excluded, max), or null when it may. */
     public function cannotBuild(EmpireState $state, string $building): ?string;
 
     /** True when the empire's race may train the unit. */
     public function mayTrain(EmpireState $state, string $unit): bool;
+
+    /** True when the empire may cast the op now, beyond its group and tier (ConfigRuleset: always). */
+    public function mayCast(EmpireState $state, string $op): bool;
+
+    /**
+     * The settings a player sets for the empire, with defaults filled in: key => kind (shares, rate or choice) and
+     * for shares: targets (keys of resources or units), rest (the key that gets what is left), start (target =>
+     * percent); for a rate: min, max, start; for a choice: options (option key => modifiers), made once for good.
+     * @return array<string,array<string,mixed>>
+     */
+    public function empireSettings(): array;
+
+    /**
+     * A setting's value for the empire: the player's, or the default (shares: target => percent, the rest left out;
+     * a rate; a choice: the option, or null before it is made).
+     */
+    public function setting(EmpireState $state, string $key): mixed;
+
+    /**
+     * The ruleset's own check on a new value for a setting, after the engine's (shares within 0-100%, a rate within
+     * its bounds, a known option): a language error key to refuse it, or null to allow it. ConfigRuleset allows all.
+     */
+    public function validateSetting(string $key, mixed $value, EmpireState $state): ?string;
 
     // ---------------------------------------------------------------- hooks the engine calls
 
@@ -179,20 +334,44 @@ interface RulesetInterface
     /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
     public function newEmpireChoices(): array;
 
-    /** One tick for one empire: income, production, upkeep, food, growth, decay, unrest. */
+    /** One tick for one empire: income, production, upkeep, food, growth, decay, meters, unrest. */
     public function tick(EmpireState $state, TickContext $context): TickReport;
+
+    /**
+     * What one land type makes in one tick, before the production modifiers: $produces is the land type's own
+     * `produces` (target => amount per acre). Return it unchanged for ordinary land; a ruleset can make output
+     * depend on a meter, the season or the dice ($context->random). The engine multiplies the result by the acres.
+     *
+     * @param array<string,int|float> $produces
+     * @return array<string,int|float>
+     */
+    public function landOutput(EmpireState $state, string $landType, array $produces, TickContext $context): array;
 
     /** The empire's score for rankings. */
     public function score(EmpireState $state): int;
 
     /**
-     * Once a day for the whole round: a daily prize, a calendar season, and so on.
+     * Once a day for the whole round, seeing every empire: a daily prize, a payout from a round pool, prices that
+     * drift. Each item is news for the engine to post (public when it names no empire) and, for an empire, what to
+     * change: resources to add (or take, below 0, down to none), meter changes, timed effects, and `change`, a
+     * function the engine runs on the empire's state under its lock for anything else.
      *
-     * @param array<int,int> $scores empire id => score
-     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>,resources?:array<string,int>}>
-     *     news for the engine to post, each with resources to give that empire if any
+     * @param array<int,array{state:EmpireState, score:int, name:string}> $empires empire id => its state, oldest first
+     * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
+     *     resources?:array<string,int>, meters?:array<string,int|float>,
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>
      */
-    public function dailyReset(array $scores): array;
+    public function daily(World $world, array $empires, Random $random): array;
+
+    /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
+    public function nightlyHour(): ?int;
+
+    /**
+     * The nightly run's step for one empire, once a day at nightlyHour() (TickContext::$nightly is true), after its
+     * actions queued for the night are resolved: overnight earnings, resets. The events become the report the
+     * player sees at the next visit.
+     */
+    public function nightly(EmpireState $state, TickContext $context): TickReport;
 
     /**
      * Hall of Fame honours: key => what is measured, one of land, population, military (all military units),

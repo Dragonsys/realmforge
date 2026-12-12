@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.0.0 |
+| Version | 1.5.0 |
 | Family | empire |
-| Engine | RealmForge `^0.1` |
+| Engine | RealmForge `^0.2` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 or later |
 
@@ -17,19 +17,31 @@ Hearthvale is the example ruleset that ships with RealmForge. It is not a game o
 every config section once, so a new server has something to play straight away and a ruleset author has a working
 example to copy.
 
-- **Land:** plains (food and room for people) and hills (ore), bought from a shared land market or explored.
-- **Buildings:** houses, farms, temples and barracks, and a grove only elves can build.
-- **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage.
-- **Army:** soldiers and archers to fight, spies for covert work, mages for spells.
-- **Turns:** farm or tax turns that boost one kind of income, exploring for land, and timed expeditions.
-- **War:** a raid takes land, an archers' volley takes people; spies scout and pilfer, mages bless and blight.
+- **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
+  from a shared land market or explored; land taken in a march arrives unsettled.
+- **Buildings:** houses, farms, granaries (grain spoils half as fast), temples and barracks (one more attack a
+  day), and a grove only elves can build.
+- **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage (dwarves pay
+  half).
+- **Army:** soldiers and archers to fight, spies for covert work, up to 20 mages for spells.
+- **Turns:** farm or tax turns that boost one kind of income, exploring for land, a feast that costs grain and silver
+  and lifts good cheer, and timed expeditions. Hills may be given up.
+- **Actions:** alms for the poor, and envoys to other realms that arrive at the nightly run (03:00 UTC).
+- **War:** a raid takes land, an archers' volley takes people, and fire arrows burn buildings without a battle;
+  watchtowers stand against raids; spies scout (even under protection), pilfer, spread
+  rumours and reckon treaties; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
+  gloom), and elves may learn both; six ops a day in all. A newcomer may give up its protection early.
 - **Diplomacy and trade:** peace treaties and pacts, a food and ore market, and trades between players.
-- **The round:** unrest, honours, a daily prize, and a score from land, people, troops and buildings.
+- **The round:** unrest, good cheer, honours, a daily prize, and a score from land, people, troops and buildings.
 
 ## State
 
-Version 1.0.0 ships with RealmForge 0.1. Its numbers keep a test round short and lively; they are not balanced for a
-real game.
+Version 1.0.0 shipped with RealmForge 0.1.0, and version 1.0.1 runs on RealmForge 0.1 and 0.2. Version 1.1.0 needs
+RealmForge 0.2: it uses a meter, a paid focus action, bonuses, the wage and decay modifiers, a unit cap, land that may
+be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions, one of them queued, and a nightly
+run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
+spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
+halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

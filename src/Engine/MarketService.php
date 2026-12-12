@@ -71,21 +71,23 @@ final class MarketService
         foreach ($this->ruleset->worldMarket() as $resource => $g) {
             $stock = $stocks[$resource] ?? 0;
             $out[$resource] = ['stock' => $stock, 'max_stock' => $g['max_stock'],
-                'buy' => $this->buyCost($g, $stock, $e->state->resources[$resource] ?? 0, 1),
+                'buy' => $this->buyCost($g, $stock, $e->state->resources[$resource] ?? 0, 1,
+                    $this->ruleset->modifier($e->state, "price.$resource")),
                 'sell' => $this->sellPay($g, $stock, 1)];
         }
         return $out;
     }
 
     /**
-     * What n units cost from a stock, for a buyer holding $held (see the class comment).
+     * What n units cost from a stock, for a buyer holding $held (see the class comment), times the buyer's
+     * price.<resource> modifier.
      * @param array{price:float, max_stock:int, scarcity:float, holdings:float} $g
      */
-    public function buyCost(array $g, int $stock, int $held, int $n): int
+    public function buyCost(array $g, int $stock, int $held, int $n, float $modifier = 1.0): int
     {
         $mid = $stock - $n / 2;
         $unit = $g['price'] * (1 + $g['scarcity'] * (1 - max(0.0, min(1.0, $mid / $g['max_stock']))))
-            * (1 + $g['holdings'] * ($held + $n / 2) / $g['max_stock']);
+            * (1 + $g['holdings'] * ($held + $n / 2) / $g['max_stock']) * $modifier;
         return (int)ceil($unit * $n - 1e-9);
     }
 
@@ -115,7 +117,8 @@ final class MarketService
             if ($n > $stock) {
                 throw new GameError('stock_short', ['item' => $resource, 'have' => $stock]);
             }
-            $cost = $this->buyCost($g, $stock, $e->state->resources[$resource] ?? 0, $n);
+            $cost = $this->buyCost($g, $stock, $e->state->resources[$resource] ?? 0, $n,
+                $this->ruleset->modifier($e->state, "price.$resource"));
             $e->state = Costs::receive(Costs::pay($e->state, [$this->money() => $cost]), [$resource => $n]);
             $this->db->execute('UPDATE world_market SET stock = stock - :n WHERE round_id = :r AND resource = :res',
                 ['n' => $n, 'r' => $e->roundId, 'res' => $resource]);

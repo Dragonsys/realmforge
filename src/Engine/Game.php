@@ -11,6 +11,7 @@ use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
+use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Players;
@@ -22,6 +23,8 @@ use RealmForge\Core\Scheduler;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Core\Web;
 use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\RulesetPages;
+use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
 
 /**
@@ -48,6 +51,9 @@ final class Game implements FamilyGame, RoundHooks
     public readonly Messages $messages;
     public readonly MarketService $market;
     public readonly TradeService $trade;
+    public readonly WorldService $world;
+    public readonly ActionService $actions;
+    public readonly NightlyService $nightly;
     public readonly Hooks $hooks;
     private int $hallOfFameSize;
 
@@ -69,25 +75,31 @@ final class Game implements FamilyGame, RoundHooks
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
         $this->military = new MilitaryService($ruleset, $this->empires);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
-        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks);
+        $random ??= new SystemRandom();
+        $this->world = new WorldService($db);
+        $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,
+            $random, $this->world);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
             $this->news, $clock);
-        $random ??= new SystemRandom();
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
-            $this->turns, $this->protection, $this->news, $clock);
+            $this->turns, $this->news, $clock);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
+        $lang = new Lang($ruleset->key());
+        $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
+            $this->news, $clock, $random, $this->world, $this->messages, $lang);
+        $this->nightly = new NightlyService($db, $ruleset, $this->empires, $this->actions, $this->turns, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
-        $this->hooks->add('news.posted', new Notices($db, $this->messages, new Lang($ruleset->key())), 10, 'engine');
+        $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
     }
 
     /** A new round: the land market's and the world market's opening stock. */
@@ -191,32 +203,78 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * The daily reset for the active round: the ruleset's dailyReset() news, and the resources it gives.
+     * The daily run for the active round: each empire's +turns bonus, then the ruleset's daily() with the round's
+     * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
+     * meters, timed effects, a change) and its news posted there.
      * @return int news posted
      */
     public function daily(): int
     {
+        $this->turns->dailyBonus();
         $round = $this->rounds->current();
         if ($round === null) {
             return 0;
         }
-        $scores = [];
-        foreach ($this->db->fetchAll('SELECT empire_id, score FROM empires WHERE round_id = :r', ['r' => $round['round_id']]) as $r) {
-            $scores[(int)$r['empire_id']] = (int)$r['score'];
+        $roundId = (int)$round['round_id'];
+        $this->world->forget();
+        $empires = [];
+        foreach ($this->store->inRound($roundId) as $e) {
+            $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'name' => $e->name];
         }
         $posted = 0;
-        foreach ($this->ruleset->dailyReset($scores) as $item) {
+        foreach ($this->ruleset->daily($this->world->of($roundId), $empires, $this->turns->random) as $item) {
             $empire = $item['empire'];
-            if ($empire !== null && ($item['resources'] ?? []) !== []) {
-                $this->empires->change($empire, static function (Empire $e) use ($item): void {
-                    $e->state = Costs::receive($e->state, $item['resources']);
-                });
+            if ($empire === null || !isset($empires[$empire])) {
+                $this->db->transaction(fn() => $this->news->post($roundId, null, $item['event'], $item['params'], true));
+                $posted++;
+                continue;
             }
-            $name = $empire === null ? null : $this->store->load($empire)?->name;
-            $this->news->post($round['round_id'], $empire, $item['event'], $item['params'], $empire === null, $name);
+            $this->empires->change($empire, function (Empire $e) use ($item): void {
+                $this->applyDaily($e, $item);
+            });
             $posted++;
         }
         return $posted;
+    }
+
+    /**
+     * One item of daily() on its locked empire.
+     * @param array<string,mixed> $item
+     */
+    private function applyDaily(Empire $e, array $item): void
+    {
+        $now = $this->clock->now();
+        $s = $e->state;
+        $resources = $s->resources;
+        foreach ($item['resources'] ?? [] as $resource => $n) {
+            $resources[$resource] = max(0, ($resources[$resource] ?? 0) + (int)$n);
+        }
+        $meters = $s->meters;
+        foreach ($item['meters'] ?? [] as $m => $change) {
+            $def = $this->ruleset->meters()[$m] ?? null;
+            if ($def !== null) {
+                $meters[$m] = round(max($def['min'], min($def['max'], ($meters[$m] ?? $def['start']) + $change)), 4);
+            }
+        }
+        $s = $s->with(['resources' => $resources, 'meters' => $meters]);
+        $effects = $s->effects;
+        foreach ($item['effects'] ?? [] as $fx) {
+            $this->db->execute(
+                'INSERT INTO empire_effects (empire_id, modifier, value, source, expires_at) VALUES (:e, :m, :v, :s, :until)',
+                ['e' => $e->id, 'm' => (string)$fx['modifier'], 'v' => (float)$fx['value'], 's' => 'daily',
+                    'until' => $now + (int)$fx['minutes'] * 60]
+            );
+            EmpireStore::combine($effects, (string)$fx['modifier'], (float)$fx['value']);
+        }
+        $s = $s->with(['effects' => $effects]);
+        if (isset($item['change'])) {
+            $s = ($item['change'])($s);
+        }
+        $e->state = $s;
+        $this->news->post($e->roundId, $e->id, $item['event'], $item['params'], (bool)($item['public'] ?? false), $e->name);
+        if ($item['mail'] ?? false) {
+            $this->messages->notify($e->userId, (new Lang($this->ruleset->key()))->t('news.' . $item['event'], $item['params']));
+        }
     }
 
     /** How much of a Hall of Fame measure the state has (see RulesetInterface::honours()). */
@@ -259,7 +317,9 @@ final class Game implements FamilyGame, RoundHooks
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
-     * - daily (every ruleset): the ruleset's daily reset, such as a daily prize; once a day.
+     * - daily (every ruleset): the ruleset's daily() run, such as a daily prize; once a day.
+     * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
+     * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
      */
     public function schedule(Scheduler $scheduler): void
@@ -287,7 +347,16 @@ final class Game implements FamilyGame, RoundHooks
             $scheduler->register('land_market', fn(int $cycles): string =>
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
         }
-        $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440);
+        $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
+        if (array_filter($this->ruleset->rulesetActions(), static fn(array $a): bool => is_int($a['queue'])) !== []) {
+            $scheduler->register('actions', fn(): string => 'performed ' . $this->actions->resolve() . ' queued action(s)', 1, true);
+        }
+        if ($this->ruleset instanceof RulesetPages) {
+            $this->ruleset->tasks(new RulesetTasks($scheduler, $this->ruleset->key()));
+        }
+        if ($this->nightly->enabled()) {
+            $scheduler->register('nightly', fn(): string => 'ran the night for ' . $this->nightly->run() . ' empire(s)', 1, true);
+        }
         if ($this->market->enabled()) {
             $scheduler->register('market', fn(int $cycles): string =>
                 'refilled ' . $this->market->refill($cycles, $this->clock->now()) . ' good(s), closed '
@@ -314,5 +383,12 @@ final class Game implements FamilyGame, RoundHooks
         $router->get('/messages', [$pages, 'messages']);
         $router->get('/messages/{id}', [$pages, 'message']);
         $router->post('/empire/act/{action}', [$pages, 'act']);
+        if ($this->actions->enabled()) {
+            $router->get('/empire/actions', [$pages, 'actions']);
+            $router->get('/empire/actions/{page}', [$pages, 'actions']);
+        }
+        if ($this->ruleset instanceof RulesetPages) {
+            $this->ruleset->routes(new ModuleRoutes($router, $this->ruleset->key(), '/r/'), $web);
+        }
     }
 }

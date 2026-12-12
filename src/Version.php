@@ -7,5 +7,5 @@ namespace RealmForge;
 /** The engine's version (Semantic Versioning 2.0.0). Releases drop the -dev suffix. */
 final class Version
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 }

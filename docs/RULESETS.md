@@ -31,7 +31,7 @@ feature, so a fresh install has a game to play and ruleset authors have a workin
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.2, and this engine is 0.1.0`.
+wrong with each, for example `it needs engine ^0.3, and this engine is 0.2.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -84,9 +84,9 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.0.0",
+    "version": "1.5.0",
     "family": "empire",
-    "engine": "^0.1",
+    "engine": "^0.2",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -99,7 +99,7 @@ package should have a README; the demo ruleset has a manifest, a config file, it
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
 | `family` | The engine family it runs on (`empire`; the default) |
-| `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x |
+| `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Who wrote it, and its license |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
 
@@ -111,47 +111,66 @@ not repeat it.
 `config.php` returns an array with every game number. `Rulesets\RulesetSchema` documents and checks every section.
 While a ruleset is being written, the file may hold only `turn_model`: the installer offers it, but the server shows
 "being forged", with no game pages, until the whole game is there. The whole game adds these sections; `land`,
-`buildings` and `units` may be left out for a game without them (`cornerkings`, `seventh`):
+`buildings`, `units`, `population` and `unrest` may be left out for a game without them (`cornerkings`, `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
 | `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn |
-| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing` |
-| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep` |
+| `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing`. Without it there are no people: no tax, food for people or growth, and no tax rate |
+| `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
+| `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep`, `release` (true: may be given up for nothing), `settle` (false: unsettled land can't be given this type, as for waste), `mix` (a shares setting that splits what it produces) |
 | `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
-| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers` |
-| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it) |
-| `jobs` | Workers: `produces` and `wage` |
+| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers`, `per_building` (true: the modifiers count once for each one owned, `1.05` x 3 = `1.15`) |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it), `buyable` (false: never trained), `max` (the most an empire may own), and in battle `loss_weight` (1; 0 for a unit lost only to foes whose `hits` name it), `hits` (units it can hurt whatever their `loss_weight`), `escort` (`unit` and `per`: one escort for every `per` of this unit, or the rest stay out of the battle) and `first_strike` (rounds it fights before the battle, with nobody striking back) |
+| `military` | Optional: `buy` (true; false: no unit is trained, units come only from production) |
+| `jobs` | Workers: `produces`, `wage` and `mix` |
+| `empire_settings` | Optional settings each player sets for the empire, like the tax rate, on the empire page or with the API action `set_setting`. Each has a `kind`: `shares` (`targets`, resources or units; `rest`, what gets the share left over; `start`, target => percent: whole percents adding up to at most 100), `rate` (`min`, `max`, `start`) or `choice` (`options`, option => `modifiers` that apply once it is chosen; chosen once, for good). A land type, building or job with `mix` naming a shares setting makes each target's `produces` amount times its share |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
-| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type` |
+| `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`) |
+| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
-| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
-| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level) |
-| `ops` | Covert ops and spells: `family`, `agent` unit, `cost`, `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `repeat_cost`, and an `effect`: reveal; steal (`resource`, `share`); destroy (`destroys` units, buildings or resources, optional `keys`, `share`); modifier (`modifiers`, `minutes`) |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection) and `retreat` (as on `combat`) |
+| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), and `leave_protection` (true: an empire may give up its protection early) |
+| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self or enemy), `turns`, `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, or treaties); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
+| `op_groups` | Optional op groups, spell books: `max` (how many an empire may learn, plus its `+books` bonus) and `groups` (group key => optionally `races`, the races that may learn it). A group is learned for good on the war page |
+| `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
 | `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
 | `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
 | `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
+| `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
-| `unrest` | `levels`, from best to worst |
+| `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
 unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
 Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_consumption`, `attack`, `defence`,
-`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `production.<resource or unit>` and `upkeep.<resource>`.
-Those that apply (race, each building type owned, this turn's action) multiply together.
+`covert`, `magic`, `build_cost`, `unit_cost`, `explore`, `wage`, `production.<resource or unit>`,
+`upkeep.<resource>`, `decay.<resource>`, `price.<resource>` (what the empire pays on the world market),
+`attack.<unit>` and `defence.<unit>` (one unit's strength in battle), `against.<attack type>` (the defence
+against that attack type only, such as forts against a raid), `covert_defence` and `magic_defence` (the defence
+against enemy ops), `exposure` (the chance a failed caster is named) and `covert.<op group>` and
+`magic.<op group>` (the caster's strength with one group's ops). `wage` and
+`decay.<resource>` may be 0. Those that apply (race, each building type owned, this turn's action, timed effects)
+multiply together. A modifier named `+` and a key is a bonus that adds instead (`'+attacks' => 1`): the engine reads
+`+attacks`, `+ops`, `+turns` (extra turns each day) and `+books` (op groups), and a ruleset may name others for its own rules and read them
+with `bonus()`.
 
 `new ConfigRuleset($config)` refuses a file with problems and lists them all, each with its path (for example
 `units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
 
 The tick is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
-loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs eight steps in
-order (explore, produce, collect tax, pay upkeep, feed, grow, decay, unrest); the class comment gives each formula.
-`TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are stated.
+loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs nine steps in
+order (explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unrest); the class comment gives each
+formula. `TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are
+stated, and `TickContext::$random` is the engine's dice: a ruleset that rolls anything asks it, never PHP's own
+functions, so its tests can pass known numbers. `TickContext::$world` holds the round-wide numbers (`Engine\World`:
+the number of empires, and totals per land type, unit, job and resource, people and score), and
+`TickContext::$nightly` is true in the nightly run.
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
 
@@ -175,7 +194,7 @@ The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\Con
 the config file, so a ruleset with no special logic needs no class. For rules of its own, name a class in the
 manifest (`"class": "EyeRuleset"`) and put it in `src/EyeRuleset.php`, in the namespace
 `RealmForge\Rulesets\<Key>` (`RealmForge\Rulesets\Glassfalcon` for the key `glassfalcon`). It extends `ConfigRuleset` and overrides only the step or
-hook that differs: for example `grow()` for a different growth curve, or `dailyReset()` for a daily prize. Other
+hook that differs: for example `grow()` for a different growth curve, or `daily()` for a daily prize. Other
 classes in `src/` load from the same namespace.
 
 A ruleset with a class may keep the numbers of its own rules in config sections of its own, next to the engine's
@@ -186,17 +205,65 @@ as a path and a message (`region_bonuses.hills.max_share must be a number above 
 section names the engine is unlikely to use (prefix them with the key if in doubt): a later engine version that adds
 a section of the same name will check it by its own rules.
 
-Attacks that an attack type's settings cannot describe use two battle hooks:
+Land whose output depends on more than its acres overrides `landOutput($state, $landType, $produces, $context)`,
+which returns what one acre of the type makes this tick (by default its `produces`): coast that yields more while
+support is high, or a river whose harvest swings with the dice. The engine multiplies it by the acres and the
+production modifiers, so the class never copies the production loop.
+
+**The ruleset's own actions.** `perform($key, $self, $target, $params, ActionContext $context)` runs one of
+`ruleset_actions` once the engine has checked its parameters, protection and the round, and paid its turns and cost;
+the acting empire and its target are locked in one transaction. `ActionContext` gives the time, the dice, the round's
+`World`, and whether the action is queued. It returns an `Engine\ActionResult`: the new states (`self`, `target`),
+notices for either side (`notify('target', 'pilfered', [...], named: false, mail: true)`: worded by `news.<event>`,
+with `{empire}` the actor's name when `named`), public news (`post()`), timed effects (`effect()`) and `result`, the
+numbers the player sees. Throwing a `GameError` refuses the action and keeps nothing, the cost included.
+`ConfigRuleset::perform()` applies `gives`, `meters` and `effects`; a class calls `parent::perform()` for the actions
+it leaves alone. A queued action is paid for when it is ordered and performed when its time comes, checked again then.
+
+**Once a day and once a night.** `daily(World $world, array $empires, Random $random)` runs once a day with every
+empire's state and score. It returns news items; one that names an empire may also carry `resources` to add (or take,
+below 0), `meters` changes, timed `effects`, and `change`, a function the engine runs on the empire's state under its
+lock. `ConfigRuleset::daily()` hands out `daily_prize`. With `nightly.hour` set, `nightly($state, $context)` runs for
+every empire once a day at that hour, after its actions queued for the night; what it reports is shown on the empire
+page at the player's next visit, under "Since your last visit".
+
+**Pages and timed tasks.** A class that implements `Rulesets\RulesetPages` adds pages of its own under `/r/<key>/`
+(`routes(ModuleRoutes $routes, Web $web)`, as a module does) and timed tasks (`tasks(RulesetTasks $tasks)`, each
+named `<key>_<name>` on the admin page). Its templates live in `views/`. A page of actions needs none of this:
+`views/empire/actions-<page>.php` replaces the engine's form for that page.
+
+Battles, ops and settings that the config cannot describe use these hooks:
 
 - `attackPower($type, $power, $attacker, $defender)` gets each battle round's attack power, after the units, the
   modifiers, morale, the type's bonus and the dice, and returns it, changed or not. A guerrilla strike might multiply
   it by the size of the defender's army.
+- `defencePower($type, $power, $attacker, $defender, $units)` does the same for the defence, and gets the units
+  fighting this round (`attackers` and `defenders`).
+- `opChance($op, $ratio, $caster, $target)` gives an op's `chance` (0 to 1) and `exposure`, from the ratio of the
+  caster's agents to the target's. `ConfigRuleset` gives the chance that the ratio times a roll on `combat.luck`
+  reaches the op's `difficulty`. A class might make one empire's scrying always work.
+- `opOutcome($op, $success, $ratio, $caster, $target)` runs after every op, worked or failed, and returns
+  `caster` and `target` (new states), `effects` (timed: `side` caster or target, `modifier`, `value`, `minutes`),
+  `notices` (private news: `side`, `event`, `params`) and `result` (added to what the caster is told).
+  `ConfigRuleset`'s changes nothing. For an op on the caster's own empire, the engine keeps `caster`.
+- `setting($state, $key)` is an empire setting's value, the player's or the default. `validateSetting($key, $value,
+  $state)` may refuse a new value with a language error key, after the engine's own checks.
+- `mayCast($state, $op)` says whether the empire may cast an op at all, beyond its group and tier (raise or lower
+  the op tier in `EmpireState::$opTier` from an action or a tick).
+- `battleMorale($state)` is each side's morale in battle; `ConfigRuleset` reads `combat.morale` by unrest level, and a
+  class may read a meter instead.
+- `extraDefenders($type, $defender)` adds units to the defence for one battle (a draft), and
+  `settleExtraDefenders($type, $defender, $extra, $survivors)` decides what becomes of those that survived.
+- `fight($type, $attacker, $sent, $defender, $random)` fights the battle; `ConfigRuleset` fights `Engine\Battle`. A
+  class may fight its own and return the same shape; the engine refuses one that loses more units than fought.
 - `battleOutcome($type, $battle, $share, $attacker, $defender)` runs once the battle is over, won or lost, with the
   battle's numbers and the type's `share` after cuts for repeat attacks. It returns `attacker` and `defender` (the new
   states), `gains` (moved to the attacker), `destroyed` (lost by the defender for nobody) and `effects`: timed effects,
   each a `side` (attacker or defender), `modifier`, `value` (a multiplier) and `minutes`. A nuclear strike might
   destroy land and people and put a sanction on the attacker's income. `ConfigRuleset`'s version applies `takes` and
   `share` on a win; call it with `parent::` for the attack types you leave alone.
+  For an attack type with no battle, `$battle` is empty and won, with a `roll` from 0 to 1 that the class may use
+  (a missile shot down, a strike that backfires on the attacker).
 
 ## Tables
 

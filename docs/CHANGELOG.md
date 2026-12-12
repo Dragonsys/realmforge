@@ -3,6 +3,116 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-12
+
+The hooks every empire ruleset needs, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): randomness,
+meters and bonuses; the ruleset's own actions, pages and nightly run; battle detail and new kinds of attack; ops with
+spell books and tiers; and empire settings and changing land.
+
+### Added
+
+- A ruleset's manifest may name several engine ranges joined by `||`, such as `"engine": "^0.1 || ^0.2"`
+  ([#48](https://github.com/Dragonsys/realmforge/issues/48)): the package runs on an engine any of them takes, so a
+  package tested on a new engine version needs no new release. Up to 8 ranges.
+- [ENGINE_PLAN.md](ENGINE_PLAN.md) plans the engine releases after 0.1.0 from the add-ons' list of what the empire
+  rulesets need ([#50](https://github.com/Dragonsys/realmforge/issues/50)): 0.2.0 the hooks every ruleset needs, 0.3.0
+  economy, diplomacy and management, 0.4.0 pace, round shapes and module reach.
+- Engine 0.2.0 part 1, randomness, output hooks, meters and modifiers
+  ([#52](https://github.com/Dragonsys/realmforge/issues/52)):
+  - `TickContext::$random` hands the engine's dice to a ruleset's tick; tests pass a fixed source.
+  - A `landOutput()` hook: what one acre of a land type makes this tick, so a class can change land output without
+    copying the production loop.
+  - Meters (`meters`): figures such as support or morale between a lowest and a highest value, with a drift and
+    changes in hungry or unpaid ticks, stored per empire (new table `empire_meters`; the `+turns` bonus is kept in `empires.turn_bonus`), shown on the empire page and in
+    the API. `unrest.meter` with `thresholds` lets a meter set the unrest level.
+  - Focus actions may cost resources (`cost`), change meters (`meters`) and set timed effects (`effects`). In
+    WorldCalendar a planned action the empire can't pay for is auto-played instead.
+  - Bonuses: a modifier named `+<key>` adds rather than multiplies, read with the new `bonus()`. The engine reads
+    `+attacks` (on `combat.max_attacks`), `+ops` (on the new `op_limits` daily cap across all ops, with exempt ops)
+    and `+turns` (extra turns handed out by the daily run).
+  - New modifiers `wage`, `decay.<resource>` and `price.<resource>`.
+  - `population` and `unrest` may be left out: the tick skips tax, food, growth and unrest, and the empire page hides
+    them.
+  - Units may be `buyable: false` and have a `max`; `military.buy: false` turns training off. Land types with
+    `release: true` may be given up for nothing (`release_land` in the API, a form on the empire page).
+- Engine 0.2.0 part 2: ruleset actions, pages, and the daily and nightly runs
+  ([#54](https://github.com/Dragonsys/realmforge/issues/54)):
+  - A ruleset's own actions (`ruleset_actions`, run by `perform()`): a target empire, an item and an amount; turns
+    fixed or a range rolled with the dice; a cost; whether they may be used under protection. The engine checks and
+    pays for them and locks both empires in one transaction. `ActionResult` carries both new states, notices for
+    each side (named or not, by mail or not), public news and timed effects. Simple ones need no class (`gives`,
+    `meters`, `effects`). They are offered on a new Actions page and in the API (`act`).
+  - Queued actions wait until the nightly run or for a number of minutes (new table `empire_queued_actions`, the
+    timed task `actions`), and are checked again when they are performed.
+  - Round-wide numbers: `World` on `TickContext` and `ActionContext`, with the number of empires and totals per land
+    type, unit, job and resource.
+  - A nightly run (`nightly.hour`, the timed task `nightly`): each empire resolves its actions queued for the night
+    and runs `nightly()`. What it reports is kept (new table `empire_reports`, column `empires.nightly_at`) and shown
+    once, under "Since your last visit".
+  - A ruleset class may implement `RulesetPages` for pages under `/r/<key>/` and timed tasks named `<key>_<name>`.
+- Engine 0.2.0 part 3: battles and attack types ([#56](https://github.com/Dragonsys/realmforge/issues/56)):
+  - New battle hooks: `defencePower()` (with the units fighting), `battleMorale()`, `extraDefenders()` and
+    `settleExtraDefenders()` (a draft), and `fight()`, which can replace the battle. The engine checks the shape of
+    what `fight()` returns.
+  - Modifiers `attack.<unit>`, `defence.<unit>` and `against.<attack type>`; a building with `per_building` counts
+    each one owned.
+  - Unit settings for battle: `loss_weight` and `hits` (units only some foes can hurt), `escort` (one escort unit per
+    so many sent) and `first_strike` rounds.
+  - `combat.fronts` (battles between groups of units, won on `most` or `all` fronts) and `retreat` (fight until a
+    side has lost a share), on `combat` or an attack type.
+  - Attack-type options: `battle: false` (no units and no battle; `battleOutcome()` gets a dice `roll`), `cost`,
+    `consumes`, `daily`, `allies: false`, `counts: false` and `in_protection: true`.
+  - `combat.leave_protection`: an empire may give up its protection early (a button on the empire page, the API
+    action `leave_protection`, new column `empires.protection_ended_at`).
+- Engine 0.2.0 part 4: ops ([#62](https://github.com/Dragonsys/realmforge/issues/62)):
+  - New hooks: `opChance()` (the chance an op works and that a failed caster is named), `opOutcome()` (runs after
+    every op, like `battleOutcome()`) and `mayCast()`.
+  - New effects: steal or destroy population and workers, `grant`, `dispel`, `meter`, `unrest`, and reveal
+    `treaties`.
+  - An op may cost population, its agent may be a job, and it may have `delay_minutes`, `daily_per_target` and
+    `in_protection`. The war page and the API action `op_chance` show the chance in eight bands.
+  - Op groups (spell books): `group` on an op, `op_groups` with `+books`, learned for good on the war page or with
+    the API action `learn_group`. Op tiers: `tier` on an op against the empire's op tier.
+  - Modifiers `covert_defence`, `magic_defence`, `exposure`, `covert.<group>` and `magic.<group>`.
+  - Migration `empire/0009_ops.sql`: table `empire_op_groups`, columns `empires.op_tier` and
+    `empire_effects.hostile`.
+- Engine 0.2.0 part 5: empire settings and changing land ([#64](https://github.com/Dragonsys/realmforge/issues/64)):
+  - `empire_settings`: shares, rates and one-time choices a player sets on the empire page or with the API action
+    `set_setting`; a `mix` on a land type, building or job splits its output by a shares setting; a choice's options
+    carry modifiers. Hooks `setting()` and `validateSetting()`.
+  - A ruleset action may `convert` land from one type to another (waste cleaned up, say).
+  - An attack type with `captured: unsettled` sends captured land to a store of unsettled acres, which the player
+    settles on the empire page or with the API action `settle`; `settle: false` keeps a land type out of it.
+  - Migration `empire/0010_settings_land.sql`: table `empire_settings` and column `empires.unsettled_land`.
+
+### Changed
+
+- The demo ruleset is version 1.5.0 and needs engine `^0.2`. Through 1.1.0 to 1.5.0 it gained a meter (good cheer), a
+  feast, bonuses, the wage and decay modifiers, a cap on mages, hills that may be released, a daily cap on ops, alms
+  and envoys (ruleset actions, one at the nightly run), watchtowers, fire arrows, leaving protection early, two books
+  of spells with rumours, a reckoning, a cleansing and a delayed gloom, the muster halls' drill, a calling, marsh to
+  drain and marches whose land arrives unsettled. Version 1.0.1 ran on engines `^0.1 || ^0.2`.
+- Breaking for ruleset classes: `RulesetInterface::dailyReset($scores)` is replaced by `daily(World $world, array
+  $empires, Random $random)`, which sees every empire's state (#54). A class that overrode `dailyReset()` renames it
+  to `daily()` and reads each score from `$empires[$id]['score']`.
+- `RulesetInterface` gains, all implemented by `ConfigRuleset` so a class that extends it needs no other change:
+  - `landOutput()`, `bonus()`, `meters()`, `opLimits()` and `military()` (part 1);
+  - `rulesetActions()`, `perform()`, `nightlyHour()` and `nightly()` (part 2);
+  - `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and `settleExtraDefenders()` (part 3);
+  - `opGroups()`, `opChance()`, `opOutcome()` and `mayCast()` (part 4);
+  - `empireSettings()`, `setting()` and `validateSetting()` (part 5).
+- `EmpireState` gains `meters`, `opGroups`, `opTier`, `settings` and `unsettled`; `TickContext` gains `random`,
+  `world` and `nightly`. `population()` and `unrestLevels()` may be empty, and the tick has a ninth step,
+  `moveMeters()`, between decay and unrest.
+- An ordinary battle and an ordinary op come out exactly as before for the same dice.
+- The daily task runs each change in its own transaction.
+
+### Upgrading from 0.1.0
+
+Apply the new migrations in Admin: `empire/0006` to `empire/0010` (meters, ruleset actions and reports, leaving
+protection, op groups and tiers, empire settings and unsettled land). A ruleset class that overrides `dailyReset()`
+renames it to `daily()`, as above; nothing else in a class needs to change.
+
 ## [0.1.0] - 2026-12-11
 
 The first engine release: the core, the empire family with all three turn models, a web page and an API action for
@@ -266,4 +376,5 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.2.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.1.0

@@ -33,10 +33,19 @@ return [
         'base_housing' => 0,
     ],
 
+    // Good cheer: from 0 to 100, starting at 50 and settling back toward 50 by 1 a turn; a hungry turn or unpaid
+    // upkeep costs 5. A feast lifts it.
+    'meters' => [
+        'cheer' => ['start' => 50, 'toward' => 50, 'drift' => 1, 'hungry' => -5, 'unpaid' => -5],
+    ],
+
     'land' => [
         'types' => [
             'plains' => ['start' => 50, 'housing' => 2, 'produces' => ['food' => 2]],
-            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1]],
+            'hills' => ['start' => 10, 'housing' => 1, 'produces' => ['ore' => 1], 'upkeep' => ['gold' => 1],
+                'release' => true],
+            // marsh grows nothing and can't be settled; draining turns it into plains
+            'marsh' => ['start' => 5, 'settle' => false],
         ],
         // 100 acres for sale at the start, 48 more a day (2 an hour) up to 200; an acre costs 50 gold plus 1 for each
         // acre the buyer owns (60 acres: 110 gold); 10 acres a turn; a protected newcomer may buy 20 even when none
@@ -57,9 +66,14 @@ return [
         'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
         'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
             'modifiers' => ['growth' => 1.5]],
-        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1],
-            'modifiers' => ['attack' => 1.1]],
+        // a muster hall makes a soldier a turn, or 25 gold, as its drill shares say
+        'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1, 'gold' => 25], 'mix' => 'drill',
+            'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
+        'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
+        // each watchtower adds 5% to the defence against raids, and 5% to archers' defence
+        'watchtower' => ['cost' => ['gold' => 250], 'per_building' => true,
+            'modifiers' => ['against.raid' => 1.05, 'defence.archer' => 1.05]],
     ],
 
     'units' => [
@@ -70,7 +84,7 @@ return [
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
             'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
         'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
-        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage'],
+        'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage', 'max' => 20],
     ],
 
     'jobs' => [
@@ -79,16 +93,42 @@ return [
 
     'races' => [
         'human' => ['modifiers' => []],
-        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2], 'units' => ['archer'],
+        'elf' => ['modifiers' => ['food_consumption' => 0.5, 'production.food' => 1.2, '+books' => 1], 'units' => ['archer'],
             'buildings' => ['grove']],
-        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5]],
+        'dwarf' => ['modifiers' => ['production.ore' => 2, 'growth' => 0.5, 'wage' => 0.5]],
     ],
 
     'actions' => [
         'farm' => ['turns' => 1, 'boost' => ['production.food' => 1.5]],
         'tax' => ['turns' => 1, 'boost' => ['income' => 2]],
         'explore' => ['turns' => 1, 'explore' => 5, 'land_type' => 'plains'],
+        // a feast costs grain and silver as well as the turn: +10 cheer, and faster growth for 12 hours
+        'feast' => ['turns' => 1, 'cost' => ['food' => 100, 'gold' => 50], 'meters' => ['cheer' => 10],
+            'effects' => [['modifier' => 'growth', 'value' => 1.2, 'minutes' => 720]]],
     ],
+
+    // The ruleset's own actions, on the Actions page. Alms: give gold to the poor, 20 a family, for +1 cheer each.
+    // An envoy: gifts to another realm for 1-2 turns and 30 gold. It arrives at the next nightly run: the sender gains
+    // 5 cheer, the other realm is told who sent it, and the round hears of it.
+    // the muster halls' drill (all soldiers at first, the rest gold), and a calling chosen once, for good
+    'empire_settings' => [
+        'drill' => ['kind' => 'shares', 'targets' => ['soldier'], 'rest' => 'gold', 'start' => ['soldier' => 100]],
+        'calling' => ['kind' => 'choice', 'options' => [
+            'warlike' => ['modifiers' => ['attack' => 1.05]],
+            'pious' => ['modifiers' => ['growth' => 1.1]],
+        ]],
+    ],
+
+    'ruleset_actions' => [
+        // a quarter of the marsh drained into plains a use
+        'drain' => ['turns' => 1, 'cost' => ['gold' => 40], 'convert' => ['from' => 'marsh', 'to' => 'plains', 'share' => 0.25]],
+        'alms' => ['params' => ['amount'], 'max_amount' => 20, 'turns' => 0, 'cost' => ['gold' => 20], 'meters' => ['cheer' => 1]],
+        'envoy' => ['params' => ['target'], 'turns' => [1, 2], 'cost' => ['gold' => 30], 'meters' => ['cheer' => 5],
+            'queue' => 'nightly', 'news' => true],
+    ],
+
+    // The nightly run, at 03:00 UTC: queued envoys arrive
+    'nightly' => ['hour' => 3],
 
     // An expedition: soldiers leave for an hour and claim half an acre of plains each; a tenth of them are lost.
     'orders' => [
@@ -106,6 +146,11 @@ return [
         'raid' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.1],
         'volley' => ['attackers' => ['archer'], 'defenders' => ['soldier', 'archer'], 'bonus' => 1.2,
             'takes' => 'people', 'share' => 0.05],
+        // a march takes 5% of the land, which arrives unsettled
+        'march' => ['attackers' => 'all', 'defenders' => 'all', 'takes' => 'land', 'share' => 0.05, 'captured' => 'unsettled'],
+        // fire arrows: no battle, 100 gold and 1 turn, once a day and outside the daily caps; burns 2% of the buildings
+        'fire_arrows' => ['battle' => false, 'turns' => 1, 'cost' => ['gold' => 100], 'daily' => 1, 'counts' => false,
+            'takes' => 'buildings', 'share' => 0.02],
     ],
 
     // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
@@ -120,18 +165,37 @@ return [
         'repeat_gain' => 0.5,
         'min_score_ratio' => 0.25,
         'morale' => [1.0, 0.95, 0.85, 0.7],
+        'leave_protection' => true,   // a newcomer may give up its protection early
     ],
 
     'ops' => [
-        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal'],
+        // scouting is allowed while protected
+        'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
+            'in_protection' => true],
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
             'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
         'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
             'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
-            'repeat_cost' => 2],
+            'repeat_cost' => 2, 'group' => 'hearth'],
         'blight' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'destroy',
-            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2],
+            'destroys' => 'resources', 'keys' => ['food'], 'share' => 0.2, 'group' => 'thorn'],
+        // the rest: rumours lower a rival's cheer once a day each, a reckoning reveals its treaties, a cleansing ends
+        // what enemies cast on you (the hearth book), and a gloom spell makes a rival uneasy an hour later (thorn)
+        'rumour' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'meter',
+            'meters' => ['cheer' => -10], 'daily_per_target' => 1],
+        'reckoning' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'reveal',
+            'reveals' => 'treaties'],
+        'cleanse' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 50], 'difficulty' => 1, 'target' => 'self',
+            'effect' => 'dispel', 'group' => 'hearth'],
+        'gloom' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'unrest',
+            'steps' => 1, 'delay_minutes' => 60, 'group' => 'thorn'],
     ],
+
+    // two books of spells; an empire learns one for good, and elves may also learn a second
+    'op_groups' => ['max' => 1, 'groups' => ['hearth' => [], 'thorn' => []]],
+
+    // at most 6 ops a day in all, scouting aside
+    'op_limits' => ['per_day' => 6, 'exempt' => ['scout']],
 
     // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
     // agents help defend

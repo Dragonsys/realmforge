@@ -150,15 +150,111 @@ final class EmpireService
         });
     }
 
-    /** @throws GameError bad_tax_rate */
+    /** @throws GameError no_tax, bad_tax_rate */
     public function setTaxRate(int $empireId, int $rate): Empire
     {
-        $range = $this->ruleset->population()['tax_rate'];
+        $range = $this->ruleset->population()['tax_rate'] ?? throw new GameError('no_tax');
         if ($rate < $range['min'] || $rate > $range['max']) {
             throw new GameError('bad_tax_rate', ['min' => $range['min'], 'max' => $range['max']]);
         }
         return $this->change($empireId, function (Empire $e) use ($rate): void {
             $e->state = $e->state->with(['taxRate' => $rate]);
+        });
+    }
+
+    /**
+     * Change one of the empire's settings (empire_settings), like the tax rate: shares as target => percent (each
+     * 0-100, adding up to at most 100), a rate within its bounds, or a choice's option (once, for good). Then the
+     * ruleset's validateSetting() may refuse it.
+     * @throws GameError unknown, bad_shares, bad_rate, bad_choice, already_chosen, or the ruleset's own
+     */
+    public function setSetting(int $empireId, string $key, mixed $value): Empire
+    {
+        $def = $this->ruleset->empireSettings()[$key] ?? throw new GameError('unknown', ['item' => $key]);
+        $value = match ($def['kind']) {
+            'shares' => self::shares($def, $value),
+            'rate' => self::rate($def, $value),
+            default => is_string($value) && isset($def['options'][$value])
+                ? $value : throw new GameError('bad_choice', ['setting' => $key]),
+        };
+        return $this->change($empireId, function (Empire $e) use ($key, $def, $value): void {
+            if ($def['kind'] === 'choice' && $this->ruleset->setting($e->state, $key) !== null) {
+                throw new GameError('already_chosen', ['setting' => $key]);
+            }
+            $refused = $this->ruleset->validateSetting($key, $value, $e->state);
+            if ($refused !== null) {
+                throw new GameError($refused, ['setting' => $key]);
+            }
+            $e->state = $e->state->with(['settings' => [$key => $value] + $e->state->settings]);
+        });
+    }
+
+    /**
+     * @param array<string,mixed> $def @return array<string,int> target => percent, zeros left out
+     * @throws GameError bad_shares
+     */
+    private static function shares(array $def, mixed $value): array
+    {
+        if ($value === null) {
+            return []; // every share 0: all to the rest
+        }
+        if (!is_array($value)) {
+            throw new GameError('bad_shares');
+        }
+        $out = [];
+        foreach ($value as $target => $n) {
+            if (!in_array($target, $def['targets'], true) || !is_numeric($n) || (int)$n != $n || $n < 0 || $n > 100) {
+                throw new GameError('bad_shares');
+            }
+            if ((int)$n > 0) {
+                $out[(string)$target] = (int)$n;
+            }
+        }
+        if (array_sum($out) > 100) {
+            throw new GameError('bad_shares');
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $def @throws GameError bad_rate */
+    private static function rate(array $def, mixed $value): int
+    {
+        if (!is_numeric($value) || (int)$value != $value || $value < $def['min'] || $value > $def['max']) {
+            throw new GameError('bad_rate', ['min' => $def['min'], 'max' => $def['max']]);
+        }
+        return (int)$value;
+    }
+
+    /**
+     * Give unsettled acres their land types: land type => acres, out of the empire's unsettled land. A land type with
+     * `settle` false (waste) can't be chosen.
+     * @param array<string,mixed> $acres
+     * @throws GameError bad_land_type, bad_count, not_enough_unsettled
+     */
+    public function settle(int $empireId, array $acres): Empire
+    {
+        $types = $this->ruleset->landTypes();
+        $total = 0;
+        foreach ($acres as $type => $n) {
+            if (!isset($types[$type]) || !($types[$type]['settle'] ?? true)) {
+                throw new GameError('bad_land_type', ['land_type' => (string)$type]);
+            }
+            if (!is_numeric($n) || (int)$n != $n || $n < 0) {
+                throw new GameError('bad_count');
+            }
+            $total += (int)$n;
+        }
+        self::checkCount($total);
+        return $this->change($empireId, function (Empire $e) use ($acres, $total): void {
+            $s = $e->state;
+            if ($total > $s->unsettled) {
+                throw new GameError('not_enough_unsettled', ['have' => $s->unsettled]);
+            }
+            $land = $s->land;
+            foreach ($acres as $type => $n) {
+                $land[(string)$type] = ($land[(string)$type] ?? 0) + (int)$n;
+            }
+            $e->state = $s->with(['land' => $land, 'unsettled' => $s->unsettled - $total]);
         });
     }
 

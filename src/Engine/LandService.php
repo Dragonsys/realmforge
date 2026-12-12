@@ -16,7 +16,8 @@ use RealmForge\Rulesets\RulesetInterface;
  * - A protected newcomer may buy up to starter_acres in all even when the stock is empty; those acres do not come
  *   out of the stock.
  *
- * Exploring, the other way to gain land, is a focus action that the ruleset's tick handles.
+ * Exploring, the other way to gain land, is a focus action that the ruleset's tick handles. Land of a type with
+ * `release: true` may be given up for nothing (release()).
  */
 final class LandService
 {
@@ -100,6 +101,34 @@ final class LandService
                 $this->db->execute('UPDATE land_market SET stock = stock - :n WHERE round_id = :r', ['n' => $fromStock, 'r' => $e->roundId]);
             }
         });
+    }
+
+    /**
+     * Give up acres of a land type that may be released, for nothing back.
+     * @throws GameError unknown, not_releasable, bad_count, too_little_land
+     */
+    public function release(int $empireId, string $landType, int $acres): Empire
+    {
+        $def = $this->ruleset->landTypes()[$landType] ?? throw new GameError('unknown', ['item' => $landType]);
+        if (!($def['release'] ?? false)) {
+            throw new GameError('not_releasable', ['land_type' => $landType]);
+        }
+        EmpireService::checkCount($acres);
+        return $this->empires->change($empireId, function (Empire $e) use ($landType, $acres): void {
+            $have = $e->state->land[$landType] ?? 0;
+            if ($have < $acres) {
+                throw new GameError('too_little_land', ['land_type' => $landType, 'have' => $have]);
+            }
+            $land = $e->state->land;
+            $land[$landType] = $have - $acres;
+            $e->state = $e->state->with(['land' => array_filter($land)]);
+        });
+    }
+
+    /** True when some land type may be released. */
+    public function releasable(): bool
+    {
+        return array_filter($this->ruleset->landTypes(), static fn(array $t): bool => (bool)($t['release'] ?? false)) !== [];
     }
 
     /**
