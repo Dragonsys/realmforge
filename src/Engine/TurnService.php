@@ -48,12 +48,14 @@ final class TurnService
         private Clock $clock,
         private ?Hooks $hooks = null,
         public readonly Random $random = new SystemRandom(),
+        private ?WorldService $world = null,
     ) {}
 
-    /** The context for one tick of this empire, with the engine's dice. */
+    /** The context for one tick of this empire, with the engine's dice and its round's numbers. */
     public function context(?string $action, float $scale, Empire $e, int $now): TickContext
     {
-        return new TickContext($action, $scale, $this->protection->active($e), $now, $this->random);
+        return new TickContext($action, $scale, $this->protection->active($e), $now, $this->random,
+            $this->world?->of($e->roundId) ?? new World());
     }
 
     /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */

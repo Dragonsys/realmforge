@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\Random;
+use RealmForge\Engine\ActionContext;
+use RealmForge\Engine\ActionResult;
+use RealmForge\Engine\Costs;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
+use RealmForge\Engine\World;
 
 /**
  * A ruleset that runs entirely from its config file. Most games need nothing more; one with its own rules extends
@@ -116,6 +121,29 @@ class ConfigRuleset implements RulesetInterface
     public function actions(): array
     {
         return $this->config['actions'] ?? [];
+    }
+
+    public function rulesetActions(): array
+    {
+        $out = [];
+        foreach ($this->config['ruleset_actions'] ?? [] as $k => $a) {
+            $turns = $a['turns'] ?? 1;
+            $out[(string)$k] = [
+                'params' => array_values($a['params'] ?? []),
+                'items' => array_values($a['items'] ?? []),
+                'max_amount' => (int)($a['max_amount'] ?? 1_000_000),
+                'turns' => is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : [(int)$turns, (int)$turns],
+                'cost' => $a['cost'] ?? [],
+                'in_protection' => (bool)($a['in_protection'] ?? !in_array('target', $a['params'] ?? [], true)),
+                'queue' => $a['queue'] ?? null,
+                'page' => (string)($a['page'] ?? 'actions'),
+                'gives' => $a['gives'] ?? [],
+                'meters' => $a['meters'] ?? [],
+                'effects' => array_values($a['effects'] ?? []),
+                'news' => (bool)($a['news'] ?? false),
+            ];
+        }
+        return $out;
     }
 
     public function attackTypes(): array
@@ -330,6 +358,41 @@ class ConfigRuleset implements RulesetInterface
     {
         $u = $this->units()[$unit] ?? throw new \InvalidArgumentException("Unknown unit '$unit'");
         return ($u['races'] ?? []) === [] || in_array($state->race, $u['races'], true);
+    }
+
+    /**
+     * A ruleset action from config alone: the acting empire gains `gives` (times the amount), its meters move by
+     * `meters` (times the amount, kept within each meter's bounds) and it gets the timed `effects`. The acting player
+     * is told (news `acted`), the target too when there is one (`acted_on`), and with `news` the round hears of it
+     * (`acted_public`). A class overrides this for anything more, calling parent::perform() for the keys it leaves.
+     */
+    public function perform(string $key, EmpireState $self, ?EmpireState $target, array $params, ActionContext $context): ActionResult
+    {
+        $a = $this->rulesetActions()[$key] ?? throw new \InvalidArgumentException("Unknown ruleset action '$key'");
+        $times = (int)($params['amount'] ?? 1);
+        $gives = [];
+        foreach ($a['gives'] as $resource => $n) {
+            $gives[$resource] = (int)floor($n * $times + 1e-9);
+        }
+        $meters = $self->meters;
+        foreach ($a['meters'] as $m => $change) {
+            $def = $this->meters()[$m];
+            $meters[$m] = round(max($def['min'], min($def['max'], ($meters[$m] ?? $def['start']) + $change * $times)), 4);
+        }
+        $out = new ActionResult(Costs::receive($self->with(['meters' => $meters]), array_filter($gives)), $target);
+        foreach ($a['effects'] as $fx) {
+            $out->effect('self', (string)$fx['modifier'], (float)$fx['value'], (int)$fx['minutes']);
+        }
+        $words = ['action' => $key] + (isset($params['item']) ? ['item' => $params['item']] : []) + ['amount' => $times];
+        $out->notify('self', 'acted', $words);
+        if ($target !== null) {
+            $out->notify('target', 'acted_on', $words);
+        }
+        if ($a['news']) {
+            $out->post('acted_public', $words);
+        }
+        $out->result = array_filter($gives);
+        return $out;
     }
 
     /** An ordinary attack's power is left as the battle worked it out. */
@@ -715,9 +778,10 @@ class ConfigRuleset implements RulesetInterface
     /**
      * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
      */
-    public function dailyReset(array $scores): array
+    public function daily(World $world, array $empires, Random $random): array
     {
         $prize = $this->config['daily_prize'] ?? null;
+        $scores = array_map(static fn(array $e): int => $e['score'], $empires);
         if ($prize === null || $scores === []) {
             return [];
         }
@@ -728,6 +792,17 @@ class ConfigRuleset implements RulesetInterface
                 'resources' => array_map('intval', $prize['resources'])];
         }
         return $out;
+    }
+
+    public function nightlyHour(): ?int
+    {
+        return isset($this->config['nightly']['hour']) ? (int)$this->config['nightly']['hour'] : null;
+    }
+
+    /** With nightly.tick, the nightly run is one plain tick; otherwise it changes nothing. */
+    public function nightly(EmpireState $state, TickContext $context): TickReport
+    {
+        return ($this->config['nightly']['tick'] ?? false) ? $this->tick($state, $context) : new TickReport($state);
     }
 
     public function honours(): array

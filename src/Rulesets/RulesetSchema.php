@@ -35,6 +35,9 @@ final class RulesetSchema
     /** Modifiers that may be 0 (no wages, no decay); every other multiplier must be above 0. */
     public const MAY_BE_ZERO = ['wage', 'decay'];
 
+    /** What a ruleset action may ask for: a target empire, an item from its list, an amount. */
+    public const ACTION_PARAMS = ['target', 'item', 'amount'];
+
     /** Bonuses: a modifier named + and a short key adds rather than multiplies (+attacks, +ops, +turns, +books...). */
     public const BONUS = '/^\+[a-z][a-z0-9_]{0,31}$/';
 
@@ -259,6 +262,10 @@ final class RulesetSchema
             $this->checkUnrest($c['unrest'], $meterKeys);
         }
         $this->checkMilitary($c['military'] ?? null);
+        $this->checkNightly($c['nightly'] ?? null);
+        foreach ($this->section($c, 'ruleset_actions', false) as $k => $a) {
+            $this->checkRulesetAction($a, "ruleset_actions.$k", $resKeys, $meterKeys, $producible, isset($c['nightly']['hour']));
+        }
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         return $this->errors;
@@ -629,6 +636,69 @@ final class RulesetSchema
                 }
             }
         }
+    }
+
+    /**
+     * One ruleset action (optional section ruleset_actions): params (target, item, amount), items (when it takes an
+     * item), max_amount, turns (a number, or [lowest, highest]), cost, in_protection, queue ('nightly', which needs
+     * nightly.hour, or minutes), page, and for ConfigRuleset::perform(): gives, meters, effects, news.
+     */
+    private function checkRulesetAction(array $a, string $p, array $resKeys, array $meterKeys, array $producible, bool $nightly): void
+    {
+        $params = $a['params'] ?? [];
+        if (!is_array($params) || !array_is_list($params) || array_diff($params, self::ACTION_PARAMS) !== []
+            || count(array_unique($params)) !== count($params)) {
+            $this->error("$p.params", 'must list some of ' . implode(', ', self::ACTION_PARAMS));
+            $params = [];
+        }
+        if (in_array('item', $params, true) || array_key_exists('items', $a)) {
+            $items = $a['items'] ?? null;
+            if (!in_array('item', $params, true) || !is_array($items) || $items === [] || !array_is_list($items)
+                || array_filter($items, static fn(mixed $i): bool => !is_string($i) || preg_match(self::ITEM_KEY, $i) !== 1) !== []) {
+                $this->error("$p.items", 'must list the keys an item may be, with item among the params');
+            }
+        }
+        $this->int($a, 'max_amount', $p, 1, false);
+        $turns = $a['turns'] ?? 1;
+        if (is_array($turns)) {
+            if (!array_is_list($turns) || count($turns) !== 2 || !is_int($turns[0]) || !is_int($turns[1])
+                || $turns[0] < 0 || $turns[0] > $turns[1]) {
+                $this->error("$p.turns", 'must be a number of turns, or [lowest, highest]');
+            }
+        } else {
+            $this->int($a, 'turns', $p, 0, false);
+        }
+        $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
+        $this->amounts($a['gives'] ?? [], "$p.gives", $resKeys);
+        $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);
+        $this->timedEffects($a['effects'] ?? [], "$p.effects", $producible, $resKeys);
+        $this->bool($a, 'in_protection', $p);
+        $this->bool($a, 'news', $p);
+        if (array_key_exists('page', $a) && (!is_string($a['page']) || preg_match(self::ITEM_KEY, $a['page']) !== 1)) {
+            $this->error("$p.page", 'must be a short lowercase word');
+        }
+        $queue = $a['queue'] ?? null;
+        if ($queue === 'nightly') {
+            if (!$nightly) {
+                $this->error("$p.queue", 'needs nightly.hour to wait for the nightly run');
+            }
+        } elseif ($queue !== null) {
+            $this->int($a, 'queue', $p, 1, true, 43200);
+        }
+    }
+
+    /** The nightly run (optional): hour (0-23, UTC) and tick (true: the run is one plain tick). */
+    private function checkNightly(mixed $n): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n)) {
+            $this->error('nightly', 'must be a list of settings');
+            return;
+        }
+        $this->int($n, 'hour', 'nightly', 0, true, 23);
+        $this->bool($n, 'tick', 'nightly');
     }
 
     /** Military settings (optional): buy (false: units come only from production, never from training). */

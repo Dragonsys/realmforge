@@ -47,6 +47,11 @@ return [
     // treaties
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',
+    // the realm's own actions, with a line on the Actions page
+    'name.alms' => 'Give alms',
+    'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',
+    'name.envoy' => 'Send an envoy',
+    'hint.envoy' => 'Send gifts to another realm. The envoy arrives at the next nightly run, and the whole vale hears of it.',
     // meters
     'name.cheer' => 'Good cheer',
     // moods

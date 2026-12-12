@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\Random;
+use RealmForge\Engine\ActionContext;
+use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
+use RealmForge\Engine\World;
 
 /**
  * The contract between the engine and a game. The engine owns storage, time, transactions and every page; a ruleset
@@ -63,6 +67,19 @@ interface RulesetInterface
      * @return array<string,array<string,mixed>>
      */
     public function actions(): array;
+
+    /**
+     * The ruleset's own actions, beyond focus actions, attacks and ops (set up a stand, show respect, settle land),
+     * with defaults filled in: params (a list of target, item, amount), items (the keys an item may be), max_amount,
+     * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
+     * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
+     * to wait), page (the page it is offered on), and the settings ConfigRuleset::perform() reads: gives, meters,
+     * effects and news.
+     * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, gives:array<string,int|float>,
+     *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool}>
+     */
+    public function rulesetActions(): array;
 
     /** @return array<string,array<string,mixed>> attack type key => attackers, defenders, bonus, takes, share */
     public function attackTypes(): array;
@@ -198,6 +215,15 @@ interface RulesetInterface
      */
     public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
 
+    /**
+     * Perform one of the ruleset's own actions (rulesetActions()). The engine has checked the parameters, the
+     * protection and the round, and paid the turns and the cost; it saves what this returns in the same transaction.
+     *
+     * @param array{item?:string, amount?:int} $params the action's item and amount, when it takes them
+     * @throws \RealmForge\Core\GameError to refuse (nothing is kept, the cost included)
+     */
+    public function perform(string $key, EmpireState $self, ?EmpireState $target, array $params, ActionContext $context): ActionResult;
+
     /** Why the empire may not build one more of a building (race, requires, excluded, max), or null when it may. */
     public function cannotBuild(EmpireState $state, string $building): ?string;
 
@@ -234,13 +260,27 @@ interface RulesetInterface
     public function score(EmpireState $state): int;
 
     /**
-     * Once a day for the whole round: a daily prize, a calendar season, and so on.
+     * Once a day for the whole round, seeing every empire: a daily prize, a payout from a round pool, prices that
+     * drift. Each item is news for the engine to post (public when it names no empire) and, for an empire, what to
+     * change: resources to add (or take, below 0, down to none), meter changes, timed effects, and `change`, a
+     * function the engine runs on the empire's state under its lock for anything else.
      *
-     * @param array<int,int> $scores empire id => score
-     * @return list<array{event:string,empire:?int,params:array<string,int|float|string>,resources?:array<string,int>}>
-     *     news for the engine to post, each with resources to give that empire if any
+     * @param array<int,array{state:EmpireState, score:int, name:string}> $empires empire id => its state, oldest first
+     * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
+     *     resources?:array<string,int>, meters?:array<string,int|float>,
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>
      */
-    public function dailyReset(array $scores): array;
+    public function daily(World $world, array $empires, Random $random): array;
+
+    /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
+    public function nightlyHour(): ?int;
+
+    /**
+     * The nightly run's step for one empire, once a day at nightlyHour() (TickContext::$nightly is true), after its
+     * actions queued for the night are resolved: overnight earnings, resets. The events become the report the
+     * player sees at the next visit.
+     */
+    public function nightly(EmpireState $state, TickContext $context): TickReport;
 
     /**
      * Hall of Fame honours: key => what is measured, one of land, population, military (all military units),

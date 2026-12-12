@@ -53,10 +53,18 @@ class GameController
         }
         $report = $this->session->get('_report');
         $this->session->remove('_report');
+        $money = (string)$this->game->ruleset->resourceWithRole('money');
+        $night = [];
+        foreach ($this->game->nightly->enabled() ? $this->game->nightly->unseen($empire->id) : [] as $r) {
+            foreach ($r['events'] as $ev) {
+                $night[] = $this->lang->t('event.' . $ev['event'], (array)$ev['params'] + ['resource' => $money]);
+            }
+        }
         return $this->view->render('empire/show', $this->overview($empire) + [
             'title' => $empire->name,
             'flash' => $flash,
             'report' => is_array($report) ? $report : [],
+            'night' => $night,
             'round' => $round,
         ] + ($this->pages?->tabs() ?? []));
     }

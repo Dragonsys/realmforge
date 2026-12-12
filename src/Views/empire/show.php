@@ -6,6 +6,7 @@
  * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
  * @var ?array $market
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
+ * @var list<string> $night what the nightly runs did since the last visit
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 $s = $empire->state;
@@ -22,6 +23,12 @@ $meters = $rules->meters();
 <h1><?= e($empire->name) ?></h1>
 
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
+<?php if (($night ?? []) !== []): ?>
+    <section class="card report">
+        <h2>Since your last visit</h2>
+        <ul><?php foreach ($night as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
+    </section>
+<?php endif; ?>
 <?php if ($report !== []): ?>
     <section class="card report">
         <h2>Turn report</h2>

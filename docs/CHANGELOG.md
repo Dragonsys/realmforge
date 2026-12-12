@@ -31,6 +31,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     them.
   - Units may be `buyable: false` and have a `max`; `military.buy: false` turns training off. Land types with
     `release: true` may be given up for nothing (`release_land` in the API, a form on the empire page).
+- Engine 0.2.0 part 2: ruleset actions, pages, and the daily and nightly runs
+  ([#54](https://github.com/Dragonsys/realmforge/issues/54)):
+  - A ruleset's own actions (`ruleset_actions`, run by `perform()`): a target empire, an item and an amount; turns
+    fixed or a range rolled with the dice; a cost; whether they may be used under protection. The engine checks and
+    pays for them and locks both empires in one transaction. `ActionResult` carries both new states, notices for
+    each side (named or not, by mail or not), public news and timed effects. Simple ones need no class (`gives`,
+    `meters`, `effects`). They are offered on a new Actions page and in the API (`act`).
+  - Queued actions wait until the nightly run or for a number of minutes (new table `empire_queued_actions`, the
+    timed task `actions`), and are checked again when they are performed.
+  - Round-wide numbers: `World` on `TickContext` and `ActionContext`, with the number of empires and totals per land
+    type, unit, job and resource.
+  - A nightly run (`nightly.hour`, the timed task `nightly`): each empire resolves its actions queued for the night
+    and runs `nightly()`. What it reports is kept (new table `empire_reports`, column `empires.nightly_at`) and shown
+    once, under "Since your last visit".
+  - A ruleset class may implement `RulesetPages` for pages under `/r/<key>/` and timed tasks named `<key>_<name>`.
 
 ### Changed
 
@@ -40,6 +55,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `RulesetInterface` gains `landOutput()`, `bonus()`, `meters()`, `opLimits()` and `military()`; `ConfigRuleset`
   implements them all, so a ruleset class that extends it needs no change. `population()` and `unrestLevels()` may
   now be empty, and the tick has a ninth step, `moveMeters()`, between decay and unrest.
+- Breaking for ruleset classes: `RulesetInterface::dailyReset($scores)` is replaced by `daily(World $world, array
+  $empires, Random $random)`, which sees every empire's state (#54). A class that overrode `dailyReset()` renames it
+  to `daily()` and reads each score from `$empires[$id]['score']`. `RulesetInterface` also gains `rulesetActions()`,
+  `perform()`, `nightlyHour()` and `nightly()`; `ConfigRuleset` implements them all.
+- The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run.
+- The daily task runs each change in its own transaction.
 
 ## [0.1.0] - 2026-12-11
 

@@ -121,7 +121,7 @@ interface RulesetInterface
     public function newEmpire(array $choices): EmpireState;
     public function tick(EmpireState $s, TickContext $ctx): TickReport;  // income, food, upkeep, growth, unrest
     public function score(EmpireState $s): int;
-    public function dailyReset(array $scores): array;   // news to post, e.g. the daily prize (glassfalcon)
+    public function daily(World $world, array $empires, Random $random): array;  // once a day, e.g. the daily prize
 }
 ```
 

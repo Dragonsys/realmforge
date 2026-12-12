@@ -18,6 +18,8 @@ use RealmForge\Core\SystemRandom;
  * - $now: the time the tick stands for (Unix seconds).
  * - $random: the engine's dice. A ruleset that rolls anything in its tick (a lucky find, a bad harvest) asks this
  *   source, never PHP's own functions, so tests can pass a source with known numbers.
+ * - $world: the round-wide numbers (an empty World where the engine has none, such as a forecast).
+ * - $nightly: this is the nightly run's step (RulesetInterface::nightly()), not a turn.
  */
 final readonly class TickContext
 {
@@ -27,5 +29,7 @@ final readonly class TickContext
         public bool $protected = false,
         public int $now = 0,
         public Random $random = new SystemRandom(),
+        public World $world = new World(),
+        public bool $nightly = false,
     ) {}
 }

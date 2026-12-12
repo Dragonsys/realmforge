@@ -50,9 +50,15 @@ final class EmpireStore
     }
 
     /**
-     * The round's empires by score, best first.
-     * @return list<array{rank:int, empire_id:int, name:string, score:int, population:int, land:int, race:?string}>
+     * Every empire in the round, oldest first, without locks: for the daily run, which sees them all.
+     * @return list<Empire>
      */
+    public function inRound(int $roundId): array
+    {
+        return array_map(fn(array $row): Empire => $this->hydrate($row),
+            $this->db->fetchAll('SELECT * FROM empires WHERE round_id = :r ORDER BY empire_id', ['r' => $roundId]));
+    }
+
     /**
      * Every empire in the round by name, with its player: for choosing a target or a message's recipient.
      * @return list<array{empire_id:int, name:string, user_id:int}>
@@ -64,6 +70,10 @@ final class EmpireStore
             $this->db->fetchAll('SELECT empire_id, name, user_id FROM empires WHERE round_id = :r ORDER BY name', ['r' => $roundId]));
     }
 
+    /**
+     * The round's empires by score, best first.
+     * @return list<array{rank:int, empire_id:int, name:string, score:int, population:int, land:int, race:?string}>
+     */
     public function rankings(int $roundId, int $limit = 100): array
     {
         $rows = $this->db->fetchAll(
@@ -87,15 +97,16 @@ final class EmpireStore
     {
         $this->db->execute(
             'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, extra,
-                                  created_at, ticked_at, world_day)
-             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :extra, :now, :ticked, :day)',
+                                  created_at, ticked_at, world_day, nightly_at)
+             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :extra, :now, :ticked, :day,
+                     :nightly)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
-                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay]
+                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
-            createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay);
+            createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay, nightlyAt: $now);
         $this->saveItems($empire->id, $state);
         return $empire;
     }
@@ -106,12 +117,14 @@ final class EmpireStore
         $this->db->execute(
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
-                    starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day
+                    starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
+                    nightly_at = :nightly
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
-                'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay, 'id' => $e->id]
+                'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
+                'nightly' => $e->nightlyAt, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
@@ -219,6 +232,7 @@ final class EmpireStore
             lastTurnAt: $row['last_turn_at'] === null ? null : (int)$row['last_turn_at'],
             tickedAt: $row['ticked_at'] === null ? null : (int)$row['ticked_at'],
             worldDay: $row['world_day'] === null ? null : (int)$row['world_day'],
+            nightlyAt: $row['nightly_at'] === null ? null : (int)$row['nightly_at'],
         );
     }
 

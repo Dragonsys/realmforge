@@ -101,6 +101,18 @@ return [
             'effects' => [['modifier' => 'growth', 'value' => 1.2, 'minutes' => 720]]],
     ],
 
+    // The ruleset's own actions, on the Actions page. Alms: give gold to the poor, 20 a family, for +1 cheer each.
+    // An envoy: gifts to another realm for 1-2 turns and 30 gold. It arrives at the next nightly run: the sender gains
+    // 5 cheer, the other realm is told who sent it, and the round hears of it.
+    'ruleset_actions' => [
+        'alms' => ['params' => ['amount'], 'max_amount' => 20, 'turns' => 0, 'cost' => ['gold' => 20], 'meters' => ['cheer' => 1]],
+        'envoy' => ['params' => ['target'], 'turns' => [1, 2], 'cost' => ['gold' => 30], 'meters' => ['cheer' => 5],
+            'queue' => 'nightly', 'news' => true],
+    ],
+
+    // The nightly run, at 03:00 UTC: queued envoys arrive
+    'nightly' => ['hour' => 3],
+
     // An expedition: soldiers leave for an hour and claim half an acre of plains each; a tenth of them are lost.
     'orders' => [
         'expedition' => ['travel_minutes' => 60, 'turns' => 2, 'units' => ['soldier'], 'loss' => 0.1, 'effect' => 'explore',

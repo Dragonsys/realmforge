@@ -78,6 +78,17 @@ Done in [#52](https://github.com/Dragonsys/realmforge/issues/52); the notes belo
 
 ### Part 2: ruleset actions, pages, and the daily and nightly runs (items 10, 11)
 
+Done in [#54](https://github.com/Dragonsys/realmforge/issues/54). Where it differs from the plan:
+
+- The API action is `act` (`action`, `target`, `item`, `amount`), posted from pages to `/empire/act/act`. Actions are
+  offered on an Actions page, or on `/empire/actions/<page>` when an action names a page; a ruleset template
+  `empire/actions-<page>` replaces the engine's form for that page.
+- Actions from config alone (`gives`, `meters`, `effects`, `news`) need no class.
+- `daily()` also gets the dice, and the engine runs each of its items in its own transaction. Its world is the same
+  `World` as the tick's. Total net worth comes with 0.3.0's pools, and the round end with 0.4.0.
+- Pages and timed tasks come through an optional interface, `RulesetPages`. Timed tasks are new for modules as well
+  as rulesets, so the module system has none to share yet.
+
 - **Ruleset actions** (10). `rulesetActions(): array` declares each action: key, parameters (an optional target
   empire, an item, an amount), a cost in turns (fixed or a range) and resources, and the page it is offered on.
   `perform(string $key, EmpireState $self, ?EmpireState $target, array $params, ActionContext $c): ActionResult` returns

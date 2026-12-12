@@ -30,6 +30,17 @@ class View
         return $copy;
     }
 
+    /** True when some views folder has $template. */
+    public function has(string $template): bool
+    {
+        try {
+            $this->find($template);
+            return true;
+        } catch (\RuntimeException) {
+            return false;
+        }
+    }
+
     public function share(string $name, mixed $value): void
     {
         $this->shared[$name] = $value;
