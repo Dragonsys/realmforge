@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Ruleset "bare": a made-up ruleset with no land, no units and no buildings, the shape of `corner` and `seventh`.
+ * Ruleset "bare": a made-up ruleset with no land, no units and no buildings, the shape of `cornerkings` and `seventh`.
  * The tests check that such a ruleset validates, ticks and plays. Like `test`, it lives under tests/ and is never
  * offered by the installer.
  *

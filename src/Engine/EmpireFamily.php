@@ -14,7 +14,7 @@ use RealmForge\Rulesets\InvalidRulesetException;
 use RealmForge\Rulesets\RulesetInterface;
 
 /**
- * The empire family: the demo ruleset, and the add-ons barren, falcon, solar, arcadia, corner and seventh
+ * The empire family: the demo ruleset, and the add-ons baronies, glassfalcon, sovereign, shires, cornerkings and seventh
  * (docs/REALMFORGE_PLAN.md).
  */
 final class EmpireFamily implements GameFamily

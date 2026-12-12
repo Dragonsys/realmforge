@@ -28,7 +28,7 @@ if (!($config['database']['configured'] ?? false)) {
 $db = new Database($config);
 $migrator = new Migrator($db, Settings::serverRuleset($db, $config));
 
-if (in_array('--status', $argv, true)) {
+if (in_array('--status', $_SERVER['argv'] ?? [], true)) {
     foreach ($migrator->status() as $migration) {
         $state = match (true) {
             !$migration['applied'] => 'pending',

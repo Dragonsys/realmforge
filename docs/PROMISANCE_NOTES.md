@@ -586,8 +586,8 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 
 **Keep (as concepts, rewritten):**
 
-- The **per-turn tick** of §5 as the `barren` ruleset's `tick()`: savings and loan interest, income, upkeep, factory
-  output, food, health, population, the trouble penalty. Every number moves to `rulesets/barren/config.php`.
+- The **per-turn tick** of §5 as the `baronies` ruleset's `tick()`: savings and loan interest, income, upkeep, factory
+  output, food, health, population, the trouble penalty. Every number moves to `rulesets/baronies/config.php`.
 - **Networth** and the **size factor** as the shared score and the brake on big empires.
 - The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. RealmForge
   already has this (`src/Core/Scheduler.php`); the normal, hourly and daily jobs become tasks.
@@ -617,15 +617,15 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 
 **Drop or postpone:**
 
-- Races and eras as Promisance has them: `barren` has neither; `falcon` gets its own races in phase 7.
-- Spells: `barren` has espionage ops instead (phase 4); `falcon` gets its own spells.
-- Lottery and bank in `barren` (the `solar` ruleset has bonds, a bank and a lottery in phase 8).
+- Races and eras as Promisance has them: `baronies` has neither; `glassfalcon` gets its own races in phase 7.
+- Spells: `baronies` has espionage ops instead (phase 4); `glassfalcon` gets its own spells.
+- Lottery and bank in `baronies` (the `sovereign` ruleset has bonds, a bank and a lottery in phase 8).
 - Page-load turn processing without cron; the in-game guide; styles; BBCode.
 
-**Mapping the Promisance economy onto `barren`** (proposal for phase 3; the plan's land types are farmland, mines,
+**Mapping the Promisance economy onto `baronies`** (proposal for phase 3; the plan's land types are farmland, mines,
 towns, barracks, labs and fortified zones; units are infantry, armour, aircraft and missiles):
 
-| Promisance | `barren` | Note |
+| Promisance | `baronies` | Note |
 |------------|----------|------|
 | bldfood | farmland | Food |
 | bldcash | mines | Gold income |
@@ -640,7 +640,7 @@ towns, barracks, labs and fortified zones; units are infantry, armour, aircraft 
 
 Questions for phase 3, to settle before code:
 
-1. Does `barren` keep a private market with per-empire stock, or a simpler fixed-price shop?
+1. Does `baronies` keep a private market with per-empire stock, or a simpler fixed-price shop?
 2. Is the turn rate Promisance's 1 every 10 minutes (144 a day, cap 250) or the plan's 40 a day with a cap of 100?
 3. Does `bldcost` (upkeep cut) survive, and as what?
-4. Bank in `barren`: keep loans as the overdraft (negative cash rolls into the loan), or drop them?
+4. Bank in `baronies`: keep loans as the overdraft (negative cash rolls into the loan), or drop them?

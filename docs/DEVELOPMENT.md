@@ -108,7 +108,7 @@ that changed after it was applied).
 
 - Tables every family uses: `database/migrations/core/NNNN_what.sql`. A family's tables:
   `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables come with the ruleset's package
-  (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`falcon_eye_holders`). The Migrator applies core, then the family, then
+  (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The Migrator applies core, then the family, then
   the ruleset.
 - The first comment line is the summary Admin shows.
 - End each statement with `;` at the end of a line. MySQL commits DDL at once, so a migration cannot roll back as a

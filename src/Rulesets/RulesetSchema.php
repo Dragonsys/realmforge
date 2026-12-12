@@ -66,7 +66,7 @@ final class RulesetSchema
         $races = $this->section($c, 'races', false);
         $jobs = $this->section($c, 'jobs', false);
         $actions = $this->section($c, 'actions', false);
-        // land, units and buildings may be left out: a ruleset such as corner or seventh has none
+        // land, units and buildings may be left out: a ruleset such as cornerkings or seventh has none
         $land = $c['land'] ?? [];
         if (!is_array($land)) {
             $this->error('land', 'must be a list of settings');

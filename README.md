@@ -11,11 +11,11 @@ small realm that uses every feature. The game rulesets are released on their own
 
 | Ruleset | Game | Setting |
 |---------|------|---------|
-| `barren` | Ashen Baronies | Post-apocalyptic baronies |
-| `falcon` | The Glass Falcon | Fantasy counties with races, spells and a daily prize |
-| `solar` | Sovereign Stars | Space empires built on planets |
-| `arcadia` | Shires of Arcady | Medieval shires, one action per in-game day |
-| `corner` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
+| `baronies` | Ashen Baronies | Post-apocalyptic baronies |
+| `glassfalcon` | The Glass Falcon | Fantasy counties with races, spells and a daily prize |
+| `sovereign` | Sovereign Stars | Space empires built on planets |
+| `shires` | Shires of Arcady | Medieval shires, one action per in-game day |
+| `cornerkings` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
 RealmForge is also the planned base for two more engine families on the same core: **Saga** (character RPGs,

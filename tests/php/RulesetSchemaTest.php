@@ -88,7 +88,7 @@ final class RulesetSchemaTest extends TestCase
     public function testARulesetWithNoLandUnitsOrBuildingsIsValid(): void
     {
         $bare = require __DIR__ . '/../rulesets/bare.php';
-        $this->assertSame([], (new RulesetSchema())->validate($bare), 'the shape of corner and seventh');
+        $this->assertSame([], (new RulesetSchema())->validate($bare), 'the shape of cornerkings and seventh');
         $this->assertSame([], $this->problems(function (array &$c): void {
             $c['units'] = [];
             $c['buildings'] = ['house' => $c['buildings']['house']];
@@ -98,6 +98,15 @@ final class RulesetSchemaTest extends TestCase
             $c['score'] = ['population' => 1, 'buildings' => ['house' => 5]];
         }), 'empty sections are allowed too');
         $this->assertProblem('family', function (array &$c): void { $c['family'] = 'saga'; });
+    }
+
+    public function testARulesetsOwnSectionsAreLeftToItsClass(): void
+    {
+        $config = self::testConfig();
+        $config['region_bonuses'] = ['hills' => ['max_share' => 'anything']];
+        $config['baronies_tech'] = 42;
+        $this->assertSame([], (new RulesetSchema())->validate($config),
+            'unknown top-level sections are not the engine\'s to check');
     }
 
     public function testCombatAndOpProblems(): void

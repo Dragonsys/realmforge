@@ -78,19 +78,19 @@ final class CoreUnitTest extends TestCase
     {
         $this->assertSame([], LocalConfig::load(), 'no file yet');
         $this->assertTrue(LocalConfig::save(['database' => ['host' => 'db', 'password' => "it's"]])['ok']);
-        $this->assertTrue(LocalConfig::save(['database' => ['port' => 3307], 'game' => ['ruleset' => 'falcon']])['ok']);
+        $this->assertTrue(LocalConfig::save(['database' => ['port' => 3307], 'game' => ['ruleset' => 'glassfalcon']])['ok']);
         $saved = LocalConfig::load();
         $this->assertSame(['host' => 'db', 'password' => "it's", 'port' => 3307], $saved['database']);
-        $this->assertSame('falcon', $saved['game']['ruleset']);
+        $this->assertSame('glassfalcon', $saved['game']['ruleset']);
     }
 
     public function testConfigLayersLocalFileAndEnvironment(): void
     {
-        LocalConfig::save(['database' => ['host' => 'from-file'], 'game' => ['ruleset' => 'solar']]);
+        LocalConfig::save(['database' => ['host' => 'from-file'], 'game' => ['ruleset' => 'sovereign']]);
         $config = Config::load();
         $this->assertSame('from-file', $config['database']['host']);
         $this->assertTrue($config['database']['configured']);
-        $this->assertSame('solar', $config['game']['ruleset']);
+        $this->assertSame('sovereign', $config['game']['ruleset']);
 
         putenv('DB_HOST=from-env');
         putenv('DB_PORT=3310');
