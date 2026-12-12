@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A ruleset's manifest may name several engine ranges joined by `||`, such as `"engine": "^0.1 || ^0.2"`
   ([#48](https://github.com/Dragonsys/realmforge/issues/48)): the package runs on an engine any of them takes, so a
   package tested on a new engine version needs no new release. Up to 8 ranges.
+- [ENGINE_PLAN.md](ENGINE_PLAN.md) plans the engine releases after 0.1.0 from the add-ons' list of what the empire
+  rulesets need ([#50](https://github.com/Dragonsys/realmforge/issues/50)): 0.2.0 the hooks every ruleset needs, 0.3.0
+  economy, diplomacy and management, 0.4.0 pace, round shapes and module reach.
 
 ### Changed
 

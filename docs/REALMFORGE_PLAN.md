@@ -4,7 +4,8 @@ Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine cor
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
 markets, rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
-ruleset switch. The game rulesets follow as add-ons, `baronies` first.
+ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
+[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -570,6 +571,8 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    web pages for every engine feature (attacks, covert ops and spells, diplomacy, alliances, messages, markets and
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
+   **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
+   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
