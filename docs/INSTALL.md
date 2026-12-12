@@ -5,6 +5,10 @@
 - [Web server setup](#web-server-setup)
 - [Timed tasks](#timed-tasks)
 - [Settings](#settings)
+- [Backups](#backups)
+- [JSON API](#json-api)
+- [Rulesets](#rulesets)
+- [Modules](#modules)
 - [Upgrading](#upgrading)
 - [Command-line tools](#command-line-tools)
 
@@ -15,10 +19,10 @@
 - MariaDB 10.11 or newer, or MySQL 8.4 or newer, with InnoDB and utf8mb4. The installer refuses older servers, and
   the admin page warns if a server falls behind. On a Synology NAS, check that the MariaDB package is 10.11 or newer
   (it listens on port 3307).
+- A web server that runs PHP and serves the `public/` folder.
 
 Only versions still maintained upstream are supported: PHP 8.4+, MariaDB 10.11+ and MySQL 8.4+ (MySQL 8.0 and
 MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, the next RealmForge release drops it.
-- A web server that runs PHP and serves the `public/` folder.
 
 ## Install from the browser
 
@@ -79,7 +83,8 @@ The game runs timed tasks (turn accrual, daily resets and housekeeping). Run the
 
 - **From cron with a shell:** `* * * * * php /path/to/realmforge/bin/scheduler.php`
 
-Until one of them runs, page loads run due tasks themselves. Once cron is set up, turn that off with
+Until one of them runs, page loads run due tasks themselves, after the page has been sent (on PHP-FPM) so visitors
+do not wait for them. Once cron is set up, turn that off with
 `'scheduler' => ['run_on_page_load' => false]` in `config/local.php`.
 
 A task that fails is rolled back completely and tried again on the next run. Admin -> Scheduler shows each task's
@@ -130,11 +135,12 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 
 ## Rulesets
 
-A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. To add one, copy its package into
-`rulesets/`. The admin panel's **Ruleset** page lists it, and switches the server to it between rounds: the game
-world is recreated, while accounts, messages and past rounds' Hall of Fame stay. Make a backup first. Only versions
-listed in `config/rulesets.php` as tested are accepted, unless `rulesets.verify` is off. Rulesets are trusted PHP:
-install only rulesets you trust.
+A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. The game rulesets are released in
+[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules); to add one, copy its package into `rulesets/`. The
+admin panel's **Ruleset** page lists it, and switches the server to it between rounds: the game world is recreated,
+while accounts, messages and past rounds' Hall of Fame stay. Make a backup first. Only versions listed in
+`config/rulesets.php` as tested are accepted, unless `rulesets.verify` is off. Rulesets are trusted PHP: install only
+rulesets you trust.
 
 ## Modules
 
@@ -157,3 +163,4 @@ modules you trust.
 | `php scripts/migrate.php` | Applies waiting migrations (`--status` lists them all) |
 | `php scripts/set_admin_password.php` | Sets a new admin password |
 | `php scripts/module_hashes.php modules/<name>` | Prints a module's entry for the tested list, `config/modules.php` |
+| `php scripts/ruleset_hashes.php rulesets/<key>` | Prints a ruleset's entry for the tested list, `config/rulesets.php` |

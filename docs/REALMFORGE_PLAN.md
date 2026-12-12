@@ -2,9 +2,9 @@
 
 Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets, rounds and admin with the module system). Phase 8b, the 0.1.0 engine release, is under way: game pages for
-every feature and rulesets as add-on packages (with the playable `demo` ruleset and the admin's ruleset switch) are
-built; the doc review and the release remain. The game rulesets follow as add-ons, `baronies` first.
+markets, rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on
+2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
+ruleset switch. The game rulesets follow as add-ons, `baronies` first.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -209,7 +209,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   the same tested-version check (every file's SHA-256) applies.
 - **Switching rulesets.** An admin option moves the server to another ruleset and recreates the game world, the way
   BlackNova Traders recreates its universe. It asks for confirmation and suggests a backup first.
-  - Kept: player accounts, admin settings, announcements, API tokens, and the Hall of Fame and results of past
+  - Kept: player accounts, messages, admin settings, announcements, API tokens, and the Hall of Fame and results of past
     rounds, labelled with their ruleset.
   - Deleted: every round's game data, including the old ruleset's own tables.
   - Refused while a round is running, so every round ends with its results (decided 2026-12-11).
@@ -579,7 +579,8 @@ The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAG
 [TRADERS_PLAN.md](TRADERS_PLAN.md)); each can start once phase 4b is done and runs alongside phases 5-13 or after
 them.
 
-Phases 9-12 can run in any order once the engine is released; `glassfalcon` may go first as my top pick.
+Phases 9-12 can run in any order now that the engine is released; `baronies` is being built first, and `glassfalcon`
+remains my top pick.
 
 ## Testing
 
@@ -587,7 +588,7 @@ Phases 9-12 can run in any order once the engine is released; `glassfalcon` may 
 - Turn tests: a tick applies once, inside a transaction, and survives a crash halfway (rollback).
 - Combat simulations: 10,000 random battles per matrix to check no unit type dominates.
 - Calendar tests: missed days auto-play; a plan for a day already applied moves to the next open day (done in phase 5,
-  on copies of the `test` ruleset; shires's own numbers come with its ruleset).
+  on copies of the `test` ruleset; the `shires` ruleset's own numbers come with it).
 - A seeded "bot round" script that plays 50 empires for a simulated month, to catch runaway economies.
 
 ## Open questions
@@ -620,5 +621,5 @@ Code and rules sources:
 - SRE documentation: http://www-cs-students.stanford.edu/~amitp/Articles/SRE-Documentation.html
 - NeoPromisance (TypeScript port, UI reference): https://github.com/blake365/typescript_promisance
 - Earth Empires (live reference game): https://www.earthempires.com
-- bnt-enhanced (the owner's other game; reference only, AGPL): https://github.com/Dragonsys/bnt-enhanced
+- bnt-enhanced (my other game; reference only, AGPL): https://github.com/Dragonsys/bnt-enhanced
 - Break Into Chat wiki pages for each original game: https://breakintochat.com/wiki/

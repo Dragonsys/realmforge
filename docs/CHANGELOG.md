@@ -3,7 +3,10 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.1.0-dev
+## [0.1.0] - 2026-12-11
+
+The first engine release: the core, the empire family with all three turn models, a web page and an API action for
+every feature, the admin panel, modules, rulesets as add-on packages, the `demo` ruleset and the `chronicle` module.
 
 ### Added
 
@@ -262,3 +265,5 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it now points to the War or Day plans page instead.
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
+
+[0.1.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.1.0
