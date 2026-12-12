@@ -44,7 +44,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | Call | Answers |
 |------|---------|
 | `GET /api/v1` | The API version and limits; needs no token |
-| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans` and recent `news` |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings` |
 | `GET /api/v1/news` | The running round's public `news` |
@@ -72,6 +72,7 @@ on.
 | `send_order` | `order`, `units` | Send units on an order |
 | `attack` | `target` (an empire id), `type`, `units` | Attack; answers the `battle` report, or null while the army is on its way |
 | `cast` | `op`, `target` (when the op has one) | Cast a spell or run a covert op |
+| `act` | `action`, and as the action reads them: `target`, `item`, `amount` | One of the ruleset's own actions; answers its `result`, or `{"queued": true, "due_at": ...}` for one that waits (`due_at` null: the nightly run) |
 | `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target` | Plan or cancel a calendar day's action |
 | `propose_treaty` | `target`, `type` | Propose a treaty |
 | `accept_treaty`, `decline_treaty`, `withdraw_treaty`, `end_treaty` | `treaty` | Answer, withdraw or end a treaty |

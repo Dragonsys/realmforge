@@ -22,7 +22,8 @@ use RealmForge\Engine\Game;
 final class EmpirePagesController
 {
     /** The pages an action may send the player back to. */
-    private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages'];
+    private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages',
+        '/empire/actions'];
 
     /** Actions with pages of their own, not run through act(). */
     private const NOT_HERE = ['found', 'inbox', 'read_message', 'threads', 'read_thread'];
@@ -37,6 +38,27 @@ final class EmpirePagesController
     ) {}
 
     // ------------------------------------------------------------------ pages
+
+    /**
+     * The ruleset's own actions offered on one page (`actions` by default), each with its form. A ruleset may give
+     * the page its own template, views/empire/actions-<page>.php, found before the engine's empire/actions.
+     */
+    public function actions(string $page = 'actions'): string
+    {
+        $list = $this->game->actions->list($page);
+        if ($list === [] || preg_match('/^[a-z][a-z0-9_]{0,31}$/', $page) !== 1) {
+            return $this->redirect('/empire');
+        }
+        $template = $this->view->has('empire/actions-' . $page) ? 'actions-' . $page : 'actions';
+        return $this->page($template, $this->lang->has('page.' . $page) ? $this->lang->t('page.' . $page) : 'Actions',
+            fn(Empire $e): array => [
+                'page' => $page,
+                'actions' => $list,
+                'queued' => $this->game->actions->queued($e->id),
+                'protected' => $this->game->protection->active($e),
+                'back' => $page === 'actions' ? '/empire/actions' : '/empire/actions/' . $page,
+            ]);
+    }
 
     public function war(): string
     {
@@ -210,7 +232,8 @@ final class EmpirePagesController
     public function act(string $action): string
     {
         $back = (string)($_POST['back'] ?? '');
-        if (!in_array($back, self::PAGES, true) && preg_match('#^/messages/\d{1,18}$#', $back) !== 1) {
+        if (!in_array($back, self::PAGES, true) && preg_match('#^/messages/\d{1,18}$#', $back) !== 1
+            && preg_match('#^/(empire/actions|r/[a-z][a-z0-9_]{0,31})/[a-z][a-z0-9_]{0,31}$#', $back) !== 1) {
             $back = '/empire';
         }
         $player = $this->auth->player();
@@ -309,6 +332,9 @@ final class EmpirePagesController
         $tabs['/empire/diplomacy'] = 'Diplomacy';
         if ($g->market->enabled()) {
             $tabs['/empire/market'] = 'Market';
+        }
+        if ($g->actions->list('actions') !== []) {
+            $tabs['/empire/actions'] = 'Actions';
         }
         $tabs['/messages'] = 'Messages';
         $id = $this->auth->id();

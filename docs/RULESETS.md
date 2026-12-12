@@ -127,6 +127,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `jobs` | Workers: `produces` and `wage` |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`) |
+| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects` and `news` (true: the round hears of it) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes` |
@@ -137,6 +138,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
 | `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
 | `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
+| `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
@@ -160,7 +162,9 @@ loads the empire, runs the tick and saves the result inside one transaction. `Co
 order (explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unrest); the class comment gives each
 formula. `TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are
 stated, and `TickContext::$random` is the engine's dice: a ruleset that rolls anything asks it, never PHP's own
-functions, so its tests can pass known numbers.
+functions, so its tests can pass known numbers. `TickContext::$world` holds the round-wide numbers (`Engine\World`:
+the number of empires, and totals per land type, unit, job and resource, people and score), and
+`TickContext::$nightly` is true in the nightly run.
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
 
@@ -184,7 +188,7 @@ The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\Con
 the config file, so a ruleset with no special logic needs no class. For rules of its own, name a class in the
 manifest (`"class": "EyeRuleset"`) and put it in `src/EyeRuleset.php`, in the namespace
 `RealmForge\Rulesets\<Key>` (`RealmForge\Rulesets\Glassfalcon` for the key `glassfalcon`). It extends `ConfigRuleset` and overrides only the step or
-hook that differs: for example `grow()` for a different growth curve, or `dailyReset()` for a daily prize. Other
+hook that differs: for example `grow()` for a different growth curve, or `daily()` for a daily prize. Other
 classes in `src/` load from the same namespace.
 
 A ruleset with a class may keep the numbers of its own rules in config sections of its own, next to the engine's
@@ -199,6 +203,28 @@ Land whose output depends on more than its acres overrides `landOutput($state, $
 which returns what one acre of the type makes this tick (by default its `produces`): coast that yields more while
 support is high, or a river whose harvest swings with the dice. The engine multiplies it by the acres and the
 production modifiers, so the class never copies the production loop.
+
+**The ruleset's own actions.** `perform($key, $self, $target, $params, ActionContext $context)` runs one of
+`ruleset_actions` once the engine has checked its parameters, protection and the round, and paid its turns and cost;
+the acting empire and its target are locked in one transaction. `ActionContext` gives the time, the dice, the round's
+`World`, and whether the action is queued. It returns an `Engine\ActionResult`: the new states (`self`, `target`),
+notices for either side (`notify('target', 'pilfered', [...], named: false, mail: true)`: worded by `news.<event>`,
+with `{empire}` the actor's name when `named`), public news (`post()`), timed effects (`effect()`) and `result`, the
+numbers the player sees. Throwing a `GameError` refuses the action and keeps nothing, the cost included.
+`ConfigRuleset::perform()` applies `gives`, `meters` and `effects`; a class calls `parent::perform()` for the actions
+it leaves alone. A queued action is paid for when it is ordered and performed when its time comes, checked again then.
+
+**Once a day and once a night.** `daily(World $world, array $empires, Random $random)` runs once a day with every
+empire's state and score. It returns news items; one that names an empire may also carry `resources` to add (or take,
+below 0), `meters` changes, timed `effects`, and `change`, a function the engine runs on the empire's state under its
+lock. `ConfigRuleset::daily()` hands out `daily_prize`. With `nightly.hour` set, `nightly($state, $context)` runs for
+every empire once a day at that hour, after its actions queued for the night; what it reports is shown on the empire
+page at the player's next visit, under "Since your last visit".
+
+**Pages and timed tasks.** A class that implements `Rulesets\RulesetPages` adds pages of its own under `/r/<key>/`
+(`routes(ModuleRoutes $routes, Web $web)`, as a module does) and timed tasks (`tasks(RulesetTasks $tasks)`, each
+named `<key>_<name>` on the admin page). Its templates live in `views/`. A page of actions needs none of this:
+`views/empire/actions-<page>.php` replaces the engine's form for that page.
 
 Attacks that an attack type's settings cannot describe use two battle hooks:
 

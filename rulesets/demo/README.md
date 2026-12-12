@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Family | empire |
 | Engine | RealmForge `^0.2` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
@@ -25,6 +25,7 @@ example to copy.
 - **Army:** soldiers and archers to fight, spies for covert work, up to 20 mages for spells.
 - **Turns:** farm or tax turns that boost one kind of income, exploring for land, a feast that costs grain and silver
   and lifts good cheer, and timed expeditions. Hills may be given up.
+- **Actions:** alms for the poor, and envoys to other realms that arrive at the nightly run (03:00 UTC).
 - **War:** a raid takes land, an archers' volley takes people; spies scout and pilfer, mages bless and blight, six
   ops a day in all.
 - **Diplomacy and trade:** peace treaties and pacts, a food and ore market, and trades between players.
@@ -34,8 +35,8 @@ example to copy.
 
 Version 1.0.0 shipped with RealmForge 0.1.0, and version 1.0.1 runs on RealmForge 0.1 and 0.2. Version 1.1.0 needs
 RealmForge 0.2: it uses a meter, a paid focus action, bonuses, the wage and decay modifiers, a unit cap, land that may
-be released and a daily cap on ops. Its numbers keep a test round short and lively; they are not balanced for a real
-game.
+be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions, one of them queued, and a nightly
+run. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

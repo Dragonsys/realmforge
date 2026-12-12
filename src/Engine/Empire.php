@@ -29,5 +29,7 @@ final class Empire
         public ?int $tickedAt = null,
         /** WorldCalendar: in-game days up to this one are applied */
         public ?int $worldDay = null,
+        /** Rulesets with a nightly run: it has been applied up to this time */
+        public ?int $nightlyAt = null,
     ) {}
 }

@@ -62,6 +62,12 @@ return [
     'news.round_ended' => '{round} has ended. {winner} takes first place.',
     'news.daily_prize' => 'You took place {rank} today and won the daily prize.',
     'news.days' => 'Days {first} to {last} passed; {auto} actions were auto-played.',
+    // a ruleset's own actions (ConfigRuleset::perform() and the queue)
+    'news.acted' => 'You did this: {action}.',
+    'news.acted_on' => '{empire} did this to you: {action}.',
+    'news.acted_public' => '{empire} did this: {action}.',
+    'news.action_queued' => 'You gave the order for {action}; it takes effect later.',
+    'news.action_failed' => 'Your order for {action} could not be carried out.',
     'action.' => 'no focus',
     // the first line of a turn report
     'report.focus' => 'Focus: {action} ({turns} turns).',
@@ -89,6 +95,7 @@ return [
     'error.bad_round_length' => 'A round lasts 1 to 365 days.',
     'error.unknown' => 'There is no {item} in this game.',
     'error.bad_count' => 'Enter a number of at least 1.',
+    'error.bad_item' => 'That is not one of the choices.',
     'error.not_enough' => 'You need {need} {resource} but have {have}.',
     'error.cannot_build' => 'You cannot build {building}: {reason}.',
     'reason.race' => 'only another race can build it',
@@ -174,6 +181,7 @@ return [
     'done.attack' => 'The battle with {target} is over: the report is below.',
     'done.attack_sent' => 'Your forces are on their way to {target}.',
     'done.cast' => 'You used {op}: the outcome is below.',
+    'done.act' => 'Done: {action}.',
     'done.send_order' => 'Your {order} has set out.',
     'done.plan' => 'Planned for day {day}.',
     'done.cancel_plan' => 'The plan is cancelled; that slot plays itself.',
