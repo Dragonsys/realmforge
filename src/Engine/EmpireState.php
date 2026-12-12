@@ -23,6 +23,9 @@ final readonly class EmpireState
      * @param array<string,float> $meters    the ruleset's meters (support, morale, approval): meter key => value
      * @param list<string>        $opGroups  the op groups (spell books) the empire has learned for good
      * @param int                 $opTier    the highest op tier the empire may use (ops learned in order)
+     * @param array<string,mixed> $settings  the player's empire settings (empire_settings): key => a map of shares,
+     *                                       a rate, or the option chosen; a missing key is its default
+     * @param int                 $unsettled acres won or bought that wait for the player to give them a land type
      */
     public function __construct(
         public array $resources = [],
@@ -39,6 +42,8 @@ final readonly class EmpireState
         public array $meters = [],
         public array $opGroups = [],
         public int $opTier = 0,
+        public array $settings = [],
+        public int $unsettled = 0,
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */

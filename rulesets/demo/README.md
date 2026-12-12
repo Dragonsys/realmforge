@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.4.0 |
+| Version | 1.5.0 |
 | Family | empire |
 | Engine | RealmForge `^0.2` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
@@ -39,7 +39,8 @@ Version 1.0.0 shipped with RealmForge 0.1.0, and version 1.0.1 runs on RealmForg
 RealmForge 0.2: it uses a meter, a paid focus action, bonuses, the wage and decay modifiers, a unit cap, land that may
 be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions, one of them queued, and a nightly
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
-spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Its numbers keep a test round short and lively; they are not balanced for a real game.
+spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
+halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

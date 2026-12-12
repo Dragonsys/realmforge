@@ -32,6 +32,9 @@ final class EmpireApi
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
             'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
             'op_groups' => $s->opGroups, 'op_tier' => $s->opTier,
+            'settings' => array_combine(array_keys($g->ruleset->empireSettings()), array_map(
+                static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
+            'unsettled_land' => $s->unsettled,
         ];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
@@ -74,6 +77,10 @@ final class EmpireApi
                 $id($g->land->buy($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
             'release_land' => ['params' => ['land_type', 'acres'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->land->release($e($u)->id, self::text($p, 'land_type'), self::int($p, 'acres')))],
+            'set_setting' => ['params' => ['setting', 'value'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->setSetting($e($u)->id, self::text($p, 'setting'), $p['value'] ?? null))],
+            'settle' => ['params' => ['land'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->settle($e($u)->id, self::map($p, 'land')))],
             'tax' => ['params' => ['rate'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->setTaxRate($e($u)->id, self::int($p, 'rate')))],
             'send_order' => ['params' => ['order', 'units'], 'run' => static fn(int $u, array $p): array =>

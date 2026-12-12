@@ -118,13 +118,14 @@ final class EmpireStore
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
-                    nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier
+                    nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier,
+                    unsettled_land = :unsettled
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
-                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'id' => $e->id]
+                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
@@ -138,6 +139,11 @@ final class EmpireStore
     /** Replace the empire's item rows with the state's non-zero amounts, and its meters. */
     private function saveItems(int $empireId, EmpireState $s): void
     {
+        $this->db->execute('DELETE FROM empire_settings WHERE empire_id = :id', ['id' => $empireId]);
+        foreach ($s->settings as $key => $value) {
+            $this->db->execute('INSERT INTO empire_settings (empire_id, setting_key, value) VALUES (:id, :k, :v)',
+                ['id' => $empireId, 'k' => (string)$key, 'v' => (string)json_encode($value, JSON_THROW_ON_ERROR)]);
+        }
         $had = $this->db->fetchAll('SELECT group_key FROM empire_op_groups WHERE empire_id = :id', ['id' => $empireId]);
         $had = array_map(static fn(array $r): string => (string)$r['group_key'], $had);
         foreach (array_diff($had, $s->opGroups) as $gone) {
@@ -193,6 +199,17 @@ final class EmpireStore
         return $out;
     }
 
+    /** @return array<string,mixed> the empire's settings as saved */
+    private function settings(int $empireId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT setting_key, value FROM empire_settings WHERE empire_id = :id ORDER BY setting_key',
+            ['id' => $empireId]) as $r) {
+            $out[(string)$r['setting_key']] = json_decode((string)$r['value'], true);
+        }
+        return $out;
+    }
+
     /** Fold one effect into the totals: a bonus adds, a modifier multiplies. @param array<string,float> $out */
     public static function combine(array &$out, string $name, float $value): void
     {
@@ -231,6 +248,8 @@ final class EmpireStore
             opGroups: array_map(static fn(array $r): string => (string)$r['group_key'], $this->db->fetchAll(
                 'SELECT group_key FROM empire_op_groups WHERE empire_id = :id ORDER BY learned_at, group_key', ['id' => $id])),
             opTier: (int)($row['op_tier'] ?? 0),
+            settings: $this->settings($id),
+            unsettled: (int)($row['unsettled_land'] ?? 0),
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,

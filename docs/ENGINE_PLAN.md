@@ -166,6 +166,13 @@ Done in [#62](https://github.com/Dragonsys/realmforge/issues/62). Where it diffe
 
 ### Part 5: empire settings and changing land (items 5, 7)
 
+Done in [#64](https://github.com/Dragonsys/realmforge/issues/64). Where it differs from the plan:
+
+- A `mix` takes each target's full-rate amount from `produces` (a foundry's soldiers or gold), times its share.
+- A choice's options carry their own modifiers, so a specialisation needs no class.
+- Abandoning land was already there: a land type with `release` may be given up (`release_land`).
+- Unsettled land is not counted in an empire's land until it has a type.
+
 - **Empire settings** (5). An `empire_settings` config section with three kinds: **shares** (named targets, each
   0-100%, adding up to at most 100%, the rest going to a named default), **rates** (one number within bounds) and
   **one-time choices** (a pick that can't be undone). Stored per empire, set on a settings page and through the API

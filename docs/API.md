@@ -44,7 +44,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | Call | Answers |
 |------|---------|
 | `GET /api/v1` | The API version and limits; needs no token |
-| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any, its learned `op_groups` and its `op_tier`), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any, its learned `op_groups`, its `op_tier`, its `settings` and its `unsettled_land`), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings` |
 | `GET /api/v1/news` | The running round's public `news` |
@@ -69,6 +69,8 @@ on.
 | `buy_land` | `land_type`, `acres` | Buy land from the land market |
 | `release_land` | `land_type`, `acres` | Give up land of a type that may be released, for nothing |
 | `tax` | `rate` | Set the tax rate |
+| `set_setting` | `setting`, `value` (shares: target => percent; a rate; or the option chosen) | Change one of the empire's settings |
+| `settle` | `land` (land type => acres) | Give unsettled acres their land types |
 | `send_order` | `order`, `units` | Send units on an order |
 | `attack` | `target` (an empire id), `type`, `units` (none for an attack type without a battle) | Attack; answers the `battle` report, or null while the army is on its way |
 | `leave_protection` | none | Give up the empire's new-empire protection early, where the game allows it |

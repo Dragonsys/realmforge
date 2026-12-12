@@ -22,6 +22,13 @@ return [
     'name.grove' => 'Elder grove',
     'name.granary' => 'Granary',
     'name.watchtower' => 'Watchtower',
+    'name.marsh' => 'Marsh',
+    'name.drain' => 'Drain the marsh',
+    'name.march' => 'March',
+    'setting.drill' => 'Muster hall drill',
+    'setting.calling' => 'Calling',
+    'option.warlike' => 'Warlike',
+    'option.pious' => 'Pious',
     // units and jobs
     'name.soldier' => 'Spearman',
     'name.archer' => 'Longbow',

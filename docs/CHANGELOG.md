@@ -72,6 +72,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Modifiers `covert_defence`, `magic_defence`, `exposure`, `covert.<group>` and `magic.<group>`.
   - Migration `empire/0009_ops.sql`: table `empire_op_groups`, columns `empires.op_tier` and
     `empire_effects.hostile`.
+- Engine 0.2.0 part 5: empire settings and changing land ([#64](https://github.com/Dragonsys/realmforge/issues/64)):
+  - `empire_settings`: shares, rates and one-time choices a player sets on the empire page or with the API action
+    `set_setting`; a `mix` on a land type, building or job splits its output by a shares setting; a choice's options
+    carry modifiers. Hooks `setting()` and `validateSetting()`.
+  - A ruleset action may `convert` land from one type to another (waste cleaned up, say).
+  - An attack type with `captured: unsettled` sends captured land to a store of unsettled acres, which the player
+    settles on the empire page or with the API action `settle`; `settle: false` keeps a land type out of it.
+  - Migration `empire/0010_settings_land.sql`: table `empire_settings` and column `empires.unsettled_land`.
 
 ### Changed
 
@@ -87,7 +95,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `perform()`, `nightlyHour()` and `nightly()`; `ConfigRuleset` implements them all.
 - The demo ruleset is version 1.2.0: alms for the poor, and envoys that arrive at the nightly run. Version 1.3.0
   adds watchtowers, fire arrows that burn buildings without a battle, and leaving protection early. Version
-  1.4.0 adds two books of spells, rumours, a reckoning of treaties, a cleansing and a delayed gloom.
+  1.4.0 adds two books of spells, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0
+  adds the muster halls' drill, a calling, marsh to drain, and marches whose land arrives unsettled.
+- `RulesetInterface` gains `empireSettings()`, `setting()` and `validateSetting()`, and `EmpireState` gains `settings`
+  and `unsettled`.
 - `RulesetInterface` gains `opGroups()`, `opChance()`, `opOutcome()` and `mayCast()`, and `EmpireState` gains
   `opGroups` and `opTier`. An op's default chance works exactly as before.
 - `RulesetInterface` gains `defencePower()`, `battleMorale()`, `fight()`, `extraDefenders()` and

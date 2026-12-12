@@ -122,6 +122,7 @@ final class RulesetSchema
         $meters = $this->section($c, 'meters', false);
         $this->checkMeters($meters);
         $meterKeys = array_keys($meters);
+        $settings = $this->checkEmpireSettings($c['empire_settings'] ?? null, $producible, $resKeys);
 
         foreach ($landTypes as $k => $t) {
             $p = "land.types.$k";
@@ -130,6 +131,8 @@ final class RulesetSchema
             $this->number($t, 'housing', $p, 0, null, false);
             $this->amounts($t['upkeep'] ?? [], "$p.upkeep", $resKeys);
             $this->bool($t, 'release', $p);
+            $this->bool($t, 'settle', $p);
+            $this->mix($t, $p, $settings);
         }
         if (array_key_exists('market', $land)) {
             $this->checkLandMarket($land['market']);
@@ -148,6 +151,7 @@ final class RulesetSchema
             $this->amounts($b['produces'] ?? [], "$p.produces", $producible);
             $this->amounts($b['upkeep'] ?? [], "$p.upkeep", $resKeys);
             $this->bool($b, 'per_building', $p);
+            $this->mix($b, $p, $settings);
         }
 
         foreach ($units as $k => $u) {
@@ -181,6 +185,7 @@ final class RulesetSchema
         foreach ($jobs as $k => $j) {
             $this->amounts($j['produces'] ?? null, "jobs.$k.produces", $producible);
             $this->amounts($j['wage'] ?? [], "jobs.$k.wage", $resKeys);
+            $this->mix($j, "jobs.$k", $settings);
         }
 
         foreach ($races as $k => $r) {
@@ -242,6 +247,9 @@ final class RulesetSchema
             $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
             $this->amounts($a['consumes'] ?? [], "$p.consumes", $producible);
             $this->int($a, 'daily', $p, 1, false);
+            if (array_key_exists('captured', $a) && ($a['captured'] !== 'unsettled' || ($a['takes'] ?? null) !== 'land')) {
+                $this->error("$p.captured", 'must be unsettled, on an attack type that takes land');
+            }
             foreach (['allies', 'counts', 'in_protection'] as $flag) {
                 $this->bool($a, $flag, $p);
             }
@@ -312,6 +320,7 @@ final class RulesetSchema
         $this->checkNightly($c['nightly'] ?? null);
         foreach ($this->section($c, 'ruleset_actions', false) as $k => $a) {
             $this->checkRulesetAction($a, "ruleset_actions.$k", $resKeys, $meterKeys, $producible, isset($c['nightly']['hour']));
+            $this->checkConvert($a, "ruleset_actions.$k", array_map('strval', $landKeys));
         }
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
         $this->checkOpGroups($opGroups, $raceKeys);
@@ -812,6 +821,138 @@ final class RulesetSchema
             }
         } elseif ($queue !== null) {
             $this->int($a, 'queue', $p, 1, true, 43200);
+        }
+    }
+
+    /**
+     * Empire settings (optional): key => kind shares (targets, rest, start), rate (min, max, start) or choice
+     * (options => modifiers).
+     * @return array<string,array<string,mixed>> the settings that look sound, for checking `mix`
+     */
+    private function checkEmpireSettings(mixed $s, array $producible, array $resKeys): array
+    {
+        if ($s === null) {
+            return [];
+        }
+        if (!is_array($s)) {
+            $this->error('empire_settings', 'must be a list of settings');
+            return [];
+        }
+        $ok = [];
+        foreach ($s as $k => $d) {
+            $p = "empire_settings.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1 || !is_array($d)) {
+                $this->error($p, 'must be a key with a list of settings');
+                continue;
+            }
+            switch ($d['kind'] ?? null) {
+                case 'shares':
+                    $targets = $d['targets'] ?? null;
+                    if (!is_array($targets) || $targets === [] || !array_is_list($targets)) {
+                        $this->error("$p.targets", 'must list what the shares go to');
+                        break;
+                    }
+                    $this->keyList($targets, "$p.targets", $producible);
+                    if (!in_array($d['rest'] ?? null, $producible, true) || in_array($d['rest'], $targets, true)) {
+                        $this->error("$p.rest", 'must name what gets the rest, not one of the targets');
+                    }
+                    $start = $d['start'] ?? [];
+                    $this->amounts($start, "$p.start", $targets);
+                    if (is_array($start) && (array_sum(array_map('floatval', $start)) > 100
+                        || array_filter($start, static fn(mixed $v): bool => !is_int($v) || $v > 100) !== [])) {
+                        $this->error("$p.start", 'must give whole percents adding up to at most 100');
+                    }
+                    $ok[$k] = $d;
+                    break;
+                case 'rate':
+                    $this->int($d, 'min', $p, PHP_INT_MIN);
+                    $this->int($d, 'max', $p, PHP_INT_MIN);
+                    if (is_int($d['min'] ?? null) && is_int($d['max'] ?? null)) {
+                        if ($d['min'] > $d['max']) {
+                            $this->error($p, 'needs min <= max');
+                        } elseif (array_key_exists('start', $d)
+                            && (!is_int($d['start']) || $d['start'] < $d['min'] || $d['start'] > $d['max'])) {
+                            $this->error("$p.start", 'must be a whole number from min to max');
+                        }
+                    }
+                    break;
+                case 'choice':
+                    $options = $d['options'] ?? null;
+                    if (!is_array($options) || $options === [] || array_is_list($options)) {
+                        $this->error("$p.options", 'must list the options, each with its modifiers');
+                        break;
+                    }
+                    foreach ($options as $o => $def) {
+                        if (!is_string($o) || preg_match(self::ITEM_KEY, $o) !== 1 || !is_array($def)) {
+                            $this->error("$p.options.$o", 'must be a key with a list of settings');
+                            continue;
+                        }
+                        $this->modifiers($def['modifiers'] ?? [], "$p.options.$o.modifiers", $producible, $resKeys);
+                    }
+                    break;
+                default:
+                    $this->error("$p.kind", 'must be shares, rate or choice');
+            }
+        }
+        return $ok;
+    }
+
+    /**
+     * A `mix` on a land type, building or job: a shares setting that splits its output, so what it produces must be
+     * the setting's targets and rest.
+     * @param array<string,mixed> $def @param array<string,array<string,mixed>> $settings
+     */
+    private function mix(array $def, string $p, array $settings): void
+    {
+        if (!array_key_exists('mix', $def)) {
+            return;
+        }
+        $s = is_string($def['mix']) ? $settings[$def['mix']] ?? null : null;
+        if ($s === null) {
+            $this->error("$p.mix", 'must name a shares setting in empire_settings');
+            return;
+        }
+        $allowed = [...$s['targets'], $s['rest']];
+        foreach (array_keys(is_array($def['produces'] ?? null) ? $def['produces'] : []) as $k) {
+            if (!in_array($k, $allowed, true)) {
+                $this->error("$p.produces.$k", "is not one of {$def['mix']}'s targets or its rest");
+            }
+        }
+    }
+
+    /**
+     * A ruleset action's `convert` (optional): from (a land type), to (a land type, or item: the one the player picks
+     * from the action's items, all land types) and acres or share a use.
+     * @param list<string> $landKeys
+     */
+    private function checkConvert(array $a, string $p, array $landKeys): void
+    {
+        if (!array_key_exists('convert', $a)) {
+            return;
+        }
+        $c = $a['convert'];
+        if (!is_array($c)) {
+            $this->error("$p.convert", 'must be a list of settings');
+            return;
+        }
+        if (!in_array($c['from'] ?? null, $landKeys, true)) {
+            $this->error("$p.convert.from", 'must name a land type');
+        }
+        $to = $c['to'] ?? null;
+        if ($to === 'item') {
+            $items = is_array($a['items'] ?? null) ? $a['items'] : [];
+            if ($items === [] || array_diff($items, $landKeys) !== []) {
+                $this->error("$p.convert.to", 'item needs the action\'s items to be land types');
+            }
+        } elseif (!in_array($to, $landKeys, true) || $to === ($c['from'] ?? null)) {
+            $this->error("$p.convert.to", 'must name another land type, or item');
+        }
+        if (array_key_exists('acres', $c) === array_key_exists('share', $c)) {
+            $this->error("$p.convert", 'needs acres or share, not both');
+        } elseif (array_key_exists('acres', $c)) {
+            $this->int($c, 'acres', "$p.convert", 1);
+        } else {
+            $this->number($c, 'share', "$p.convert", 0.01, 1);
         }
     }
 
