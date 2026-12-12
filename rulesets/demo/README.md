@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Family | empire |
-| Engine | RealmForge `^0.1` |
+| Engine | RealmForge `^0.1 \|\| ^0.2` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 or later |
 
@@ -28,8 +28,8 @@ example to copy.
 
 ## State
 
-Version 1.0.0 ships with RealmForge 0.1. Its numbers keep a test round short and lively; they are not balanced for a
-real game.
+Version 1.0.0 shipped with RealmForge 0.1.0; version 1.0.1 runs on RealmForge 0.1 and 0.2. Its numbers keep a test
+round short and lively; they are not balanced for a real game.
 
 ## Installing
 

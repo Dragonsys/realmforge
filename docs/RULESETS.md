@@ -84,9 +84,9 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "family": "empire",
-    "engine": "^0.1",
+    "engine": "^0.1 || ^0.2",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -99,7 +99,7 @@ package should have a README; the demo ruleset has a manifest, a config file, it
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
 | `family` | The engine family it runs on (`empire`; the default) |
-| `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x |
+| `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Who wrote it, and its license |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
 
