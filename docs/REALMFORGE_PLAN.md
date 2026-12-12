@@ -4,7 +4,7 @@ Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine cor
 audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
 markets, rounds and admin with the module system). Phase 8b, the 0.1.0 engine release, is under way: game pages for
 every feature and rulesets as add-on packages (with the playable `demo` ruleset and the admin's ruleset switch) are
-built; the doc review and the release remain. The game rulesets follow as add-ons, `barren` first.
+built; the doc review and the release remain. The game rulesets follow as add-ons, `baronies` first.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -12,7 +12,7 @@ RealmForge is one PHP engine that runs four browser empire games. Each game is a
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
 Legends, Falcon's Eye), so they share most of their systems: an empire with land, an economy, an army, spies,
 alliances, news and rounds, played on a turn budget. Where they differ is the setting and a few systems. An optional
-fifth ruleset, `corner` (Corner Kings), remakes a smaller door game of the same era on the same engine, and an
+fifth ruleset, `cornerkings` (Corner Kings), remakes a smaller door game of the same era on the same engine, and an
 optional sixth, `seventh` (Seventh Day), remakes a god game.
 
 RealmForge is also the base for two more engine families on the same core, **Saga** (character RPGs) and
@@ -29,11 +29,11 @@ own, so new rulesets never need engine changes; see [Engine releases and add-ons
 - [Shared data model](#shared-data-model)
 - [Turn models](#turn-models)
 - [Shared systems](#shared-systems)
-- [Ruleset: barren (Ashen Baronies)](#ruleset-barren-ashen-baronies)
-- [Ruleset: falcon (The Glass Falcon)](#ruleset-falcon-the-glass-falcon)
-- [Ruleset: solar (Sovereign Stars)](#ruleset-solar-sovereign-stars)
-- [Ruleset: arcadia (Shires of Arcady)](#ruleset-arcadia-shires-of-arcady)
-- [Ruleset: corner (Corner Kings)](#ruleset-corner-corner-kings) (optional)
+- [Ruleset: baronies (Ashen Baronies)](#ruleset-baronies-ashen-baronies)
+- [Ruleset: glassfalcon (The Glass Falcon)](#ruleset-glassfalcon-the-glass-falcon)
+- [Ruleset: sovereign (Sovereign Stars)](#ruleset-sovereign-sovereign-stars)
+- [Ruleset: shires (Shires of Arcady)](#ruleset-shires-shires-of-arcady)
+- [Ruleset: cornerkings (Corner Kings)](#ruleset-cornerkings-corner-kings) (optional)
 - [Ruleset: seventh (Seventh Day)](#ruleset-seventh-seventh-day) (optional)
 - [QM Promisance as a reference](#qm-promisance-as-a-reference)
 - [Build phases](#build-phases)
@@ -101,8 +101,8 @@ interface RulesetInterface
     public function landTypes(): array;
     public function buildings(): array;                 // cost, requires, excludes, races, max, modifiers
     public function units(): array;                     // cost, upkeep, food, attack, defence, role, races
-    public function jobs(): array;                      // workers (falcon)
-    public function races(): array;                     // modifiers, race units and buildings (falcon)
+    public function jobs(): array;                      // workers (glassfalcon)
+    public function races(): array;                     // modifiers, race units and buildings (glassfalcon)
     public function actions(): array;                   // focus actions a turn is spent on: farm, mine, explore...
     public function attackTypes(): array;
     public function ops(): array;                       // covert ops and spells
@@ -120,7 +120,7 @@ interface RulesetInterface
     public function newEmpire(array $choices): EmpireState;
     public function tick(EmpireState $s, TickContext $ctx): TickReport;  // income, food, upkeep, growth, unrest
     public function score(EmpireState $s): int;
-    public function dailyReset(array $scores): array;   // news to post, e.g. the daily prize (falcon)
+    public function dailyReset(array $scores): array;   // news to post, e.g. the daily prize (glassfalcon)
 }
 ```
 
@@ -136,7 +136,7 @@ ruleset, and each ruleset belongs to one family.
 | Layer | Code | Games |
 |-------|------|-------|
 | Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
-| Empire | `src/Engine` today | This plan: `barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh` |
+| Empire | `src/Engine` today | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 
@@ -157,7 +157,7 @@ One small refactor, **phase 4b (core separation)**, comes before phase 5, while 
    the Migrator would need a name map.
 5. Optional and cosmetic: rename `src/Engine` to `src/Empire` (and the namespace) in the same step, only if the tests
    make it cheap.
-6. Rulesets with no land, units or buildings must load (empty config sections), for `corner` and `seventh`.
+6. Rulesets with no land, units or buildings must load (empty config sections), for `cornerkings` and `seventh`.
 
 Tests: the whole suite passes unchanged, plus one test that fails if any file in `src/Core` references the
 `RealmForge\Engine` or `RealmForge\Rulesets` namespaces.
@@ -218,7 +218,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   install has something to play, and ruleset authors have a working example. The example module `chronicle` ships
   with the engine too. The tests keep using their own copy, `tests/rulesets/test.php`.
 - **The add-ons repository**, [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
-  (`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) and the extra modules live there, each package
+  (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) and the extra modules live there, each package
   versioned and released on its own with the engine version it needs. The five identity-only rulesets moved there in
   phase 8b, each on its own branch until it is built. Ruleset add-ons use a tested-version list like the modules',
   `config/rulesets.php` (decided 2026-12-11).
@@ -256,13 +256,13 @@ Ruleset tables are prefixed (`falcon_eye_holders`, `solar_bonds`, `arcadia_actio
 The engine supports three, chosen by the ruleset. The pace (turns a day, cap, tick length) is always ruleset config:
 the originals ran 5 to 20 turns a day, Promisance about 144, and the engine must not assume either.
 
-1. **DailyTurns** (barren, falcon). Turns accrue on a schedule (rate and cap from config, banked to a cap). Spending a turn
+1. **DailyTurns** (baronies, glassfalcon). Turns accrue on a schedule (rate and cap from config, banked to a cap). Spending a turn
    runs one `tick()` for that empire, then allows one action. Used by most classic web empire games.
-2. **ContinuousWithActions** (solar). A scheduler task applies income, upkeep and feeding to every empire every 10
+2. **ContinuousWithActions** (sovereign). A scheduler task applies income, upkeep and feeding to every empire every 10
    minutes. Separate action turns (1 an hour, banked to 10) are spent on offensive actions. Buying and selling are free.
    Attacks travel: they resolve at an arrival time, and troops away leave home exposed. (From Amit Patel's own notes on
    how SRE should work online. SRE itself used about 5 daily turns, so this is a deliberate new design.)
-3. **WorldCalendar** (arcadia). A shared in-game day passes every 2 real hours. Each empire gets exactly one action
+3. **WorldCalendar** (shires). A shared in-game day passes every 2 real hours. Each empire gets exactly one action
    per in-game day, from a queue of up to 5 planned days; empires with nothing queued are auto-played (farm if food is
    short, otherwise mine). (TAL itself gave each player their own daily turns, one action per in-game day, and
    auto-played unused turns; the shared calendar is a deliberate new design.)
@@ -289,8 +289,8 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
 ## Shared systems
 
 - **Protection:** new empires are untouchable for 20 turns or 3 days (configurable).
-- **Land:** two ways in, chosen per ruleset. *Exploring* (arcadia, Promisance) adds acres for turns. A *shared land
-  market* (barren, solar, falcon) is stocked at round start, refills through the day, gets dearer as an empire buys,
+- **Land:** two ways in, chosen per ruleset. *Exploring* (shires, Promisance) adds acres for turns. A *shared land
+  market* (baronies, sovereign, glassfalcon) is stocked at round start, refills through the day, gets dearer as an empire buys,
   caps purchases per turn, and always lets a newcomer buy a starter amount. Both live in the engine.
 - **Combat:** multi-round battles; attacker and defender unit groups hit each other with a ruleset-defined
   effectiveness matrix; morale/approval multiplies strength. Attack types are ruleset handlers (standard, raid,
@@ -327,7 +327,7 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   - The *world market* (the ruleset's `market`) buys and sells goods from a stock per round, refilled hourly. A unit
     costs `price` x (1 + `scarcity` x the share of `max_stock` missing) x (1 + `holdings` x the buyer's own amount
     over `max_stock`), priced at the middle of a purchase, so buying in one go costs about what buying one at a time
-    would. `holdings` is solar's food rule. Selling pays `sell_share` of the scarcity price.
+    would. `holdings` is sovereign's food rule. Selling pays `sell_share` of the scarcity price.
   - The *player market* (the ruleset's `trade`) holds listed goods away from the seller until sold, cancelled or
     expired (`listing_hours`); buyers take any part, and the seller pays a `fee`.
   - *Trade deals* offer goods for goods to one empire, held back until accepted, declined, withdrawn or expired
@@ -347,7 +347,7 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 
-## Ruleset: barren (Ashen Baronies)
+## Ruleset: baronies (Ashen Baronies)
 
 Post-apocalyptic baronies. Turn model: DailyTurns (40 a day, cap 100).
 
@@ -361,7 +361,7 @@ Post-apocalyptic baronies. Turn model: DailyTurns (40 a day, cap 100).
   morale drops.
 - **Rounds:** 4-8 weeks.
 
-## Ruleset: falcon (The Glass Falcon)
+## Ruleset: glassfalcon (The Glass Falcon)
 
 Fantasy counties. Turn model: DailyTurns (30 a day, cap 90). The deepest ruleset and my top pick.
 
@@ -388,7 +388,7 @@ Fantasy counties. Turn model: DailyTurns (30 a day, cap 90). The deepest ruleset
   a day held. Front-page holder; Hall of Fame records most days held. Open question: cap consecutive days.
 - **Rounds:** 6 weeks.
 
-## Ruleset: solar (Sovereign Stars)
+## Ruleset: sovereign (Sovereign Stars)
 
 Space empires. Turn model: ContinuousWithActions. Numbers are Amit Patel's published SRE design notes, as a starting
 balance.
@@ -410,7 +410,7 @@ balance.
   NPC pirates that raid and can be attacked.
 - **Input:** number fields accept "3K" for 3,000.
 
-## Ruleset: arcadia (Shires of Arcady)
+## Ruleset: shires (Shires of Arcady)
 
 Medieval counties. Turn model: WorldCalendar (1 in-game day per 2 real hours; 30-day months; a season of 12 months is
 about 30 real days).
@@ -424,7 +424,7 @@ about 30 real days).
 - **Growth:** land from war, settling frontier land, and treaties.
 - **Seasons:** end after 12 in-game months; largest county and strongest alliance to the Hall of Fame.
 
-## Ruleset: corner (Corner Kings)
+## Ruleset: cornerkings (Corner Kings)
 
 Optional fifth ruleset. A remake of PimpWars (Paul J. Martino / Ahpah Software, 1990; PimpWars II 1994; later versions
 maintained by James Coyle of Mystic BBS), a small daily business war. It is not an empire game, but it fits the
@@ -533,7 +533,7 @@ ContinuousWithActions later.
 ## QM Promisance as a reference
 
 QM Promisance 4.81 (2014, GPL v2 or later, PHP, MySQL) is a web descendant of Earth: 2025, which grew out of BRE. Its
-model (turns, land types, units, clans, market, attacks) is close to the `barren` ruleset, so it is the main
+model (turns, land types, units, clans, market, attacks) is close to the `baronies` ruleset, so it is the main
 **reference**, not starting code ([CLEAN_ROOM.md](CLEAN_ROOM.md), decided 2026-12-10).
 
 1. Keep the original outside this repository's folder (read-only reference).
@@ -568,18 +568,18 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    web pages for every engine feature (attacks, covert ops and spells, diplomacy, alliances, messages, markets and
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
-9. **`barren` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
+9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
-10. **`falcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
-11. **`solar` ruleset.** Planet economy, bonds, bank, lottery, pirates.
-12. **`arcadia` ruleset.** Calendar config, actions, auto-play rules.
+10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
+11. **`sovereign` ruleset.** Planet economy, bonds, bank, lottery, pirates.
+12. **`shires` ruleset.** Calendar config, actions, auto-play rules.
 13. **Inter-realm play and several realms on one server.** A feature upgrade of the engine.
 
 The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAGA_PLAN.md),
 [TRADERS_PLAN.md](TRADERS_PLAN.md)); each can start once phase 4b is done and runs alongside phases 5-13 or after
 them.
 
-Phases 9-12 can run in any order once the engine is released; `falcon` may go first as my top pick.
+Phases 9-12 can run in any order once the engine is released; `glassfalcon` may go first as my top pick.
 
 ## Testing
 
@@ -587,7 +587,7 @@ Phases 9-12 can run in any order once the engine is released; `falcon` may go fi
 - Turn tests: a tick applies once, inside a transaction, and survives a crash halfway (rollback).
 - Combat simulations: 10,000 random battles per matrix to check no unit type dominates.
 - Calendar tests: missed days auto-play; a plan for a day already applied moves to the next open day (done in phase 5,
-  on copies of the `test` ruleset; arcadia's own numbers come with its ruleset).
+  on copies of the `test` ruleset; shires's own numbers come with its ruleset).
 - A seeded "bot round" script that plays 50 empires for a simulated month, to catch runaway economies.
 
 ## Open questions
@@ -595,14 +595,14 @@ Phases 9-12 can run in any order once the engine is released; `falcon` may go fi
 Decided 2026-12-10: treaties replace Promisance's clans; the engine is built first; the shared land market is an
 engine feature; each ruleset sets its own pace.
 
-- Nuclear attacks in `barren` at all, or a late-round unlock?
-- `solar`: continuous economy (Patel's online design) or the original's daily turns?
-- `arcadia`: shared 2-hour world day, or the original's per-player daily turns with one action each?
-- `falcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
+- Nuclear attacks in `baronies` at all, or a late-round unlock?
+- `sovereign`: continuous economy (Patel's online design) or the original's daily turns?
+- `shires`: shared 2-hour world day, or the original's per-player daily turns with one action each?
+- `glassfalcon`: cap how many days in a row one player can hold the Eye? (The original made the holder's score decay
   faster instead.)
 - Order of the four rulesets once the engine is released.
 - `seventh` (Seventh Day): build it, and when? It is small and tests rulesets without land or units.
-- `corner` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
+- `cornerkings` (Corner Kings): build it at all, and when: after the four main rulesets, or first as a small engine test?
 - Missing numbers (prices, yields, starting values): the original manuals don't give them. Record them by playing
   the originals, take Promisance's, or balance our own.
 

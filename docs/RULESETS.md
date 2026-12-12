@@ -8,7 +8,7 @@ and for people who write them.
 
 The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every engine
 feature, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
-(`barren`, `falcon`, `solar`, `arcadia`, `corner`, `seventh`) live in the add-ons repository,
+(`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
 ## Contents
@@ -67,12 +67,13 @@ rulesets/<key>/
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
+  README.md         what it is, its state, the engine versions it needs, how to install it, its files, its license
 ```
 
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
-`round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required; the demo
-ruleset has a manifest, a config file and its wording.
+`round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
+package should have a README; the demo ruleset has a manifest, a config file, its wording and a README.
 
 ## The manifest
 
@@ -110,7 +111,7 @@ not repeat it.
 `config.php` returns an array with every game number. `Rulesets\RulesetSchema` documents and checks every section.
 While a ruleset is being written, the file may hold only `turn_model`: the installer offers it, but the server shows
 "being forged", with no game pages, until the whole game is there. The whole game adds these sections; `land`,
-`buildings` and `units` may be left out for a game without them (`corner`, `seventh`):
+`buildings` and `units` may be left out for a game without them (`cornerkings`, `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
@@ -172,10 +173,18 @@ allows no inline scripts or styles.
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
 the config file, so a ruleset with no special logic needs no class. For rules of its own, name a class in the
-manifest (`"class": "FalconRuleset"`) and put it in `src/FalconRuleset.php`, in the namespace
-`RealmForge\Rulesets\<Key>` (`RealmForge\Rulesets\Falcon`). It extends `ConfigRuleset` and overrides only the step or
+manifest (`"class": "EyeRuleset"`) and put it in `src/EyeRuleset.php`, in the namespace
+`RealmForge\Rulesets\<Key>` (`RealmForge\Rulesets\Glassfalcon` for the key `glassfalcon`). It extends `ConfigRuleset` and overrides only the step or
 hook that differs: for example `grow()` for a different growth curve, or `dailyReset()` for a daily prize. Other
 classes in `src/` load from the same namespace.
+
+A ruleset with a class may keep the numbers of its own rules in config sections of its own, next to the engine's
+(`region_bonuses`, say). The engine's schema checks only the sections it knows and leaves other top-level sections
+alone, so the class checks its own: in its constructor, after `parent::__construct($config)`, it lists every problem
+as a path and a message (`region_bonuses.hills.max_share must be a number above 0, at most 1`) and throws
+`InvalidRulesetException` with the list, so the installer and the Ruleset page show them like the engine's. Pick
+section names the engine is unlikely to use (prefix them with the key if in doubt): a later engine version that adds
+a section of the same name will check it by its own rules.
 
 Attacks that an attack type's settings cannot describe use two battle hooks:
 
@@ -193,7 +202,7 @@ Attacks that an attack type's settings cannot describe use two battle hooks:
 
 Most rulesets need no tables of their own. A ruleset that does puts its migrations in `migrations/NNNN_what.sql`,
 recorded as `<key>/NNNN_what`; the Migrator applies the core's, then the family's, then the ruleset's. Name every
-table `<key>_...` (`falcon_eye_holders`): the switch drops all of them when the server moves to another ruleset. The
+table `<key>_...` (`glassfalcon_eye_holders`): the switch drops all of them when the server moves to another ruleset. The
 rules for migration files are in [DEVELOPMENT.md](DEVELOPMENT.md#database-changes).
 
 ## Tested versions
@@ -212,7 +221,7 @@ admins can add it after reviewing the package.
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
 under `tests/`, is no package, and uses every config section once; `tests/rulesets/bare.php` has no land, units or
-buildings, the shape of `corner` and `seventh`. When you add to the schema, add the new setting there too and work
+buildings, the shape of `cornerkings` and `seventh`. When you add to the schema, add the new setting there too and work
 the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
 the `test` ruleset: set `'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
 

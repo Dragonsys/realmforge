@@ -209,10 +209,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     for example a nuclear strike that destroys land and people and puts sanctions on the attacker.
   - `ConfigRuleset`'s versions keep today's rules. The battle report shows what was destroyed and any effects, and the
     target gets an `attack_destroyed` notice.
+- A README in each package that ships with the engine, the demo ruleset and the chronicle module
+  ([#42](https://github.com/Dragonsys/realmforge/issues/42)); RULESETS.md and MODULES.md list it in a package.
+- RULESETS.md says a ruleset with a class may keep config sections of its own, which its class checks; a
+  RulesetSchemaTest case keeps the engine from checking them.
 
 ### Changed
 
 - An attack type that `takes` buildings reports them as destroyed, not as gains.
+- The docs and comments use the rulesets' new keys ([#42](https://github.com/Dragonsys/realmforge/issues/42)):
+  `baronies`, `glassfalcon`, `sovereign`, `shires` and `cornerkings` (were `barren`, `falcon`, `solar`, `arcadia` and
+  `corner`). Entries above keep the keys of their time.
 
 - The turn report opens with the focus the turns were spent on, for example "Focus: Farm (2 turns)." (keys
   `report.focus` and `report.no_focus`).
@@ -248,6 +255,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `scripts/migrate.php` reads its arguments from `$_SERVER['argv']`, which newer PHPStan versions accept.
 - Page loads are faster: due timed tasks run after the page has been sent (PHP-FPM), and checking whether any is
   due takes one query instead of a transaction per task.
 - The empire page offered to spend turns in games that don't spend them (ContinuousWithActions, WorldCalendar);

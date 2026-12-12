@@ -1,0 +1,53 @@
+# Hearthvale
+
+*A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.*
+
+| | |
+|---|---|
+| Key | `demo` |
+| Version | 1.0.0 |
+| Family | empire |
+| Engine | RealmForge `^0.1` |
+| Turn model | Daily turns (24 a day, up to 120 banked) |
+| License | CC BY-NC-SA 4.0 or later |
+
+## The game
+
+Hearthvale is the example ruleset that ships with RealmForge. It is not a game of its own: it is small, and it uses
+every config section once, so a new server has something to play straight away and a ruleset author has a working
+example to copy.
+
+- **Land:** plains (food and room for people) and hills (ore), bought from a shared land market or explored.
+- **Buildings:** houses, farms, temples and barracks, and a grove only elves can build.
+- **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage.
+- **Army:** soldiers and archers to fight, spies for covert work, mages for spells.
+- **Turns:** farm or tax turns that boost one kind of income, exploring for land, and timed expeditions.
+- **War:** a raid takes land, an archers' volley takes people; spies scout and pilfer, mages bless and blight.
+- **Diplomacy and trade:** peace treaties and pacts, a food and ore market, and trades between players.
+- **The round:** unrest, honours, a daily prize, and a score from land, people, troops and buildings.
+
+## State
+
+Version 1.0.0 ships with RealmForge 0.1. Its numbers keep a test round short and lively; they are not balanced for a
+real game.
+
+## Installing
+
+It comes with the engine: the installer offers it, and the admin panel's **Ruleset** page can switch to it between
+rounds. Its tested-version entry is in `config/rulesets.php`.
+
+RealmForge's [RULESETS.md](../../docs/RULESETS.md) describes the package format and every config section.
+
+## Files
+
+| File | What it holds |
+|------|---------------|
+| `ruleset.json` | The manifest: key, name, tagline, version, family, engine range, author and license |
+| `config.php` | Every game number, one config section each |
+| `lang/en.php` | Hearthvale's wording |
+| `README.md` | This page |
+
+## License
+
+[Creative Commons BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) or any later version: free to
+share and adapt, not for commercial use.

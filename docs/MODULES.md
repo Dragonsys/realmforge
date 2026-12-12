@@ -49,6 +49,7 @@ modules/chronicle/
     Chronicle.php               the class the manifest names
     migrations/0001_battles.sql its tables, applied in name order
     views/chronicle.php         its page templates
+    README.md                   what it does, its state, how to install it, its files, its license
 ```
 
 The folder's name is the module's name: 2 to 32 lower-case letters, digits or `_`, starting with a letter. The class
