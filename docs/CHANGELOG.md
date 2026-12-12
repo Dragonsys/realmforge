@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.3.0-dev
 
+### Added
+
+- [ENGINE_PLAN.md](ENGINE_PLAN.md) designs 0.3.0 in eight parts
+  ([#87](https://github.com/Dragonsys/realmforge/issues/87)): net worth and ranking columns; workers and the building
+  queue; upkeep debt, round pools, shared tax and bank pieces; raiders; uneven treaties; trade, protection and
+  management costs; daily titles; and player-page improvements. It also places the engine's other new issues in 0.4.0
+  or later.
+
 ### Changed
 
 - The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
