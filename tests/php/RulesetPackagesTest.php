@@ -113,6 +113,31 @@ final class RulesetPackagesTest extends TestCase
         $this->assertFalse(Rulesets::engineFits('1.2', '1.2.0'));
     }
 
+    public function testAManifestMayNameSeveralEngineRanges(): void
+    {
+        $this->assertTrue(Rulesets::engineFits('^0.1 || ^0.2', '0.1.4'));
+        $this->assertTrue(Rulesets::engineFits('^0.1 || ^0.2', '0.2.0-dev'), 'any one range is enough');
+        $this->assertTrue(Rulesets::engineFits('^0.1||^0.2', '0.2.3'), 'spaces are optional');
+        $this->assertFalse(Rulesets::engineFits('^0.1 || ^0.2', '0.3.0'));
+        $this->assertTrue(Rulesets::engineFits('^0.9 || ^1.0', '1.4.0'));
+        $this->assertSame(['^0.1', '^0.2'], Rulesets::engineRanges(' ^0.1 || ^0.2 '));
+        foreach (['^0.1 ||', '|| ^0.1', '^0.1 | ^0.2', '^0.1 || >=0.2', '^0.1 or ^0.2', ''] as $bad) {
+            $this->assertNull(Rulesets::engineRanges($bad), $bad);
+            $this->assertFalse(Rulesets::engineFits($bad, '0.1.0'), $bad);
+        }
+        $this->assertNull(Rulesets::engineRanges(implode(' || ', array_fill(0, Rulesets::MAX_RANGES + 1, '^0.1'))));
+        $dir = self::package('plain', ['engine' => '^0.1 || ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION)]);
+        try {
+            $this->assertSame([], Rulesets::problems($dir));
+            $this->assertTrue(isset(Rulesets::all($dir)['plain']), 'a package with several ranges is offered');
+        } finally {
+            self::remove($dir);
+        }
+        $this->assertContains('joined by ||', implode('|', $this->problemsOf('plain', ['engine' => '^0.1 || x'])));
+        $this->assertContains('it needs engine ^8.0 || ^9.0, and this engine is ' . Version::VERSION,
+            implode('|', $this->problemsOf('plain', ['engine' => '^8.0 || ^9.0'])));
+    }
+
     public function testOnlyATestedVersionIsOffered(): void
     {
         $dir = self::package('plain', [], ['turn_model' => 'DailyTurns']);

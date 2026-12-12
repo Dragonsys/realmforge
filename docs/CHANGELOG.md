@@ -3,7 +3,17 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.1.1-dev
+## [Unreleased] - 0.2.0-dev
+
+### Added
+
+- A ruleset's manifest may name several engine ranges joined by `||`, such as `"engine": "^0.1 || ^0.2"`
+  ([#48](https://github.com/Dragonsys/realmforge/issues/48)): the package runs on an engine any of them takes, so a
+  package tested on a new engine version needs no new release. Up to 8 ranges.
+
+### Changed
+
+- The demo ruleset is version 1.0.1, for engines `^0.1 || ^0.2`.
 
 ## [0.1.0] - 2026-12-11
 

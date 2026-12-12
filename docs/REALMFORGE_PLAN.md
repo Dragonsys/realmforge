@@ -223,7 +223,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   phase 8b, each on its own branch until it is built. Ruleset add-ons use a tested-version list like the modules',
   `config/rulesets.php` (decided 2026-12-11).
 - **Versions.** The engine follows Semantic Versioning; a ruleset's or module's manifest names the engine (or module
-  API) version it needs, so a breaking engine change shows up as a refused add-on, not a broken game.
+  API) version it needs, so a breaking engine change shows up as a refused add-on, not a broken game. A ruleset
+  tested on several engine versions names them all (`^0.1 || ^0.2`, decided 2026-12-11), so a minor engine release
+  needs no new add-on release when nothing it uses changed.
 - **Later, not 0.1.0:** inter-realm play, and running several rulesets or realms on one server at once. Both are
   feature upgrades of the engine.
 

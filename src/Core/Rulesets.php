@@ -40,6 +40,8 @@ final class Rulesets
 
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
     private const RANGE_PATTERN = '/^\^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/';
+    /** The most ranges an engine setting may join with "||". */
+    public const MAX_RANGES = 8;
 
     /** @var array<string,array<string,array{0:?array<string,mixed>,1:list<string>}>> root => folder => [config, problems] */
     private static array $cache = [];
@@ -192,8 +194,39 @@ final class Rulesets
         return $problems;
     }
 
-    /** Does the engine range (^MAJOR.MINOR or ^MAJOR.MINOR.PATCH, as in Composer) take this engine version? */
-    public static function engineFits(string $range, string $version = Version::VERSION): bool
+    /**
+     * The ranges in a manifest's engine setting: one caret range (^MAJOR.MINOR or ^MAJOR.MINOR.PATCH, as in Composer) or
+     * up to MAX_RANGES of them joined by "||", for a package tested on several engine versions. Null when it is malformed.
+     *
+     * @return list<string>|null
+     */
+    public static function engineRanges(string $engine): ?array
+    {
+        $ranges = array_map('trim', explode('||', $engine));
+        if (count($ranges) > self::MAX_RANGES) {
+            return null;
+        }
+        foreach ($ranges as $range) {
+            if (preg_match(self::RANGE_PATTERN, $range) !== 1) {
+                return null;
+            }
+        }
+        return $ranges;
+    }
+
+    /** Does the engine setting take this engine version? With several ranges, any one of them is enough. */
+    public static function engineFits(string $engine, string $version = Version::VERSION): bool
+    {
+        foreach (self::engineRanges($engine) ?? [] as $range) {
+            if (self::rangeFits($range, $version)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Does one caret range take this engine version? Before 1.0 a minor release may break, so ^0.1 takes only 0.1.x. */
+    private static function rangeFits(string $range, string $version): bool
     {
         if (preg_match(self::RANGE_PATTERN, $range, $r) !== 1
             || preg_match('/^(\d+)\.(\d+)\.(\d+)/', $version, $v) !== 1) {
@@ -257,8 +290,9 @@ final class Rulesets
         if (!is_string($family) || !isset(GameFamilies::all()[$family])) {
             $problems[] = 'family must be one this engine has (' . implode(', ', array_keys(GameFamilies::all())) . ')';
         }
-        if (!is_string($m['engine'] ?? null) || preg_match(self::RANGE_PATTERN, $m['engine']) !== 1) {
-            $problems[] = 'engine must be a version range such as ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION);
+        if (!is_string($m['engine'] ?? null) || self::engineRanges($m['engine']) === null) {
+            $problems[] = 'engine must be a version range such as ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION)
+                . ', or up to ' . self::MAX_RANGES . ' of them joined by ||';
         } elseif (!self::engineFits($m['engine'])) {
             $problems[] = "it needs engine {$m['engine']}, and this engine is " . Version::VERSION;
         }
