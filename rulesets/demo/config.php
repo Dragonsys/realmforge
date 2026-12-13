@@ -20,6 +20,8 @@ return [
         'gold' => ['start' => 1000, 'role' => 'money'],
         'food' => ['start' => 500, 'role' => 'food', 'decay' => 0.1],
         'ore' => ['start' => 0],
+        // silver in the strongbox: no raid or thief can reach it
+        'deposits' => ['start' => 0, 'safe' => true],
     ],
 
     'population' => [
@@ -252,6 +254,15 @@ return [
     ],
     'shared_tax' => ['pool' => 'common_purse', 'rate' => 0.1, 'min' => 0.05, 'max' => 0.2, 'drift' => 0.02, 'payout' => 0.5,
         'weight' => 'land'],
+
+    // The bank: a strongbox (5% fee each way) paying 2% a day up to 200, and three-day merchant charters at 15%, a
+    // point less for every 1,000 silver in the common purse (never below 5%)
+    'bank' => [
+        'accounts' => ['strongbox' => ['from' => 'gold', 'to' => 'deposits', 'fee' => 0.05]],
+        'interest' => ['deposits' => ['rate' => 0.02, 'every' => 24, 'cap' => 200]],
+        'holdings' => ['charter' => ['resource' => 'gold', 'term' => 3, 'rate' => 0.15,
+            'floats' => ['pool' => 'common_purse', 'per' => 1000, 'step' => -0.01, 'min' => 0.05]]],
+    ],
 
     // Three quarters of each turn's upkeep is due; the rest is debt, growing 5% a day
     'upkeep' => ['due_share' => 0.75, 'interest' => 0.05],

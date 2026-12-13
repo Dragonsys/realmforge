@@ -63,6 +63,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `sharedTax()`; `World::$sharedTaxRate`; `shared_tax_rate` in `GET /api/v1/me`.
   - Migration `empire/0013_debt_shared_tax.sql`: table `empire_debt`, column `empires.debt_auto_pay` and table
     `round_shared_tax`.
+- The bank, 0.3.0 part 3 batch 3 ([#96](https://github.com/Dragonsys/realmforge/issues/96)), a shared feature:
+  - An optional `bank` section with `accounts` (`deposit` and `withdraw` between two resources, at a rate, less a fee),
+    `interest` (paid every so many hours by the bank's own timed task `bank_interest`, with a cap) and `holdings`
+    (`invest` for a term at a rate that may float with a pool, and `cash_in`).
+  - `BankService` works through `Purse`, which now also lists a round's owners holding a resource. A Bank page and tab
+    (`/empire/bank`, showing the view `shared/bank/panel`), the API actions `deposit`, `withdraw`, `invest` and `cash_in`, and
+    `bank` in `GET /api/v1/me`.
+  - A resource flag `safe: true` keeps it from attacks that take resources and from ops that steal.
+  - Migration `shared/0002_bank.sql`: tables `bank_holdings` and `bank_interest_runs`.
+  - `bank` joins the ruleset keys a ruleset may not take (`Rulesets::RESERVED`), since the bank's tables start with it.
 
 ### Changed
 
@@ -71,7 +81,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
   farms that take land, temples and muster halls that take turns, and pulling buildings down
   ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
-  upkeep debt and a shared tax ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
+  upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

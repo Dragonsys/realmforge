@@ -32,7 +32,7 @@ final class PoolsFeature implements Feature
         return [Purse::class];
     }
 
-    public function check(mixed $section, array $resources): array
+    public function check(mixed $section, array $resources, array $config = []): array
     {
         if (!is_array($section) || $section === [] || array_is_list($section)) {
             return ['pools must be a list of pools, key => settings'];

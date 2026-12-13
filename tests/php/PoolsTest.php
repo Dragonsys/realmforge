@@ -37,6 +37,18 @@ final class MemoryPurse implements Purse
         return $out;
     }
 
+    public function owners(int $roundId, string $resource): array
+    {
+        $out = [];
+        foreach ($this->held as $key => $amounts) {
+            if (($amounts[$resource] ?? 0) > 0) {
+                [$kind, $id] = explode(':', $key);
+                $out[] = new Owner($kind, (int)$id, $roundId);
+            }
+        }
+        return $out;
+    }
+
     public function resources(): array
     {
         return ['coin', 'gems'];
@@ -106,13 +118,13 @@ final class PoolsTest extends DbTestCase
 
     public function testFeaturesAreAllowedPerFamily(): void
     {
-        $this->assertSame(['pools'], array_keys(Features::all()));
-        $this->assertSame(['pools'], array_keys(Features::allowed('empire')));
+        $this->assertSame(['pools', 'bank'], array_keys(Features::all()));
+        $this->assertSame(['pools', 'bank'], array_keys(Features::allowed('empire')));
         $this->assertSame([], Features::allowed('saga'), 'saga is not listed for pools yet');
         $this->assertSame([], Features::start('empire', static fn(string $k): mixed => null, []),
             'a ruleset without the section leaves the feature off, and needs no adapters for it');
         $on = Features::start('empire', static fn(string $k): mixed => [], [Purse::class => new MemoryPurse()]);
-        $this->assertSame(['pools'], array_keys($on));
+        $this->assertSame(['pools', 'bank'], array_keys($on));
         $this->assertThrows(\LogicException::class, fn() => Features::start('empire', static fn(string $k): mixed => [], []),
             'a family without the adapters a feature needs is refused at start-up');
         $this->assertSame(['pools is a shared feature the saga family may not use'],
@@ -271,9 +283,11 @@ final class PoolsTest extends DbTestCase
     {
         $this->play();
         $e = $this->newEmpire('ann');
-        $purse = new EmpirePurse($this->game->empires, $this->game->ruleset);
+        $purse = new EmpirePurse($this->game->empires, $this->game->ruleset, $this->db());
         $gold = $this->load($e)->resource('gold');
         $this->assertSame('empire:' . $e->id, EmpirePurse::owner($e)->key());
+        $this->assertSame(['empire:' . $e->id], array_map(static fn(Owner $o): string => $o->key(), $purse->owners($this->round, 'gold')));
+        $this->assertSame([], $purse->owners($this->round, 'ore'), 'only owners holding some');
         $this->assertSame(80, ($this->game->pools ?? throw new \LogicException())->payOut(EmpirePurse::owner($e), 'temple_fund', 80));
         $this->assertSame($gold + 80, $this->load($e)->resource('gold'));
         try {

@@ -10,20 +10,21 @@ use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
+use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireApi;
 use RealmForge\Engine\Game;
 
 /**
  * The empire's other pages: war (attacks, covert ops and spells, expeditions), the day plans of a calendar game,
- * diplomacy and alliances, the markets and trade deals, and messages. Every form posts to act(), which runs the same
+ * diplomacy and alliances, the markets and trade deals, the bank, and messages. Every form posts to act(), which runs the same
  * action as the JSON API (EmpireApi), so the web and the API refuse and do exactly the same things.
  */
 final class EmpirePagesController
 {
     /** The pages an action may send the player back to. */
     private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages',
-        '/empire/actions'];
+        '/empire/actions', '/empire/bank'];
 
     /** Actions with pages of their own, not run through act(). */
     private const NOT_HERE = ['found', 'inbox', 'read_message', 'threads', 'read_thread'];
@@ -170,6 +171,22 @@ final class EmpirePagesController
                     'member_left', 'alliance_removed', 'war_on_you', 'aid_received']),
             ];
         });
+    }
+
+    /** The bank's page (rulesets with the shared feature `bank`): accounts, holdings and interest. */
+    public function bank(): string
+    {
+        $bank = $this->game->bank;
+        if ($bank === null) {
+            return $this->redirect('/empire');
+        }
+        return $this->page('bank', 'Bank', fn(Empire $e): array => [
+            'bank' => $bank,
+            'holdings' => $bank->holdings(EmpirePurse::owner($e)),
+            'rates' => array_map(static fn(string $k): float => $bank->holdingRate($e->roundId, $k),
+                array_combine(array_keys($bank->holdingTypes()), array_keys($bank->holdingTypes()))),
+            'now' => $this->game->clock->now(),
+        ]);
     }
 
     public function market(): string
@@ -339,6 +356,9 @@ final class EmpirePagesController
         $tabs['/empire/diplomacy'] = 'Diplomacy';
         if ($g->market->enabled()) {
             $tabs['/empire/market'] = 'Market';
+        }
+        if ($g->bank !== null) {
+            $tabs['/empire/bank'] = 'Bank';
         }
         if ($g->actions->list('actions') !== []) {
             $tabs['/empire/actions'] = 'Actions';

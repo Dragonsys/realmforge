@@ -11,6 +11,9 @@ return [
     'name.gold' => 'Silver',
     'pool.temple_fund' => 'Temple fund',
     'pool.common_purse' => 'Common purse',
+    'name.deposits' => 'Strongbox silver',
+    'account.strongbox' => 'Strongbox',
+    'holding.charter' => 'Merchant charter',
     'name.food' => 'Grain',
     'name.ore' => 'Iron',
     // land

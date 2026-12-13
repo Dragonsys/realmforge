@@ -69,6 +69,9 @@ final class RulesetSchema
     /** @var list<string> attack type keys, for against.<type> */
     private array $attackTypeKeys = [];
 
+    /** @var list<string> resources marked `safe`, which no op may steal */
+    private array $safeKeys = [];
+
     /** @var list<string> op group keys, for covert.<group> and magic.<group> */
     private array $opGroupKeys = [];
 
@@ -393,9 +396,15 @@ final class RulesetSchema
     private function checkResources(array $resources): void
     {
         $roles = [];
+        $this->safeKeys = [];
         foreach ($resources as $k => $r) {
             $this->int($r, 'start', "resources.$k", 0);
             $this->number($r, 'decay', "resources.$k", 0, 1, false);
+            if (array_key_exists('safe', $r) && !is_bool($r['safe'])) {
+                $this->error("resources.$k.safe", 'must be true or false');
+            } elseif (($r['safe'] ?? false) === true) {
+                $this->safeKeys[] = (string)$k;
+            }
             if (isset($r['role'])) {
                 if (!in_array($r['role'], ['money', 'food'], true)) {
                     $this->error("resources.$k.role", 'must be money or food');
@@ -474,6 +483,8 @@ final class RulesetSchema
             $what = $o['resource'] ?? null;
             if (!in_array($what, array_merge($resKeys, ['population', 'workers']), true)) {
                 $this->error("$p.resource", 'must name the resource taken, or population or workers');
+            } elseif (in_array($what, $this->safeKeys, true)) {
+                $this->error("$p.resource", 'is safe from theft');
             } elseif ($what === 'workers' && array_key_exists('keys', $o)) {
                 $this->keyList($o['keys'], "$p.keys", $jobKeys);
             }
