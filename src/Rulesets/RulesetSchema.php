@@ -175,6 +175,7 @@ final class RulesetSchema
             $this->number($u, 'sell', $p, 0, 1, false);
             $this->int($u, 'start', $p, 0, false);
             $this->bool($u, 'buyable', $p);
+            $this->bool($u, 'lends', $p);
             $this->int($u, 'max', $p, 1, false);
             if (isset($u['role']) && !in_array($u['role'], self::UNIT_ROLES, true)) {
                 $this->error("$p.role", 'must be one of ' . implode(', ', self::UNIT_ROLES));
@@ -325,8 +326,22 @@ final class RulesetSchema
                 isset($c['unrest']['levels']));
         }
 
+        $treatyMilitary = array_map('strval', array_keys(array_filter($units,
+            static fn(array $u): bool => ($u['role'] ?? 'military') === 'military')));
+        $kinds = [];
+        foreach (is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [] as $a) {
+            if (is_array($a) && is_string($a['kind'] ?? null)) {
+                $kinds[] = $a['kind'];
+            }
+        }
+        $treatyTypes = array_map('strval', array_keys(is_array($c['treaties'] ?? null) ? $c['treaties'] : []));
         foreach ($this->section($c, 'treaties', false) as $k => $t) {
             $p = "treaties.$k";
+            $this->bool($t, 'blocks_defend', $p);
+            if (isset($t['requires']) && (!in_array($t['requires'], $treatyTypes, true) || $t['requires'] === (string)$k)) {
+                $this->error("$p.requires", 'must be another treaty type');
+            }
+            $this->checkShares($t['shares'] ?? null, "$p.shares", $kinds);
             if (($t['limit'] ?? null) !== null) {
                 $this->int($t, 'limit', $p, 0);
             }
@@ -337,7 +352,7 @@ final class RulesetSchema
                 }
             }
             $this->modifiers($t['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
-            $this->number($t, 'defend', $p, 0, 1, false);
+            $this->checkDefend($t, $p, $treatyMilitary);
             $this->number($t, 'covert', $p, 0, 1, false);
             if (isset($t['tribute'])) {
                 $this->error("$p.tribute", 'belongs under proposer or acceptor');
@@ -347,7 +362,7 @@ final class RulesetSchema
             }
             foreach (['proposer', 'acceptor'] as $role) {
                 if (isset($t[$role])) {
-                    $this->checkTreatySide($t[$role], "$p.$role", $producible, $resKeys);
+                    $this->checkTreatySide($t[$role], "$p.$role", $producible, $resKeys, $treatyMilitary, $kinds);
                 }
             }
         }
@@ -860,6 +875,9 @@ final class RulesetSchema
      */
     private function checkRulesetAction(array $a, string $p, array $resKeys, array $meterKeys, array $producible, bool $nightly): void
     {
+        if (array_key_exists('kind', $a) && (!is_string($a['kind']) || preg_match(self::ITEM_KEY, $a['kind']) !== 1)) {
+            $this->error("$p.kind", 'must be a key, such as research');
+        }
         $params = $a['params'] ?? [];
         if (!is_array($params) || !array_is_list($params) || array_diff($params, self::ACTION_PARAMS) !== []
             || count(array_unique($params)) !== count($params)) {
@@ -1238,21 +1256,24 @@ final class RulesetSchema
     }
 
     /**
-     * One side's own treaty terms: `modifiers` (added to the shared ones), `defend` and `covert` (in place of the shared
-     * shares), and `tribute`, a share of its income paid to the other side each tick (a number, or resource => share).
-     * @param list<int|string> $producible @param list<int|string> $resKeys
+     * One side's own treaty terms: `modifiers` (added to the shared ones), `defend`, `covert` and `shares` (in place of
+     * the shared ones), and `tribute`, a share of its income paid to the other side each tick (a number, or resource =>
+     * share).
+     * @param list<int|string> $producible @param list<int|string> $resKeys @param list<string> $military
+     * @param list<string> $kinds the ruleset actions' kinds
      */
-    private function checkTreatySide(mixed $s, string $p, array $producible, array $resKeys): void
+    private function checkTreatySide(mixed $s, string $p, array $producible, array $resKeys, array $military, array $kinds): void
     {
         if (!is_array($s)) {
             $this->error($p, 'must be a list of settings');
             return;
         }
-        foreach (array_diff(array_keys($s), ['modifiers', 'defend', 'covert', 'tribute']) as $x) {
+        foreach (array_diff(array_keys($s), ['modifiers', 'defend', 'covert', 'tribute', 'shares']) as $x) {
             $this->error("$p.$x", 'is not a known setting');
         }
         $this->modifiers($s['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
-        $this->number($s, 'defend', $p, 0, 1, false);
+        $this->checkDefend($s, $p, $military);
+        $this->checkShares($s['shares'] ?? null, "$p.shares", $kinds);
         $this->number($s, 'covert', $p, 0, 1, false);
         $tribute = $s['tribute'] ?? null;
         if (is_array($tribute)) {
@@ -1264,6 +1285,46 @@ final class RulesetSchema
             }
         } elseif ($tribute !== null) {
             $this->number($s, 'tribute', $p, 0, 1);
+        }
+    }
+
+    /**
+     * A treaty's (or one side's) `defend`: one share of every military unit, or military unit => share.
+     * @param array<string,mixed> $t @param list<string> $military
+     */
+    private function checkDefend(array $t, string $p, array $military): void
+    {
+        if (!is_array($t['defend'] ?? null)) {
+            $this->number($t, 'defend', $p, 0, 1, false);
+            return;
+        }
+        foreach ($t['defend'] as $unit => $share) {
+            if (!in_array((string)$unit, $military, true)) {
+                $this->error("$p.defend.$unit", 'is not a military unit');
+            }
+            $this->number($t['defend'], (string)$unit, "$p.defend", 0, 1);
+        }
+    }
+
+    /**
+     * A treaty's (or one side's) `shares`: ruleset action kind => the share of what a partner gains from such an action
+     * that is added to this side.
+     * @param list<string> $kinds
+     */
+    private function checkShares(mixed $s, string $p, array $kinds): void
+    {
+        if ($s === null) {
+            return;
+        }
+        if (!is_array($s) || $s === []) {
+            $this->error($p, 'must be a list of action kind => share');
+            return;
+        }
+        foreach ($s as $kind => $share) {
+            if (!in_array((string)$kind, $kinds, true)) {
+                $this->error("$p.$kind", 'is not the kind of any ruleset action');
+            }
+            $this->number($s, (string)$kind, $p, 0, 1);
         }
     }
 

@@ -175,4 +175,24 @@ final class GamePagesModelsTest extends DbTestCase
         $this->assertContains('Raid report', $war);
         $this->assertContains('(raid)', $war, 'the camp as the raid left it');
     }
+
+    public function testAPeacePartnerCanBeOfferedTheTreatyThatRequiresPeace(): void
+    {
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['treaties' => $c['treaties'] + ['league' => ['requires' => 'peace', 'defend' => 0.5]]]);
+        [$ann, $bob] = array_map(fn(array $r): int => (int)$r['empire_id'],
+            $this->db()->fetchAll('SELECT empire_id FROM empires ORDER BY empire_id'));
+        $this->game->diplomacy->accept($bob, $this->game->diplomacy->propose($ann, $bob, 'pact'));
+        $page = $this->pages()->diplomacy();
+        $this->assertNotContains('treaty-target', $page, 'a pact is no step towards anything');
+        $this->assertNotContains('Offer a League', $page);
+
+        $this->db()->execute("UPDATE treaties SET treaty_type = 'peace'");
+        $page = $this->pages()->diplomacy();
+        $this->assertContains('Offer a League', $page, 'the peace row offers the upgrade');
+        $this->assertContains('treaty-target', $page, 'and bob stays in the offer form');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/diplomacy', 'target' => (string)$bob, 'type' => 'league'];
+        $this->pages()->act('propose_treaty');
+        $this->assertSame('pending', (string)$this->db()->fetchValue("SELECT status FROM treaties WHERE treaty_type = 'league'"));
+    }
 }

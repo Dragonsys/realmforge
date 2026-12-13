@@ -95,12 +95,12 @@ final class EmpireService
     }
 
     /**
-     * With the empire locked: the treaty tribute partners have paid it since its last change. Read without a lock and
+     * With the empire locked: the treaty tribute and shares of their work partners have sent it since its last change. Read without a lock and
      * deleted by id, so a partner paying more at the same time never waits; what it adds now comes next time.
      */
     private function collectTribute(Empire $e): void
     {
-        if (!Treaties::hasTribute($this->ruleset->treaties())) {
+        if (!Treaties::delivers($this->ruleset->treaties())) {
             return;
         }
         $got = [];

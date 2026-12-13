@@ -72,6 +72,9 @@ return [
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',
     'name.fealty' => 'Fealty',
+    'name.league' => 'Valley league',
+    'name.forage' => 'Forage the woods',
+    'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
     // the realm's own actions, with a line on the Actions page
     'name.alms' => 'Give alms',
     'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',

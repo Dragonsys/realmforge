@@ -336,13 +336,14 @@ final class OpService
 
     /**
      * Agents (or mages, for magic) that the target's partners lend against hostile ops through treaties with covert:
-     * each one's share of them, rounded down. Read without locks; the partners don't change.
+     * each one's share of them, rounded down; none from a partner whose treaty with the caster has `blocks_defend`.
+     * Read without locks; the partners don't change.
      */
     private function lentAgents(Empire $t, string $op, int $casterId): int
     {
         $total = 0;
-        foreach ($this->diplomacy?->helpers($t->id, 'covert') ?? [] as $id => $share) {
-            $ally = $id === $casterId ? null : $this->store->load($id);
+        foreach ($this->diplomacy?->helpers($t->id, 'covert', $casterId) ?? [] as $id => $share) {
+            $ally = is_array($share) ? null : $this->store->load($id);
             if ($ally !== null) {
                 $total += $this->defenders($ally->state, $op, $share);
             }

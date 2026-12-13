@@ -15,6 +15,10 @@ use RealmForge\Rulesets\RulesetSchema;
  * Uneven treaties, 0.3.0 part 5 batch 1, on the `test` ruleset (tests/rulesets/test.php) with one more treaty type:
  * `fealty`, where the proposer lends 30% of its army and 20% of its agents and gains +10% income, and the acceptor
  * pays half its ore income as tribute. Pact and fealty share the `bond` group, which allows one at a time.
+ *
+ * Batch 2 adds `league`, which requires peace and replaces it: half of each other's soldiers defend, and each side gets a
+ * quarter of what the other gains from a `research` action (`study`, which gives 100 gold); and `truce`, whose partner
+ * never helps defend against the other side (`blocks_defend`). `dig` gives 100 gold too, but is of no kind.
  */
 final class TreatySidesTest extends DbTestCase
 {
@@ -42,6 +46,9 @@ final class TreatySidesTest extends DbTestCase
             'proposer' => ['defend' => 0.3, 'covert' => 0.2, 'modifiers' => ['income' => 1.1]],
             'acceptor' => ['tribute' => ['ore' => 0.5]]];
         $c['treaty_groups'] = ['bond' => 1];
+        $c['treaties']['league'] = ['requires' => 'peace', 'defend' => ['soldier' => 0.5], 'shares' => ['research' => 0.25]];
+        $c['treaties']['truce'] = ['blocks_defend' => true];
+        $c['ruleset_actions'] = ['study' => ['kind' => 'research', 'gives' => ['gold' => 100]], 'dig' => ['gives' => ['gold' => 100]]];
         return $c;
     }
 
@@ -192,6 +199,119 @@ final class TreatySidesTest extends DbTestCase
         }));
         $this->assertContains('treaty_groups.bond must be a whole number from 0', $problems(static function (array &$c): void {
             $c['treaty_groups']['bond'] = -1;
+        }));
+    }
+
+    public function testAnUpgradeReplacesTheTreatyItRequires(): void
+    {
+        $this->play();
+        $a = $this->newEmpire('ann');
+        $b = $this->newEmpire('bob');
+        $e = $this->assertThrows(GameError::class, fn() => $this->game->diplomacy->propose($a->id, $b->id, 'league'));
+        $this->assertTrue($e instanceof GameError && $e->key === 'treaty_requires', 'peace first');
+
+        $peace = $this->sign($a, $b, 'peace');
+        $e = $this->assertThrows(GameError::class, fn() => $this->game->diplomacy->propose($a->id, $b->id, 'pact'));
+        $this->assertTrue($e instanceof GameError && $e->key === 'treaty_exists', 'a type that requires nothing is not an upgrade');
+        $league = $this->game->diplomacy->propose($b->id, $a->id, 'league');
+        $e = $this->assertThrows(GameError::class, fn() => $this->game->diplomacy->propose($a->id, $b->id, 'league'));
+        $this->assertTrue($e instanceof GameError && $e->key === 'treaty_exists', 'one offer at a time');
+        $this->game->diplomacy->accept($a->id, $league);
+        $this->assertSame('ended', (string)$this->db()->fetchValue('SELECT status FROM treaties WHERE treaty_id = :t', ['t' => $peace]));
+        $this->assertSame(['league'], array_column($this->game->diplomacy->treaties($a->id), 'type'));
+        $this->assertSame('league', $this->game->diplomacy->treatyBetween($a->id, $b->id));
+    }
+
+    public function testAPartnerGetsAShareOfTheOthersWork(): void
+    {
+        $this->play();
+        $a = $this->newEmpire('ann');
+        $b = $this->newEmpire('bob');
+        $this->sign($a, $b, 'peace');
+        $this->sign($a, $b, 'league');
+
+        $gold = $this->reload($a)->state->resource('gold');
+        $bobGold = $this->reload($b)->state->resource('gold');
+        $this->game->actions->perform($a->id, 'study', null, []);
+        $this->assertTrue($this->reload($a)->state->resource('gold') >= $gold + 100 - 5, 'ann keeps what she gained');
+        $due = (int)$this->db()->fetchValue("SELECT SUM(amount) FROM tribute_due WHERE empire_id = :e AND resource = 'gold'", ['e' => $b->id]);
+        $this->assertSame(25, $due, 'a quarter of the 100 gold ann gained');
+        $this->assertTrue(in_array('treaty_share', array_column($this->game->news->forSubject($this->round, $b->id, 20), 'event'), true));
+        $this->game->empires->change($b->id, static function (Empire $x): void {});
+        $this->assertSame($bobGold + $due, $this->reload($b)->state->resource('gold'));
+
+        // an action of no kind shares nothing
+        $this->game->actions->perform($a->id, 'dig', null, []);
+        $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM tribute_due'));
+    }
+
+    /**
+     * As in DiplomacyTest: bob raids ann with 10 soldiers, and cal's league with ann lends half of cal's 10 soldiers
+     * (defence 42 against 27 alone). A unit with `lends: false` stays home, and a truce between cal and bob keeps cal out.
+     */
+    public function testLendingByUnitAndTreatiesThatBlockHelp(): void
+    {
+        $this->play();
+        $a = $this->newEmpire('ann');
+        $b = $this->newEmpire('bob');
+        $c = $this->newEmpire('cal');
+        $this->sign($c, $a, 'peace');
+        $this->sign($c, $a, 'league');
+        $this->assertSame([$c->id => ['soldier' => 0.5]], $this->game->diplomacy->helpers($a->id, 'defend'));
+        $this->assertSame([], $this->game->diplomacy->helpers($a->id, 'defend', $c->id), 'never against itself');
+        $report = $this->game->combat->attack($b->id, $a->id, 'raid', ['soldier' => 10]);
+        $this->assertSame(42.0, $report['defence'] ?? null);
+        $this->assertSame(['Calria' => 1], $report['helpers'] ?? null);
+
+        $config = self::config();
+        $config['units']['soldier']['lends'] = false;
+        $this->setUp();
+        $this->play(new ConfigRuleset($config));
+        [$a, $b, $c] = [$this->newEmpire('ann'), $this->newEmpire('bob'), $this->newEmpire('cal')];
+        $this->sign($c, $a, 'peace');
+        $this->sign($c, $a, 'league');
+        $report = $this->game->combat->attack($b->id, $a->id, 'raid', ['soldier' => 10]);
+        $this->assertSame(27.0, $report['defence'] ?? null, 'soldiers that do not lend stay home');
+
+        $this->setUp();
+        $this->play();
+        [$a, $b, $c] = [$this->newEmpire('ann'), $this->newEmpire('bob'), $this->newEmpire('cal')];
+        $this->sign($c, $a, 'peace');
+        $this->sign($c, $a, 'league');
+        $this->sign($c, $b, 'truce');
+        $this->assertSame([], $this->game->diplomacy->helpers($a->id, 'defend', $b->id), 'the truce blocks the help against bob');
+        $report = $this->game->combat->attack($b->id, $a->id, 'raid', ['soldier' => 10]);
+        $this->assertSame(27.0, $report['defence'] ?? null);
+    }
+
+    public function testTheSchemaChecksSharesPrecedenceAndUnits(): void
+    {
+        $problems = static function (callable $change): string {
+            $c = self::config();
+            $change($c);
+            return implode("\n", (new RulesetSchema())->validate($c));
+        };
+        $this->assertContains('treaties.league.requires must be another treaty type', $problems(static function (array &$c): void {
+            $c['treaties']['league']['requires'] = 'league';
+        }));
+        $this->assertContains('treaties.league.shares.magic is not the kind of any ruleset action', $problems(static function (array &$c): void {
+            $c['treaties']['league']['shares'] = ['magic' => 0.1];
+        }));
+        $this->assertContains('treaties.league.defend.spy is not a military unit', $problems(static function (array &$c): void {
+            $c['treaties']['league']['defend'] = ['spy' => 0.5];
+        }));
+        $this->assertContains('treaties.truce.blocks_defend', $problems(static function (array &$c): void {
+            $c['treaties']['truce']['blocks_defend'] = 'yes';
+        }));
+        $this->assertContains('units.soldier.lends', $problems(static function (array &$c): void {
+            $c['units']['soldier']['lends'] = 1;
+        }));
+        $this->assertContains('ruleset_actions.study.kind must be a key', $problems(static function (array &$c): void {
+            $c['ruleset_actions']['study']['kind'] = 'Big Science';
+        }));
+        $this->assertSame('', $problems(static function (array &$c): void {
+            $c['treaties']['fealty']['acceptor']['shares'] = ['research' => 0.1];
+            $c['treaties']['fealty']['proposer']['defend'] = ['soldier' => 0.2, 'archer' => 0.4];
         }));
     }
 }
