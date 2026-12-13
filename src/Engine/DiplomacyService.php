@@ -47,6 +47,7 @@ final class DiplomacyService
         private AllianceService $alliances,
         private NewsService $news,
         private Clock $clock,
+        private ?Protection $protection = null,
     ) {}
 
     public function enabled(): bool
@@ -394,6 +395,7 @@ final class DiplomacyService
                 if ($s->roundId !== $r->roundId) {
                     throw new GameError('no_target');
                 }
+                $this->protection?->check('aid', $s, $r);
                 $this->checkAid($s, $r);
                 $now = $this->clock->now();
                 $sent = (int)$this->db->fetchValue('SELECT COUNT(*) FROM aid_log WHERE sender_id = :s AND sent_at > :since',
@@ -403,21 +405,17 @@ final class DiplomacyService
                 }
                 $this->turns->pay($s, $settings['aid_turns']);
                 $mine = $s->state->resources;
-                $theirs = $r->state->resources;
                 foreach ($resources as $key => $count) {
                     $this->checkShare($key, $count, $mine[$key] ?? 0, $settings['aid_share']);
                     $mine[$key] -= $count;
-                    $theirs[$key] = ($theirs[$key] ?? 0) + $count;
                 }
                 $myUnits = $s->state->units;
-                $theirUnits = $r->state->units;
                 foreach ($units as $key => $count) {
                     $this->checkShare($key, $count, $myUnits[$key] ?? 0, $settings['aid_share']);
                     $myUnits[$key] -= $count;
-                    $theirUnits[$key] = ($theirUnits[$key] ?? 0) + $count;
                 }
                 $s->state = $s->state->with(['resources' => $mine, 'units' => $myUnits]);
-                $r->state = $r->state->with(['resources' => $theirs, 'units' => $theirUnits]);
+                $r->state = Costs::arrive($this->ruleset, $resources + $units, $s->state, $r->state, 'aid');
                 $this->db->execute('INSERT INTO aid_log (sender_id, recipient_id, goods, sent_at) VALUES (:s, :r, :g, :now)',
                     ['s' => $s->id, 'r' => $r->id, 'now' => $now,
                         'g' => (string)json_encode(['resources' => $resources, 'units' => $units], JSON_THROW_ON_ERROR)]);

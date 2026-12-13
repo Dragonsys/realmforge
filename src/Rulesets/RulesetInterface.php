@@ -165,6 +165,13 @@ interface RulesetInterface
     public function diplomacy(): array;
 
     /**
+     * Protection settings with their defaults filled in: blocks, what protection keeps an empire out of (any of attack,
+     * ops, trade, aid and market; default attack and ops).
+     * @return array{blocks:list<string>}
+     */
+    public function protection(): array;
+
+    /**
      * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
      * stock), stock, max_stock, refill_per_day, scarcity (how much dearer at empty stock: price x (1 + scarcity)),
      * holdings (how much the buyer's own holdings raise its price), sell_share (the share of the price paid when an
@@ -218,6 +225,15 @@ interface RulesetInterface
      * @return array<string,float> modifier => value, combined like the treaty's own
      */
     public function treatyModifiers(string $type, string $role, array $me, array $partner, int $hoursHeld): array;
+
+    /**
+     * Goods passing from one empire to another ($kind: deal, either side's part of a trade deal; or aid), before the
+     * receiver gets them: return what arrives (some lost on the way, or turned into lesser goods) and the receiver's state
+     * (changed, if the goods do more than add up). The sender has already paid; goods not returned are lost.
+     * @param array<string,int> $goods item => count, resources and units
+     * @return array{goods:array<string,int>, to:EmpireState}
+     */
+    public function onTransfer(array $goods, EmpireState $from, EmpireState $to, string $kind): array;
 
     /**
      * @return list<string> unrest levels from best to worst; an empire starts on the first. Empty when the ruleset

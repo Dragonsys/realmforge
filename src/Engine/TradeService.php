@@ -19,6 +19,10 @@ use RealmForge\Rulesets\RulesetInterface;
  * With `requires_treaty`, deals are only offered and taken between empires with a treaty in force (of one of the listed
  * types). With `transport`, the goods each side sends must fit in its own carrying units (unit => how much one
  * carries): the proposer's when it offers, the other side's when it accepts. The units are not used up.
+ *
+ * Units with `trade: true` may be offered and asked for like resources. Each side's goods reach the other through the
+ * ruleset's onTransfer hook (kind deal). Where `protection.blocks` has trade, an empire under protection neither offers
+ * nor takes deals, nor is offered them.
  */
 final class TradeService
 {
@@ -32,6 +36,7 @@ final class TradeService
         private EmpireService $empires,
         private NewsService $news,
         private Clock $clock,
+        private ?Protection $protection = null,
     ) {}
 
     /**
@@ -59,6 +64,7 @@ final class TradeService
             if ($to === null || $to->roundId !== $from->roundId) {
                 throw new GameError('no_target');
             }
+            $this->protection?->check('trade', $from, $to);
             $this->checkPartners($from, $to, $trade);
             $this->checkTransport($from, $gives, $trade);
             $open = (int)$this->db->fetchValue("SELECT COUNT(*) FROM trade_deals WHERE from_id = :f AND status = 'pending'",
@@ -66,7 +72,7 @@ final class TradeService
             if ($open >= $trade['max_deals']) {
                 throw new GameError('deal_limit', ['max' => $trade['max_deals']]);
             }
-            $from->state = Costs::pay($from->state, $gives);
+            $from->state = Costs::payGoods($from->state, $gives, $this->ruleset->units());
             $now = $this->clock->now();
             $this->db->execute(
                 "INSERT INTO trade_deals (round_id, from_id, to_id, gives, wants, status, created_at, expires_at)
@@ -97,10 +103,13 @@ final class TradeService
             $gives = self::decode((string)$d['gives']);
             $wants = self::decode((string)$d['wants']);
             $trade = $this->trade();
+            $this->protection?->check('trade', $to, $from);
             $this->checkPartners($from, $to, $trade);
             $this->checkTransport($to, $wants, $trade);
-            $to->state = Costs::receive(Costs::pay($to->state, $wants), $gives);
-            $from->state = Costs::receive($from->state, $wants);
+            $units = $this->ruleset->units();
+            $paid = Costs::payGoods($to->state, $wants, $units);
+            $to->state = Costs::arrive($this->ruleset, $gives, $from->state, $paid, 'deal');
+            $from->state = Costs::arrive($this->ruleset, $wants, $paid, $from->state, 'deal');
             $this->closeDeal($dealId, 'accepted');
             $this->news->post($from->roundId, $from->id, 'deal_accepted', ['empire' => $to->name], false, $from->name);
         });
@@ -178,7 +187,7 @@ final class TradeService
             if ($side !== null && (int)$d[$side] !== $empireId) {
                 throw new GameError('no_deal');
             }
-            $from->state = Costs::receive($from->state, self::decode((string)$d['gives']));
+            $from->state = Costs::receiveGoods($from->state, self::decode((string)$d['gives']), $this->ruleset->units());
             $this->closeDeal($dealId, $status);
             if ($status !== 'withdrawn') {
                 $to = $this->store->load((int)$d['to_id']);
@@ -226,7 +235,7 @@ final class TradeService
             if ($count === 0) {
                 continue;
             }
-            if (!isset($this->ruleset->resources()[$key])) {
+            if (!isset($this->ruleset->resources()[$key]) && ($this->ruleset->units()[$key]['trade'] ?? false) !== true) {
                 throw new GameError('unknown', ['item' => (string)$key]);
             }
             EmpireService::checkCount($count);

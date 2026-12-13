@@ -146,7 +146,7 @@ final class RaiderService
         $def = $this->combat->def($type);
         $report = [];
         $this->empires->change($empireId, function (Empire $a) use ($camp, $type, $sent, $def, &$report): void {
-            if (!$def['in_protection'] && $this->protection->active($a)) {
+            if (!$def['in_protection'] && $this->protection->shields($a, 'attack')) {
                 throw new GameError('you_protected');
             }
             $row = $this->lockCamp($a->roundId, $camp);
@@ -259,7 +259,7 @@ final class RaiderService
     {
         $open = [];
         foreach ($this->store->inRound($roundId) as $e) {
-            if (!$this->protection->active($e)) {
+            if (!$this->protection->shields($e, 'attack')) {
                 $open[] = $e->id;
             }
         }

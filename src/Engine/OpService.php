@@ -132,7 +132,7 @@ final class OpService
         if (($def['target'] ?? null) !== 'raiders') {
             throw new GameError('not_raiders', ['op' => $op]);
         }
-        if ($this->protection->active($c) && !($def['in_protection'] ?? false)) {
+        if ($this->protection->shields($c, 'ops') && !($def['in_protection'] ?? false)) {
             throw new GameError('you_protected');
         }
         $this->prepare($c, $op, null);
@@ -364,10 +364,10 @@ final class OpService
         if ($c->roundId !== $t->roundId) {
             throw new GameError('no_target');
         }
-        if ($this->protection->active($c) && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
+        if ($this->protection->shields($c, 'ops') && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
             throw new GameError('you_protected');
         }
-        if ($this->protection->active($t)) {
+        if ($this->protection->shields($t, 'ops')) {
             throw new GameError('protected_target', ['name' => $t->name]);
         }
         $this->diplomacy?->checkHostile($c, $t, false);

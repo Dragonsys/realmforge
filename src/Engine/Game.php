@@ -102,15 +102,15 @@ final class Game implements FamilyGame, RoundHooks
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
-            $this->news, $clock);
+            $this->news, $clock, $this->protection);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
             $this->turns, $this->news, $clock);
-        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
-        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
+        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection);
+        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock, $this->protection);
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->world, $this->messages, $lang, $this->diplomacy);
