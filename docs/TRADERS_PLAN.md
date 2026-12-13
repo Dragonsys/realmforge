@@ -26,11 +26,11 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 
 | Ruleset | Remake of | Working name | Notes |
 |---------|-----------|--------------|-------|
-| `traders` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
+| `starlane` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
 | `frontier` | Planets: The Exploration of Space (Seth Robinson) | Frontier | Exploration rounds: star systems, an exploration modifier, encounters, daily turns |
 
 `frontier` follows my Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, my
-own design, so it may be reused as a design). It can also be a game mode of `traders` rather than its own ruleset;
+own design, so it may be reused as a design). It can also be a game mode of `starlane` rather than its own ruleset;
 decide when building it.
 
 ## Feature parity with bnt-enhanced
@@ -127,5 +127,5 @@ Traders can start once REALMFORGE_PLAN phase 4b is done; it runs alongside the E
 ## Open questions
 
 - Working names: Starlane Traders and Frontier?
-- `frontier`: its own ruleset or a `traders` game mode?
+- `frontier`: its own ruleset or a `starlane` game mode?
 - Keep bnt-enhanced's invented names (its news writer, its contraband), or rename everything?
