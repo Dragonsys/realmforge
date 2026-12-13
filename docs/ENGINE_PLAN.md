@@ -39,7 +39,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 |---------|-------|-------|----------|
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete |
-| **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29; issues #58-#61, #71, #74, #75, #81, #84, #85 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
+| **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29; issues #58-#61, #71, #74, #75, #81, #84, #85, #92 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -243,6 +243,12 @@ type.
 
 ### Part 3: upkeep debt, round pools, shared tax and bank pieces (items 21, 9)
 
+Built in three batches under [#96](https://github.com/Dragonsys/realmforge/issues/96): the frame and round pools;
+upkeep debt and shared tax; the bank pieces. Batch 1 is done. Besides the plan: the contracts add a `Wallet` that a
+`Purse::change()` hands the feature; pools have a `resource` and `collects` (shares of upkeep and action costs);
+`daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page, which
+does not exist yet.
+
 - **The shared-feature frame** (first, [#93](https://github.com/Dragonsys/realmforge/issues/93)). `src/Shared` with the
   `Feature` interface and the contracts `Owner` and `Purse`; `config/features.php`; the empire family's adapters; the
   start-up check; migrations under `database/migrations/shared/`; and the tests: no family namespace in `src/Shared`, a
@@ -363,6 +369,8 @@ everything on their lists except what 0.4.0 brings (a daily clock, rounds player
   [#75](https://github.com/Dragonsys/realmforge/issues/75), [#81](https://github.com/Dragonsys/realmforge/issues/81)):
   a ruleset's colours, themes and names for things, the top navigation, a full-width layout with columns, a shorter
   footer and a Privacy Policy page.
+- **Switching off alliances, aid and messages** ([#92](https://github.com/Dragonsys/realmforge/issues/92)): a ruleset
+  can turn off alliances, sending aid and player messages, as it already can the other optional features.
 
 ## Later
 

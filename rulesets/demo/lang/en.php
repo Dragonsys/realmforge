@@ -9,6 +9,7 @@ declare(strict_types=1);
 return [
     // resources
     'name.gold' => 'Silver',
+    'pool.temple_fund' => 'Temple fund',
     'name.food' => 'Grain',
     'name.ore' => 'Iron',
     // land

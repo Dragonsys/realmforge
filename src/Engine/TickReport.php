@@ -13,12 +13,30 @@ final class TickReport
     /** @var list<array{event:string,params:array<string,int|float|string>}> */
     private array $events = [];
 
+    /** @var array<string,int> round pool => amount paid in (above 0) or asked out (below 0) */
+    private array $pools = [];
+
     public function __construct(public EmpireState $state) {}
 
     /** @param array<string,int|float|string> $params */
     public function add(string $event, array $params = []): void
     {
         $this->events[] = ['event' => $event, 'params' => $params];
+    }
+
+    /**
+     * Pay into a round pool ($amount above 0: the state has already given it up) or ask for a payout (below 0: the
+     * engine takes up to that much from the pool and adds it to the state's resource of the pool's kind).
+     */
+    public function pool(string $pool, int $amount): void
+    {
+        $this->pools[$pool] = ($this->pools[$pool] ?? 0) + $amount;
+    }
+
+    /** @return array<string,int> */
+    public function pools(): array
+    {
+        return $this->pools;
     }
 
     /** @return list<array{event:string,params:array<string,int|float|string>}> */

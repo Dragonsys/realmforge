@@ -246,6 +246,15 @@ final class ActionService
             $resources[$resource] = $have - $need;
         }
         $e->state = $e->state->with(['resources' => $resources]);
+        // pools that collect a share of actions' costs
+        $moves = [];
+        $pools = $this->turns->pools;
+        foreach ($pools?->pools() ?? [] as $pool => $p) {
+            $share = $pools->collects($pool, 'actions');
+            $paid = (int)ceil(($def['cost'][$p['resource']] ?? 0) * $times - 1e-9);
+            $moves[$pool] = (int)floor($paid * $share + 1e-9);
+        }
+        $this->turns->settlePools($e, array_filter($moves));
         [$low, $high] = $def['turns'];
         $turns = $low === $high ? $low : min($high, $low + (int)floor($this->random->between(0, $high - $low + 1)));
         $this->turns->pay($e, $turns);
@@ -308,6 +317,7 @@ final class ActionService
         if ($t !== null && $out->target !== null) {
             $t->state = $out->target;
         }
+        $this->turns->settlePools($e, $out->pools);
         foreach ($out->effects as $fx) {
             $who = $fx['side'] === 'target' ? $t : $e;
             if ($who === null) {

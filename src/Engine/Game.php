@@ -26,6 +26,12 @@ use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Engine\Adapters\EmpirePurse;
+use RealmForge\Shared\Contracts\Purse;
+use RealmForge\Shared\Feature;
+use RealmForge\Shared\Features;
+use RealmForge\Shared\Pools\PoolsFeature;
+use RealmForge\Shared\Pools\PoolsService;
 
 /**
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
@@ -55,6 +61,12 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Hooks $hooks;
+
+    /** The round pools, or null when the ruleset has none (shared feature `pools`). */
+    public readonly ?PoolsService $pools;
+
+    /** @var array<string,Feature> the shared features the ruleset switches on */
+    public readonly array $features;
     private int $hallOfFameSize;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
@@ -100,6 +112,13 @@ final class Game implements FamilyGame, RoundHooks
             $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
+        // shared features: the family's adapters, checked against what each switched-on feature needs
+        $purse = new EmpirePurse($this->empires, $ruleset);
+        $this->features = Features::start(EmpireFamily::KEY, $ruleset->feature(...), [Purse::class => $purse]);
+        $this->pools = isset($this->features[PoolsFeature::KEY])
+            ? new PoolsService($db, (array)$ruleset->feature(PoolsFeature::KEY), $purse) : null;
+        $this->turns->pools = $this->pools;
+        $this->world->pools = $this->pools;
     }
 
     /** A new round: the land market's and the world market's opening stock. */
@@ -194,10 +213,10 @@ final class Game implements FamilyGame, RoundHooks
         return $out;
     }
 
-    /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances and markets. */
+    /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['empires', 'alliances', 'land_market', 'world_market'] as $table) {
+        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
@@ -278,6 +297,7 @@ final class Game implements FamilyGame, RoundHooks
             $s = ($item['change'])($s);
         }
         $e->state = $s;
+        $this->turns->settlePools($e, $item['pools'] ?? []);
         $this->news->post($e->roundId, $e->id, $item['event'], $item['params'], (bool)($item['public'] ?? false), $e->name);
         if ($item['mail'] ?? false) {
             $this->messages->notify($e->userId, (new Lang($this->ruleset->key()))->t('news.' . $item['event'], $item['params']));

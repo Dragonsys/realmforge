@@ -184,6 +184,8 @@ class GameController
             'news' => $this->game->news->forSubject($e->roundId, $e->id, 15),
             'money' => $r->resourceWithRole('money'),
             'freeLand' => Limits::usesAcres($r) ? Limits::free($r, $e->state) : null,
+            'pools' => $this->game->pools?->amounts($e->roundId),
+            'poolDefs' => $this->game->pools?->pools() ?? [],
         ];
     }
 
