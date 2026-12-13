@@ -113,6 +113,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `empire/0016_treaty_terms.sql` adds `treaties.terms`.
   - `trade.requires_treaty` (error `deal_needs_treaty`) and `trade.transport` (error `no_transport`).
   - `diplomacy.max_wars` (error `war_limit`), and a ruleset action's `requires: war` (errors `needs_war`, `no_enemy`).
+- Units in trade, wider protection and the transfer hook, 0.3.0 part 6 batch 1
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - A unit with `trade: true` goes in trade deals and player listings, and the Market page offers it.
+  - `protection.blocks`: attack, ops, trade, aid and market (default attack and ops). Errors `protected_trade`,
+    `protected_aid`, `protected_market`, `partner_protected_trade` and `partner_protected_aid`.
+  - The `onTransfer($goods, $from, $to, $kind)` ruleset hook for trade deals and aid.
 
 ### Changed
 
@@ -128,7 +134,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)); and fealty, a
   treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
   the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
-  partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
+  partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
+  and spies for sale, and protection that also stops aid ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

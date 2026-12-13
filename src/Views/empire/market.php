@@ -15,6 +15,14 @@ $goods = [];
 foreach (array_keys($rules->resources()) as $k) {
     $goods[$k] = $lang->name($k, 'resource');
 }
+// units with `trade: true` are bought, sold and traded like goods
+$held = $s->resources;
+foreach ($rules->units() as $k => $u) {
+    if (($u['trade'] ?? false) === true) {
+        $goods[(string)$k] = $lang->name((string)$k, 'unit');
+        $held[(string)$k] = $s->units[$k] ?? 0;
+    }
+}
 $tradeable = array_diff_key($goods, [(string)$money => true]);
 $button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
     $hidden = '';
@@ -164,7 +172,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <?php $name = 'target'; $id = 'deal-target'; $label = 'Offer to'; $optional = false; $options = $others; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <fieldset>
                 <legend>You give</legend>
-                <?php $group = 'gives'; $labels = $goods; $have = $s->resources; $prefix = 'deal'; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
+                <?php $group = 'gives'; $labels = $goods; $have = $held; $prefix = 'deal'; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
             </fieldset>
             <fieldset>
                 <legend>You want</legend>

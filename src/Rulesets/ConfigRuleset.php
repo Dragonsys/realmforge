@@ -374,6 +374,17 @@ class ConfigRuleset implements RulesetInterface
         return [];
     }
 
+    public function onTransfer(array $goods, EmpireState $from, EmpireState $to, string $kind): array
+    {
+        return ['goods' => $goods, 'to' => $to];
+    }
+
+    public function protection(): array
+    {
+        $blocks = $this->config['protection']['blocks'] ?? ['attack', 'ops'];
+        return ['blocks' => array_values(array_map('strval', (array)$blocks))];
+    }
+
     public function unrestLevels(): array
     {
         return $this->config['unrest']['levels'] ?? [];

@@ -176,10 +176,10 @@ final class CombatService
         if ($a->roundId !== $d->roundId) {
             throw new GameError('no_target');
         }
-        if (!($def['in_protection'] ?? false) && $this->protection->active($a)) {
+        if (!($def['in_protection'] ?? false) && $this->protection->shields($a, 'attack')) {
             throw new GameError('you_protected');
         }
-        if ($this->protection->active($d)) {
+        if ($this->protection->shields($d, 'attack')) {
             throw new GameError('protected_target', ['name' => $d->name]);
         }
         $war = $this->diplomacy?->checkHostile($a, $d, true) ?? false;

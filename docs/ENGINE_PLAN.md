@@ -331,6 +331,13 @@ ones declared on it; `requires: war` is met by a war either side declared.
 
 ### Part 6: trade, protection and management costs (items 18, 13)
 
+In [#110](https://github.com/Dragonsys/realmforge/issues/110), in three batches: units in trade, wider protection and
+the transfer hook; then the land market window and the optional extras; then management that costs turns or days.
+Batch 1 is done.
+Besides the plan: protection's default blocks are `attack` and `ops`, as before (ops were already blocked); `trade` and
+`aid` count both sides, `market` only the empire that buys or lists; a raider camp strikes only empires whose protection
+blocks attacks; aid may still send any unit, as before, while deals and listings take only units with `trade: true`.
+
 - **Units in trade.** Units with `trade: true` may go in trade deals and player listings.
 - **Protection that blocks more.** `protection.blocks`: any of `attack` (the default), `ops`, `trade`, `aid` and
   `market`.

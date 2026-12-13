@@ -176,6 +176,7 @@ final class RulesetSchema
             $this->int($u, 'start', $p, 0, false);
             $this->bool($u, 'buyable', $p);
             $this->bool($u, 'lends', $p);
+            $this->bool($u, 'trade', $p);
             $this->int($u, 'max', $p, 1, false);
             if (isset($u['role']) && !in_array($u['role'], self::UNIT_ROLES, true)) {
                 $this->error("$p.role", 'must be one of ' . implode(', ', self::UNIT_ROLES));
@@ -376,6 +377,7 @@ final class RulesetSchema
             $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkProtection($c['protection'] ?? null);
         $this->checkTradeRules($c['trade'] ?? null, $treatyTypes, array_map('strval', $unitKeys));
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
@@ -723,6 +725,19 @@ final class RulesetSchema
         $this->int($t, 'max_listings', 'trade', 1, false, 100);
         $this->int($t, 'deal_hours', 'trade', 1, false, 720);
         $this->int($t, 'max_deals', 'trade', 1, false, 100);
+    }
+
+    /** `protection`: `blocks`, a list of attack, ops, trade, aid and market (default attack and ops). */
+    private function checkProtection(mixed $p): void
+    {
+        if ($p === null) {
+            return;
+        }
+        $blocks = is_array($p) ? ($p['blocks'] ?? []) : null;
+        if (!is_array($blocks) || !array_is_list($blocks)
+            || array_diff($blocks, ['attack', 'ops', 'trade', 'aid', 'market']) !== []) {
+            $this->error('protection.blocks', 'must be a list of attack, ops, trade, aid and market');
+        }
     }
 
     /**

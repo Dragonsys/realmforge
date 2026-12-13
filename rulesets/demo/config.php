@@ -91,7 +91,8 @@ return [
         // archers guard their own woods and are never lent to an ally
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
             'races' => ['elf'], 'vs' => ['soldier' => 1.2], 'lends' => false],
-        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
+        // spies may be sold on the players' market and traded in deals
+        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent', 'trade' => true],
         'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage', 'max' => 20],
     ],
 
@@ -279,6 +280,9 @@ return [
         'alliance_size' => 3,
         'max_wars' => 2,
     ],
+
+    // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
+    'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
