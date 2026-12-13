@@ -87,7 +87,8 @@ final class EmpireService
 
     /**
      * The empire's partners in active treaties (EmpireStore::partners()).
-     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}>
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int,
+     *     terms:array<string,int|float>|null}>
      */
     public function partners(int $empireId): array
     {

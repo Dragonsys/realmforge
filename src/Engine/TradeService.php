@@ -15,6 +15,10 @@ use RealmForge\Rulesets\RulesetInterface;
  * leaves it at once; the other side accepts (paying what is asked and receiving the goods), declines, or lets it run
  * out after deal_hours, and the proposer may withdraw it. Declined, withdrawn and expired deals give the goods back.
  * An empire may have max_deals offers open. Deals cost no turns and no fee.
+ *
+ * With `requires_treaty`, deals are only offered and taken between empires with a treaty in force (of one of the listed
+ * types). With `transport`, the goods each side sends must fit in its own carrying units (unit => how much one
+ * carries): the proposer's when it offers, the other side's when it accepts. The units are not used up.
  */
 final class TradeService
 {
@@ -35,7 +39,8 @@ final class TradeService
      * @param array<string,mixed> $gives
      * @param array<string,mixed> $wants
      * @return int the deal's id
-     * @throws GameError no_trade, self_target, no_target, bad_deal, unknown, bad_count, deal_limit, not_enough
+     * @throws GameError no_trade, self_target, no_target, bad_deal, unknown, bad_count, deal_limit, not_enough,
+     *     deal_needs_treaty, no_transport
      */
     public function offer(int $fromId, int $toId, array $gives, array $wants): int
     {
@@ -54,6 +59,8 @@ final class TradeService
             if ($to === null || $to->roundId !== $from->roundId) {
                 throw new GameError('no_target');
             }
+            $this->checkPartners($from, $to, $trade);
+            $this->checkTransport($from, $gives, $trade);
             $open = (int)$this->db->fetchValue("SELECT COUNT(*) FROM trade_deals WHERE from_id = :f AND status = 'pending'",
                 ['f' => $from->id]);
             if ($open >= $trade['max_deals']) {
@@ -75,7 +82,7 @@ final class TradeService
         return $id;
     }
 
-    /** The other side takes the deal. @throws GameError no_deal, not_enough */
+    /** The other side takes the deal. @throws GameError no_deal, not_enough, deal_needs_treaty, no_transport */
     public function accept(int $empireId, int $dealId): void
     {
         $fromId = $this->proposer($dealId);
@@ -89,6 +96,9 @@ final class TradeService
             }
             $gives = self::decode((string)$d['gives']);
             $wants = self::decode((string)$d['wants']);
+            $trade = $this->trade();
+            $this->checkPartners($from, $to, $trade);
+            $this->checkTransport($to, $wants, $trade);
             $to->state = Costs::receive(Costs::pay($to->state, $wants), $gives);
             $from->state = Costs::receive($from->state, $wants);
             $this->closeDeal($dealId, 'accepted');
@@ -236,7 +246,48 @@ final class TradeService
     }
 
     /**
-     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}
+     * @param array<string,mixed> $trade
+     * @throws GameError deal_needs_treaty
+     */
+    private function checkPartners(Empire $a, Empire $b, array $trade): void
+    {
+        $needs = $trade['requires_treaty'];
+        if ($needs === false) {
+            return;
+        }
+        $type = $this->db->fetchValue(
+            "SELECT treaty_type FROM treaties WHERE status = 'active'
+               AND ((empire_a = :a AND empire_b = :b) OR (empire_a = :b2 AND empire_b = :a2))",
+            ['a' => $a->id, 'b' => $b->id, 'a2' => $a->id, 'b2' => $b->id]
+        );
+        if ($type === null || (is_array($needs) && !in_array((string)$type, $needs, true))) {
+            throw new GameError('deal_needs_treaty', ['name' => $b->name]);
+        }
+    }
+
+    /**
+     * @param array<string,int> $goods what the empire sends
+     * @param array<string,mixed> $trade
+     * @throws GameError no_transport
+     */
+    private function checkTransport(Empire $e, array $goods, array $trade): void
+    {
+        if ($trade['transport'] === []) {
+            return;
+        }
+        $room = 0;
+        foreach ($trade['transport'] as $unit => $carries) {
+            $room += (int)floor(($e->state->units[$unit] ?? 0) * $carries);
+        }
+        $load = array_sum($goods);
+        if ($load > $room) {
+            throw new GameError('no_transport', ['need' => $load, 'have' => $room]);
+        }
+    }
+
+    /**
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
+     *     requires_treaty:bool|list<string>, transport:array<string,float>}
      * @throws GameError no_trade
      */
     private function trade(): array

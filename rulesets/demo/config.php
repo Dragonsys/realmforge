@@ -137,6 +137,8 @@ return [
             'queue' => 'nightly', 'news' => true],
         // foraging the woods: 80 food a use, a harvest that a league partner shares in
         'forage' => ['turns' => 1, 'kind' => 'harvest', 'gives' => ['food' => 80]],
+        // raiding an enemy's outlying farms: 60 food, only against an empire you are at war with
+        'pillage' => ['params' => ['target'], 'turns' => 2, 'requires' => 'war', 'gives' => ['food' => 60], 'news' => true],
     ],
 
     // The nightly run, at 03:00 UTC: queued envoys arrive
@@ -234,7 +236,8 @@ return [
     // acceptor), and the acceptor pays a tenth of its gold income as tribute and lends nothing. An empire holds at
     // most two pacts, fealties and leagues together. A league needs peace first and takes its place: half of each
     // other's soldiers defend, each gets a quarter of what the other forages, and neither helps a third empire against
-    // the other.
+    // the other. A charter's proposer sets its terms: how much of the army defends (up to 40%), a tribute from the
+    // acceptor (up to 15% of all income), and how long it binds (up to 3 days).
     'treaties' => [
         'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
         'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5, 'group' => 'bond'],
@@ -242,6 +245,8 @@ return [
             'proposer' => ['defend' => 0.33], 'acceptor' => ['tribute' => ['gold' => 0.1]]],
         'league' => ['binding_hours' => 24, 'peace' => true, 'aid' => true, 'group' => 'bond', 'requires' => 'peace',
             'defend' => ['soldier' => 0.5], 'shares' => ['harvest' => 0.25], 'blocks_defend' => true],
+        'charter' => ['peace' => true, 'group' => 'bond', 'defend' => 0.2, 'binding_hours' => 24,
+            'custom' => ['defend' => [0, 0.4], 'tribute' => [0, 0.15], 'binding_hours' => [0, 72]]],
     ],
     'treaty_groups' => ['bond' => 2],
 
@@ -253,22 +258,26 @@ return [
         'ore' => ['price' => 5, 'stock' => 100, 'max_stock' => 100, 'sell_share' => 0],
     ],
 
-    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time
+    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time, only with a treaty partner, carried by
+    // soldiers (25 goods each)
     'trade' => [
         'fee' => 0.1,
         'listing_hours' => 24,
         'max_listings' => 3,
         'deal_hours' => 12,
         'max_deals' => 2,
+        'requires_treaty' => true,
+        'transport' => ['soldier' => 25],
     ],
 
-    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3
+    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3; two wars at once
     'diplomacy' => [
         'require_war' => false,
         'aid_turns' => 1,
         'aid_daily' => 2,
         'aid_share' => 0.5,
         'alliance_size' => 3,
+        'max_wars' => 2,
     ],
 
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],

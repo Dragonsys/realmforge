@@ -242,8 +242,10 @@ final class EmpireStore
 
     /**
      * The empire's partners in active treaties, lowest treaty id first: the treaty, its type, the empire's role in it
-     * (proposer or acceptor), the partner's id, land, score and net worth as last saved, and whole hours held.
-     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}>
+     * (proposer or acceptor), the partner's id, land, score and net worth as last saved, whole hours held, and the
+     * treaty's custom terms (null for none).
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int,
+     *     terms:array<string,int|float>|null}>
      */
     public function partners(int $empireId): array
     {
@@ -251,9 +253,9 @@ final class EmpireStore
         return array_map(static fn(array $r): array => ['treaty_id' => (int)$r['treaty_id'], 'type' => (string)$r['treaty_type'],
             'role' => (int)$r['empire_a'] === $empireId ? 'proposer' : 'acceptor', 'empire_id' => (int)$r['partner'],
             'land' => (int)$r['land'], 'score' => (int)$r['score'], 'networth' => (int)$r['networth'],
-            'hours' => intdiv(max(0, $now - (int)$r['started_at']), 3600)],
+            'hours' => intdiv(max(0, $now - (int)$r['started_at']), 3600), 'terms' => Treaties::decode($r['terms'])],
             $this->db->fetchAll(
-                "SELECT t.treaty_id, t.treaty_type, t.empire_a, t.started_at, e.empire_id AS partner, e.score, e.networth,
+                "SELECT t.treaty_id, t.treaty_type, t.empire_a, t.started_at, t.terms, e.empire_id AS partner, e.score, e.networth,
                         (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
                  FROM treaties t JOIN empires e ON e.empire_id = IF(t.empire_a = :id, t.empire_b, t.empire_a)
                  WHERE t.status = 'active' AND (t.empire_a = :id2 OR t.empire_b = :id3) ORDER BY t.treaty_id",

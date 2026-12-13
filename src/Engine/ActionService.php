@@ -25,6 +25,9 @@ use RealmForge\Rulesets\RulesetInterface;
  * run, or after `queue` minutes by the timed task `actions`. Then it is checked again (a target that has since come
  * under protection, or gone, makes it fail with a notice; what was paid is not given back).
  *
+ * An action with `requires: war` needs a war between the actor and its target (either side's declaration), or with
+ * no target, some war the actor is in.
+ *
  * An action with a `kind` shares its gains: a partner whose side of a treaty with the actor has `shares` for that kind
  * gets that share of each resource the actor gained, on top (not taken from the actor). It waits in tribute_due until
  * the partner's next change, and the partner hears of it (news treaty_share).
@@ -46,6 +49,7 @@ final class ActionService
         private WorldService $world,
         private Messages $messages,
         private Lang $lang,
+        private ?DiplomacyService $diplomacy = null,
     ) {}
 
     public function enabled(): bool
@@ -209,7 +213,7 @@ final class ActionService
 
     /**
      * @param array<string,mixed> $def
-     * @throws GameError self_target, no_target, you_protected, protected_target
+     * @throws GameError self_target, no_target, you_protected, protected_target, needs_war, no_enemy
      */
     private function check(Empire $e, ?Empire $t, array $def): void
     {
@@ -219,6 +223,14 @@ final class ActionService
             }
             if ($t->roundId !== $e->roundId) {
                 throw new GameError('no_target');
+            }
+        }
+        if (($def['requires'] ?? null) === 'war') {
+            if ($t !== null && !($this->diplomacy?->atWar($e->id, $t->id) ?? false)) {
+                throw new GameError('needs_war', ['name' => $t->name]);
+            }
+            if ($t === null && ($this->diplomacy?->wars($e->id) ?? []) === []) {
+                throw new GameError('no_enemy');
             }
         }
         if ($def['in_protection']) {
@@ -319,7 +331,7 @@ final class ActionService
             return;
         }
         foreach ($this->empires->partners($e->id) as $p) {
-            $share = Treaties::share($treaties[$p['type']] ?? [], $p['role'] === 'proposer' ? 'acceptor' : 'proposer', $kind);
+            $share = Treaties::share(Treaties::apply($treaties[$p['type']] ?? [], $p['terms']), $p['role'] === 'proposer' ? 'acceptor' : 'proposer', $kind);
             $gains = [];
             foreach ($e->state->resources as $res => $amount) {
                 $n = (int)floor(max(0, $amount - ($before[$res] ?? 0)) * $share);

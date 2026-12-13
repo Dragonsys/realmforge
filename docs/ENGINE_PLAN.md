@@ -301,13 +301,17 @@ resource, and lets the camp keep a share of its take (`keep`) and grow its band 
 ### Part 5: uneven treaties (item 17)
 
 In [#104](https://github.com/Dragonsys/realmforge/issues/104), in three batches: roles, tribute, limit groups and the
-hook; then shares, precedence and lending by unit; then custom treaties, trade and one sworn enemy. Batches 1 and 2
+hook; then shares, precedence and lending by unit; then custom treaties, trade and one sworn enemy. All three batches
 are done.
 Besides the plan: tribute is paid from what each resource gained in a tick and waits in `tribute_due` until the
 partner's next turn or action, so the two empires never lock each other; a side's `defend` and `covert` stand in place
 of the shared ones, and its `modifiers` add to them; the hook gets summaries as last saved, not live states. In batch
 2: two empires still hold one treaty at a time, so `requires` is an upgrade (the new treaty replaces the required one
-when signed); `blocks_defend` also keeps covert help out; shares are of resources gained, delivered like tribute.
+when signed); `blocks_defend` also keeps covert help out; shares are of resources gained, delivered like tribute. In batch 3: custom terms are
+stored with the treaty and read wherever its type is; a custom `defend` or `covert` applies to both sides alike, and a
+custom tribute is a share of every resource the acceptor gains; transport counts the goods each side sends, checked
+when it offers or accepts, and carrying units are not used up; `max_wars` counts the wars an empire declared, not the
+ones declared on it; `requires: war` is met by a war either side declared.
 
 - **Roles.** A treaty type may set `proposer` and `acceptor` settings apart (modifiers, defence shares, covert shares).
   A `tribute` setting moves a share of one side's income to the other each tick.

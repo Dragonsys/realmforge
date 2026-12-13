@@ -79,7 +79,7 @@ final class TurnService
         $gained = $e->state->resources;
         $resources = $gained;
         foreach ($this->empires->partners($e->id) as $p) {
-            foreach (Treaties::tribute($treaties[$p['type']] ?? [], $p['role'], array_keys($this->ruleset->resources())) as $res => $share) {
+            foreach (Treaties::tribute(Treaties::apply($treaties[$p['type']] ?? [], $p['terms']), $p['role'], array_keys($this->ruleset->resources())) as $res => $share) {
                 $n = min($resources[$res] ?? 0, (int)floor(max(0, ($gained[$res] ?? 0) - ($before[$res] ?? 0)) * $share));
                 if ($n <= 0) {
                     continue;

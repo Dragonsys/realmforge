@@ -141,8 +141,9 @@ final class EmpireApi
             'cancel_plan' => self::done(['day', 'slot'], static function (int $u, array $p) use ($g, $e): void {
                 $g->calendar->cancel($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'));
             }),
-            'propose_treaty' => ['params' => ['target', 'type'], 'run' => static fn(int $u, array $p): array =>
-                ['treaty_id' => $g->diplomacy->propose($e($u)->id, self::int($p, 'target'), self::text($p, 'type'))]],
+            'propose_treaty' => ['params' => ['target', 'type', 'terms'], 'run' => static fn(int $u, array $p): array =>
+                ['treaty_id' => $g->diplomacy->propose($e($u)->id, self::int($p, 'target'), self::text($p, 'type'),
+                    array_filter(self::map($p, 'terms', false), static fn(mixed $v): bool => $v !== ''))]],
             'accept_treaty' => self::done(['treaty'], static function (int $u, array $p) use ($g, $e): void {
                 $g->diplomacy->accept($e($u)->id, self::int($p, 'treaty'));
             }),

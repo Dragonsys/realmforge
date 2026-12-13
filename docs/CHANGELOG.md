@@ -106,6 +106,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `defend` may be military unit => share, and a unit with `lends: false` is never lent.
   - The Diplomacy page offers the upgrade on the row of a treaty that another type `requires`, and keeps that partner
     in the offer form.
+- Custom treaties, trade between partners and one sworn enemy, 0.3.0 part 5 batch 3
+  ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A treaty type's `custom` bounds: the proposer sets `defend`, `covert`, `tribute` and `binding_hours` within them
+    (error `bad_terms`); the Diplomacy page has a form for each such type and shows a treaty's terms. Migration
+    `empire/0016_treaty_terms.sql` adds `treaties.terms`.
+  - `trade.requires_treaty` (error `deal_needs_treaty`) and `trade.transport` (error `no_transport`).
+  - `diplomacy.max_wars` (error `war_limit`), and a ruleset action's `requires: war` (errors `needs_war`, `no_enemy`).
 
 ### Changed
 
@@ -119,7 +126,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
   to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)); and fealty, a
   treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
-  the forage and keeps archers at home ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
+  the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
+  partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12
