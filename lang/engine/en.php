@@ -181,6 +181,7 @@ return [
     'error.treaty_exists' => 'You already have a treaty, or an offer, with {name}.',
     'error.invited' => 'You have already invited {name}; they have not answered yet.',
     'error.treaty_limit' => '{name} already holds {max} {type} treaties.',
+    'error.treaty_group_limit' => '{name} already holds {max} treaties of the {group} kind.',
     'error.treaty_binding' => 'That treaty is binding until {until}; you cannot end it before then.',
     'error.no_treaty' => 'That treaty offer is no longer open: it was answered or withdrawn.',
     'error.no_aid' => 'You can send aid only to an empire whose treaty with you allows aid, and {name} has none with you.',

@@ -87,6 +87,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   optional `strike` lets it attack an empire in the daily run, at random or back at its last raider (`grudge`), taking
   a share of its resources and land, keeping some (`keep`) and growing (`grow`). News `camp_strike` for the round, and
   `camp_struck` or `camp_held` for the empire, which are also notices.
+- Uneven treaties, 0.3.0 part 5 batch 1 ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A treaty type's `proposer` and `acceptor` give each side its own `modifiers`, `defend` and `covert`; a partner
+    lends by its own side's terms.
+  - A side's `tribute` pays a share of its income each tick to the other side, collected at the partner's next turn or
+    action. The Diplomacy page shows each side and the tribute paid and received.
+  - `treaty_groups` and a type's `group`: one limit covers several types (error `treaty_group_limit`).
+  - The `treatyModifiers()` hook, and `TickContext::$partners` (type, role, land, score, net worth, hours held).
+  - Migration `empire/0015_treaty_tribute.sql`: tables `tribute_due` and `treaty_tribute`. `treaty` and `tribute` join
+    the reserved ruleset keys.
 
 ### Changed
 
@@ -96,7 +105,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   farms that take land, temples and muster halls that take turns, and pulling buildings down
   ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
   upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
-  to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)).
+  to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)); and fealty, a
+  treaty that trades tribute for a shield, sharing a limit with pacts ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

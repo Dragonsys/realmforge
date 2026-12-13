@@ -227,11 +227,16 @@ return [
     'op_limits' => ['per_day' => 6, 'exempt' => ['scout']],
 
     // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
-    // agents help defend
+    // agents help defend; fealty: the proposer takes the acceptor under its shield (a third of its army defends the
+    // acceptor), and the acceptor pays a tenth of its gold income as tribute and lends nothing. An empire holds at
+    // most two pacts and fealties together.
     'treaties' => [
         'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
-        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5],
+        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5, 'group' => 'bond'],
+        'fealty' => ['binding_hours' => 48, 'peace' => true, 'group' => 'bond',
+            'proposer' => ['defend' => 0.33], 'acceptor' => ['tribute' => ['gold' => 0.1]]],
     ],
+    'treaty_groups' => ['bond' => 2],
 
     // The world market sells food at 2 gold a unit when full (1000 of 2000 at the start: 3 gold), up to twice that
     // when empty, dearer still for buyers who hold much food; it buys back at half price. Ore: 5 gold, buying only.

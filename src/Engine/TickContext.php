@@ -20,6 +20,8 @@ use RealmForge\Core\SystemRandom;
  *   source, never PHP's own functions, so tests can pass a source with known numbers.
  * - $world: the round-wide numbers (an empty World where the engine has none, such as a forecast).
  * - $nightly: this is the nightly run's step (RulesetInterface::nightly()), not a turn.
+ * - $partners: the empire's partners in active treaties (EmpireStore::partners()): treaty, type, the empire's role,
+ *   the partner's id, land, score and net worth as last saved, and whole hours held.
  */
 final readonly class TickContext
 {
@@ -31,5 +33,7 @@ final readonly class TickContext
         public Random $random = new SystemRandom(),
         public World $world = new World(),
         public bool $nightly = false,
+        /** @var list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}> */
+        public array $partners = [],
     ) {}
 }

@@ -205,8 +205,9 @@ final class EmpireStore
     }
 
     /**
-     * The empire's timed effects that have not expired and the modifiers of its active treaties (with a ruleset),
-     * multiplied together per modifier; bonuses (`+` names) added together.
+     * The empire's timed effects that have not expired and the modifiers of its active treaties (with a ruleset: the
+     * shared ones, its role's, and the ruleset's treatyModifiers()), multiplied together per modifier; bonuses (`+`
+     * names) added together.
      * @return array<string,float>
      */
     public function effects(int $empireId): array
@@ -218,16 +219,66 @@ final class EmpireStore
         ) as $r) {
             self::combine($out, (string)$r['modifier'], (float)$r['value']);
         }
-        $treaties = array_filter($this->ruleset?->treaties() ?? [], static fn(array $t): bool => ($t['modifiers'] ?? []) !== []);
-        if ($treaties !== []) {
-            foreach ($this->db->fetchAll(
-                "SELECT treaty_type FROM treaties WHERE status = 'active' AND (empire_a = :id OR empire_b = :id2)",
-                ['id' => $empireId, 'id2' => $empireId]
-            ) as $r) {
-                foreach ($treaties[$r['treaty_type']]['modifiers'] ?? [] as $name => $value) {
-                    self::combine($out, (string)$name, (float)$value);
+        $rules = $this->ruleset;
+        $treaties = $rules === null ? [] : $rules->treaties();
+        if ($rules !== null && $treaties !== []) {
+            $partners = $this->partners($empireId);
+            $me = $partners === [] ? ['land' => 0, 'score' => 0, 'networth' => 0] : $this->summary($empireId);
+            foreach ($partners as $p) {
+                $def = $treaties[$p['type']] ?? [];
+                $mods = array_merge(
+                    self::pairs($def['modifiers'] ?? []),
+                    self::pairs($def[$p['role']]['modifiers'] ?? []),
+                    self::pairs($rules->treatyModifiers($p['type'], $p['role'], $me,
+                        ['land' => $p['land'], 'score' => $p['score'], 'networth' => $p['networth']], $p['hours']))
+                );
+                foreach ($mods as [$name, $value]) {
+                    self::combine($out, $name, $value);
                 }
             }
+        }
+        return $out;
+    }
+
+    /**
+     * The empire's partners in active treaties, lowest treaty id first: the treaty, its type, the empire's role in it
+     * (proposer or acceptor), the partner's id, land, score and net worth as last saved, and whole hours held.
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}>
+     */
+    public function partners(int $empireId): array
+    {
+        $now = ($this->clock ?? new Clock())->now();
+        return array_map(static fn(array $r): array => ['treaty_id' => (int)$r['treaty_id'], 'type' => (string)$r['treaty_type'],
+            'role' => (int)$r['empire_a'] === $empireId ? 'proposer' : 'acceptor', 'empire_id' => (int)$r['partner'],
+            'land' => (int)$r['land'], 'score' => (int)$r['score'], 'networth' => (int)$r['networth'],
+            'hours' => intdiv(max(0, $now - (int)$r['started_at']), 3600)],
+            $this->db->fetchAll(
+                "SELECT t.treaty_id, t.treaty_type, t.empire_a, t.started_at, e.empire_id AS partner, e.score, e.networth,
+                        (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
+                 FROM treaties t JOIN empires e ON e.empire_id = IF(t.empire_a = :id, t.empire_b, t.empire_a)
+                 WHERE t.status = 'active' AND (t.empire_a = :id2 OR t.empire_b = :id3) ORDER BY t.treaty_id",
+                ['id' => $empireId, 'id2' => $empireId, 'id3' => $empireId]
+            ));
+    }
+
+    /** @return array{land:int, score:int, networth:int} the empire as last saved */
+    private function summary(int $empireId): array
+    {
+        $r = $this->db->fetchOne(
+            'SELECT e.score, e.networth, (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
+             FROM empires e WHERE e.empire_id = :id', ['id' => $empireId]) ?? [];
+        return ['land' => (int)($r['land'] ?? 0), 'score' => (int)($r['score'] ?? 0), 'networth' => (int)($r['networth'] ?? 0)];
+    }
+
+    /**
+     * @param array<mixed> $modifiers
+     * @return list<array{string, float}>
+     */
+    private static function pairs(array $modifiers): array
+    {
+        $out = [];
+        foreach ($modifiers as $name => $value) {
+            $out[] = [(string)$name, (float)$value];
         }
         return $out;
     }

@@ -71,6 +71,7 @@ return [
     // treaties
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',
+    'name.fealty' => 'Fealty',
     // the realm's own actions, with a line on the Actions page
     'name.alms' => 'Give alms',
     'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',

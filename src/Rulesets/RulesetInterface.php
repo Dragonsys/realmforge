@@ -192,10 +192,26 @@ interface RulesetInterface
     /**
      * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
      * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
-     * that count against hostile ops), aid (may send aid).
+     * that count against hostile ops), aid (may send aid), group (a key of treatyGroups(), whose limit covers every type
+     * in it), and `proposer` and `acceptor`: the same settings for one side only (modifiers added to the shared ones;
+     * defend and covert in place of the shared share), plus `tribute`, a share of that side's income each tick (one
+     * number, or resource => share) paid to the other side.
      * @return array<string,array<string,mixed>>
      */
     public function treaties(): array;
+
+    /** @return array<string,int> treaty group => most treaties of its types an empire may hold at once */
+    public function treatyGroups(): array;
+
+    /**
+     * Modifiers a treaty gives one side on top of its settings, while it is in force: a treaty worth more with a bigger
+     * partner, or the longer it lasts. $role is proposer or acceptor; $me and $partner are summaries (land, score,
+     * networth) as last saved; $hoursHeld counts whole hours since it was signed.
+     * @param array{land:int, score:int, networth:int} $me
+     * @param array{land:int, score:int, networth:int} $partner
+     * @return array<string,float> modifier => value, combined like the treaty's own
+     */
+    public function treatyModifiers(string $type, string $role, array $me, array $partner, int $hoursHeld): array;
 
     /**
      * @return list<string> unrest levels from best to worst; an empire starts on the first. Empty when the ruleset

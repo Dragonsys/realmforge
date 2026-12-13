@@ -101,7 +101,7 @@ final class NightlyService
     {
         $this->actions->resolveNightly($e, $locked);
         $base = $this->turns->context(null, 1.0, $e, $now);
-        $context = new TickContext(null, 1.0, $base->protected, $now, $base->random, $base->world, true);
+        $context = new TickContext(null, 1.0, $base->protected, $now, $base->random, $base->world, true, $base->partners);
         $report = $this->ruleset->nightly($e->state, $context);
         $this->turns->apply($e, $report);
         $e->nightlyAt = $now;

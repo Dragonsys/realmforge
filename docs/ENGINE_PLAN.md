@@ -300,6 +300,12 @@ resource, and lets the camp keep a share of its take (`keep`) and grow its band 
 
 ### Part 5: uneven treaties (item 17)
 
+In [#104](https://github.com/Dragonsys/realmforge/issues/104), in three batches: roles, tribute, limit groups and the
+hook; then shares, precedence and lending by unit; then custom treaties, trade and one sworn enemy. Batch 1 is done.
+Besides the plan: tribute is paid from what each resource gained in a tick and waits in `tribute_due` until the
+partner's next turn or action, so the two empires never lock each other; a side's `defend` and `covert` stand in place
+of the shared ones, and its `modifiers` add to them; the hook gets summaries as last saved, not live states.
+
 - **Roles.** A treaty type may set `proposer` and `acceptor` settings apart (modifiers, defence shares, covert shares).
   A `tribute` setting moves a share of one side's income to the other each tick.
 - **Limit groups.** `treaties.<type>.group` with `treaty_groups` (group => limit), so one limit covers several types.

@@ -113,9 +113,14 @@ $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 
             <tbody>
             <?php foreach ($mineOrActive as $t): ?>
                 <tr>
-                    <td><?= e($lang->name($t['type'], 'treaty')) ?></td><td><?= e($t['other']) ?></td>
+                    <td><?= e($lang->name($t['type'], 'treaty')) ?>
+                        <?php if (isset($treatyTypes[$t['type']]['proposer']) || isset($treatyTypes[$t['type']]['acceptor'])): ?>
+                            <br><span class="muted"><?= $t['role'] === 'proposer' ? 'you proposed it' : 'you accepted it' ?></span>
+                        <?php endif; ?></td><td><?= e($t['other']) ?></td>
                     <td><?php if ($t['status'] === 'active'): ?>in force<?= $t['binding_until'] !== null ? ', binding until ' . e($when($t['binding_until'])) : '' ?>
-                        <?php else: ?>offered, waiting for their answer<?php endif; ?></td>
+                        <?php else: ?>offered, waiting for their answer<?php endif; ?>
+                        <?php if ($t['paid'] !== []): ?><br><span class="muted">Tribute paid so far: <?= e($items($t['paid'], 'resource')) ?></span><?php endif; ?>
+                        <?php if ($t['received'] !== []): ?><br><span class="muted">Tribute received so far: <?= e($items($t['received'], 'resource')) ?></span><?php endif; ?></td>
                     <td><?= $t['status'] === 'active' ? $button('end_treaty', ['treaty' => $t['treaty_id']], 'End', true)
                         : $button('withdraw_treaty', ['treaty' => $t['treaty_id']], 'Withdraw', true) ?></td>
                 </tr>
