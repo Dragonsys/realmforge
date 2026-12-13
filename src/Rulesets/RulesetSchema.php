@@ -339,6 +339,25 @@ final class RulesetSchema
             $this->modifiers($t['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
             $this->number($t, 'defend', $p, 0, 1, false);
             $this->number($t, 'covert', $p, 0, 1, false);
+            if (isset($t['tribute'])) {
+                $this->error("$p.tribute", 'belongs under proposer or acceptor');
+            }
+            if (isset($t['group']) && !isset($c['treaty_groups'][$t['group']])) {
+                $this->error("$p.group", 'must be a group in treaty_groups');
+            }
+            foreach (['proposer', 'acceptor'] as $role) {
+                if (isset($t[$role])) {
+                    $this->checkTreatySide($t[$role], "$p.$role", $producible, $resKeys);
+                }
+            }
+        }
+        foreach (is_array($c['treaty_groups'] ?? null) ? $c['treaty_groups'] : [] as $g => $limit) {
+            if (!is_int($limit) || $limit < 0) {
+                $this->error("treaty_groups.$g", 'must be a whole number from 0');
+            }
+        }
+        if (isset($c['treaty_groups']) && !is_array($c['treaty_groups'])) {
+            $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
@@ -1215,6 +1234,36 @@ final class RulesetSchema
                     $this->campAmounts($camp['cap'], "$p.cap", $military, $resKeys, $landKeys, []);
                 }
             }
+        }
+    }
+
+    /**
+     * One side's own treaty terms: `modifiers` (added to the shared ones), `defend` and `covert` (in place of the shared
+     * shares), and `tribute`, a share of its income paid to the other side each tick (a number, or resource => share).
+     * @param list<int|string> $producible @param list<int|string> $resKeys
+     */
+    private function checkTreatySide(mixed $s, string $p, array $producible, array $resKeys): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($s), ['modifiers', 'defend', 'covert', 'tribute']) as $x) {
+            $this->error("$p.$x", 'is not a known setting');
+        }
+        $this->modifiers($s['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
+        $this->number($s, 'defend', $p, 0, 1, false);
+        $this->number($s, 'covert', $p, 0, 1, false);
+        $tribute = $s['tribute'] ?? null;
+        if (is_array($tribute)) {
+            foreach ($tribute as $res => $share) {
+                if (!in_array($res, $resKeys, true)) {
+                    $this->error("$p.tribute.$res", 'is not a resource');
+                }
+                $this->number($tribute, (string)$res, "$p.tribute", 0, 1);
+            }
+        } elseif ($tribute !== null) {
+            $this->number($s, 'tribute', $p, 0, 1);
         }
     }
 

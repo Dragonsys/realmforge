@@ -85,11 +85,43 @@ final class EmpireService
         $e->columns = $this->ruleset->rankingColumns($e->state);
     }
 
+    /**
+     * The empire's partners in active treaties (EmpireStore::partners()).
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}>
+     */
+    public function partners(int $empireId): array
+    {
+        return $this->store->partners($empireId);
+    }
+
+    /**
+     * With the empire locked: the treaty tribute partners have paid it since its last change. Read without a lock and
+     * deleted by id, so a partner paying more at the same time never waits; what it adds now comes next time.
+     */
+    private function collectTribute(Empire $e): void
+    {
+        if (!Treaties::hasTribute($this->ruleset->treaties())) {
+            return;
+        }
+        $got = [];
+        foreach ($this->db->fetchAll('SELECT due_id, resource, amount FROM tribute_due WHERE empire_id = :id ORDER BY due_id',
+            ['id' => $e->id]) as $r) {
+            if ($this->db->execute('DELETE FROM tribute_due WHERE due_id = :id', ['id' => $r['due_id']]) === 1
+                && isset($this->ruleset->resources()[$r['resource']])) {
+                $got[(string)$r['resource']] = ($got[(string)$r['resource']] ?? 0) + (int)$r['amount'];
+            }
+        }
+        if ($got !== []) {
+            $e->state = Costs::receive($e->state, $got);
+        }
+    }
+
     /** Run $change on the locked empire and save it with its new score. */
     public function change(int $empireId, callable $change): Empire
     {
         return $this->db->transaction(function () use ($empireId, $change): Empire {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
+            $this->collectTribute($e);
             $change($e);
             $this->rescore($e);
             $this->store->save($e);
@@ -127,6 +159,7 @@ final class EmpireService
             $locked = [];
             foreach ($ids as $id) {
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
+                $this->collectTribute($locked[$id]);
             }
             $change($locked);
             foreach ($locked as $e) {

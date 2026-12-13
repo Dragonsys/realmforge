@@ -10,9 +10,9 @@ declare(strict_types=1);
 return [
     'demo' => [
         '1.6.0' => [
-            'README.md' => '13f45a20e69383a300b9bb9211d988697272cbb165736029cad9eb5ea53dc2cb',
-            'config.php' => '476bab394f13bb1d1e5d391032a7a733f4567e720635c9134bce0d6a5b894019',
-            'lang/en.php' => '22a19ef7c68efbac3201d809c09429b4424b443b26f0311dcfb065d32c7b22e7',
+            'README.md' => '9e609c3af1093c75bc78878f14d5b886b5d29ef4215106d5d335f585da580a38',
+            'config.php' => '6ec358cec9d3bffe6bb991577d14c25c5db201468aba036b75cbfd27b344ac07',
+            'lang/en.php' => '28172651b64d7f1b61c8009f174a04b2e166883f66417ca8b7682dd81798a98a',
             'ruleset.json' => '92246b8158bbf3e97807bb0c69d1f5050b2ed5cc249957c41ee28836489a688c',
         ],
         '1.5.1' => [

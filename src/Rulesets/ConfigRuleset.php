@@ -357,6 +357,17 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['treaties'] ?? [];
     }
 
+    public function treatyGroups(): array
+    {
+        return array_map('intval', $this->config['treaty_groups'] ?? []);
+    }
+
+    /** None: a class adds its own. */
+    public function treatyModifiers(string $type, string $role, array $me, array $partner, int $hoursHeld): array
+    {
+        return [];
+    }
+
     public function unrestLevels(): array
     {
         return $this->config['unrest']['levels'] ?? [];
