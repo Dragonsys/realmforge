@@ -114,7 +114,7 @@ final class Game implements FamilyGame, RoundHooks
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->world, $this->messages, $lang);
-        $this->raiders = new RaiderService($db, $ruleset, $this->empires, $this->combat, $this->ops, $this->turns,
+        $this->raiders = new RaiderService($db, $ruleset, $this->store, $this->empires, $this->combat, $this->ops, $this->turns,
             $this->protection, $this->news, $clock, $random, $lang);
         $this->nightly = new NightlyService($db, $ruleset, $this->empires, $this->actions, $this->turns, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
@@ -243,7 +243,7 @@ final class Game implements FamilyGame, RoundHooks
 
     /**
      * The daily run for the active round: each empire's +turns bonus, workers' skill rising by each job's skill.rise,
-     * then the ruleset's daily() with the round's
+     * upkeep debt interest, the shared tax, raider camps striking, then the ruleset's daily() with the round's
      * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
      * meters, timed effects, a change) and its news posted there.
      * @return int news posted
@@ -267,6 +267,9 @@ final class Game implements FamilyGame, RoundHooks
             $this->store->addInterest($roundId, $interest);
         }
         $this->sharedTaxDay($roundId);
+        if ($this->raiders->enabled()) {
+            $this->raiders->strike($roundId);
+        }
         $this->world->forget();
         $empires = [];
         foreach ($this->store->inRound($roundId) as $e) {

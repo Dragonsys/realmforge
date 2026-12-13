@@ -81,10 +81,14 @@ interface RulesetInterface
 
     /**
      * Raider camps, or null when the game has none: camp key => its starting `units`, `loot` (resources) and `land`, a
-     * `refill` (null, or every so many hours some units, loot and land) and a `cap` on each (default the start).
+     * `refill` (null, or every so many hours some units, loot and land), a `cap` on each (default the start), and a
+     * `strike` (null, or each day a `chance` to strike an empire with the `attack` type's battle, taking `share` of what
+     * `takes` names, resources and/or land; `grudge` is the chance it goes after its last raider, `keep` the share of
+     * the take it adds to its loot and land, and `grow` the share its units grow by after a win).
      * @return ?array{camps:array<string,array{units:array<string,int>, loot:array<string,int>, land:array<string,int>,
      *     refill:?array{every:int, units:array<string,int>, loot:array<string,int>, land:array<string,int>},
-     *     cap:array{units:array<string,int>, loot:array<string,int>, land:array<string,int>}}>}
+     *     cap:array{units:array<string,int>, loot:array<string,int>, land:array<string,int>},
+     *     strike:?array{attack:string, chance:float, share:float, takes:list<string>, grudge:float, keep:float, grow:float}}>}
      */
     public function raiders(): ?array;
 

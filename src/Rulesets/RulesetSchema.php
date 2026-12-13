@@ -352,7 +352,8 @@ final class RulesetSchema
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
-        $this->checkRaiders($c['raiders'] ?? null, $military, $resKeys, $landKeys);
+        $this->checkRaiders($c['raiders'] ?? null, $military, $resKeys, $landKeys,
+            is_array($c['attack_types'] ?? null) ? $c['attack_types'] : []);
         $this->checkSharedTax($c['shared_tax'] ?? null, is_array($c['pools'] ?? null) ? $c['pools'] : [], $c);
 
         if (array_key_exists('unrest', $c)) {
@@ -1169,8 +1170,9 @@ final class RulesetSchema
      * The `raiders` section: camps with military units, loot (resources) and land, an optional refill every so many
      * hours and an optional cap on each.
      * @param list<int|string> $military the military unit keys @param list<int|string> $resKeys @param list<int|string> $landKeys
+     * @param array<string,mixed> $attackTypes the attack types, for a strike's battle
      */
-    private function checkRaiders(mixed $r, array $military, array $resKeys, array $landKeys): void
+    private function checkRaiders(mixed $r, array $military, array $resKeys, array $landKeys, array $attackTypes = []): void
     {
         if ($r === null) {
             return;
@@ -1188,7 +1190,7 @@ final class RulesetSchema
                 $this->error($p, 'must be a list of settings');
                 continue;
             }
-            foreach (array_diff(array_keys($camp), ['units', 'loot', 'land', 'refill', 'cap']) as $x) {
+            foreach (array_diff(array_keys($camp), ['units', 'loot', 'land', 'refill', 'cap', 'strike']) as $x) {
                 $this->error("$p.$x", 'is not a known setting');
             }
             if (!is_array($camp['units'] ?? null) || $camp['units'] === []) {
@@ -1203,6 +1205,9 @@ final class RulesetSchema
                     $this->campAmounts($camp['refill'], "$p.refill", $military, $resKeys, $landKeys, ['every']);
                 }
             }
+            if (isset($camp['strike'])) {
+                $this->checkStrike($camp['strike'], "$p.strike", $attackTypes);
+            }
             if (isset($camp['cap'])) {
                 if (!is_array($camp['cap'])) {
                     $this->error("$p.cap", 'must be a list of settings');
@@ -1210,6 +1215,35 @@ final class RulesetSchema
                     $this->campAmounts($camp['cap'], "$p.cap", $military, $resKeys, $landKeys, []);
                 }
             }
+        }
+    }
+
+    /**
+     * A camp's `strike`: the attack type whose battle it fights (one on empires, with a battle), a daily `chance`, the
+     * `share` it takes of what `takes` names (resources and/or land), and the optional `grudge`, `keep` and `grow`.
+     * @param array<string,mixed> $attackTypes
+     */
+    private function checkStrike(mixed $s, string $p, array $attackTypes): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($s), ['attack', 'chance', 'share', 'takes', 'grudge', 'keep', 'grow']) as $x) {
+            $this->error("$p.$x", 'is not a known setting');
+        }
+        $type = $attackTypes[$s['attack'] ?? ''] ?? null;
+        if (!is_array($type) || ($type['target'] ?? 'empires') !== 'empires' || ($type['battle'] ?? true) === false) {
+            $this->error("$p.attack", 'must name an attack type on empires, with a battle');
+        }
+        $this->number($s, 'chance', $p, 0, 1);
+        $this->number($s, 'share', $p, 0, 1);
+        $this->number($s, 'grudge', $p, 0, 1, false);
+        $this->number($s, 'keep', $p, 0, 1, false);
+        $this->number($s, 'grow', $p, 0, 10, false);
+        $takes = $s['takes'] ?? ['resources'];
+        if (!is_array($takes) || $takes === [] || array_diff($takes, ['resources', 'land']) !== []) {
+            $this->error("$p.takes", 'must list resources, land or both');
         }
     }
 

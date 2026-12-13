@@ -143,6 +143,11 @@ class ConfigRuleset implements RulesetInterface
                     'loot' => $ints($refill['loot'] ?? []), 'land' => $ints($refill['land'] ?? [])],
                 'cap' => ['units' => $ints($c['cap']['units'] ?? $start['units']), 'loot' => $ints($c['cap']['loot'] ?? $start['loot']),
                     'land' => $ints($c['cap']['land'] ?? $start['land'])],
+                'strike' => !isset($c['strike']) ? null : ['attack' => (string)$c['strike']['attack'],
+                    'chance' => (float)$c['strike']['chance'], 'share' => (float)$c['strike']['share'],
+                    'takes' => array_values(array_map('strval', $c['strike']['takes'] ?? ['resources'])),
+                    'grudge' => (float)($c['strike']['grudge'] ?? 0), 'keep' => (float)($c['strike']['keep'] ?? 1),
+                    'grow' => (float)($c['strike']['grow'] ?? 0)],
             ];
         }
         return ['camps' => $camps];
