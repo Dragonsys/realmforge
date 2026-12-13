@@ -128,7 +128,10 @@ final class EmpirePagesController
             $leader = $alliance !== null && $alliance['leader_id'] === $e->id;
             $invited = $leader ? $g->alliances->invited($alliance['alliance_id']) : [];
             $invitedIds = array_column($invited, 'empire_id');
-            $withTreaty = array_column($treaties, 'other_id');
+            // an empire with a treaty in force may still be offered one that `requires` it (an upgrade)
+            $upgradable = array_map('strval', array_filter(array_column($g->ruleset->treaties(), 'requires')));
+            $withTreaty = array_column(array_filter($treaties, static fn(array $t): bool =>
+                $t['status'] !== 'active' || !in_array($t['type'], $upgradable, true)), 'other_id');
             $atWar = array_column(array_filter($wars, static fn(array $w): bool => $w['declared_by_me']), 'other_id');
             $aidTypes = array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid']));
             $aid = $aidTypes !== [] && !$g->calendar->enabled()

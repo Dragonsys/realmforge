@@ -121,8 +121,14 @@ $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 
                         <?php else: ?>offered, waiting for their answer<?php endif; ?>
                         <?php if ($t['paid'] !== []): ?><br><span class="muted">Tribute paid so far: <?= e($items($t['paid'], 'resource')) ?></span><?php endif; ?>
                         <?php if ($t['received'] !== []): ?><br><span class="muted">Tribute received so far: <?= e($items($t['received'], 'resource')) ?></span><?php endif; ?></td>
-                    <td><?= $t['status'] === 'active' ? $button('end_treaty', ['treaty' => $t['treaty_id']], 'End', true)
-                        : $button('withdraw_treaty', ['treaty' => $t['treaty_id']], 'Withdraw', true) ?></td>
+                    <td><?php if ($t['status'] === 'active'): ?>
+                            <?php foreach ($treatyTypes as $k => $def): ?>
+                                <?php if (($def['requires'] ?? null) === $t['type']): ?>
+                                    <?= $button('propose_treaty', ['target' => $t['other_id'], 'type' => $k], 'Offer a ' . $lang->name($k, 'treaty')) ?>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                            <?= $button('end_treaty', ['treaty' => $t['treaty_id']], 'End', true) ?>
+                        <?php else: ?><?= $button('withdraw_treaty', ['treaty' => $t['treaty_id']], 'Withdraw', true) ?><?php endif; ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

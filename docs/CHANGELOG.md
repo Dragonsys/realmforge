@@ -104,6 +104,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `treaty_requires`).
   - `blocks_defend`: a partner lends no help, in battle or against ops, against the other side of such a treaty.
   - `defend` may be military unit => share, and a unit with `lends: false` is never lent.
+  - The Diplomacy page offers the upgrade on the row of a treaty that another type `requires`, and keeps that partner
+    in the offer form.
 
 ### Changed
 
