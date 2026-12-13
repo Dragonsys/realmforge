@@ -61,20 +61,25 @@ return [
         ],
     ],
 
+    // A house stands on an acre of any land and a farm on 2 acres of plains; a pulled-down farm pays back half its cost,
+    // anything else a quarter. Temples take 3 turns to raise and muster halls 2, with at most 4 buildings under way.
     'buildings' => [
-        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0],
-        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
+        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0, 'acres' => 1],
+        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2], 'acres' => 2, 'land' => 'plains',
+            'refund' => 0.5],
         'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
-            'modifiers' => ['growth' => 1.5]],
+            'modifiers' => ['growth' => 1.5], 'build_turns' => 3],
         // a muster hall makes a soldier a turn, or 25 gold, as its drill shares say
         'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1, 'gold' => 25], 'mix' => 'drill',
-            'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
+            'modifiers' => ['attack' => 1.1, '+attacks' => 1], 'build_turns' => 2],
         'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
         // each watchtower adds 5% to the defence against raids, and 5% to archers' defence
         'watchtower' => ['cost' => ['gold' => 250], 'per_building' => true,
             'modifiers' => ['against.raid' => 1.05, 'defence.archer' => 1.05]],
     ],
+
+    'construction' => ['slots' => 4, 'refund' => 0.25],
 
     'units' => [
         // The matrix: archers fight soldiers at 1.2, which makes the two even for their cost (soldier attack against
@@ -88,7 +93,9 @@ return [
     ],
 
     'jobs' => [
-        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1]],
+        // 5 miners to start with, skilled 3 of 5; a new hire starts at 1, and skill grows by 0.5 a day
+        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1], 'start' => 5,
+            'skill' => ['start' => 1, 'first_start' => 3, 'max' => 5, 'rise' => 0.5]],
     ],
 
     'races' => [

@@ -12,6 +12,7 @@ use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\Limits;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
 use RealmForge\Engine\World;
@@ -22,9 +23,12 @@ use RealmForge\Engine\World;
  *
  * One tick runs these steps in order, each a protected method:
  *
+ *  0. construct   buildings under way move on by the tick's share of a turn; those with no turns left join the
+ *                 empire's buildings
  *  1. explore     the focus action's `explore` acres of its `land_type` (scaled by the `explore` modifier)
  *  2. produce     land (through landOutput()), buildings and workers make resources or units: amount x produces x
- *                 production.<target>; a unit never goes above its `max`
+ *                 production.<target>; a unit never goes above its `max`. A job with `skill` makes its output
+ *                 times the workers' average skill / skill.max
  *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource
  *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource> (wages x wage too); a
  *                 shortfall empties the resource and counts as unpaid
@@ -113,6 +117,12 @@ class ConfigRuleset implements RulesetInterface
     public function jobs(): array
     {
         return $this->config['jobs'] ?? [];
+    }
+
+    public function construction(): array
+    {
+        $c = $this->config['construction'] ?? [];
+        return ['slots' => isset($c['slots']) ? (int)$c['slots'] : null, 'refund' => (float)($c['refund'] ?? 0)];
     }
 
     public function races(): array
@@ -362,16 +372,27 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $pop = $this->population();
+        // starting workers, at the job's first_start skill (or its start)
+        $workers = array_filter(array_map(static fn(array $j): int => $j['start'] ?? 0, $this->jobs()));
+        $skills = [];
+        foreach ($workers as $k => $n) {
+            $skill = $this->jobs()[$k]['skill'] ?? null;
+            if ($skill !== null) {
+                $skills[$k] = (float)($skill['first_start'] ?? $skill['start']);
+            }
+        }
         return new EmpireState(
             resources: array_map(static fn(array $r): int => $r['start'], $this->resources()),
             population: $pop['start'] ?? 0,
             land: array_map(static fn(array $t): int => $t['start'], $this->landTypes()),
             buildings: array_filter(array_map(static fn(array $b): int => $b['start'] ?? 0, $this->buildings())),
             units: array_filter(array_map(static fn(array $u): int => $u['start'] ?? 0, $this->units())),
+            workers: $workers,
             race: $race,
             unrest: $this->unrestLevels()[0] ?? '',
             taxRate: $pop['tax_rate']['default'] ?? 0,
             meters: array_map(static fn(array $m): float => $m['start'], $this->meters()),
+            skills: $skills,
         );
     }
 
@@ -401,6 +422,12 @@ class ConfigRuleset implements RulesetInterface
             return 'max';
         }
         return null;
+    }
+
+    /** New workers start at the job's skill.start (0 for a job without skill). */
+    public function onHire(EmpireState $state, string $job, int $count): float
+    {
+        return (float)($this->jobs()[$job]['skill']['start'] ?? 0);
     }
 
     /** True when this empire's race may train the unit (units with no `races` list are open to all). */
@@ -562,8 +589,14 @@ class ConfigRuleset implements RulesetInterface
         $from = $defender->{$takes};
         $to = $attacker->{$takes};
         $moved = [];
+        // acres under buildings can't be taken: each land type gives at most its free acres, and all at most the free total
+        $free = $takes === 'land' && Limits::usesAcres($this) ? Limits::free($this, $defender) : null;
         foreach ($from as $key => $amount) {
             $n = (int)floor($amount * $share);
+            if ($free !== null) {
+                $n = min($n, $free['types'][$key] ?? 0, $free['total']);
+                $free['total'] -= max(0, $n);
+            }
             if ($n < 1) {
                 continue;
             }
@@ -656,6 +689,7 @@ class ConfigRuleset implements RulesetInterface
         $report = new TickReport($state);
         $flags = ['hungry' => false, 'unpaid' => false];
         $people = $this->population() !== [];
+        $report->state = $this->construct($report->state, $context, $report);
         $report->state = $this->explore($report->state, $context, $report);
         $report->state = $this->produce($report->state, $context, $report);
         if ($people) {
@@ -672,6 +706,25 @@ class ConfigRuleset implements RulesetInterface
             $report->state = $this->unrest($report->state, $context, $report, $flags);
         }
         return $report;
+    }
+
+    protected function construct(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        if ($s->queue === []) {
+            return $s;
+        }
+        $queue = [];
+        $buildings = $s->buildings;
+        foreach ($s->queue as $q) {
+            $q['left'] = round($q['left'] - $c->scale, 6);
+            if ($q['left'] > 1e-6) {
+                $queue[] = $q;
+                continue;
+            }
+            $buildings[$q['building']] = ($buildings[$q['building']] ?? 0) + $q['count'];
+            $r->add('constructed', ['building' => $q['building'], 'count' => $q['count']]);
+        }
+        return $s->with(['queue' => $queue, 'buildings' => $buildings]);
     }
 
     protected function explore(EmpireState $s, TickContext $c, TickReport $r): EmpireState
@@ -732,10 +785,11 @@ class ConfigRuleset implements RulesetInterface
             [$this->buildings(), $s->buildings],
             [$this->jobs(), $s->workers],
         ];
-        foreach ($sources as [$defs, $owned]) {
+        foreach ($sources as $i => [$defs, $owned]) {
             foreach ($owned as $k => $n) {
+                $skill = $i === 1 ? $this->skillShare($s, (string)$k) : 1.0;
                 foreach ($this->mixed($s, $defs[$k] ?? [], $defs[$k]['produces'] ?? []) as $target => $amount) {
-                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
+                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount * $skill;
                 }
             }
         }
@@ -759,6 +813,13 @@ class ConfigRuleset implements RulesetInterface
             $r->add('produced', ['target' => $target, 'amount' => $made]);
         }
         return $s->with(['resources' => $resources, 'units' => $units]);
+    }
+
+    /** A job's workers' average skill over the job's skill.max (1 for a job without skill). */
+    protected function skillShare(EmpireState $s, string $job): float
+    {
+        $skill = $this->jobs()[$job]['skill'] ?? null;
+        return $skill === null ? 1.0 : ($s->skills[$job] ?? (float)$skill['start']) / $skill['max'];
     }
 
     protected function collectTax(EmpireState $s, TickContext $c, TickReport $r): EmpireState

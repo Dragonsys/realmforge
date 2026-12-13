@@ -20,9 +20,10 @@ example to copy.
 - **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
   from a shared land market or explored; land taken in a march arrives unsettled.
 - **Buildings:** houses, farms, granaries (grain spoils half as fast), temples and barracks (one more attack a
-  day), and a grove only elves can build.
+  day), and a grove only elves can build. Houses and farms take up land; temples and barracks take turns to build,
+  four buildings at most at once; buildings may be pulled down for part of their cost.
 - **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage (dwarves pay
-  half).
+  half), better as their skill grows; hire them from the people not yet working.
 - **Army:** soldiers and archers to fight, spies for covert work, up to 20 mages for spells.
 - **Turns:** farm or tax turns that boost one kind of income, exploring for land, a feast that costs grain and silver
   and lifts good cheer, and timed expeditions. Hills may be given up.
@@ -43,7 +44,7 @@ be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
 halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
-RealmForge 0.3: it adds net worth, two ranking columns and an appraisal. Its numbers keep a test round short and lively; they are not balanced for a real game.
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, and pulling buildings down. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

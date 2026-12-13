@@ -121,10 +121,11 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep`, `release` (true: may be given up for nothing), `settle` (false: unsettled land can't be given this type, as for waste), `mix` (a shares setting that splits what it produces) |
 | `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy |
-| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers`, `per_building` (true: the modifiers count once for each one owned, `1.05` x 3 = `1.15`) |
+| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers`, `per_building` (true: the modifiers count once for each one owned, `1.05` x 3 = `1.15`), `build_turns` (turns it is under way before it counts; 0, built at once), `acres` (free land it stands on), `land` (the land type those acres must be; any land without it) and `refund` (the share of its cost a demolish pays back; `construction.refund` without it) |
+| `construction` | Optional: `slots` (how many buildings may be under way at once; no limit without it) and `refund` (the share of cost a demolish pays back; 0) |
 | `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it), `buyable` (false: never trained), `max` (the most an empire may own), and in battle `loss_weight` (1; 0 for a unit lost only to foes whose `hits` name it), `hits` (units it can hurt whatever their `loss_weight`), `escort` (`unit` and `per`: one escort for every `per` of this unit, or the rest stay out of the battle) and `first_strike` (rounds it fights before the battle, with nobody striking back) |
 | `military` | Optional: `buy` (true; false: no unit is trained, units come only from production) |
-| `jobs` | Workers: `produces`, `wage` and `mix` |
+| `jobs` | Workers, hired from the people not working yet: `produces`, `wage`, `mix`, `start` (workers a new empire has) and `skill` (optional: `start`, the skill a new hire has; `max`; `first_start`, the starting workers' skill; and `rise`, how much it grows each day, up to `max`). A job with skill makes its output times the workers' average skill / `max` |
 | `empire_settings` | Optional settings each player sets for the empire, like the tax rate, on the empire page or with the API action `set_setting`. Each has a `kind`: `shares` (`targets`, resources or units; `rest`, what gets the share left over; `start`, target => percent: whole percents adding up to at most 100), `rate` (`min`, `max`, `start`) or `choice` (`options`, option => `modifiers` that apply once it is chosen; chosen once, for good). A land type, building or job with `mix` naming a shares setting makes each target's `produces` amount times its share |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`) |
@@ -225,6 +226,12 @@ it leaves alone. A queued action is paid for when it is ordered and performed wh
 **Net worth and ranking columns.** `networth($state)` and `rankingColumns($state)` are worked out with
 `score($state)` each time an empire is saved; a class overrides them for worth that the weights can't express (land
 worth more near the capital, say) or columns of its own, such as a rank title's number.
+
+**Workers and buildings.** Workers never outnumber the people: when the population falls, each job loses workers in
+proportion. Buildings with `acres` never stand on more land than the empire has: when land is lost, buildings go from
+the last one in the list back, those on any land before those on a land type. An attack that `takes` land takes only
+free acres. `onHire($state, $job, $count)` gives a new hire's skill (`skill.start`); a class overrides it for, say,
+a building that trains recruits. Queued buildings count toward `max`, `requires` and `excludes` while under way.
 
 **Once a day and once a night.** `daily(World $world, array $empires, Random $random)` runs once a day with every
 empire's state and score. It returns news items; one that names an empire may also carry `resources` to add (or take,

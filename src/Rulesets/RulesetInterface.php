@@ -47,14 +47,24 @@ interface RulesetInterface
     /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
     public function landTypes(): array;
 
-    /** @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers */
+    /**
+     * @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers, build_turns,
+     *     acres, land, refund
+     */
     public function buildings(): array;
 
     /** @return array<string,array<string,mixed>> unit key => cost, upkeep, food, attack, defence, role, races */
     public function units(): array;
 
-    /** @return array<string,array<string,mixed>> job key => produces, wage (empty when the ruleset has no workers) */
+    /** @return array<string,array<string,mixed>> job key => produces, wage, start, skill (empty without workers) */
     public function jobs(): array;
+
+    /**
+     * The building queue's settings: how many buildings may be under way at once (null: no limit) and the share of a
+     * building's cost a demolish pays back when the building has no `refund` of its own.
+     * @return array{slots:?int, refund:float}
+     */
+    public function construction(): array;
 
     /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
     public function races(): array;
@@ -297,6 +307,12 @@ interface RulesetInterface
 
     /** True when the empire's race may train the unit. */
     public function mayTrain(EmpireState $state, string $unit): bool;
+
+    /**
+     * The skill $count new workers in a job with `skill` start at; their hire pulls the job's average toward it. A
+     * ruleset can raise it, say for an empire with a building that trains recruits.
+     */
+    public function onHire(EmpireState $state, string $job, int $count): float;
 
     /** True when the empire may cast the op now, beyond its group and tier (ConfigRuleset: always). */
     public function mayCast(EmpireState $state, string $op): bool;

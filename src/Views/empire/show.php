@@ -4,7 +4,7 @@
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
  * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
- * @var ?array $market
+ * @var ?array $market @var ?array{total:int, types:array<string,int>} $freeLand acres no building uses (rulesets with acres)
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
  * @var list<string> $night what the nightly runs did since the last visit
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
@@ -211,16 +211,27 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <?php endif; ?>
 </section>
 
-<?php if ($rules->buildings() !== []): ?>
+<?php if ($rules->buildings() !== []): $queued = $s->queued(); $refund = $rules->construction()['refund']; ?>
 <section class="card">
     <h2>Buildings</h2>
+    <?php if ($freeLand !== null): ?>
+        <p>Free land: <?= e($lang->number($freeLand['total'])) ?> of <?= e($lang->number($s->totalLand())) ?> acres<?php
+            // per land type only for the types a building stands on
+            $typed = array_intersect_key($freeLand['types'], array_flip(array_column($rules->buildings(), 'land')));
+            ?><?= $typed === [] ? '' : ' (' . e(implode(', ', array_map(static fn(string $t, int $n): string => $lang->number($n) . ' ' . $lang->name($t, 'land_type'), array_keys($typed), $typed))) . ')' ?>.</p>
+    <?php endif; ?>
     <table>
-        <thead><tr><th>Building</th><th class="num">Owned</th><th>Cost each</th><th></th></tr></thead>
+        <thead><tr><th>Building</th><th class="num">Owned</th><?= $queued === [] ? '' : '<th class="num">Under way</th>' ?><th>Cost each</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($rules->buildings() as $k => $def): ?>
             <tr>
-                <td><?= e($lang->name($k, 'building')) ?></td>
+                <td><?= e($lang->name($k, 'building')) ?><?php
+                    $notes = [];
+                    if (($def['build_turns'] ?? 0) > 0) { $notes[] = $def['build_turns'] . ' turn' . ($def['build_turns'] === 1 ? '' : 's'); }
+                    if (($def['acres'] ?? 0) > 0) { $notes[] = $lang->number($def['acres']) . ' acre' . ($def['acres'] === 1 ? '' : 's') . (isset($def['land']) ? ' of ' . $lang->name($def['land'], 'land_type') : ''); }
+                    ?><?= $notes === [] ? '' : ' <span class="muted">(' . e(implode(', ', $notes)) . ')</span>' ?></td>
                 <td class="num"><?= e($lang->number($s->buildings[$k] ?? 0)) ?></td>
+                <?php if ($queued !== []): ?><td class="num"><?= e($lang->number($queued[$k] ?? 0)) ?></td><?php endif; ?>
                 <td><?= e($cost($def['cost'])) ?></td>
                 <td>
                     <?php if ($buildable[$k] === null): ?>
@@ -232,6 +243,79 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                         </form>
                     <?php else: ?>
                         <span class="muted"><?= e($lang->t('reason.' . $buildable[$k])) ?></span>
+                    <?php endif; ?>
+                    <?php if (($s->buildings[$k] ?? 0) > 0): $back = (float)($def['refund'] ?? $refund); ?>
+                        <form method="post" action="/empire/act/demolish" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="building" value="<?= e($k) ?>">
+                            <input name="count" type="number" min="1" max="<?= e($s->buildings[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?> to pull down">
+                            <button type="submit" class="small secondary">Pull down<?= $back > 0 ? ' (' . e($lang->number(round($back * 100))) . '% back)' : '' ?></button>
+                        </form>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($s->queue !== []): $slots = $rules->construction()['slots']; ?>
+        <h3>Under way<?= $slots !== null ? ' (' . e($lang->number(array_sum($queued))) . ' of ' . e($lang->number($slots)) . ' at once)' : '' ?></h3>
+        <table>
+            <thead><tr><th>Building</th><th class="num">Count</th><th class="num">Turns left</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($s->queue as $q): ?>
+                <tr>
+                    <td><?= e($lang->name($q['building'], 'building')) ?></td>
+                    <td class="num"><?= e($lang->number($q['count'])) ?></td>
+                    <td class="num"><?= e($lang->number(round($q['left'], 2))) ?></td>
+                    <td>
+                        <form method="post" action="/empire/act/cancel_build" class="inline">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="queue" value="<?= e($q['id']) ?>">
+                            <button type="submit" class="small secondary">Cancel (<?= e($cost($q['cost'])) ?> back)</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($rules->jobs() !== []): $idle = max(0, $s->population - $s->totalWorkers()); $people = $rules->population() !== []; ?>
+<section class="card">
+    <h2>Workers</h2>
+    <?php if ($people): ?><p><?= e($lang->number($idle)) ?> of your <?= e($lang->number($s->population)) ?> people are free to work.</p><?php endif; ?>
+    <table>
+        <thead><tr><th>Job</th><th class="num">Workers</th><th class="num">Skill</th><th>Makes each</th><th>Wage each</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($rules->jobs() as $k => $def): $skill = $def['skill'] ?? null; ?>
+            <tr>
+                <td><?= e($lang->name($k, 'job')) ?></td>
+                <td class="num"><?= e($lang->number($s->workers[$k] ?? 0)) ?></td>
+                <td class="num"><?= $skill === null ? '' : e($lang->number(round($s->skills[$k] ?? $skill['start'], 1))) . ' of ' . e($lang->number($skill['max'])) ?></td>
+                <td><?= e(implode(', ', array_map(static fn(string $t, int|float $n): string => $lang->number($n) . ' ' . $lang->name($t, $kind($t)), array_keys($def['produces'] ?? []), $def['produces'] ?? []))) ?></td>
+                <td><?= e($cost($def['wage'] ?? [])) ?></td>
+                <td>
+                    <?php if ($people): ?>
+                    <form method="post" action="/empire/act/hire" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="job" value="<?= e($k) ?>">
+                        <input name="count" type="number" min="1" max="<?= e(max(1, $idle)) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to hire">
+                        <button type="submit" class="small"<?= $idle < 1 ? ' disabled' : '' ?>>Hire</button>
+                    </form>
+                    <?php endif; ?>
+                    <?php if (($s->workers[$k] ?? 0) > 0): ?>
+                    <form method="post" action="/empire/act/fire" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="job" value="<?= e($k) ?>">
+                        <input name="count" type="number" min="1" max="<?= e($s->workers[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to let go">
+                        <button type="submit" class="small secondary">Let go</button>
+                    </form>
                     <?php endif; ?>
                 </td>
             </tr>

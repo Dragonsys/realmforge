@@ -152,7 +152,14 @@ final class RulesetSchema
             $this->amounts($b['upkeep'] ?? [], "$p.upkeep", $resKeys);
             $this->bool($b, 'per_building', $p);
             $this->mix($b, $p, $settings);
+            $this->int($b, 'build_turns', $p, 0, false);
+            $this->int($b, 'acres', $p, 0, false);
+            $this->number($b, 'refund', $p, 0, 1, false);
+            if (array_key_exists('land', $b) && !in_array($b['land'], $landKeys, true)) {
+                $this->error("$p.land", 'must be one of the land types');
+            }
         }
+        $this->checkConstruction($c['construction'] ?? null);
 
         foreach ($units as $k => $u) {
             $p = "units.$k";
@@ -186,6 +193,10 @@ final class RulesetSchema
             $this->amounts($j['produces'] ?? null, "jobs.$k.produces", $producible);
             $this->amounts($j['wage'] ?? [], "jobs.$k.wage", $resKeys);
             $this->mix($j, "jobs.$k", $settings);
+            $this->int($j, 'start', "jobs.$k", 0, false);
+            if (array_key_exists('skill', $j)) {
+                $this->checkSkill($j['skill'], "jobs.$k.skill");
+            }
         }
 
         foreach ($races as $k => $r) {
@@ -1047,6 +1058,48 @@ final class RulesetSchema
         $this->amounts($s['resources'] ?? [], 'score.resources', $resKeys);
         $this->amounts($s['units'] ?? [], 'score.units', $unitKeys);
         $this->amounts($s['buildings'] ?? [], 'score.buildings', $buildingKeys);
+    }
+
+    /** A job's skill: start, max (above 0), first_start and rise, with start and first_start no more than max. */
+    private function checkSkill(mixed $s, string $p): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        $this->number($s, 'start', $p, 0);
+        $this->number($s, 'max', $p, 0.0001);
+        $this->number($s, 'first_start', $p, 0, null, false);
+        $this->number($s, 'rise', $p, 0, null, false);
+        $max = $s['max'] ?? null;
+        foreach (['start', 'first_start'] as $k) {
+            if ((is_int($max) || is_float($max)) && (is_int($s[$k] ?? null) || is_float($s[$k] ?? null)) && $s[$k] > $max) {
+                $this->error("$p.$k", 'must be no more than max');
+            }
+        }
+        foreach (array_keys($s) as $k) {
+            if (!in_array($k, ['start', 'max', 'first_start', 'rise'], true)) {
+                $this->error("$p.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    private function checkConstruction(mixed $c): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c)) {
+            $this->error('construction', 'must be a list of settings');
+            return;
+        }
+        $this->int($c, 'slots', 'construction', 1, false);
+        $this->number($c, 'refund', 'construction', 0, 1, false);
+        foreach (array_keys($c) as $k) {
+            if (!in_array($k, ['slots', 'refund'], true)) {
+                $this->error("construction.$k", 'is not a known setting');
+            }
+        }
     }
 
     private function checkNetworth(mixed $n, array $landKeys, array $resKeys, array $unitKeys, array $buildingKeys, array $jobKeys): void

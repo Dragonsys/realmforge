@@ -31,7 +31,9 @@ final class EmpireApi
             'networth' => $empire->networth, 'ranking_columns' => $empire->columns, 'turns' => $empire->turns,
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
-            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
+            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'skills' => $s->skills,
+            'construction' => $s->queue, 'free_land' => Limits::usesAcres($g->ruleset) ? Limits::free($g->ruleset, $s) : null,
+            'idle' => max(0, $s->population - $s->totalWorkers()), 'meters' => $s->meters,
             'op_groups' => $s->opGroups, 'op_tier' => $s->opTier,
             'settings' => array_combine(array_keys($g->ruleset->empireSettings()), array_map(
                 static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
@@ -70,6 +72,14 @@ final class EmpireApi
             }],
             'build' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->build($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'cancel_build' => ['params' => ['queue'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->cancelBuild($e($u)->id, self::int($p, 'queue')))],
+            'demolish' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->demolish($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'hire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->hire($e($u)->id, self::text($p, 'job'), self::int($p, 'count')))],
+            'fire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->fire($e($u)->id, self::text($p, 'job'), self::int($p, 'count')))],
             'train' => ['params' => ['unit', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->military->train($e($u)->id, self::text($p, 'unit'), self::int($p, 'count')))],
             'release' => ['params' => ['unit', 'count'], 'run' => static fn(int $u, array $p): array =>

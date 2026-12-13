@@ -236,6 +236,11 @@ includes net worth; and past rounds' final standings keep each empire's net wort
 - **Demolishing.** `EmpireService::demolish()`, a button on the empire page and the API action `demolish`, refunding
   `buildings.<key>.refund` (or `construction.refund`, default 0) of the cost and freeing the acres.
 
+Done in [#91](https://github.com/Dragonsys/realmforge/issues/91). Besides the plan: `jobs.<key>.start` gives a new
+empire its workers; skill rises in the daily run; queued buildings count toward `max`, `requires` and `excludes`;
+when land is lost, buildings on it go too; and an attack that takes land takes only free acres, in all and per land
+type.
+
 ### Part 3: upkeep debt, round pools, shared tax and bank pieces (items 21, 9)
 
 - **The shared-feature frame** (first, [#93](https://github.com/Dragonsys/realmforge/issues/93)). `src/Shared` with the
