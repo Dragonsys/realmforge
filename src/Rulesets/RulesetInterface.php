@@ -66,6 +66,12 @@ interface RulesetInterface
      */
     public function construction(): array;
 
+    /**
+     * The ruleset's config section for a shared feature (docs/REALMFORGE_PLAN.md#shared-features), such as `pools`,
+     * or null when the ruleset does not switch that feature on.
+     */
+    public function feature(string $key): mixed;
+
     /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
     public function races(): array;
 

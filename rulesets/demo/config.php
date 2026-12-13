@@ -244,7 +244,9 @@ return [
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
     'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
-    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100]],
+    // The temple fund (a shared round pool) starts at 500 silver, takes a tenth of upkeep and half of alms, and pays the daily prize
+    'pools' => ['temple_fund' => ['resource' => 'gold', 'start' => 500, 'collects' => ['upkeep' => 0.1, 'actions' => 0.5]]],
+    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100], 'pool' => 'temple_fund'],
 
     'score' => [
         'land' => 10,

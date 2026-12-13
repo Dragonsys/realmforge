@@ -119,6 +119,11 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['jobs'] ?? [];
     }
 
+    public function feature(string $key): mixed
+    {
+        return $this->config[$key] ?? null;
+    }
+
     public function construction(): array
     {
         $c = $this->config['construction'] ?? [];
@@ -867,17 +872,29 @@ class ConfigRuleset implements RulesetInterface
                 continue;
             }
             $have = $resources[$res] ?? 0;
-            if ($have >= $due) {
-                $resources[$res] = $have - $due;
-                $r->add('upkeep', ['resource' => $res, 'amount' => $due]);
-            } else {
-                $resources[$res] = 0;
+            $paid = min($have, $due);
+            $resources[$res] = $have - $paid;
+            $r->add('upkeep', ['resource' => $res, 'amount' => $paid]);
+            if ($paid < $due) {
                 $flags['unpaid'] = true;
-                $r->add('upkeep', ['resource' => $res, 'amount' => $have]);
-                $r->add('unpaid', ['resource' => $res, 'short' => $due - $have]);
+                $r->add('unpaid', ['resource' => $res, 'short' => $due - $paid]);
             }
+            $this->collect($r, 'upkeep', $res, $paid);
         }
         return $s->with(['resources' => $resources]);
+    }
+
+    /**
+     * Pay the share of $paid that round pools collect from a source (`upkeep`) into each pool holding that resource.
+     */
+    protected function collect(TickReport $r, string $source, string $resource, int $paid): void
+    {
+        foreach ($this->feature('pools') ?? [] as $pool => $p) {
+            $n = (int)floor($paid * ($p['collects'][$source] ?? 0) + 1e-9);
+            if ($p['resource'] === $resource && $n > 0) {
+                $r->pool((string)$pool, $n);
+            }
+        }
     }
 
     /** @param array{hungry:bool,unpaid:bool} $flags */
@@ -1093,8 +1110,16 @@ class ConfigRuleset implements RulesetInterface
         uksort($scores, static fn(int $a, int $b): int => [$scores[$b], $a] <=> [$scores[$a], $b]);
         $out = [];
         foreach (array_slice(array_keys($scores), 0, (int)($prize['top'] ?? 1)) as $i => $empire) {
+            $resources = array_map('intval', $prize['resources']);
+            $pools = [];
+            if (isset($prize['pool'])) {
+                // the pool's resource is paid out of the pool, as far as it holds
+                $res = $this->feature('pools')[$prize['pool']]['resource'];
+                $pools[(string)$prize['pool']] = -($resources[$res] ?? 0);
+                unset($resources[$res]);
+            }
             $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
-                'resources' => array_map('intval', $prize['resources'])];
+                'resources' => $resources, 'pools' => array_filter($pools)];
         }
         return $out;
     }

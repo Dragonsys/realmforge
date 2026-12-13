@@ -43,6 +43,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `buildings.<key>.refund` or `construction.refund` of the cost.
   - A ruleset hook `construction()`; an engine class `Limits` for free land and fitting workers and buildings.
   - Migration `empire/0012_workers_queue.sql`: `empire_workers.skill` and `empires.construction`.
+- The shared-feature frame and round pools, 0.3.0 part 3 batch 1 ([#96](https://github.com/Dragonsys/realmforge/issues/96)):
+  - `src/Shared`: the `Feature` interface, the contracts `Owner`, `Purse` and `Wallet`, and `Features`, which reads
+    `config/features.php` (feature => class and allowed families), refuses a ruleset section for a feature its family
+    may not use, and refuses to start a family without the adapters a switched-on feature needs.
+  - The empire family's adapter `Engine\Adapters\EmpirePurse`, and a ruleset hook `feature()` for a feature's section.
+  - The Migrator applies `database/migrations/shared/` after `core/`, for every family.
+  - Round pools, the first shared feature: a `pools` section of named stores per round (`resource`, `start`,
+    `collects` shares of `upkeep` and `actions`), `PoolsService`, and `TickReport::pool()` and `ActionResult::pool()`
+    to pay in or out in the same transaction. `daily_prize.pool` pays the prize's resource out of a pool. Pools show
+    on the empire page, in `GET /api/v1/me` (`pools`) and in `World`, and go with the round.
+  - Migration `shared/0001_pools.sql`: table `round_pools`.
 
 ### Changed
 
@@ -50,7 +61,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
   farms that take land, temples and muster halls that take turns, and pulling buildings down
-  ([#91](https://github.com/Dragonsys/realmforge/issues/91)).
+  ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize
+  ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

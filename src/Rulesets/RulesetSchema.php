@@ -6,6 +6,7 @@ namespace RealmForge\Rulesets;
 
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\EmpireFamily;
+use RealmForge\Shared\Features;
 
 /**
  * The shape of a ruleset's config (rulesets/<key>/config.php), and the checks that catch a bad file before a game runs on it.
@@ -322,7 +323,12 @@ final class RulesetSchema
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
         $this->checkHonours($c['honours'] ?? null, $resKeys, $unitKeys, $buildingKeys);
-        $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys);
+        // shared features (docs/REALMFORGE_PLAN.md#shared-features): each checks its own section
+        foreach (Features::check(EmpireFamily::KEY, $c, array_map('strval', $resKeys)) as $problem) {
+            [$path, $message] = explode(' ', $problem, 2) + [1 => ''];
+            $this->error($path, $message);
+        }
+        $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
 
         if (array_key_exists('unrest', $c)) {
             $this->checkUnrest($c['unrest'], $meterKeys);
@@ -615,7 +621,8 @@ final class RulesetSchema
      * The daily prize (optional): the top empires by score each get the resources.
      * @param list<string> $resKeys
      */
-    private function checkDailyPrize(mixed $p, array $resKeys): void
+    /** @param array<string,mixed> $pools the ruleset's round pools */
+    private function checkDailyPrize(mixed $p, array $resKeys, array $pools = []): void
     {
         if ($p === null) {
             return;
@@ -626,6 +633,9 @@ final class RulesetSchema
         }
         $this->int($p, 'top', 'daily_prize', 1, false, 100);
         $this->amounts($p['resources'] ?? null, 'daily_prize.resources', $resKeys);
+        if (array_key_exists('pool', $p) && !isset($pools[$p['pool']])) {
+            $this->error('daily_prize.pool', 'must be one of the round pools');
+        }
     }
 
     /** Player listings and trade deals (optional): fee, listing_hours, max_listings, deal_hours, max_deals. */

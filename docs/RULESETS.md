@@ -140,7 +140,8 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` and `covert` (shares from 0 to 1), `aid` |
 | `market` | Optional world market: resource key => `price`, `stock`, `max_stock`, and optionally `refill_per_day` (0), `scarcity` (1), `holdings` (0) and `sell_share` (0.8; 0 for buying only). Not the money resource |
 | `honours` | Optional Hall of Fame honours: key => `land`, `population`, `military`, `resource.<key>`, `unit.<key>` or `building.<key>`; the empire with the most wins |
-| `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day |
+| `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day; with `pool`, the prize's amount of that pool's resource is paid out of the pool, as far as it holds |
+| `pools` | Optional round pools (a [shared feature](REALMFORGE_PLAN.md#shared-features)): key => `resource` (the one it holds), `start` (its amount when the round begins; 0) and `collects` (shares from 0 to 1 of the empires' `upkeep` and ruleset `actions` costs in that resource, paid in by themselves). Named by lang `pool.<key>`; shown on the empire page and the API. Own rules pay in or out with `TickReport::pool()` and `ActionResult::pool()`, and daily items with `pools` |
 | `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none) |

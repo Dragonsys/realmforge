@@ -13,6 +13,7 @@ use RealmForge\Core\Random;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Shared\Pools\PoolsService;
 
 /**
  * Turns and ticks for two of the turn models (docs/REALMFORGE_PLAN.md#turn-models):
@@ -50,6 +51,37 @@ final class TurnService
         public readonly Random $random = new SystemRandom(),
         private ?WorldService $world = null,
     ) {}
+
+    /** The round pools, when the ruleset has them (set by Game). */
+    public ?PoolsService $pools = null;
+
+    /** Keep a tick's or the nightly run's new state, and settle its pool payments. */
+    public function apply(Empire $e, TickReport $report): void
+    {
+        $e->state = $report->state;
+        $this->settlePools($e, $report->pools());
+    }
+
+    /**
+     * Inside the empire's change: pay into each pool (above 0) or out of it to the empire (below 0, up to what the
+     * pool holds), into the empire's resource of the pool's kind. The empire is locked already, then the pool.
+     * @param array<string,int> $moves
+     */
+    public function settlePools(Empire $e, array $moves): void
+    {
+        if ($moves === []) {
+            return;
+        }
+        $pools = $this->pools ?? throw new \LogicException('This ruleset has no round pools');
+        foreach ($moves as $pool => $n) {
+            if ($n > 0) {
+                $pools->add($e->roundId, $pool, $n);
+            } elseif ($n < 0) {
+                $paid = $pools->take($e->roundId, $pool, -$n);
+                $e->state = Costs::receive($e->state, [$pools->resource($pool) => $paid]);
+            }
+        }
+    }
 
     /** The context for one tick of this empire, with the engine's dice and its round's numbers. */
     public function context(?string $action, float $scale, Empire $e, int $now): TickContext
@@ -199,7 +231,7 @@ final class TurnService
             for ($i = 0; $i < $times; $i++) {
                 $this->payAction($e, $action);
                 $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
-                $e->state = $report->state;
+                $this->apply($e, $report);
                 $this->actionEffects($e, $action, $now);
                 $e->turns -= $cost;
                 $e->turnsUsed += $cost;
@@ -238,7 +270,7 @@ final class TurnService
             $events = [];
             for ($i = 0; $i < $cost; $i++) {
                 $report = $this->ruleset->tick($e->state, $this->context(null, 1.0, $e, $now));
-                $e->state = $report->state;
+                $this->apply($e, $report);
                 array_push($events, ...$report->events());
             }
             $this->postNewsworthy($e, $events);
@@ -283,7 +315,7 @@ final class TurnService
                     for ($i = 0; $i < $ticks; $i++) {
                         $e->tickedAt = (int)$e->tickedAt + $seconds;
                         $report = $this->ruleset->tick($e->state, $this->context(null, $scale, $e, (int)$e->tickedAt));
-                        $e->state = $report->state;
+                        $this->apply($e, $report);
                         array_push($events, ...$report->events());
                     }
                     $this->postNewsworthy($e, $events);

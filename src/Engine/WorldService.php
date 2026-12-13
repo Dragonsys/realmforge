@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\Database;
+use RealmForge\Shared\Pools\PoolsService;
 
 /**
  * Works out a round's World: a few summing queries, kept for the rest of the request (or the scheduler run), so a
@@ -14,6 +15,9 @@ final class WorldService
 {
     /** @var array<int,World> round id => snapshot */
     private array $cache = [];
+
+    /** The round pools, when the ruleset has them (set by Game). */
+    public ?PoolsService $pools = null;
 
     public function __construct(private Database $db) {}
 
@@ -55,6 +59,7 @@ final class WorldService
             population: (int)($row['people'] ?? 0),
             totalScore: (int)($row['score'] ?? 0),
             totalNetworth: (int)($row['networth'] ?? 0),
+            pools: $this->pools?->amounts($roundId) ?? [],
         );
     }
 }

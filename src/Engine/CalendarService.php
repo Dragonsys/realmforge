@@ -259,7 +259,7 @@ final class CalendarService
                 $auto += $plan === null ? 1 : 0;
                 $this->turns->payAction($e, $action);
                 $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
-                $e->state = $report->state;
+                $this->turns->apply($e, $report);
                 $this->turns->actionEffects($e, $action, $end);
                 array_push($events, ...$report->events());
             }

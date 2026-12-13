@@ -39,6 +39,7 @@ final class EmpireApi
                 static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
             'unsettled_land' => $s->unsettled,
         ];
+        $out['pools'] = $g->pools?->amounts($empire->roundId);
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
         $out['deals'] = $g->trade->deals($empire->id);

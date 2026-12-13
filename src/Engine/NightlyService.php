@@ -103,7 +103,7 @@ final class NightlyService
         $base = $this->turns->context(null, 1.0, $e, $now);
         $context = new TickContext(null, 1.0, $base->protected, $now, $base->random, $base->world, true);
         $report = $this->ruleset->nightly($e->state, $context);
-        $e->state = $report->state;
+        $this->turns->apply($e, $report);
         $e->nightlyAt = $now;
         $this->db->execute('DELETE FROM empire_reports WHERE empire_id = :e AND seen = 1', ['e' => $e->id]);
         if ($report->events() !== []) {

@@ -5,6 +5,7 @@
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
  * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
  * @var ?array $market @var ?array{total:int, types:array<string,int>} $freeLand acres no building uses (rulesets with acres)
+ * @var ?array<string,int> $pools the round pools' amounts (rulesets with pools) @var array<string,array> $poolDefs
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
  * @var list<string> $night what the nightly runs did since the last visit
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
@@ -133,6 +134,19 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         </tbody>
     </table>
 </section>
+<?php if ($pools !== null): ?>
+<section class="card">
+    <h2>Round pools</h2>
+    <table>
+        <tbody>
+        <?php foreach ($pools as $k => $n): ?>
+            <tr><th><?= e($lang->name($k, 'pool')) ?></th>
+                <td class="num"><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+<?php endif; ?>
 </div>
 
 <?php if ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::ContinuousWithActions): ?>
