@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine\Adapters;
 
+use RealmForge\Core\Database;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireService;
 use RealmForge\Rulesets\RulesetInterface;
@@ -19,7 +20,7 @@ final class EmpirePurse implements Purse
 {
     public const KIND = 'empire';
 
-    public function __construct(private EmpireService $empires, private RulesetInterface $ruleset) {}
+    public function __construct(private EmpireService $empires, private RulesetInterface $ruleset, private Database $db) {}
 
     public static function owner(Empire $e): Owner
     {
@@ -38,6 +39,16 @@ final class EmpirePurse implements Purse
             $e->state = $e->state->with(['resources' => $wallet->amounts()]);
         });
         return $out;
+    }
+
+    public function owners(int $roundId, string $resource): array
+    {
+        return array_map(static fn(array $r): Owner => new Owner(self::KIND, (int)$r['empire_id'], $roundId, (string)$r['name']),
+            $this->db->fetchAll(
+                'SELECT e.empire_id, e.name FROM empires e JOIN empire_resources r ON r.empire_id = e.empire_id
+                 WHERE e.round_id = :round AND r.item_key = :k AND r.amount > 0 ORDER BY e.empire_id',
+                ['round' => $roundId, 'k' => $resource]
+            ));
     }
 
     public function resources(): array

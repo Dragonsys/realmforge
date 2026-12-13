@@ -85,7 +85,7 @@ final class Features
                 $errors[] = "$key is a shared feature the $family family may not use";
                 continue;
             }
-            array_push($errors, ...$allowed[$key]->check($config[$key], $resources));
+            array_push($errors, ...$allowed[$key]->check($config[$key], $resources, $config));
         }
         return $errors;
     }

@@ -569,7 +569,8 @@ final class OpService
                     $c->state = $c->state->with(['population' => $c->state->population + array_sum($taken)]);
                     return ['stolen' => $taken, 'what' => 'workers'];
                 }
-                $n = (int)floor($t->state->resource($what) * $share);
+                $safe = ($this->ruleset->resources()[$what]['safe'] ?? false) === true;
+                $n = $safe ? 0 : (int)floor($t->state->resource($what) * $share);
                 $t->state = $t->state->with(['resources' => [$what => $t->state->resource($what) - $n] + $t->state->resources]);
                 $c->state = $c->state->with(['resources' => [$what => $c->state->resource($what) + $n] + $c->state->resources]);
                 return ['stolen' => [$what => $n], 'what' => 'resources'];

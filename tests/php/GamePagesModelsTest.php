@@ -127,4 +127,32 @@ final class GamePagesModelsTest extends DbTestCase
         $this->assertContains('action="/empire/act/attack"', $this->pages()->war());
         $this->assertSame('', $this->pages()->plans(), 'no day plans page: it sends the player back');
     }
+
+    public function testTheBankHasItsOwnPage(): void
+    {
+        $this->play([]);
+        $this->assertNotContains('/empire/bank', $this->empirePage(), 'no bank, no tab');
+        $this->assertSame('', $this->pages()->bank(), 'no bank page: it sends the player back');
+
+        $this->db()->execute('DELETE FROM rounds');
+        $this->db()->execute('DELETE FROM users');
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['resources' => $c['resources'] + ['deposits' => ['start' => 0, 'safe' => true]],
+            'bank' => ['accounts' => ['savings' => ['from' => 'gold', 'to' => 'deposits']],
+                'interest' => ['deposits' => ['rate' => 0.01, 'every' => 24]],
+                'holdings' => ['bond' => ['resource' => 'gold', 'term' => 2, 'rate' => 0.1]]]]);
+        $empire = $this->empirePage();
+        $this->assertContains('href="/empire/bank"', $empire, 'the bank has a tab');
+        $this->assertNotContains('action="/empire/act/deposit"', $empire, 'and is not on the empire page');
+        $bank = $this->pages()->bank();
+        $this->assertContains('<h1>Bank</h1>', $bank);
+        $this->assertContains('action="/empire/act/deposit"', $bank);
+        $this->assertContains('action="/empire/act/invest"', $bank);
+        $this->assertContains('value="/empire/bank"', $bank, 'forms come back to the bank');
+        $this->assertContains('You hold nothing yet', $bank);
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/bank', 'holding' => 'bond', 'amount' => '10'];
+        $this->pages()->act('invest');
+        $bank = $this->pages()->bank();
+        $this->assertContains('Cash in early (no interest)', $bank);
+    }
 }

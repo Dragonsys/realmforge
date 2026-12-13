@@ -634,6 +634,9 @@ class ConfigRuleset implements RulesetInterface
         // acres under buildings can't be taken: each land type gives at most its free acres, and all at most the free total
         $free = $takes === 'land' && Limits::usesAcres($this) ? Limits::free($this, $defender) : null;
         foreach ($from as $key => $amount) {
+            if ($takes === 'resources' && ($this->resources()[$key]['safe'] ?? false) === true) {
+                continue; // a resource marked safe can't be taken
+            }
             $n = (int)floor($amount * $share);
             if ($free !== null) {
                 $n = min($n, $free['types'][$key] ?? 0, $free['total']);

@@ -10,4 +10,5 @@ declare(strict_types=1);
  */
 return [
     'pools' => ['class' => \RealmForge\Shared\Pools\PoolsFeature::class, 'families' => ['empire']],
+    'bank' => ['class' => \RealmForge\Shared\Bank\BankFeature::class, 'families' => ['empire']],
 ];

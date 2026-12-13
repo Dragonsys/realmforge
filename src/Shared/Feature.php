@@ -22,7 +22,8 @@ interface Feature
     /**
      * Problems in the ruleset's section for this feature, each "<path> <message>" with the path starting at the key.
      * @param list<string> $resources the resource keys the family's Purse holds
+     * @param array<string,mixed> $config the whole ruleset config, for references to other sections (a pool)
      * @return list<string>
      */
-    public function check(mixed $section, array $resources): array;
+    public function check(mixed $section, array $resources, array $config = []): array;
 }

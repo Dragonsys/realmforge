@@ -222,7 +222,8 @@ it supports:
 
 - `Owner`: who holds something: an owner key (`empire:12`, `character:7`, `ship:3`), its round, its display name.
 - `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
-  own transaction with the owner's row locked (an action is still one transaction).
+  own transaction with the owner's row locked (an action is still one transaction), and listing a round's owners
+  holding a resource (for timed tasks such as interest).
 - More contracts as features need them, each as small as it can be: for example `Ranked` (an owner's numbers by
   category, for titles).
 
@@ -235,7 +236,7 @@ Adding a future family to a feature is one line here plus its adapters.
 
 **A feature's parts.** A feature class implements `Shared\Feature`: its key, the contracts it needs, its config
 schema check, and optionally pages, API actions, timed tasks, hook points and migrations
-(`database/migrations/shared/<feature>/`). Its tables key rows by owner key and round, since one table serves every
+(`database/migrations/shared/NNNN_<feature>.sql`). Its tables key rows by owner key and round, since one table serves every
 family; rows go when their round is deleted. Views live in `src/Views/shared/<feature>/`, and a family or ruleset may
 override them as it does other views. Wording lives in the engine's language files under the feature's own prefix.
 

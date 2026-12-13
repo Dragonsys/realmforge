@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\GameError;
+use RealmForge\Engine\Adapters\EmpirePurse;
 
 /**
  * The empire family's side of the JSON API (docs/API.md): what GET /api/v1/me shows, and every action a player can
@@ -41,6 +42,9 @@ final class EmpireApi
             'debt' => $s->debt, 'auto_pay_debt' => $s->autoPayDebt,
         ];
         $out['pools'] = $g->pools?->amounts($empire->roundId);
+        $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),
+            'rates' => array_map(static fn(string $k): float => $g->bank->holdingRate($empire->roundId, $k),
+                array_combine(array_keys($g->bank->holdingTypes()), array_keys($g->bank->holdingTypes())))];
         $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
             ?? $g->ruleset->sharedTax()['rate'];
         $out['alliance'] = $g->alliances->of($empire->id);
@@ -80,6 +84,14 @@ final class EmpireApi
                 $id($g->empires->cancelBuild($e($u)->id, self::int($p, 'queue')))],
             'demolish' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->demolish($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'deposit' => ['params' => ['account', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['received' => $g->bankOrFail()->deposit(EmpirePurse::owner($e($u)), self::text($p, 'account'), self::int($p, 'amount'))]],
+            'withdraw' => ['params' => ['account', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['received' => $g->bankOrFail()->withdraw(EmpirePurse::owner($e($u)), self::text($p, 'account'), self::int($p, 'amount'))]],
+            'invest' => ['params' => ['holding', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['holding_id' => $g->bankOrFail()->invest(EmpirePurse::owner($e($u)), self::text($p, 'holding'), self::int($p, 'amount'))]],
+            'cash_in' => ['params' => ['holding'], 'run' => static fn(int $u, array $p): array =>
+                $g->bankOrFail()->cashIn(EmpirePurse::owner($e($u)), self::int($p, 'holding'))],
             'pay_debt' => ['params' => ['resource', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->payDebt($e($u)->id, self::text($p, 'resource'), self::int($p, 'amount')))],
             'auto_pay' => ['params' => ['on'], 'run' => static fn(int $u, array $p): array =>

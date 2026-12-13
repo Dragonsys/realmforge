@@ -20,6 +20,9 @@ interface Purse
      */
     public function change(Owner $owner, callable $change): mixed;
 
+    /** @return list<Owner> the round's owners holding more than none of a resource (for timed tasks such as interest) */
+    public function owners(int $roundId, string $resource): array;
+
     /** @return list<string> the resource keys this family's owners hold */
     public function resources(): array;
 }

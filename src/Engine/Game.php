@@ -8,6 +8,7 @@ use RealmForge\Controllers\EmpirePagesController;
 use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
@@ -27,6 +28,8 @@ use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
 use RealmForge\Engine\Adapters\EmpirePurse;
+use RealmForge\Shared\Bank\BankFeature;
+use RealmForge\Shared\Bank\BankService;
 use RealmForge\Shared\Contracts\Purse;
 use RealmForge\Shared\Feature;
 use RealmForge\Shared\Features;
@@ -64,6 +67,9 @@ final class Game implements FamilyGame, RoundHooks
 
     /** The round pools, or null when the ruleset has none (shared feature `pools`). */
     public readonly ?PoolsService $pools;
+
+    /** The bank, or null when the ruleset has none (shared feature `bank`). */
+    public readonly ?BankService $bank;
 
     /** @var array<string,Feature> the shared features the ruleset switches on */
     public readonly array $features;
@@ -113,12 +119,20 @@ final class Game implements FamilyGame, RoundHooks
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
         // shared features: the family's adapters, checked against what each switched-on feature needs
-        $purse = new EmpirePurse($this->empires, $ruleset);
+        $purse = new EmpirePurse($this->empires, $ruleset, $db);
         $this->features = Features::start(EmpireFamily::KEY, $ruleset->feature(...), [Purse::class => $purse]);
         $this->pools = isset($this->features[PoolsFeature::KEY])
             ? new PoolsService($db, (array)$ruleset->feature(PoolsFeature::KEY), $purse) : null;
         $this->turns->pools = $this->pools;
         $this->world->pools = $this->pools;
+        $this->bank = isset($this->features[BankFeature::KEY])
+            ? new BankService($db, (array)$ruleset->feature(BankFeature::KEY), $purse, $clock, $this->pools) : null;
+    }
+
+    /** The bank, or a refusal when the ruleset has none. @throws GameError no_bank */
+    public function bankOrFail(): BankService
+    {
+        return $this->bank ?? throw new GameError('no_bank');
     }
 
     /** A new round: the land market's and the world market's opening stock. */
@@ -216,7 +230,7 @@ final class Game implements FamilyGame, RoundHooks
     /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax'] as $table) {
+        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
@@ -421,6 +435,12 @@ final class Game implements FamilyGame, RoundHooks
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
+        if ($this->bank !== null && $this->bank->interest() !== []) {
+            $scheduler->register('bank_interest', function (): string {
+                $round = $this->rounds->current();
+                return 'paid interest ' . ($round === null ? 0 : $this->bankOrFail()->payInterest((int)$round['round_id'])) . ' time(s)';
+            }, 60, true);
+        }
         if (array_filter($this->ruleset->rulesetActions(), static fn(array $a): bool => is_int($a['queue'])) !== []) {
             $scheduler->register('actions', fn(): string => 'performed ' . $this->actions->resolve() . ' queued action(s)', 1, true);
         }
@@ -453,6 +473,7 @@ final class Game implements FamilyGame, RoundHooks
         $router->get('/empire/plans', [$pages, 'plans']);
         $router->get('/empire/diplomacy', [$pages, 'diplomacy']);
         $router->get('/empire/market', [$pages, 'market']);
+        $router->get('/empire/bank', [$pages, 'bank']);
         $router->get('/messages', [$pages, 'messages']);
         $router->get('/messages/{id}', [$pages, 'message']);
         $router->post('/empire/act/{action}', [$pages, 'act']);

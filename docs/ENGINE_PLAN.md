@@ -244,13 +244,15 @@ type.
 ### Part 3: upkeep debt, round pools, shared tax and bank pieces (items 21, 9)
 
 Built in three batches under [#96](https://github.com/Dragonsys/realmforge/issues/96): the frame and round pools;
-upkeep debt and shared tax; the bank pieces. Batches 1 and 2 are done. Besides the plan, in batch 1: the contracts add a `Wallet` that a
+upkeep debt and shared tax; the bank pieces. All three are done. Besides the plan, in batch 1: the contracts add a `Wallet` that a
 `Purse::change()` hands the feature; pools have a `resource` and `collects` (shares of upkeep and action costs);
 `daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page, which
 does not exist yet. In batch 2: debt lives in `empire_debt` and auto-pay in `empires.debt_auto_pay`; interest is added
 by the daily run; a shared tax of upkeep is charged on top of the upkeep rather than diverted from it; the daily payout
 is paid by the daily run, with `weight` (`equal`, `land`, `population`) as the default of `sharedTaxShare()`; and
-the rate is kept per round in `round_shared_tax`.
+the rate is kept per round in `round_shared_tax`. In batch 3: `Purse` also lists a round's owners holding a resource,
+for the interest task; an account's `fee` is taken both ways; holdings keep the rate of the day they were bought; the
+first interest run in a round only starts its clock; and a safe resource also can't be named by an op that steals.
 
 - **The shared-feature frame** (first, [#93](https://github.com/Dragonsys/realmforge/issues/93)). `src/Shared` with the
   `Feature` interface and the contracts `Owner` and `Purse`; `config/features.php`; the empire family's adapters; the
