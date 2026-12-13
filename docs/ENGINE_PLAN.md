@@ -359,6 +359,12 @@ planned, so they cost nothing in WorldCalendar.
 
 ### Part 7: daily titles (item 23)
 
+In [#116](https://github.com/Dragonsys/realmforge/issues/116), in two batches: the titles and their daily run, then the
+Hall of Fame and rounds ranked by points. Batch 1 is done.
+Besides the plan: moving the modifiers takes a second contract, `Boons` (timed modifiers by source), next to `Ranked`;
+the categories include population; the run is the feature's own hourly task that hands out titles once a UTC day per
+round; a holder's modifiers last two days and are renewed each run, so they lapse if the runs stop.
+
 - **Shared.** Daily titles are a shared feature reading a `Ranked` contract (an owner's numbers by category), which
   the empire family's adapter fills from score, land, net worth and ranking columns.
 - **Titles.** A `daily_titles` section: each title has a category (score, land, net worth or a ranking column), a

@@ -22,6 +22,7 @@ use RealmForge\Shared\Pools\PoolsFeature;
 use RealmForge\Shared\Pools\PoolsService;
 
 require_once __DIR__ . '/CombatTest.php'; // FixedRandom
+require_once __DIR__ . '/TitlesTest.php'; // MemoryRanked, MemoryBoons
 
 /** A family that is not the empire one: owners and their amounts kept in memory, for the frame's tests. */
 final class MemoryPurse implements Purse
@@ -118,13 +119,14 @@ final class PoolsTest extends DbTestCase
 
     public function testFeaturesAreAllowedPerFamily(): void
     {
-        $this->assertSame(['pools', 'bank'], array_keys(Features::all()));
-        $this->assertSame(['pools', 'bank'], array_keys(Features::allowed('empire')));
+        $this->assertSame(['pools', 'bank', 'daily_titles'], array_keys(Features::all()));
+        $this->assertSame(['pools', 'bank', 'daily_titles'], array_keys(Features::allowed('empire')));
         $this->assertSame([], Features::allowed('saga'), 'saga is not listed for pools yet');
         $this->assertSame([], Features::start('empire', static fn(string $k): mixed => null, []),
             'a ruleset without the section leaves the feature off, and needs no adapters for it');
-        $on = Features::start('empire', static fn(string $k): mixed => [], [Purse::class => new MemoryPurse()]);
-        $this->assertSame(['pools', 'bank'], array_keys($on));
+        $on = Features::start('empire', static fn(string $k): mixed => [], [Purse::class => new MemoryPurse(),
+            \RealmForge\Shared\Contracts\Ranked::class => new MemoryRanked(), \RealmForge\Shared\Contracts\Boons::class => new MemoryBoons()]);
+        $this->assertSame(['pools', 'bank', 'daily_titles'], array_keys($on));
         $this->assertThrows(\LogicException::class, fn() => Features::start('empire', static fn(string $k): mixed => [], []),
             'a family without the adapters a feature needs is refused at start-up');
         $this->assertSame(['pools is a shared feature the saga family may not use'],

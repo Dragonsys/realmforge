@@ -27,14 +27,20 @@ use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Engine\Adapters\EmpireBoons;
 use RealmForge\Engine\Adapters\EmpirePurse;
+use RealmForge\Engine\Adapters\EmpireRanked;
 use RealmForge\Shared\Bank\BankFeature;
 use RealmForge\Shared\Bank\BankService;
+use RealmForge\Shared\Contracts\Boons;
 use RealmForge\Shared\Contracts\Purse;
+use RealmForge\Shared\Contracts\Ranked;
 use RealmForge\Shared\Feature;
 use RealmForge\Shared\Features;
 use RealmForge\Shared\Pools\PoolsFeature;
 use RealmForge\Shared\Pools\PoolsService;
+use RealmForge\Shared\Titles\TitlesFeature;
+use RealmForge\Shared\Titles\TitlesService;
 
 /**
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
@@ -71,6 +77,9 @@ final class Game implements FamilyGame, RoundHooks
 
     /** The bank, or null when the ruleset has none (shared feature `bank`). */
     public readonly ?BankService $bank;
+
+    /** The daily titles, or null when the ruleset has none (shared feature `daily_titles`). */
+    public readonly ?TitlesService $titles;
 
     /** @var array<string,Feature> the shared features the ruleset switches on */
     public readonly array $features;
@@ -126,13 +135,23 @@ final class Game implements FamilyGame, RoundHooks
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
         // shared features: the family's adapters, checked against what each switched-on feature needs
         $purse = new EmpirePurse($this->empires, $ruleset, $db);
-        $this->features = Features::start(EmpireFamily::KEY, $ruleset->feature(...), [Purse::class => $purse]);
+        $ranked = new EmpireRanked($this->store, $ruleset);
+        $boons = new EmpireBoons($db);
+        $this->features = Features::start(EmpireFamily::KEY, $ruleset->feature(...), [Purse::class => $purse,
+            Ranked::class => $ranked, Boons::class => $boons]);
         $this->pools = isset($this->features[PoolsFeature::KEY])
             ? new PoolsService($db, (array)$ruleset->feature(PoolsFeature::KEY), $purse) : null;
         $this->turns->pools = $this->pools;
         $this->world->pools = $this->pools;
         $this->bank = isset($this->features[BankFeature::KEY])
             ? new BankService($db, (array)$ruleset->feature(BankFeature::KEY), $purse, $clock, $this->pools) : null;
+        $this->titles = isset($this->features[TitlesFeature::KEY])
+            ? new TitlesService($db, (array)$ruleset->feature(TitlesFeature::KEY), $ranked, $boons, $this->news, $clock) : null;
+    }
+
+    public function titles(int $roundId): array
+    {
+        return $this->titles?->holders($roundId) ?? [];
     }
 
     /** The bank, or a refusal when the ruleset has none. @throws GameError no_bank */
@@ -182,7 +201,19 @@ final class Game implements FamilyGame, RoundHooks
 
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
-        return $this->store->rankings($roundId, $limit, $sort);
+        $rows = $this->store->rankings($roundId, $limit, $sort);
+        if ($this->titles === null) {
+            return $rows;
+        }
+        $held = [];
+        foreach ($this->titles->holders($roundId) as $h) {
+            if ($h['id'] !== null) {
+                $held[$h['id']][] = $h['title'];
+            }
+        }
+        $points = $this->titles->points($roundId);
+        return array_map(static fn(array $r): array => $r + ['titles' => $held[$r['empire_id']] ?? [],
+            'title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0], $rows);
     }
 
     /** Every empire's final place, with its player, land, population, net worth, race and alliance tag. */
@@ -239,7 +270,8 @@ final class Game implements FamilyGame, RoundHooks
     /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['raider_camps', 'empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs'] as $table) {
+        foreach (['raider_camps', 'empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs',
+            'title_holders', 'title_tally', 'title_runs'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
@@ -458,6 +490,13 @@ final class Game implements FamilyGame, RoundHooks
             $scheduler->register('bank_interest', function (): string {
                 $round = $this->rounds->current();
                 return 'paid interest ' . ($round === null ? 0 : $this->bankOrFail()->payInterest((int)$round['round_id'])) . ' time(s)';
+            }, 60, true);
+        }
+        $titles = $this->titles;
+        if ($titles !== null) {
+            $scheduler->register('daily_titles', function () use ($titles): string {
+                $round = $this->rounds->current();
+                return 'moved ' . ($round === null ? 0 : $titles->run((int)$round['round_id'])) . ' title(s)';
             }, 60, true);
         }
         if (array_filter($this->ruleset->rulesetActions(), static fn(array $a): bool => is_int($a['queue'])) !== []) {

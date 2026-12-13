@@ -336,4 +336,11 @@ return [
     ],
     // the rankings also show each realm's whole muster and its gold
     'ranking_columns' => ['muster' => 'units', 'gold' => 'resources.gold'],
+
+    // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
+    'daily_titles' => [
+        'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],
+        'marshal_of_the_vale' => ['category' => 'muster', 'min' => 50, 'points' => 1, 'modifiers' => ['attack' => 1.05]],
+        'master_of_coin' => ['category' => 'networth', 'min' => 1, 'points' => 1],
+    ],
 ];

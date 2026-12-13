@@ -26,6 +26,12 @@ interface FamilyGame
      */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
 
+    /**
+     * The round's daily titles and their holders, in the ruleset's order; empty when the game has none.
+     * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:int, points:int}>
+     */
+    public function titles(int $roundId): array;
+
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;
 
