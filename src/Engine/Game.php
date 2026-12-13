@@ -92,8 +92,8 @@ final class Game implements FamilyGame, RoundHooks
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->protection = new Protection($ruleset, $clock);
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
-        $this->military = new MilitaryService($ruleset, $this->empires);
-        $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
+        $this->military = new MilitaryService($ruleset, $this->empires, $db, $clock);
+        $this->land = new LandService($db, $ruleset, $this->empires, $this->protection, $clock);
         $random ??= new SystemRandom();
         $this->world = new WorldService($db);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,

@@ -336,6 +336,7 @@ class ConfigRuleset implements RulesetInterface
             'requires_treaty' => is_array($t['requires_treaty'] ?? null) ? array_values(array_map('strval', $t['requires_treaty']))
                 : (bool)($t['requires_treaty'] ?? false),
             'transport' => array_map('floatval', $t['transport'] ?? []),
+            'withdraw' => (bool)($t['withdraw'] ?? true),
         ];
     }
 
@@ -433,7 +434,8 @@ class ConfigRuleset implements RulesetInterface
 
     public function military(): array
     {
-        return ['buy' => (bool)($this->config['military']['buy'] ?? true)];
+        $m = $this->config['military'] ?? [];
+        return ['buy' => (bool)($m['buy'] ?? true), 'market' => array_map('intval', $m['market'] ?? [])];
     }
 
     public function landMarket(): ?array

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Engine;
 
+use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Rulesets\RulesetInterface;
@@ -13,6 +14,8 @@ use RealmForge\Rulesets\RulesetInterface;
  *
  * - An acre costs price + price_per_acre x the acres the buyer already owns, so land gets dearer as an empire grows.
  * - An empire may buy at most max_per_turn acres for each turn it spends: the count starts again after its next turn.
+ *   With window_minutes, the count starts again with each window of that many minutes instead (for turn models where
+ *   turns are not the clock, such as ContinuousWithActions); Empire::$marketTurn then holds the window's number.
  * - A protected newcomer may buy up to starter_acres in all even when the stock is empty; those acres do not come
  *   out of the stock.
  *
@@ -26,6 +29,7 @@ final class LandService
         private RulesetInterface $ruleset,
         private EmpireService $empires,
         private Protection $protection,
+        private ?Clock $clock = null,
     ) {}
 
     /** A new round starts with the market's opening stock (called from Game::roundStarted()). */
@@ -56,11 +60,37 @@ final class LandService
         return (int)$this->db->fetchValue('SELECT stock FROM land_market WHERE round_id = :r', ['r' => $roundId]);
     }
 
-    /** Acres this empire may still buy before its next turn. */
+    /** Acres this empire may still buy before its next turn (or before the window ends). */
     public function allowance(Empire $e): int
     {
-        $bought = $e->marketTurn === $e->turnsUsed ? $e->marketBought : 0;
+        $bought = $e->marketTurn === $this->period($e) ? $e->marketBought : 0;
         return max(0, (int)$this->market()['max_per_turn'] - $bought);
+    }
+
+    /** When the allowance starts again, for a market with window_minutes; null when it follows turns. */
+    public function resetsAt(): ?int
+    {
+        $window = $this->window();
+        return $window === null ? null : (intdiv($this->now(), $window) + 1) * $window;
+    }
+
+    /** The span the allowance counts in: the window's number, or the empire's turns used. */
+    private function period(Empire $e): int
+    {
+        $window = $this->window();
+        return $window === null ? $e->turnsUsed : intdiv($this->now(), $window);
+    }
+
+    /** The window in seconds, or null. */
+    private function window(): ?int
+    {
+        $minutes = $this->ruleset->landMarket()['window_minutes'] ?? null;
+        return $minutes === null ? null : (int)$minutes * 60;
+    }
+
+    private function now(): int
+    {
+        return $this->clock?->now() ?? time();
     }
 
     /** Starter acres this empire may still buy outside the stock (0 once its protection is over). */
@@ -71,7 +101,7 @@ final class LandService
 
     /**
      * Buy acres of one land type.
-     * @throws GameError no_market, unknown, bad_count, market_limit, market_empty, not_enough
+     * @throws GameError no_market, unknown, bad_count, market_limit, market_limit_window, market_empty, not_enough
      */
     public function buy(int $empireId, string $landType, int $acres): Empire
     {
@@ -83,7 +113,9 @@ final class LandService
         return $this->empires->change($empireId, function (Empire $e) use ($landType, $acres): void {
             $allowance = $this->allowance($e);
             if ($acres > $allowance) {
-                throw new GameError('market_limit', ['acres' => $allowance]);
+                $until = $this->resetsAt();
+                throw $until === null ? new GameError('market_limit', ['acres' => $allowance])
+                    : new GameError('market_limit_window', ['acres' => $allowance, 'until' => $until]);
             }
             $stock = (int)$this->db->fetchValue('SELECT stock FROM land_market WHERE round_id = :r FOR UPDATE', ['r' => $e->roundId]);
             $fromStock = min($acres, $stock);
@@ -94,8 +126,9 @@ final class LandService
             $money = (string)$this->ruleset->resourceWithRole('money');
             $s = Costs::pay($e->state, [$money => $this->price($e) * $acres]);
             $e->state = $s->with(['land' => [$landType => ($s->land[$landType] ?? 0) + $acres] + $s->land]);
-            $e->marketBought = ($e->marketTurn === $e->turnsUsed ? $e->marketBought : 0) + $acres;
-            $e->marketTurn = $e->turnsUsed;
+            $period = $this->period($e);
+            $e->marketBought = ($e->marketTurn === $period ? $e->marketBought : 0) + $acres;
+            $e->marketTurn = $period;
             $e->starterBought += $starter;
             if ($fromStock > 0) {
                 $this->db->execute('UPDATE land_market SET stock = stock - :n WHERE round_id = :r', ['n' => $fromStock, 'r' => $e->roundId]);

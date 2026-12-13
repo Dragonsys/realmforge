@@ -3,7 +3,7 @@
  * The empire page: its state and a form for every action.
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
- * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
+ * @var array $buildable @var array $trainable @var array<string,int> $supply units left in the round's daily supply @var array $turnCosts @var array $releasable @var int $maxAtOnce
  * @var ?array $market @var ?array{total:int, types:array<string,int>} $freeLand acres no building uses (rulesets with acres)
  * @var ?array<string,int> $pools the round pools' amounts (rulesets with pools) @var array<string,array> $poolDefs
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
@@ -196,7 +196,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <p>
             <?= e($lang->number($market['stock'])) ?> acres for sale at <?= e($lang->number($market['price'])) ?>
             <?= e($lang->name((string)$money, 'resource')) ?> each. You may buy <?= e($lang->number($market['allowance'])) ?> more
-            before your next turn<?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
+            <?= $market['resets'] === null ? 'before your next turn' : 'until ' . e(gmdate('j M H:i', $market['resets'])) . ' UTC' ?><?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
         </p>
         <form method="post" action="/empire/land" class="row">
             <?= $csrf->field() ?>
@@ -389,7 +389,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($lang->name($k, 'unit')) ?></td>
                 <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
                 <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
-                <td><?= e($cost($def['cost'])) ?></td>
+                <td><?= e($cost($def['cost'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>
                 <td>
                     <?php if ($trainable[$k]): ?>
                         <form method="post" action="/empire/train" class="row">
