@@ -1,7 +1,7 @@
 # RealmForge Traders: Design and Build Plan
 
 Status: planned. Written 2026-12-10. Traders is RealmForge's third engine family: browser **space trading and combat**
-games in the style of BlackNova Traders and TradeWars, built on the same core as the Empire and Saga families
+games in the style of Trade Wars 2002 and BlackNova Traders, built on the same core as the Empire and Saga families
 ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
 it replaces my bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly mine, under
 CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
@@ -26,7 +26,7 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 
 | Ruleset | Remake of | Working name | Notes |
 |---------|-----------|--------------|-------|
-| `starlane` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
+| `starlane` | Trade Wars 2002, by way of BlackNova Traders Enhanced Edition (bnt-enhanced) | Starlane Traders | The main game, with every mode and modifier below |
 | `frontier` | Planets: The Exploration of Space (Seth Robinson) | Frontier | Exploration rounds: star systems, an exploration modifier, encounters, daily turns |
 
 `frontier` follows my Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, my
