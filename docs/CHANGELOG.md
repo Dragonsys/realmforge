@@ -73,6 +73,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - A resource flag `safe: true` keeps it from attacks that take resources and from ops that steal.
   - Migration `shared/0002_bank.sql`: tables `bank_holdings` and `bank_interest_runs`.
   - `bank` joins the ruleset keys a ruleset may not take (`Rulesets::RESERVED`), since the bank's tables start with it.
+- Raider camps, 0.3.0 part 4 batch 1 ([#101](https://github.com/Dragonsys/realmforge/issues/101)):
+  - An optional `raiders` section of camps with units, loot and land, made with each round, and refilled every so many
+    hours up to a cap by the timed task `raiders`.
+  - Attack types with `target: raiders` raid a camp (API action `raid`): fought at once with the camp as the defender,
+    taking a share of its loot and land, and counting towards `max_attacks`. Ops with `target: raiders` scout one (API
+    action `scout`). `RaiderService`; ruleset hook `raiders()`; `CombatService::checkCaps()`; `OpService::scoutCamp()`.
+  - A Raider camps section on the War page with each camp's last known strength and the raid and scout forms;
+    `raiders` in `GET /api/v1/me`.
+  - Migration `empire/0014_raiders.sql`: tables `raider_camps`, `raider_battles` and `raider_intel`. `raider` joins the
+    reserved ruleset keys.
 
 ### Changed
 
@@ -81,7 +91,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
   farms that take land, temples and muster halls that take turns, and pulling buildings down
   ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
-  upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
+  upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
+  to track and raid ([#101](https://github.com/Dragonsys/realmforge/issues/101)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

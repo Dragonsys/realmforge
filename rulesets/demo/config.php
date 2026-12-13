@@ -160,7 +160,19 @@ return [
         // fire arrows: no battle, 100 gold and 1 turn, once a day and outside the daily caps; burns 2% of the buildings
         'fire_arrows' => ['battle' => false, 'turns' => 1, 'cost' => ['gold' => 100], 'daily' => 1, 'counts' => false,
             'takes' => 'buildings', 'share' => 0.02],
+        // a foray on a raider camp takes a quarter of its loot and land; allowed under protection and outside the daily
+        // caps, three a day
+        'foray' => ['target' => 'raiders', 'attackers' => 'all', 'defenders' => 'all', 'takes' => 'loot', 'share' => 0.25,
+            'in_protection' => true, 'counts' => false, 'daily' => 3],
     ],
+
+    // One raider camp: 30 spearmen on 2,000 gold, 500 food and 25 acres, gaining 5 spearmen and 250 gold every 12 hours
+    // up to 60 spearmen and 4,000 gold
+    'raiders' => ['camps' => ['hollow' => [
+        'units' => ['soldier' => 30], 'loot' => ['gold' => 2000, 'food' => 500], 'land' => ['plains' => 15, 'marsh' => 10],
+        'refill' => ['every' => 12, 'units' => ['soldier' => 5], 'loot' => ['gold' => 250]],
+        'cap' => ['units' => ['soldier' => 60], 'loot' => ['gold' => 4000, 'food' => 500]],
+    ]]],
 
     // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
     // received a day; each repeat on the same target takes half as much; the target needs a quarter of your score.
@@ -178,7 +190,9 @@ return [
     ],
 
     'ops' => [
-        // scouting is allowed while protected
+        // scouting is allowed while protected, and so is tracking a raider camp
+        'track' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'raiders', 'effect' => 'reveal',
+            'in_protection' => true],
         'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
             'in_protection' => true],
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',

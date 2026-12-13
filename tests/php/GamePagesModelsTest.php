@@ -155,4 +155,24 @@ final class GamePagesModelsTest extends DbTestCase
         $bank = $this->pages()->bank();
         $this->assertContains('Cash in early (no interest)', $bank);
     }
+
+    public function testTheWarPageListsRaiderCamps(): void
+    {
+        $this->play(['raiders' => ['camps' => ['ridge' => ['units' => ['soldier' => 2], 'loot' => ['gold' => 100]]]],
+            'attack_types' => ['sack' => ['target' => 'raiders', 'attackers' => 'all', 'defenders' => 'all', 'takes' => 'loot', 'share' => 0.5, 'in_protection' => true]],
+            'ops' => ['spy_camp' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'raiders',
+                'effect' => 'reveal']]]);
+        $war = $this->pages()->war();
+        $this->assertContains('Raider camps', $war);
+        $this->assertContains('Not scouted yet', $war);
+        $this->assertContains('action="/empire/act/raid"', $war);
+        $this->assertContains('action="/empire/act/scout"', $war);
+        $this->assertNotContains('action="/empire/act/attack"', $war, 'sack is the only attack type, and it raids camps');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/war', 'camp' => 'ridge', 'type' => 'sack',
+            'units' => ['soldier' => '10']];
+        $this->pages()->act('raid');
+        $war = $this->pages()->war();
+        $this->assertContains('Raid report', $war);
+        $this->assertContains('(raid)', $war, 'the camp as the raid left it');
+    }
 }

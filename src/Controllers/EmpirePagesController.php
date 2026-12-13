@@ -72,7 +72,7 @@ final class EmpirePagesController
                 ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t, $g->ops->inProtection())) : [[], []];
             return [
                 'combat' => $g->combat->enabled(),
-                'ops' => $g->ops->enabled() ? $g->ruleset->ops() : [],
+                'ops' => $g->ops->enabled() ? array_filter($g->ruleset->ops(), static fn(array $d): bool => $d['target'] !== 'raiders') : [],
                 'opBlocked' => $g->ops->enabled() ? array_filter(array_map(
                     static fn(string $k): ?string => $g->ops->whyNot($e->state, $k)?->key, array_keys($g->ruleset->ops())
                 ), static fn(?string $x): bool => $x !== null) : [],
@@ -80,13 +80,17 @@ final class EmpirePagesController
                 'maxGroups' => $g->ops->maxGroups($e),
                 'learned' => $e->state->opGroups,
                 'orders' => $g->orders->enabled() ? $g->ruleset->orders() : [],
-                'attackTypes' => $g->ruleset->attackTypes(),
+                'attackTypes' => array_filter($g->ruleset->attackTypes(), static fn(array $d): bool => ($d['target'] ?? 'empires') === 'empires'),
+                'camps' => $g->raiders->enabled() ? array_column($g->raiders->camps($e->roundId), 'key') : [],
+                'known' => $g->raiders->enabled() ? $g->raiders->known($e->id) : [],
+                'raidTypes' => $g->raiders->raidTypes(),
+                'scoutOps' => $g->raiders->scoutOps(),
                 'outgoing' => $g->combat->enabled() ? $g->combat->outgoing($e->id) : [],
                 'expeditions' => $g->orders->enabled() ? $g->orders->outgoing($e->id) : [],
                 'calendar' => $calendar,
                 'attackTargets' => $attack[0], 'attackSkipped' => $attack[1],
                 'opTargets' => $op[0], 'opSkipped' => $op[1],
-                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back']),
+                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back', 'raid_result']),
             ];
         });
     }
@@ -452,7 +456,7 @@ final class EmpirePagesController
             }
         }
         $r = $this->game->ruleset;
-        foreach (['type' => 'attack_type', 'op' => 'op', 'order' => 'order', 'resource' => 'resource'] as $k => $kind) {
+        foreach (['type' => 'attack_type', 'op' => 'op', 'order' => 'order', 'resource' => 'resource', 'camp' => 'camp'] as $k => $kind) {
             if (isset($params[$k]) && is_string($params[$k])) {
                 $words[$k] = $this->lang->name($params[$k], $kind);
             }

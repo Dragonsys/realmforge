@@ -53,6 +53,8 @@ final class EmpireApi
         $out['listings'] = $g->market->myListings($empire->id);
         $out['market'] = $g->market->enabled() ? $g->market->prices($empire) : null;
         $out['outgoing'] = $g->combat->enabled() ? $g->combat->outgoing($empire->id) : [];
+        $out['raiders'] = !$g->raiders->enabled() ? null : ['camps' => array_column($g->raiders->camps($empire->roundId), 'key'),
+            'known' => $g->raiders->known($empire->id)];
         $out['plans'] = $g->calendar->enabled() ? $g->calendar->plans($empire->id) : [];
         $out['queued_actions'] = $g->actions->enabled() ? $g->actions->queued($empire->id) : [];
         $out['news'] = $g->news->forSubject($empire->roundId, $empire->id, 20);
@@ -118,6 +120,10 @@ final class EmpireApi
                 $id($g->orders->send($e($u)->id, self::text($p, 'order'), self::map($p, 'units')))],
             'attack' => ['params' => ['target', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
                 ['battle' => $g->combat->attack($e($u)->id, self::int($p, 'target'), self::text($p, 'type'), self::map($p, 'units'))]],
+            'raid' => ['params' => ['camp', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
+                ['battle' => $g->raiders->raid($e($u)->id, self::text($p, 'camp'), self::text($p, 'type'), self::map($p, 'units'))]],
+            'scout' => ['params' => ['op', 'camp'], 'run' => static fn(int $u, array $p): array =>
+                ['result' => $g->raiders->scout($e($u)->id, self::text($p, 'op'), self::text($p, 'camp'))]],
             'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
                     isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],

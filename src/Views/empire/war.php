@@ -10,6 +10,8 @@
  * @var list<array{empire_id:int, name:string}> $opTargets @var list<array{name:string, reason:string}> $opSkipped
  * @var array<string,string> $opBlocked why an op can't be cast (lang error key) @var ?array $opGroups
  * @var int $maxGroups @var list<string> $learned
+ * @var list<string> $camps the round's raider camps @var array<string,array> $known what the empire last saw of each
+ * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
@@ -44,6 +46,31 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
                     until <?= e($when((int)$fx['until'])) ?></dd>
             <?php endforeach; ?>
             <?php if ($b['helpers'] !== []): ?><dt>Their allies</dt><dd>helped defend</dd><?php endif; ?>
+        </dl>
+    </section>
+<?php elseif ($outcome !== null && $outcome['action'] === 'raid' && is_array($outcome['result']['battle'] ?? null)): ?>
+    <?php $b = $outcome['result']['battle']; ?>
+    <section class="card report">
+        <h2>Raid report</h2>
+        <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
+            Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
+            <?= e($lang->number((float)$b['attack'])) ?> against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
+        <dl class="facts">
+            <dt>You sent</dt><dd><?= e($items($b['sent'], 'unit')) ?></dd>
+            <dt>You lost</dt><dd><?= e($items($b['attacker_losses'], 'unit')) ?></dd>
+            <dt>They lost</dt><dd><?= e($items($b['defender_losses'], 'unit')) ?></dd>
+            <?php if ($b['gains'] !== []): ?><dt>You took</dt><dd><?= e($items($b['gains'], 'resource')) ?></dd><?php endif; ?>
+            <?php if ($b['land'] !== []): ?><dt>Land won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
+        </dl>
+    </section>
+<?php elseif ($outcome !== null && $outcome['action'] === 'scout' && is_array($outcome['result']['result']['camp'] ?? null)): ?>
+    <?php $c = $outcome['result']['result']['camp']; ?>
+    <section class="card report">
+        <h2><?= e($lang->name((string)$c['camp'], 'camp')) ?></h2>
+        <dl class="facts">
+            <dt>Forces</dt><dd><?= e($items($c['units'], 'unit')) ?></dd>
+            <dt>Loot</dt><dd><?= e($items($c['loot'], 'resource')) ?></dd>
+            <dt>Land</dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
         </dl>
     </section>
 <?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
@@ -103,7 +130,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         the <a href="/empire/plans">Day plans</a> page. Below is what is on its way.</p>
 <?php endif; ?>
 
-<?php if ($combat && !$calendar): ?>
+<?php if ($combat && $attackTypes !== [] && !$calendar): ?>
 <section class="card">
     <h2>Attack</h2>
     <?php if ($others === []): ?>
@@ -152,6 +179,66 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+</section>
+<?php endif; ?>
+
+<?php if ($camps !== [] && !$calendar): ?>
+<section class="card">
+    <h2>Raider camps</h2>
+    <p class="muted">Bands that belong to no empire. What you know of each is from your last scout or raid.</p>
+    <table>
+        <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th>Land</th><th>Seen</th></tr></thead>
+        <tbody>
+        <?php foreach ($camps as $k): $seen = $known[$k] ?? null; ?>
+            <tr><td><?= e($lang->name($k, 'camp')) ?></td>
+                <?php if ($seen === null): ?><td colspan="4" class="muted">Not scouted yet</td>
+                <?php else: ?><td><?= e($items($seen['units'], 'unit')) ?></td><td><?= e($items($seen['loot'], 'resource')) ?></td>
+                    <td><?= e($items($seen['land'], 'land_type')) ?></td>
+                    <td><?= e($when($seen['seen_at'])) ?> (<?= $seen['source'] === 'raid' ? 'raid' : 'scouts' ?>)</td><?php endif; ?></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($raidTypes !== [] && $owned !== []): ?>
+    <h3>Raid a camp</h3>
+    <form method="post" action="/empire/act/raid" class="stack">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire/war">
+        <label for="raid-camp">Camp</label>
+        <select id="raid-camp" name="camp" required>
+            <?php foreach ($camps as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'camp')) ?></option><?php endforeach; ?>
+        </select>
+        <label for="raid-type">Raid</label>
+        <select id="raid-type" name="type" required>
+            <?php foreach ($raidTypes as $k): $def = $rules->attackTypes()[$k]; ?>
+                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e($lang->number((int)round((float)$def['share'] * 100))) ?>% of the loot and land<?= is_array($def['attackers'] ?? 'all') ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
+            <?php endforeach; ?>
+        </select>
+        <fieldset>
+            <legend>Forces to send</legend>
+            <?php $group = 'units'; $labels = $unitNames; $have = $owned; $prefix = 'raid';
+            include dirname(__DIR__) . '/partials/count_fields.php'; ?>
+        </fieldset>
+        <button type="submit">Raid</button>
+    </form>
+    <?php endif; ?>
+    <?php if ($scoutOps !== []): ?>
+    <h3>Scout a camp</h3>
+    <form method="post" action="/empire/act/scout" class="stack">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire/war">
+        <label for="scout-camp">Camp</label>
+        <select id="scout-camp" name="camp" required>
+            <?php foreach ($camps as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'camp')) ?></option><?php endforeach; ?>
+        </select>
+        <label for="scout-op">With</label>
+        <select id="scout-op" name="op" required>
+            <?php foreach ($scoutOps as $k): $def = $rules->ops()[$k]; ?>
+                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'op')) ?> (needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?>)</option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit">Scout</button>
+    </form>
+    <?php endif; ?>
 </section>
 <?php endif; ?>
 

@@ -270,8 +270,13 @@ final class RulesetSchema
             }
             $this->number($a, 'retreat', $p, 0.01, 1, false);
             $this->number($a, 'bonus', $p, 0, null, false);
-            if (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
+            if (($a['target'] ?? 'empires') === 'raiders') {
+                $this->checkRaidType($a, $p, $c, $model);
+            } elseif (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
                 $this->error("$p.takes", 'must be one of ' . implode(', ', self::ATTACK_TAKES));
+            }
+            if (!in_array($a['target'] ?? 'empires', ['empires', 'raiders'], true)) {
+                $this->error("$p.target", 'must be empires or raiders');
             }
             $this->number($a, 'share', $p, 0, 1);
             $this->int($a, 'turns', $p, 0, false);
@@ -295,8 +300,21 @@ final class RulesetSchema
                 $this->error("$p.group", 'must name a group in op_groups.groups');
             }
             $this->number($o, 'difficulty', $p, 0.01);
-            if (!in_array($o['target'] ?? null, ['self', 'enemy'], true)) {
-                $this->error("$p.target", 'must be self or enemy');
+            if (!in_array($o['target'] ?? null, ['self', 'enemy', 'raiders'], true)) {
+                $this->error("$p.target", 'must be self, enemy or raiders');
+            } elseif ($o['target'] === 'raiders') {
+                if (!isset($c['raiders'])) {
+                    $this->error("$p.target", 'can be raiders only in a game with a raiders section');
+                }
+                if (($o['effect'] ?? null) !== 'reveal' || ($o['reveals'] ?? 'empire') !== 'empire') {
+                    $this->error("$p.effect", 'must be reveal (of the camp) on an op that targets raiders');
+                }
+                if (isset($o['delay_minutes'])) {
+                    $this->error("$p.delay_minutes", 'is not allowed on an op that targets raiders');
+                }
+                if ($model === TurnModel::WorldCalendar) {
+                    $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
+                }
             }
             $this->int($o, 'turns', $p, 0, false);
             $this->number($o, 'loss', $p, 0, 1, false);
@@ -333,6 +351,8 @@ final class RulesetSchema
         }
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
+        $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
+        $this->checkRaiders($c['raiders'] ?? null, $military, $resKeys, $landKeys);
         $this->checkSharedTax($c['shared_tax'] ?? null, is_array($c['pools'] ?? null) ? $c['pools'] : [], $c);
 
         if (array_key_exists('unrest', $c)) {
@@ -1126,6 +1146,98 @@ final class RulesetSchema
     }
 
     /** Upkeep debt (optional): `due_share` (above 0, up to 1; default 1) and `interest` (0 to 1 a day; default 0). */
+    /** An attack type with `target: raiders`: it takes loot, is fought at once, and needs camps to raid. */
+    private function checkRaidType(array $a, string $p, array $c, ?TurnModel $model): void
+    {
+        if (($a['takes'] ?? null) !== 'loot') {
+            $this->error("$p.takes", 'must be loot on an attack type that targets raiders');
+        }
+        if (!isset($c['raiders'])) {
+            $this->error("$p.target", 'can be raiders only in a game with a raiders section');
+        }
+        foreach (['travel_minutes', 'captured'] as $k) {
+            if (isset($a[$k])) {
+                $this->error("$p.$k", 'is not allowed on an attack type that targets raiders');
+            }
+        }
+        if ($model === TurnModel::WorldCalendar) {
+            $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
+        }
+    }
+
+    /**
+     * The `raiders` section: camps with military units, loot (resources) and land, an optional refill every so many
+     * hours and an optional cap on each.
+     * @param list<int|string> $military the military unit keys @param list<int|string> $resKeys @param list<int|string> $landKeys
+     */
+    private function checkRaiders(mixed $r, array $military, array $resKeys, array $landKeys): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r) || !is_array($r['camps'] ?? null) || $r['camps'] === []) {
+            $this->error('raiders', 'must list its camps');
+            return;
+        }
+        foreach (array_diff(array_keys($r), ['camps']) as $k) {
+            $this->error("raiders.$k", 'is not a known setting');
+        }
+        foreach ($r['camps'] as $k => $camp) {
+            $p = "raiders.camps.$k";
+            if (!is_array($camp)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($camp), ['units', 'loot', 'land', 'refill', 'cap']) as $x) {
+                $this->error("$p.$x", 'is not a known setting');
+            }
+            if (!is_array($camp['units'] ?? null) || $camp['units'] === []) {
+                $this->error("$p.units", 'must list the military units the camp starts with');
+            }
+            $this->campAmounts($camp, $p, $military, $resKeys, $landKeys);
+            if (isset($camp['refill'])) {
+                if (!is_array($camp['refill'])) {
+                    $this->error("$p.refill", 'must be a list of settings');
+                } else {
+                    $this->int($camp['refill'], 'every', "$p.refill", 1, true, 720);
+                    $this->campAmounts($camp['refill'], "$p.refill", $military, $resKeys, $landKeys, ['every']);
+                }
+            }
+            if (isset($camp['cap'])) {
+                if (!is_array($camp['cap'])) {
+                    $this->error("$p.cap", 'must be a list of settings');
+                } else {
+                    $this->campAmounts($camp['cap'], "$p.cap", $military, $resKeys, $landKeys, []);
+                }
+            }
+        }
+    }
+
+    /**
+     * A camp's (or its refill's or cap's) units, loot and land, each a map of whole numbers of 0 or more.
+     * @param list<int|string> $units @param list<int|string> $resKeys @param list<int|string> $landKeys
+     * @param ?list<string> $others the other keys allowed beside units, loot and land (null: not checked here)
+     */
+    private function campAmounts(array $a, string $p, array $units, array $resKeys, array $landKeys, ?array $others = null): void
+    {
+        if ($others !== null) {
+            foreach (array_diff(array_keys($a), ['units', 'loot', 'land', ...$others]) as $x) {
+                $this->error("$p.$x", 'is not a known setting');
+            }
+        }
+        foreach (['units' => $units, 'loot' => $resKeys, 'land' => $landKeys] as $k => $allowed) {
+            if (!array_key_exists($k, $a)) {
+                continue;
+            }
+            $this->amounts($a[$k], "$p.$k", $allowed);
+            foreach (is_array($a[$k]) ? $a[$k] : [] as $item => $n) {
+                if (!is_int($n)) {
+                    $this->error("$p.$k.$item", 'must be a whole number');
+                }
+            }
+        }
+    }
+
     private function checkUpkeep(mixed $u): void
     {
         if ($u === null) {
