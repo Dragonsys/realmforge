@@ -29,6 +29,8 @@ final readonly class EmpireState
      * @param array<string,float> $skills    the average skill of each job's workers (jobs with `skill`)
      * @param list<array{id:int, building:string, count:int, left:float, cost:array<string,int>}> $queue buildings
      *                                       under way: what, how many, turns left, and what was paid (for a cancel)
+     * @param array<string,int>   $debt      upkeep owed per resource (rulesets with `upkeep`), gaining interest daily
+     * @param bool                $autoPayDebt pay debt from each tick's resources whenever it can
      */
     public function __construct(
         public array $resources = [],
@@ -49,6 +51,8 @@ final readonly class EmpireState
         public int $unsettled = 0,
         public array $skills = [],
         public array $queue = [],
+        public array $debt = [],
+        public bool $autoPayDebt = false,
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */

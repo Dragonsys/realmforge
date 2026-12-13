@@ -17,6 +17,7 @@ final readonly class World
      * @param array<string,int> $workers   workers per job
      * @param array<string,int> $resources each resource held, all empires together
      * @param array<string,int> $pools     the round pools' amounts (rulesets with pools)
+     * @param ?float            $sharedTaxRate the round's shared tax rate, once the daily run has set it
      */
     public function __construct(
         public int $empires = 0,
@@ -28,6 +29,7 @@ final readonly class World
         public int $totalScore = 0,
         public int $totalNetworth = 0,
         public array $pools = [],
+        public ?float $sharedTaxRate = null,
     ) {}
 
     public function totalLand(): int

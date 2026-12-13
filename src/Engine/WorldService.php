@@ -60,6 +60,8 @@ final class WorldService
             totalScore: (int)($row['score'] ?? 0),
             totalNetworth: (int)($row['networth'] ?? 0),
             pools: $this->pools?->amounts($roundId) ?? [],
+            sharedTaxRate: ($rate = $this->db->fetchValue('SELECT rate FROM round_shared_tax WHERE round_id = :r', ['r' => $roundId])) === null
+                ? null : (float)$rate,
         );
     }
 }

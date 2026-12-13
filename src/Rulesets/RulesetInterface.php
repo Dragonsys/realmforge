@@ -72,6 +72,24 @@ interface RulesetInterface
      */
     public function feature(string $key): mixed;
 
+    /**
+     * Upkeep debt, or null when unpaid upkeep is simply lost: `due_share` (the share of each tick's upkeep that must be
+     * paid; the rest, and any shortfall, becomes debt) and `interest` (added to debt by each daily run).
+     * @return ?array{due_share:float, interest:float}
+     */
+    public function debtRules(): ?array;
+
+    /**
+     * The shared tax, or null without one: the round `pool` it pays into, what it is a share `of` (`income` or
+     * `upkeep`), its starting `rate` and the `min`/`max` the daily `drift` keeps it within, and the `payout` share of
+     * the pool handed back each day.
+     * @return ?array{pool:string, of:string, rate:float, min:float, max:float, drift:float, payout:float}
+     */
+    public function sharedTax(): ?array;
+
+    /** An empire's weight in the shared tax's daily payout (all equal by default). */
+    public function sharedTaxShare(EmpireState $state): float;
+
     /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
     public function races(): array;
 

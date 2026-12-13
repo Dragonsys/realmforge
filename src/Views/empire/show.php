@@ -298,6 +298,45 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 </section>
 <?php endif; ?>
 
+<?php if ($rules->debtRules() !== null): $debtRules = $rules->debtRules(); ?>
+<section class="card">
+    <h2>Debt</h2>
+    <p>Each turn you must pay <?= e($lang->number(round($debtRules['due_share'] * 100, 1))) ?>% of your upkeep; the rest is put off as debt<?=
+        $debtRules['interest'] > 0 ? ', which grows by ' . e($lang->number(round($debtRules['interest'] * 100, 2))) . '% a day' : '' ?>.</p>
+    <?php if ($s->debt === []): ?>
+        <p>You owe nothing.</p>
+    <?php else: ?>
+    <table>
+        <thead><tr><th>Resource</th><th class="num">Owed</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($s->debt as $k => $owed): ?>
+            <tr>
+                <td><?= e($lang->name($k, 'resource')) ?></td>
+                <td class="num"><?= e($lang->number($owed)) ?></td>
+                <td>
+                    <form method="post" action="/empire/act/pay_debt" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="resource" value="<?= e($k) ?>">
+                        <input name="amount" type="number" min="1" max="<?= e($owed) ?>" value="<?= e(min($owed, max(1, $s->resource($k)))) ?>" aria-label="How much <?= e($lang->name($k, 'resource')) ?> to pay">
+                        <button type="submit" class="small">Pay</button>
+                    </form>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php endif; ?>
+    <form method="post" action="/empire/act/auto_pay" class="row">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire">
+        <input type="hidden" name="on" value="<?= $s->autoPayDebt ? '0' : '1' ?>">
+        <span>Auto-pay is <?= $s->autoPayDebt ? 'on: each turn pays all its upkeep and as much debt as it can' : 'off' ?>.</span>
+        <button type="submit" class="small secondary"><?= $s->autoPayDebt ? 'Turn auto-pay off' : 'Turn auto-pay on' ?></button>
+    </form>
+</section>
+<?php endif; ?>
+
 <?php if ($rules->jobs() !== []): $idle = max(0, $s->population - $s->totalWorkers()); $people = $rules->population() !== []; ?>
 <section class="card">
     <h2>Workers</h2>
