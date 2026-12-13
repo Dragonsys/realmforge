@@ -183,9 +183,10 @@ interface RulesetInterface
     /**
      * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither. requires_treaty:
      * deals only between empires with a treaty in force (true: any; or a list of types); transport: unit => how much
-     * one carries, so the goods each side sends in a deal must fit in its own units (empty: no limit).
+     * one carries, so the goods each side sends in a deal must fit in its own units (empty: no limit); withdraw: false
+     * keeps a listing up until it sells or runs out.
      * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
-     *     requires_treaty:bool|list<string>, transport:array<string,float>}|null
+     *     requires_treaty:bool|list<string>, transport:array<string,float>, withdraw:bool}|null
      */
     public function trade(): ?array;
 
@@ -264,14 +265,16 @@ interface RulesetInterface
     public function opLimits(): ?array;
 
     /**
-     * Military settings with defaults filled in: buy (false: units come only from production, never from training).
-     * @return array{buy:bool}
+     * Military settings with defaults filled in: buy (false: units come only from production, never from training);
+     * market: unit => how many the whole round may train a day (units not listed have no limit).
+     * @return array{buy:bool, market:array<string,int>}
      */
     public function military(): array;
 
     /**
      * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
-     *         price_per_acre, max_per_turn, starter_acres), or null when land only comes from exploring
+     *         price_per_acre, max_per_turn, starter_acres, and optionally window_minutes: the allowance resets on that
+     *         window instead of on turns), or null when land only comes from exploring
      */
     public function landMarket(): ?array;
 

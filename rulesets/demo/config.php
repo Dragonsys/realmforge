@@ -281,6 +281,9 @@ return [
         'max_wars' => 2,
     ],
 
+    // mages are scarce: the whole vale may train only 3 a day
+    'military' => ['market' => ['mage' => 3]],
+
     // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
     'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 

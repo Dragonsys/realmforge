@@ -289,9 +289,15 @@ final class MarketService
         return $cost;
     }
 
-    /** Take a listing down; what is left goes back to the seller. @throws GameError no_listing */
+    /**
+     * Take a listing down; what is left goes back to the seller. Not with `trade.withdraw: false`.
+     * @throws GameError no_listing, listing_fixed
+     */
     public function cancel(int $sellerId, int $orderId): void
     {
+        if (!$this->trade()['withdraw']) {
+            throw new GameError('listing_fixed');
+        }
         $this->empires->change($sellerId, function (Empire $s) use ($orderId): void {
             $o = $this->db->fetchOne('SELECT * FROM market_orders WHERE order_id = :id FOR UPDATE', ['id' => $orderId]);
             if ($o === null || $o['closed_at'] !== null || (int)$o['seller_id'] !== $s->id) {
@@ -371,7 +377,8 @@ final class MarketService
     }
 
     /**
-     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
+     *     requires_treaty:bool|list<string>, transport:array<string,float>, withdraw:bool}
      * @throws GameError no_trade
      */
     private function trade(): array

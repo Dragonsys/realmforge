@@ -508,7 +508,7 @@ final class RulesetSchema
     /**
      * The shared land market (optional): `stock` acres at round start, refilled by `refill_per_day` up to `max_stock`;
      * an acre costs `price` money plus `price_per_acre` for each acre the buyer already owns; at most `max_per_turn`
-     * acres per turn; a protected newcomer may always buy `starter_acres` in all, even when the stock is empty.
+     * acres per turn, or per window of `window_minutes`; a protected newcomer may always buy `starter_acres` in all, even when the stock is empty.
      */
     private function checkLandMarket(mixed $m): void
     {
@@ -521,6 +521,9 @@ final class RulesetSchema
         }
         $this->number($m, 'price', 'land.market', 0.01);
         $this->number($m, 'price_per_acre', 'land.market', 0);
+        if (($m['window_minutes'] ?? null) !== null) {
+            $this->int($m, 'window_minutes', 'land.market', 1, true, 10080);
+        }
         if (is_int($m['stock'] ?? null) && is_int($m['max_stock'] ?? null) && $m['stock'] > $m['max_stock']) {
             $this->error('land.market.stock', 'must not be above max_stock');
         }
@@ -725,6 +728,7 @@ final class RulesetSchema
         $this->int($t, 'max_listings', 'trade', 1, false, 100);
         $this->int($t, 'deal_hours', 'trade', 1, false, 720);
         $this->int($t, 'max_deals', 'trade', 1, false, 100);
+        $this->bool($t, 'withdraw', 'trade');
     }
 
     /** `protection`: `blocks`, a list of attack, ops, trade, aid and market (default attack and ops). */
@@ -1119,7 +1123,10 @@ final class RulesetSchema
         $this->bool($n, 'tick', 'nightly');
     }
 
-    /** Military settings (optional): buy (false: units come only from production, never from training). */
+    /**
+     * Military settings (optional): buy (false: units come only from production, never from training), and market:
+     * unit => how many the whole round may train a day.
+     */
     private function checkMilitary(mixed $m): void
     {
         if ($m === null) {
@@ -1130,6 +1137,20 @@ final class RulesetSchema
             return;
         }
         $this->bool($m, 'buy', 'military');
+        $market = $m['market'] ?? null;
+        if ($market === null) {
+            return;
+        }
+        if (!is_array($market) || $market === []) {
+            $this->error('military.market', 'must be a list of unit => how many the round may train a day');
+            return;
+        }
+        foreach ($market as $unit => $supply) {
+            if (!in_array((string)$unit, $this->unitKeys, true)) {
+                $this->error("military.market.$unit", 'is not a unit');
+            }
+            $this->int($market, (string)$unit, 'military.market', 0);
+        }
     }
 
     /**

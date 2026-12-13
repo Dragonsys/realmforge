@@ -96,7 +96,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
 <section class="card">
     <h2>Players' market</h2>
     <p class="muted">Listings stay up for <?= e($trade['listing_hours']) ?> hours; you may have <?= e($trade['max_listings']) ?> at a time.
-        The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.</p>
+        The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.<?= $trade['withdraw'] ? '' : ' A listing stays up until it sells or runs out.' ?></p>
     <?php if ($listings === []): ?>
         <p>Nothing is for sale.</p>
     <?php else: ?>
@@ -110,7 +110,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
                     <td><?= e($when($l['expires_at'])) ?></td>
                     <td>
                         <?php if ($l['seller_id'] === $empire->id): ?>
-                            <?= $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) ?>
+                            <?= $trade['withdraw'] ? $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) : '<span class="muted">yours</span>' ?>
                         <?php else: ?>
                             <form method="post" action="/empire/act/buy_listing" class="row">
                                 <?= $csrf->field() ?>

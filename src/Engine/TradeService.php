@@ -296,7 +296,7 @@ final class TradeService
 
     /**
      * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
-     *     requires_treaty:bool|list<string>, transport:array<string,float>}
+     *     requires_treaty:bool|list<string>, transport:array<string,float>, withdraw:bool}
      * @throws GameError no_trade
      */
     private function trade(): array

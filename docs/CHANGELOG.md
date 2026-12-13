@@ -119,6 +119,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `protection.blocks`: attack, ops, trade, aid and market (default attack and ops). Errors `protected_trade`,
     `protected_aid`, `protected_market`, `partner_protected_trade` and `partner_protected_aid`.
   - The `onTransfer($goods, $from, $to, $kind)` ruleset hook for trade deals and aid.
+- The land market window and the optional extras, 0.3.0 part 6 batch 2
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - `land.market.window_minutes`: the land allowance starts again with each window instead of each turn (error
+    `market_limit_window`).
+  - `trade.withdraw: false`: a listing can't be taken down (error `listing_fixed`).
+  - `military.market`: unit => how many the round may train a day (error `unit_supply`); the empire page shows what
+    is left. Migration `empire/0017_military_market.sql` adds the table `military_market`, and `military` joins the
+    reserved ruleset keys.
 
 ### Changed
 
@@ -135,7 +143,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
   the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
   partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
-  and spies for sale, and protection that also stops aid ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
+  and spies for sale, protection that also stops aid and a daily supply of mages
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12
