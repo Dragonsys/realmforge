@@ -186,7 +186,7 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
   Resurrection Enhanced's compatible-module list), unless the admin turns that check off for development.
 - **License:** modules shipped with RealmForge are written new under its license; third-party modules state their own.
 
-The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrm`
+The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrmhaven`
 ruleset needs it most.
 
 **As built in phase 8, part 3** (decided 2026-12-11): the manifest is `module.json`; hooks are listed in it by point,

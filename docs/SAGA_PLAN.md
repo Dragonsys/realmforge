@@ -41,16 +41,16 @@ TypeScript + Node.js), graphics beyond simple maps and icons.
 
 | Ruleset | Remake of | Working name | Main systems beyond the common ones |
 |---------|-----------|--------------|-------------------------------------|
-| `wyrm` | Legend of the Green Dragon (Eric Stevens and JT Traub), as extended in my Resurrection Enhanced | Wyrmhaven | Forest, village, masters, the dragon reset, inn, graveyard, mounts, companions, clans, PvP, and LotGD-style modules |
-| `foodfight` | Food Fight (Michael Wilson, 1995) | Cafeteria Chaos | Thrown items, protection, lottery, bank and loans, stealing, spies |
-| `netrunner` | NetRunner (Rob Jacob, 1992) | Deckrunner | Grid map of systems, node graphs inside systems, programs as gear, viruses |
-| `honor` | Falcon's Honor (John Dailey Software) | Houses of Halvenreach | Quest-giving houses, town places, character classes |
+| `wyrmhaven` | Legend of the Green Dragon (Eric Stevens and JT Traub), as extended in my Resurrection Enhanced | Wyrmhaven | Forest, village, masters, the dragon reset, inn, graveyard, mounts, companions, clans, PvP, and LotGD-style modules |
+| `cafeteria` | Food Fight (Michael Wilson, 1995) | Cafeteria Chaos | Thrown items, protection, lottery, bank and loans, stealing, spies |
+| `deckrunner` | NetRunner (Rob Jacob, 1992) | Deckrunner | Grid map of systems, node graphs inside systems, programs as gear, viruses |
+| `halvenreach` | Falcon's Honor (John Dailey Software) | Houses of Halvenreach | Quest-giving houses, town places, character classes |
 | `wastes` | Operation: Overkill II (Dustin Nulf, 1990), with ideas from Land of Devastation | Crystal Wastes | Wasteland grid map, survival needs, gangs, fortresses, cities |
-| `clans` | The Clans (Allen Ussher) | Clanhold | A clan of several fighters, a village to build, clan wars |
-| `usurper` (optional) | Usurper (Jakob Dangarden, 1993) | Throne of Durunghin | 100-level dungeon, NPC town simulation, relations, marriage, the throne |
+| `clanhold` | The Clans (Allen Ussher) | Clanhold | A clan of several fighters, a village to build, clan wars |
+| `durunghin` (optional) | Usurper (Jakob Dangarden, 1993) | Throne of Durunghin | 100-level dungeon, NPC town simulation, relations, marriage, the throne |
 
-Order: `foodfight` first (smallest; proves the engine), then `wyrm` (the fullest classic RPG; most of its parts are
-what `honor` and `wastes` need), `netrunner` (adds maps), `wastes`, `honor`, `clans`, and `usurper` last (largest, and it may go to the live-world engine instead).
+Order: `cafeteria` first (smallest; proves the engine), then `wyrmhaven` (the fullest classic RPG; most of its parts are
+what `halvenreach` and `wastes` need), `deckrunner` (adds maps), `wastes`, `halvenreach`, `clanhold`, and `durunghin` last (largest, and it may go to the live-world engine instead).
 
 No original IP: names, text, art and data of the original games are not used. Mechanics and formulas may be
 reimplemented; all wording is new. Original data files may be read for private testing only.
@@ -93,7 +93,7 @@ The engine never names a game. Anything one game needs that no other does lives 
 
 ## SagaRulesetInterface
 
-Drafted here; the first ruleset (`foodfight`) and the `test` Saga ruleset settle it, as phase 3 did for empires.
+Drafted here; the first ruleset (`cafeteria`) and the `test` Saga ruleset settle it, as phase 3 did for empires.
 
 ```php
 interface SagaRulesetInterface
@@ -183,7 +183,7 @@ Feature parity (specs written from LotGD play and documentation, then a checklis
   numbered upgrades: the same as the rest of RealmForge.
 
 **Modules.** LotGD's strength is its module system, and Resurrection Enhanced adds safe installation of tested modules.
-`wyrm` uses the core module system (REALMFORGE_PLAN, "Modules") with LotGD-like hooks (village and forest navigation,
+`wyrmhaven` uses the core module system (REALMFORGE_PLAN, "Modules") with LotGD-like hooks (village and forest navigation,
 new day, battle, dragon kill, character creation, pages). The 211 community modules converted in Dragonsys/lotgd-modules
 belong to their authors and are not copied; I pick which **ideas** to rebuild, and each is specced and written
 new as a RealmForge module.
@@ -235,12 +235,12 @@ Each phase ends with passing tests and, from phase 3 on, a playable state.
 1. **Saga contract.** `SagaRulesetInterface`, config schema, and a `test` Saga ruleset with made-up numbers.
 2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
 3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
-4. **`foodfight` ruleset.** Proves the engine end to end; first closed test round.
+4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
 5. **Maps and encounters.** Grid maps, node graphs, fog of war, encounter tables; the JSON event format.
-6. **`netrunner` ruleset.**
+6. **`deckrunner` ruleset.**
 7. **Quests, groups, economy extras.** Quests and quest points, teams/gangs/clans, bank and loans.
-8. **`wastes` ruleset**, then **`honor`**, then **`clans`**.
-9. **Relations and NPC ticks**, then the **`usurper`** decision.
+8. **`wastes` ruleset**, then **`halvenreach`**, then **`clanhold`**.
+9. **Relations and NPC ticks**, then the **`durunghin`** decision.
 
 ## Testing
 
@@ -251,8 +251,8 @@ runaway economies before a real round.
 ## Open questions
 
 - Ruleset keys and working names: keep the ones above?
-- `clans`: build on Saga (character-first) or as an empire ruleset (village-first)? Saga is the current choice.
-- `usurper`: Saga (PHP) or the live-world engine (TypeScript + Node.js)?
+- `clanhold`: build on Saga (character-first) or as an empire ruleset (village-first)? Saga is the current choice.
+- `durunghin`: Saga (PHP) or the live-world engine (TypeScript + Node.js)?
 - Content packs: JSON only, or also a small script language later?
 - Mobile client: the JSON API from the empire family covers Saga too?
 

@@ -90,6 +90,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The Saga and Traders plans name each ruleset after its own game: `wyrmhaven`, `cafeteria`, `deckrunner`,
+  `halvenreach`, `clanhold` and `durunghin` (Saga), and `starlane` (Traders), as the base packages in rf-modules are.
 - The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
 - The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
