@@ -54,6 +54,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     to pay in or out in the same transaction. `daily_prize.pool` pays the prize's resource out of a pool. Pools show
     on the empire page, in `GET /api/v1/me` (`pools`) and in `World`, and go with the round.
   - Migration `shared/0001_pools.sql`: table `round_pools`.
+- Upkeep debt and the shared tax, 0.3.0 part 3 batch 2 ([#96](https://github.com/Dragonsys/realmforge/issues/96)):
+  - An optional `upkeep` section: `due_share` of each turn's upkeep must be paid and the rest becomes debt per resource,
+    with daily `interest`. A Debt section on the empire page, `EmpireService::payDebt()` and `setAutoPay()`, the API
+    actions `pay_debt` and `auto_pay`, and `debt` and `auto_pay_debt` in `GET /api/v1/me`. Ruleset hook `debtRules()`.
+  - An optional `shared_tax` section on a round pool: a share of income (or of upkeep) paid in each turn, a rate that
+    drifts within bounds each day, and a daily payout weighted by the ruleset hook `sharedTaxShare()`. Ruleset hook
+    `sharedTax()`; `World::$sharedTaxRate`; `shared_tax_rate` in `GET /api/v1/me`.
+  - Migration `empire/0013_debt_shared_tax.sql`: table `empire_debt`, column `empires.debt_auto_pay` and table
+    `round_shared_tax`.
 
 ### Changed
 
@@ -61,8 +70,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
   farms that take land, temples and muster halls that take turns, and pulling buildings down
-  ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize
-  ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
+  ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
+  upkeep debt and a shared tax ([#96](https://github.com/Dragonsys/realmforge/issues/96)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

@@ -329,6 +329,8 @@ final class RulesetSchema
             $this->error($path, $message);
         }
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
+        $this->checkUpkeep($c['upkeep'] ?? null);
+        $this->checkSharedTax($c['shared_tax'] ?? null, is_array($c['pools'] ?? null) ? $c['pools'] : [], $c);
 
         if (array_key_exists('unrest', $c)) {
             $this->checkUnrest($c['unrest'], $meterKeys);
@@ -1108,6 +1110,76 @@ final class RulesetSchema
         foreach (array_keys($c) as $k) {
             if (!in_array($k, ['slots', 'refund'], true)) {
                 $this->error("construction.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /** Upkeep debt (optional): `due_share` (above 0, up to 1; default 1) and `interest` (0 to 1 a day; default 0). */
+    private function checkUpkeep(mixed $u): void
+    {
+        if ($u === null) {
+            return;
+        }
+        if (!is_array($u)) {
+            $this->error('upkeep', 'must be a list of settings');
+            return;
+        }
+        $this->number($u, 'due_share', 'upkeep', 0.0001, 1, false);
+        $this->number($u, 'interest', 'upkeep', 0, 1, false);
+        foreach (array_keys($u) as $k) {
+            if (!in_array($k, ['due_share', 'interest'], true)) {
+                $this->error("upkeep.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /**
+     * The shared tax (optional), paid into a round pool: `pool`, `of` (`income`, the default, or `upkeep`), `rate`,
+     * `min` and `max` (0 to 1, around the rate), `drift`, `payout` (0 to 1; default 1) and `weight`.
+     * @param array<string,mixed> $pools @param array<string,mixed> $c the whole config
+     */
+    private function checkSharedTax(mixed $t, array $pools, array $c): void
+    {
+        if ($t === null) {
+            return;
+        }
+        if (!is_array($t)) {
+            $this->error('shared_tax', 'must be a list of settings');
+            return;
+        }
+        $pool = $pools[$t['pool'] ?? ''] ?? null;
+        if (!is_array($pool)) {
+            $this->error('shared_tax.pool', 'must be one of the round pools');
+        }
+        $of = $t['of'] ?? 'income';
+        if (!in_array($of, ['income', 'upkeep'], true)) {
+            $this->error('shared_tax.of', 'must be income or upkeep');
+        } elseif ($of === 'income' && is_array($pool)) {
+            $money = null;
+            foreach ($c['resources'] ?? [] as $k => $r) {
+                if (($r['role'] ?? null) === 'money') {
+                    $money = $k;
+                }
+            }
+            if ($money === null || ($pool['resource'] ?? null) !== $money || !isset($c['population'])) {
+                $this->error('shared_tax.pool', 'must hold the money resource for a tax of income (and the game needs people)');
+            }
+        }
+        $this->number($t, 'rate', 'shared_tax', 0, 1);
+        $this->number($t, 'min', 'shared_tax', 0, 1, false);
+        $this->number($t, 'max', 'shared_tax', 0, 1, false);
+        $this->number($t, 'drift', 'shared_tax', 0, 1, false);
+        $this->number($t, 'payout', 'shared_tax', 0, 1, false);
+        $rate = is_int($t['rate'] ?? null) || is_float($t['rate'] ?? null) ? $t['rate'] : 0;
+        if (is_numeric($t['min'] ?? null) && $t['min'] > $rate || is_numeric($t['max'] ?? null) && $t['max'] < $rate) {
+            $this->error('shared_tax.rate', 'must lie between min and max');
+        }
+        if (!in_array($t['weight'] ?? 'equal', ['equal', 'land', 'population'], true)) {
+            $this->error('shared_tax.weight', 'must be equal, land or population');
+        }
+        foreach (array_keys($t) as $k) {
+            if (!in_array($k, ['pool', 'of', 'rate', 'min', 'max', 'drift', 'payout', 'weight'], true)) {
+                $this->error("shared_tax.$k", 'is not a known setting');
             }
         }
     }

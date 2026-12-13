@@ -29,9 +29,12 @@ use RealmForge\Engine\World;
  *  2. produce     land (through landOutput()), buildings and workers make resources or units: amount x produces x
  *                 production.<target>; a unit never goes above its `max`. A job with `skill` makes its output
  *                 times the workers' average skill / skill.max
- *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource
+ *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource; a shared
+ *                 tax of income sends its rate of that to the round pool
  *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource> (wages x wage too); a
- *                 shortfall empties the resource and counts as unpaid
+ *                 shortfall empties the resource and counts as unpaid. With `upkeep` (debtRules()), only the due
+ *                 share must be paid and the rest becomes debt; auto-pay pays all that is due and the debt too.
+ *                 A shared tax of upkeep takes its rate of the upkeep paid on top
  *  5. feed        population x food_per_person + units' food, x food_consumption; a shortfall empties the food and
  *                 loses starvation_loss of the people in proportion to the shortfall
  *  6. grow        toward housing capacity (base_housing + land and building housing, x housing) at growth x growth
@@ -122,6 +125,40 @@ class ConfigRuleset implements RulesetInterface
     public function feature(string $key): mixed
     {
         return $this->config[$key] ?? null;
+    }
+
+    public function debtRules(): ?array
+    {
+        $u = $this->config['upkeep'] ?? null;
+        return $u === null ? null : ['due_share' => (float)($u['due_share'] ?? 1), 'interest' => (float)($u['interest'] ?? 0)];
+    }
+
+    public function sharedTax(): ?array
+    {
+        $t = $this->config['shared_tax'] ?? null;
+        if ($t === null) {
+            return null;
+        }
+        $rate = (float)$t['rate'];
+        return ['pool' => (string)$t['pool'], 'of' => (string)($t['of'] ?? 'income'), 'rate' => $rate,
+            'min' => (float)($t['min'] ?? $rate), 'max' => (float)($t['max'] ?? $rate), 'drift' => (float)($t['drift'] ?? 0),
+            'payout' => (float)($t['payout'] ?? 1)];
+    }
+
+    /** `shared_tax.weight`: `equal` (default), `land` or `population`. */
+    public function sharedTaxShare(EmpireState $state): float
+    {
+        return match ($this->config['shared_tax']['weight'] ?? 'equal') {
+            'land' => (float)$state->totalLand(),
+            'population' => (float)$state->population,
+            default => 1.0,
+        };
+    }
+
+    /** This tick's shared tax rate: the round's, drifted by the daily run, or the configured one. */
+    protected function sharedTaxRate(TickContext $c): float
+    {
+        return $c->world->sharedTaxRate ?? ($this->sharedTax()['rate'] ?? 0.0);
     }
 
     public function construction(): array
@@ -837,7 +874,16 @@ class ConfigRuleset implements RulesetInterface
         }
         $money = (string)$this->resourceWithRole('money');
         $r->add('taxes', ['amount' => $tax]);
-        return $s->with(['resources' => [$money => $s->resource($money) + $tax] + $s->resources]);
+        $shared = $this->sharedTax();
+        $cut = 0;
+        if ($shared !== null && $shared['of'] === 'income') {
+            $cut = (int)floor($tax * $this->sharedTaxRate($c) + 1e-9);
+            if ($cut > 0) {
+                $r->pool($shared['pool'], $cut);
+                $r->add('shared_tax', ['amount' => $cut, 'resource' => $money]);
+            }
+        }
+        return $s->with(['resources' => [$money => $s->resource($money) + $tax - $cut] + $s->resources]);
     }
 
     /** @param array{hungry:bool,unpaid:bool} $flags */
@@ -865,23 +911,55 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $wage = $this->modifier($s, 'wage', $c->action);
-        foreach ($cost as $res => $amount) {
+        $rules = $this->debtRules();
+        $debt = $s->debt;
+        $shared = $this->sharedTax();
+        $owing = $rules === null ? [] : array_fill_keys(array_keys(array_filter($debt)), 0);
+        foreach ($cost + $owing as $res => $amount) {
             $amount += ($wages[$res] ?? 0) * ($wage - 1);
-            $due = (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action));
-            if ($due <= 0) {
+            $due = max(0, (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action)));
+            $owed = $debt[$res] ?? 0;
+            if ($due <= 0 && ($owed <= 0 || !$s->autoPayDebt)) {
                 continue;
             }
             $have = $resources[$res] ?? 0;
-            $paid = min($have, $due);
+            // without debt everything is due; with it, the due share must be paid and the rest may wait
+            $must = $rules === null ? $due : (int)ceil($due * $rules['due_share'] - 1e-9);
+            $paid = min($have, $rules !== null && $s->autoPayDebt ? $due + $owed : $must);
+            $towardDue = min($paid, $due);
             $resources[$res] = $have - $paid;
-            $r->add('upkeep', ['resource' => $res, 'amount' => $paid]);
-            if ($paid < $due) {
-                $flags['unpaid'] = true;
-                $r->add('unpaid', ['resource' => $res, 'short' => $due - $paid]);
+            if ($due > 0) {
+                $r->add('upkeep', ['resource' => $res, 'amount' => $towardDue]);
             }
-            $this->collect($r, 'upkeep', $res, $paid);
+            if ($towardDue < $must) {
+                $flags['unpaid'] = true;
+                $r->add('unpaid', ['resource' => $res, 'short' => $must - $towardDue]);
+            }
+            if ($rules !== null) {
+                $cleared = $paid - $towardDue;
+                $added = $due - $towardDue;
+                if ($added > 0) {
+                    $r->add('debt', ['resource' => $res, 'amount' => $added]);
+                }
+                if ($cleared > 0) {
+                    $r->add('debt_paid', ['resource' => $res, 'amount' => $cleared]);
+                }
+                $debt[$res] = $owed - $cleared + $added;
+                if ($debt[$res] <= 0) {
+                    unset($debt[$res]);
+                }
+            }
+            $this->collect($r, 'upkeep', $res, $towardDue);
+            if ($shared !== null && $shared['of'] === 'upkeep' && $this->feature('pools')[$shared['pool']]['resource'] === $res) {
+                $cut = min($resources[$res], (int)floor($towardDue * $this->sharedTaxRate($c) + 1e-9));
+                if ($cut > 0) {
+                    $resources[$res] -= $cut;
+                    $r->pool($shared['pool'], $cut);
+                    $r->add('shared_tax', ['amount' => $cut, 'resource' => $res]);
+                }
+            }
         }
-        return $s->with(['resources' => $resources]);
+        return $s->with(['resources' => $resources, 'debt' => $debt]);
     }
 
     /**

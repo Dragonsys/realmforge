@@ -245,7 +245,16 @@ return [
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
     'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
     // The temple fund (a shared round pool) starts at 500 silver, takes a tenth of upkeep and half of alms, and pays the daily prize
-    'pools' => ['temple_fund' => ['resource' => 'gold', 'start' => 500, 'collects' => ['upkeep' => 0.1, 'actions' => 0.5]]],
+    // and the common purse takes a shared tax of a tenth of income (5-20%, drifting 2 points a day), handing half back daily by land
+    'pools' => [
+        'temple_fund' => ['resource' => 'gold', 'start' => 500, 'collects' => ['upkeep' => 0.1, 'actions' => 0.5]],
+        'common_purse' => ['resource' => 'gold'],
+    ],
+    'shared_tax' => ['pool' => 'common_purse', 'rate' => 0.1, 'min' => 0.05, 'max' => 0.2, 'drift' => 0.02, 'payout' => 0.5,
+        'weight' => 'land'],
+
+    // Three quarters of each turn's upkeep is due; the rest is debt, growing 5% a day
+    'upkeep' => ['due_share' => 0.75, 'interest' => 0.05],
     'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100], 'pool' => 'temple_fund'],
 
     'score' => [

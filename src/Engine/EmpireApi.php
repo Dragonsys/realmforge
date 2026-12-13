@@ -38,8 +38,11 @@ final class EmpireApi
             'settings' => array_combine(array_keys($g->ruleset->empireSettings()), array_map(
                 static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
             'unsettled_land' => $s->unsettled,
+            'debt' => $s->debt, 'auto_pay_debt' => $s->autoPayDebt,
         ];
         $out['pools'] = $g->pools?->amounts($empire->roundId);
+        $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
+            ?? $g->ruleset->sharedTax()['rate'];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
         $out['deals'] = $g->trade->deals($empire->id);
@@ -77,6 +80,10 @@ final class EmpireApi
                 $id($g->empires->cancelBuild($e($u)->id, self::int($p, 'queue')))],
             'demolish' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->demolish($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'pay_debt' => ['params' => ['resource', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->payDebt($e($u)->id, self::text($p, 'resource'), self::int($p, 'amount')))],
+            'auto_pay' => ['params' => ['on'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->setAutoPay($e($u)->id, self::int($p, 'on') === 1))],
             'hire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->hire($e($u)->id, self::text($p, 'job'), self::int($p, 'count')))],
             'fire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>

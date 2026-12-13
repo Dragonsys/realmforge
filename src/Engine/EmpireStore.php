@@ -23,6 +23,7 @@ final class EmpireStore
         'buildings' => 'empire_buildings',
         'units' => 'empire_units',
         'workers' => 'empire_workers',
+        'debt' => 'empire_debt',
     ];
 
     public function __construct(
@@ -118,13 +119,14 @@ final class EmpireStore
     {
         $this->db->execute(
             'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, networth,
-                                  ranking_columns, construction, extra, created_at, ticked_at, world_day, nightly_at)
-             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :queue, :extra,
+                                  ranking_columns, construction, debt_auto_pay, extra, created_at, ticked_at, world_day, nightly_at)
+             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :queue, :auto, :extra,
                      :now, :ticked, :day, :nightly)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
                 'networth' => $networth, 'columns' => self::numbers($columns), 'queue' => self::queue($state->queue),
+                'auto' => $state->autoPayDebt ? 1 : 0,
                 'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
@@ -139,14 +141,14 @@ final class EmpireStore
         $this->db->execute(
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, networth = :networth,
-                    ranking_columns = :columns, construction = :queue, market_turn = :market_turn, market_bought = :market_bought,
+                    ranking_columns = :columns, construction = :queue, debt_auto_pay = :auto, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
                     nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier,
                     unsettled_land = :unsettled
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score,
-                'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'queue' => self::queue($s->queue), 'market_turn' => $e->marketTurn,
+                'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'queue' => self::queue($s->queue), 'auto' => $s->autoPayDebt ? 1 : 0, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
                 'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled, 'id' => $e->id]
@@ -288,6 +290,8 @@ final class EmpireStore
             unsettled: (int)($row['unsettled_land'] ?? 0),
             skills: $skills,
             queue: self::loadQueue($row['construction'] ?? null),
+            debt: $items['debt'],
+            autoPayDebt: (bool)($row['debt_auto_pay'] ?? false),
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,
@@ -337,6 +341,17 @@ final class EmpireStore
              SET w.skill = LEAST(:max, COALESCE(w.skill, :start) + :rise)
              WHERE e.round_id = :r AND w.item_key = :job',
             ['max' => $max, 'start' => $start, 'rise' => $rise, 'r' => $roundId, 'job' => $job]
+        );
+    }
+
+    /** Add a day's interest to every empire's debt in the round, rounded to whole amounts (the daily run). */
+    public function addInterest(int $roundId, float $rate): void
+    {
+        $this->db->execute(
+            'UPDATE empire_debt d JOIN empires e ON e.empire_id = d.empire_id
+             SET d.amount = ROUND(d.amount * (1 + :rate))
+             WHERE e.round_id = :r',
+            ['rate' => $rate, 'r' => $roundId]
         );
     }
 

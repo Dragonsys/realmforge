@@ -212,6 +212,41 @@ final class EmpireService
      * cost (or construction.refund; 0 by default), rounded down.
      * @throws GameError unknown, bad_count, too_few_buildings
      */
+    /**
+     * Pay up to $amount of the empire's $resource debt from its stores.
+     * @throws GameError unknown, bad_count, no_debt, not_enough
+     */
+    public function payDebt(int $empireId, string $resource, int $amount): Empire
+    {
+        isset($this->ruleset->resources()[$resource]) || throw new GameError('unknown', ['item' => $resource]);
+        self::checkCount($amount);
+        return $this->change($empireId, function (Empire $e) use ($resource, $amount): void {
+            $s = $e->state;
+            $owed = $s->debt[$resource] ?? 0;
+            if ($owed <= 0) {
+                throw new GameError('no_debt', ['resource' => $resource]);
+            }
+            $pay = min($amount, $owed);
+            $have = $s->resource($resource);
+            if ($have < $pay) {
+                throw new GameError('not_enough', ['resource' => $resource, 'need' => $pay, 'have' => $have]);
+            }
+            $debt = $s->debt;
+            $debt[$resource] = $owed - $pay;
+            $e->state = $s->with(['resources' => [$resource => $have - $pay] + $s->resources,
+                'debt' => array_filter($debt)]);
+        });
+    }
+
+    /** Turn auto-pay of debt on or off: each tick then pays all upkeep due and as much debt as it can. */
+    public function setAutoPay(int $empireId, bool $on): Empire
+    {
+        $this->ruleset->debtRules() !== null || throw new GameError('no_debt_rules');
+        return $this->change($empireId, function (Empire $e) use ($on): void {
+            $e->state = $e->state->with(['autoPayDebt' => $on]);
+        });
+    }
+
     public function demolish(int $empireId, string $building, int $count): Empire
     {
         $def = $this->ruleset->buildings()[$building] ?? throw new GameError('unknown', ['item' => $building]);

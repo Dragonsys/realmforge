@@ -216,7 +216,7 @@ final class Game implements FamilyGame, RoundHooks
     /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools'] as $table) {
+        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
@@ -242,6 +242,11 @@ final class Game implements FamilyGame, RoundHooks
                 $this->store->raiseSkill($roundId, (string)$job, (float)$skill['rise'], (float)$skill['max'], (float)$skill['start']);
             }
         }
+        $interest = $this->ruleset->debtRules()['interest'] ?? 0.0;
+        if ($interest > 0) {
+            $this->store->addInterest($roundId, $interest);
+        }
+        $this->sharedTaxDay($roundId);
         $this->world->forget();
         $empires = [];
         foreach ($this->store->inRound($roundId) as $e) {
@@ -261,6 +266,47 @@ final class Game implements FamilyGame, RoundHooks
             $posted++;
         }
         return $posted;
+    }
+
+    /**
+     * The shared tax's day: the pool's `payout` share goes back to the round's empires by sharedTaxShare(), then the
+     * rate drifts at random by up to `drift`, kept within `min` and `max`.
+     */
+    private function sharedTaxDay(int $roundId): void
+    {
+        $tax = $this->ruleset->sharedTax();
+        if ($tax === null || $this->pools === null) {
+            return;
+        }
+        $weights = [];
+        foreach ($this->store->inRound($roundId) as $e) {
+            $weights[$e->id] = max(0.0, $this->ruleset->sharedTaxShare($e->state));
+        }
+        $total = (int)floor($this->pools->amount($roundId, $tax['pool']) * $tax['payout'] + 1e-9);
+        $sum = array_sum($weights);
+        $resource = $this->pools->resource($tax['pool']);
+        foreach ($sum > 0 && $total > 0 ? $weights : [] as $id => $w) {
+            $share = (int)floor($total * $w / $sum + 1e-9);
+            if ($share < 1) {
+                continue;
+            }
+            $this->empires->change($id, function (Empire $e) use ($tax, $share, $resource): void {
+                $before = $e->state->resource($resource);
+                $this->turns->settlePools($e, [$tax['pool'] => -$share]);
+                $this->news->post($e->roundId, $e->id, 'shared_tax_payout',
+                    ['amount' => $e->state->resource($resource) - $before, 'resource' => $resource], false, $e->name);
+            });
+        }
+        $this->db->transaction(function (Database $db) use ($roundId, $tax): void {
+            $rate = $db->fetchValue('SELECT rate FROM round_shared_tax WHERE round_id = :r FOR UPDATE', ['r' => $roundId]);
+            $rate = $rate === null ? $tax['rate'] : (float)$rate;
+            if ($tax['drift'] > 0) {
+                $rate += $this->turns->random->between(-$tax['drift'], $tax['drift']);
+            }
+            $rate = round(max($tax['min'], min($tax['max'], $rate)), 6);
+            $db->execute('INSERT INTO round_shared_tax (round_id, rate) VALUES (:r, :rate)
+                ON DUPLICATE KEY UPDATE rate = :rate2', ['r' => $roundId, 'rate' => $rate, 'rate2' => $rate]);
+        });
     }
 
     /**
