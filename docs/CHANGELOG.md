@@ -83,6 +83,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `raiders` in `GET /api/v1/me`.
   - Migration `empire/0014_raiders.sql`: tables `raider_camps`, `raider_battles` and `raider_intel`. `raider` joins the
     reserved ruleset keys.
+- Raider camps strike, 0.3.0 part 4 batch 2 ([#101](https://github.com/Dragonsys/realmforge/issues/101)): a camp's
+  optional `strike` lets it attack an empire in the daily run, at random or back at its last raider (`grudge`), taking
+  a share of its resources and land, keeping some (`keep`) and growing (`grow`). News `camp_strike` for the round, and
+  `camp_struck` or `camp_held` for the empire, which are also notices.
 
 ### Changed
 
@@ -92,7 +96,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   farms that take land, temples and muster halls that take turns, and pulling buildings down
   ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
   upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
-  to track and raid ([#101](https://github.com/Dragonsys/realmforge/issues/101)).
+  to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

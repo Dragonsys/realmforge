@@ -90,7 +90,7 @@ final class EmpirePagesController
                 'calendar' => $calendar,
                 'attackTargets' => $attack[0], 'attackSkipped' => $attack[1],
                 'opTargets' => $op[0], 'opSkipped' => $op[1],
-                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back', 'raid_result']),
+                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back', 'raid_result', 'camp_struck', 'camp_held']),
             ];
         });
     }

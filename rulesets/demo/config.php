@@ -167,11 +167,14 @@ return [
     ],
 
     // One raider camp: 30 spearmen on 2,000 gold, 500 food and 25 acres, gaining 5 spearmen and 250 gold every 12 hours
-    // up to 60 spearmen and 4,000 gold
+    // up to 60 spearmen and 4,000 gold. On a third of its days it strikes with a raid's battle, at whoever raided it last
+    // half the time, taking 5% of the gold and food; it keeps half of that and its band grows by a tenth after a win.
     'raiders' => ['camps' => ['hollow' => [
         'units' => ['soldier' => 30], 'loot' => ['gold' => 2000, 'food' => 500], 'land' => ['plains' => 15, 'marsh' => 10],
         'refill' => ['every' => 12, 'units' => ['soldier' => 5], 'loot' => ['gold' => 250]],
         'cap' => ['units' => ['soldier' => 60], 'loot' => ['gold' => 4000, 'food' => 500]],
+        'strike' => ['attack' => 'raid', 'chance' => 0.33, 'share' => 0.05, 'takes' => ['resources'], 'grudge' => 0.5,
+            'keep' => 0.5, 'grow' => 0.1],
     ]]],
 
     // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3

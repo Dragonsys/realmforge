@@ -21,7 +21,9 @@ require_once __DIR__ . '/CombatTest.php'; // FixedRandom
  *
  * Added here: a ridge camp of 4 soldiers holding 500 gold, 50 ore and 20 acres of plains, gaining 2 soldiers and 100
  * gold every 12 hours up to 8 soldiers and 700 gold; a `sack` raid taking half the loot and land (allowed under
- * protection); and a `spy_camp` op that scouts a camp for 10 gold.
+ * protection); and a `spy_camp` op that scouts a camp for 10 gold. Batch 2: on half its days the camp strikes with the
+ * `raid` battle, at its last raider when it has one, taking a tenth of the target's resources and land, keeping half
+ * of that and growing its band by a quarter after a win.
  */
 final class RaidersTest extends DbTestCase
 {
@@ -30,6 +32,7 @@ final class RaidersTest extends DbTestCase
 
     private Clock $clock;
     private Game $game;
+    private FixedRandom $dice;
     private int $round;
 
     public function setUp(): void
@@ -49,6 +52,8 @@ final class RaidersTest extends DbTestCase
             'units' => ['soldier' => 4], 'loot' => ['gold' => 500, 'ore' => 50], 'land' => ['plains' => 20],
             'refill' => ['every' => 12, 'units' => ['soldier' => 2], 'loot' => ['gold' => 100]],
             'cap' => ['units' => ['soldier' => 8], 'loot' => ['gold' => 700, 'ore' => 50]],
+            'strike' => ['attack' => 'raid', 'chance' => 0.5, 'share' => 0.1, 'takes' => ['resources', 'land'], 'grudge' => 1,
+                'keep' => 0.5, 'grow' => 0.25],
         ]]];
         $c['attack_types']['sack'] = ['target' => 'raiders', 'attackers' => 'all', 'defenders' => 'all', 'takes' => 'loot',
             'share' => 0.5, 'in_protection' => true];
@@ -59,7 +64,8 @@ final class RaidersTest extends DbTestCase
 
     private function play(): void
     {
-        $this->game = new Game($this->db(), new ConfigRuleset(self::config()), static::$config, $this->clock, new FixedRandom());
+        $this->dice = new FixedRandom();
+        $this->game = new Game($this->db(), new ConfigRuleset(self::config()), static::$config, $this->clock, $this->dice);
         $this->round = $this->game->rounds->start('Round 1', 30);
     }
 
@@ -126,6 +132,15 @@ final class RaidersTest extends DbTestCase
         }));
         $this->assertContains('ops.spy_camp.effect must be reveal', $problems(function (array &$c): void {
             $c['ops']['spy_camp']['effect'] = 'steal';
+        }));
+        $this->assertContains('raiders.camps.ridge.strike.attack must name an attack type on empires', $problems(function (array &$c): void {
+            $c['raiders']['camps']['ridge']['strike']['attack'] = 'sack';
+        }));
+        $this->assertContains('raiders.camps.ridge.strike.takes must list resources, land or both', $problems(function (array &$c): void {
+            $c['raiders']['camps']['ridge']['strike']['takes'] = ['people'];
+        }));
+        $this->assertContains('raiders.camps.ridge.strike.chance', $problems(function (array &$c): void {
+            $c['raiders']['camps']['ridge']['strike']['chance'] = 2;
         }));
         $this->assertContains('ops.spy_camp.delay_minutes is not allowed', $problems(function (array &$c): void {
             $c['ops']['spy_camp']['delay_minutes'] = 10;
@@ -283,5 +298,43 @@ final class RaidersTest extends DbTestCase
         $game = new Game($this->db(), new ConfigRuleset($plain), static::$config, $this->clock, new FixedRandom());
         $this->assertTrue(!$game->raiders->enabled());
         $this->refusal('no_raiders', fn() => $game->raiders->raid($e->id, 'ridge', 'sack', []));
+    }
+
+    public function testCampsStrikeEmpires(): void
+    {
+        $this->play();
+        $this->newEmpire('cal', true);
+        $this->assertSame(0, $this->game->raiders->strike($this->round), 'a roll of 1 misses the chance; and nobody is open');
+        $this->dice->queue(0.0);
+        $this->assertSame(0, $this->game->raiders->strike($this->round), 'empires under protection are never struck');
+
+        $a = $this->newEmpire('ann');
+        $b = $this->newEmpire('bob');
+        $this->db()->execute("UPDATE raider_camps SET units = '{\"soldier\":40}'");
+        // the chance roll, then the pick among ann and bob (0: the first)
+        $this->dice->queue(0.0, 0.0);
+        $this->assertSame(1, $this->game->raiders->strike($this->round));
+        $after = $this->reload($a);
+        $this->assertSame($a->state->resource('gold') - (int)floor($a->state->resource('gold') * 0.1), $after->state->resource('gold'), 'a tenth of the gold');
+        $this->assertSame($a->state->land['plains'] - (int)floor($a->state->land['plains'] * 0.1), $after->state->land['plains']);
+        $this->assertTrue($after->state->units['soldier'] < 10, 'the defenders lost some');
+        $camp = $this->camp();
+        $this->assertSame(500 + (int)floor((int)floor($a->state->resource('gold') * 0.1) * 0.5), $camp['loot']['gold'], 'half the take');
+        $this->assertTrue($camp['units']['soldier'] > 40, 'the band grows after a win');
+        $events = array_column($this->game->news->forSubject($this->round, $a->id, 20), 'event');
+        $this->assertTrue(in_array('camp_struck', $events, true) && in_array('camp_strike', $events, true));
+        $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM raider_battles WHERE kind = 'strike' AND won = 1"));
+        $this->assertSame(0, $this->reload($b)->state->resource('gold') - $b->state->resource('gold'), 'bob was spared');
+
+        // a grudge: bob raids the camp, and the next strike goes after bob
+        $this->game->raiders->raid($b->id, 'ridge', 'sack', ['soldier' => 1]);
+        $this->dice->queue(0.0, 0.0);
+        $this->assertSame(1, $this->game->raiders->strike($this->round));
+        $this->assertSame($b->id, (int)$this->db()->fetchValue("SELECT empire_id FROM raider_battles WHERE kind = 'strike' ORDER BY battle_id DESC LIMIT 1"));
+
+        // the daily run strikes too
+        $this->dice->queue(0.0, 0.9, 0.9);
+        $this->game->daily();
+        $this->assertSame(3, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM raider_battles WHERE kind = 'strike'"));
     }
 }

@@ -26,6 +26,12 @@ use RealmForge\Rulesets\TurnModel;
  * - **Scouting.** An op with `target: raiders` sees a camp's forces, loot and land (OpService::scoutCamp).
  * - **Last known strength.** Each empire keeps what it last saw of each camp, from a scout or a raid (raider_intel).
  * - **Refill.** A camp with a `refill` gains its units, loot and land every `every` hours, up to its `cap`.
+ * - **Strikes.** Each daily run, a camp with a `strike` strikes with its `chance`: at its last raider with the
+ *   `grudge` chance (when that empire is out of protection), otherwise at a random empire out of protection. The
+ *   battle is the ruleset's fight() for the strike's `attack` type, with the camp as the attacker and all its units
+ *   sent. A win takes `share` of each of the empire's resources (never a `safe` one) and/or land, as `takes` says;
+ *   the camp keeps `keep` of the take as loot and land, and its units grow by `grow`. Each strike is its own
+ *   transaction, recorded in raider_battles (kind strike) and reported with news (and a notice to the player).
  *
  * Locks: an empire first, then its camp, so a raid and a refill never wait on each other in a loop.
  */
@@ -34,6 +40,7 @@ final class RaiderService
     public function __construct(
         private Database $db,
         private RulesetInterface $ruleset,
+        private EmpireStore $store,
         private EmpireService $empires,
         private CombatService $combat,
         private OpService $ops,
@@ -221,6 +228,113 @@ final class RaiderService
             });
         }
         return $done;
+    }
+
+    /**
+     * The daily strikes: each of the round's camps with a `strike` may strike one empire.
+     * @return int strikes fought
+     */
+    public function strike(int $roundId): int
+    {
+        $done = 0;
+        foreach ($this->camps($roundId) as $camp) {
+            $def = $this->defs()[$camp['key']]['strike'] ?? null;
+            if ($def === null || $this->random->between(0.0, 1.0) >= $def['chance']) {
+                continue;
+            }
+            $target = $this->target($roundId, $camp['camp_id'], $def['grudge']);
+            if ($target === null) {
+                continue;
+            }
+            $this->empires->change($target, function (Empire $d) use ($camp, $def): void {
+                $this->strikeAt($d, $this->lockCamp($d->roundId, $camp['key']), $def);
+            });
+            $done++;
+        }
+        return $done;
+    }
+
+    /** The empire a camp strikes: its last raider on a grudge, or any empire out of protection; null when none can be. */
+    private function target(int $roundId, int $campId, float $grudge): ?int
+    {
+        $open = [];
+        foreach ($this->store->inRound($roundId) as $e) {
+            if (!$this->protection->active($e)) {
+                $open[] = $e->id;
+            }
+        }
+        if ($open === []) {
+            return null;
+        }
+        $last = $this->db->fetchValue('SELECT last_raider_id FROM raider_camps WHERE camp_id = :id', ['id' => $campId]);
+        if ($last !== null && $grudge > 0 && in_array((int)$last, $open, true) && $this->random->between(0.0, 1.0) < $grudge) {
+            return (int)$last;
+        }
+        return $open[min(count($open) - 1, (int)floor($this->random->between(0.0, 1.0) * count($open)))];
+    }
+
+    /**
+     * Inside the empire's change, with the camp locked: the camp strikes with all its units.
+     * @param array{camp_id:int, key:string, units:array<string,int>, loot:array<string,int>, land:array<string,int>} $camp
+     * @param array{attack:string, chance:float, share:float, takes:list<string>, grudge:float, keep:float, grow:float} $def
+     */
+    private function strikeAt(Empire $d, array $camp, array $def): void
+    {
+        $sent = array_filter($camp['units'], static fn(int $n): bool => $n > 0);
+        $battle = CombatService::checked($this->ruleset->fight($def['attack'], new EmpireState(resources: $camp['loot'],
+            land: $camp['land'], units: $sent), $sent, $d->state, $this->random), $sent, $d->state->units);
+        foreach ($battle['attacker_losses'] as $unit => $dead) {
+            $camp['units'][$unit] = max(0, ($camp['units'][$unit] ?? 0) - $dead);
+        }
+        $units = $d->state->units;
+        foreach ($battle['defender_losses'] as $unit => $dead) {
+            $units[$unit] = max(0, ($units[$unit] ?? 0) - $dead);
+        }
+        $resources = $d->state->resources;
+        $land = $d->state->land;
+        $taken = [];
+        $acres = [];
+        if ($battle['won']) {
+            if (in_array('resources', $def['takes'], true)) {
+                foreach ($resources as $res => $amount) {
+                    $n = ($this->ruleset->resources()[$res]['safe'] ?? false) === true ? 0 : (int)floor(max(0, $amount) * $def['share']);
+                    if ($n > 0) {
+                        $resources[$res] = $amount - $n;
+                        $taken[$res] = $n;
+                        $camp['loot'][$res] = ($camp['loot'][$res] ?? 0) + (int)floor($n * $def['keep']);
+                    }
+                }
+            }
+            if (in_array('land', $def['takes'], true)) {
+                foreach ($land as $t => $amount) {
+                    $n = (int)floor($amount * $def['share']);
+                    if ($n > 0) {
+                        $land[$t] = $amount - $n;
+                        $acres[$t] = $n;
+                        $camp['land'][$t] = ($camp['land'][$t] ?? 0) + (int)floor($n * $def['keep']);
+                    }
+                }
+            }
+            foreach ($camp['units'] as $unit => $n) {
+                $camp['units'][$unit] = $n + (int)floor($n * $def['grow']);
+            }
+        }
+        $d->state = $d->state->with(['units' => $units, 'resources' => $resources, 'land' => $land]);
+        $report = $battle + ['type' => $def['attack'], 'camp' => $camp['key'], 'sent' => $sent, 'gains' => $taken, 'land' => $acres];
+        $this->db->execute(
+            'UPDATE raider_camps SET units = :u, loot = :l, land = :d WHERE camp_id = :id',
+            ['u' => self::json($camp['units']), 'l' => self::json($camp['loot']), 'd' => self::json($camp['land']), 'id' => $camp['camp_id']]
+        );
+        $this->db->execute(
+            "INSERT INTO raider_battles (round_id, camp_id, empire_id, kind, attack_type, fought_at, won, result)
+             VALUES (:r, :c, :e, 'strike', :t, :now, :won, :result)",
+            ['r' => $d->roundId, 'c' => $camp['camp_id'], 'e' => $d->id, 't' => $def['attack'], 'now' => $this->clock->now(),
+                'won' => $battle['won'] ? 1 : 0, 'result' => (string)json_encode($report, JSON_THROW_ON_ERROR)]
+        );
+        $this->news->post($d->roundId, $d->id, 'camp_strike', ['camp' => $camp['key'], 'target' => $d->name,
+            'won' => (int)$battle['won']], true, $d->name);
+        $this->news->post($d->roundId, $d->id, $battle['won'] ? 'camp_struck' : 'camp_held', ['camp' => $camp['key'],
+            'units' => array_filter($battle['defender_losses']), 'gains' => $taken + $acres], false, $d->name);
     }
 
     /**

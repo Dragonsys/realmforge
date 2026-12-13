@@ -291,10 +291,12 @@ first interest run in a round only starts its clock; and a safe resource also ca
 - **Pages.** The War page lists the camps and their last known strength.
 
 In two batches ([#101](https://github.com/Dragonsys/realmforge/issues/101)): camps, raids, scouting and the War page;
-then camps striking. Batch 1 is done. Besides the plan: raids are recorded in `raider_battles` and count towards
+then camps striking. Both are done. Besides the plan: raids are recorded in `raider_battles` and count towards
 `max_attacks` (a camp has no `max_hits`); a raid's loot share is cut by `repeat_gain` like an attack's; raids are fought
 at once and are not offered in a WorldCalendar game yet; and camps are scouted by ops only (a ruleset action can't name a
-camp yet).
+camp yet). In batch 2: strikes come in the daily run; a strike sends all the camp's units, never takes a `safe`
+resource, and lets the camp keep a share of its take (`keep`) and grow its band (`grow`); strikes don't count towards
+`max_hits`, and treaty partners don't help defend against them.
 
 ### Part 5: uneven treaties (item 17)
 

@@ -18,7 +18,7 @@ final class Notices
 {
     /** The news events, posted to an empire, that also become a notice to its player. */
     public const EVENTS = [
-        'attacked', 'attack_held', 'aid_received', 'war_on_you',
+        'attacked', 'attack_held', 'camp_struck', 'camp_held', 'aid_received', 'war_on_you',
         'deal_offered', 'deal_accepted', 'deal_declined', 'deal_expired',
         'alliance_invited', 'invite_declined', 'alliance_removed', 'member_left',
         'treaty_offered', 'treaty_accepted', 'treaty_declined', 'treaty_ended',
