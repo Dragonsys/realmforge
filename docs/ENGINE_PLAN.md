@@ -290,6 +290,12 @@ first interest run in a round only starts its clock; and a safe resource also ca
 - **Scouting camps.** An op or ruleset action may target a camp (`target: raiders`) to see its strength.
 - **Pages.** The War page lists the camps and their last known strength.
 
+In two batches ([#101](https://github.com/Dragonsys/realmforge/issues/101)): camps, raids, scouting and the War page;
+then camps striking. Batch 1 is done. Besides the plan: raids are recorded in `raider_battles` and count towards
+`max_attacks` (a camp has no `max_hits`); a raid's loot share is cut by `repeat_gain` like an attack's; raids are fought
+at once and are not offered in a WorldCalendar game yet; and camps are scouted by ops only (a ruleset action can't name a
+camp yet).
+
 ### Part 5: uneven treaties (item 17)
 
 - **Roles.** A treaty type may set `proposer` and `acceptor` settings apart (modifiers, defence shares, covert shares).

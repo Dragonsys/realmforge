@@ -80,6 +80,15 @@ interface RulesetInterface
     public function debtRules(): ?array;
 
     /**
+     * Raider camps, or null when the game has none: camp key => its starting `units`, `loot` (resources) and `land`, a
+     * `refill` (null, or every so many hours some units, loot and land) and a `cap` on each (default the start).
+     * @return ?array{camps:array<string,array{units:array<string,int>, loot:array<string,int>, land:array<string,int>,
+     *     refill:?array{every:int, units:array<string,int>, loot:array<string,int>, land:array<string,int>},
+     *     cap:array{units:array<string,int>, loot:array<string,int>, land:array<string,int>}}>}
+     */
+    public function raiders(): ?array;
+
+    /**
      * The shared tax, or null without one: the round `pool` it pays into, what it is a share `of` (`income` or
      * `upkeep`), its starting `rate` and the `min`/`max` the daily `drift` keeps it within, and the `payout` share of
      * the pool handed back each day.

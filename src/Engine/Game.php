@@ -55,6 +55,7 @@ final class Game implements FamilyGame, RoundHooks
     public readonly CalendarService $calendar;
     public readonly CombatService $combat;
     public readonly OpService $ops;
+    public readonly RaiderService $raiders;
     public readonly AllianceService $alliances;
     public readonly DiplomacyService $diplomacy;
     public readonly Messages $messages;
@@ -113,6 +114,8 @@ final class Game implements FamilyGame, RoundHooks
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->world, $this->messages, $lang);
+        $this->raiders = new RaiderService($db, $ruleset, $this->empires, $this->combat, $this->ops, $this->turns,
+            $this->protection, $this->news, $clock, $random, $lang);
         $this->nightly = new NightlyService($db, $ruleset, $this->empires, $this->actions, $this->turns, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks);
@@ -135,11 +138,14 @@ final class Game implements FamilyGame, RoundHooks
         return $this->bank ?? throw new GameError('no_bank');
     }
 
-    /** A new round: the land market's and the world market's opening stock. */
+    /** A new round: the land market's and the world market's opening stock, and the raider camps. */
     public function roundStarted(Database $db, int $roundId, int $now): void
     {
         $this->land->roundStarted($db, $roundId, $now);
         $this->market->roundStarted($db, $roundId, $now);
+        if ($this->raiders->enabled()) {
+            $this->raiders->roundStarted($roundId, $now);
+        }
     }
 
     /**
@@ -230,7 +236,7 @@ final class Game implements FamilyGame, RoundHooks
     /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs'] as $table) {
+        foreach (['raider_camps', 'empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
@@ -404,6 +410,7 @@ final class Game implements FamilyGame, RoundHooks
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
+     * - raiders (rulesets with raider camps that refill): each camp's refill when it is due; checked every hour.
      * - daily (every ruleset): the ruleset's daily() run, such as a daily prize; once a day.
      * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
@@ -433,6 +440,12 @@ final class Game implements FamilyGame, RoundHooks
         if ($this->land->enabled()) {
             $scheduler->register('land_market', fn(int $cycles): string =>
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
+        }
+        if (array_filter($this->raiders->defs(), static fn(array $c): bool => $c['refill'] !== null) !== []) {
+            $scheduler->register('raiders', function (): string {
+                $round = $this->rounds->current();
+                return 'refilled ' . ($round === null ? 0 : $this->raiders->refill((int)$round['round_id'])) . ' raider camp(s)';
+            }, 60, true);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
         if ($this->bank !== null && $this->bank->interest() !== []) {

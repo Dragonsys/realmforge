@@ -74,7 +74,7 @@ final class OpService
      * Cast an op now. Returns what happened: success, exposed, lost (agents), and the effect's result (report,
      * treaties, stolen, destroyed, until, granted, dispelled, meters, unrest), or queued and due_at for a delayed op.
      * @return array<string,mixed>
-     * @throws GameError plan_orders, unknown, no_target, self_target, you_protected, protected_target, no_agent,
+     * @throws GameError plan_orders, unknown, raiders_op, no_target, self_target, you_protected, protected_target, no_agent,
      *     not_learned, tier_locked, cannot_cast, op_limit, op_target_limit, ops_limit, not_enough, no_turns
      */
     public function cast(int $casterId, string $op, ?int $targetId = null): array
@@ -83,6 +83,9 @@ final class OpService
             throw new GameError('plan_orders');
         }
         $def = $this->def($op);
+        if ($def['target'] === 'raiders') {
+            throw new GameError('raiders_op', ['op' => $op]);
+        }
         $result = [];
         if ($def['target'] === 'self') {
             $this->empires->change($casterId, function (Empire $c) use ($op, &$result): void {
@@ -108,6 +111,39 @@ final class OpService
             }
             $result = $this->run($c, $t, $op, $this->record($c, $t->id, $op, $this->clock->now()));
         });
+        return $result;
+    }
+
+    /**
+     * Inside the caster's change: scout a raider camp with an op that targets raiders (RaiderService). Camps have no
+     * agents, so it always works; the op's agent, caps, cost and turns apply as for any op, and so does protection
+     * (unless the op has `in_protection`).
+     * @param string $camp the camp's name, for the news
+     * @param callable(): array<string,mixed> $report what the scouts see
+     * @return array{op:string, success:bool, exposed:bool, lost:int, camp:array<string,mixed>}
+     * @throws GameError plan_orders, unknown, not_raiders, you_protected, and as prepare() and TurnService::pay() do
+     */
+    public function scoutCamp(Empire $c, string $op, string $camp, callable $report): array
+    {
+        if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
+            throw new GameError('plan_orders');
+        }
+        $def = $this->def($op);
+        if (($def['target'] ?? null) !== 'raiders') {
+            throw new GameError('not_raiders', ['op' => $op]);
+        }
+        if ($this->protection->active($c) && !($def['in_protection'] ?? false)) {
+            throw new GameError('you_protected');
+        }
+        $this->prepare($c, $op, null);
+        $this->turns->pay($c, (int)($def['turns'] ?? 1));
+        $id = $this->record($c, null, $op, $this->clock->now());
+        $result = ['op' => $op, 'success' => true, 'exposed' => false, 'lost' => 0, 'camp' => $report()];
+        $this->db->execute(
+            'UPDATE spy_ops SET resolved_at = :now, success = 1, exposed = 0, result = :result WHERE op_id = :id',
+            ['now' => $this->clock->now(), 'result' => (string)json_encode($result, JSON_THROW_ON_ERROR), 'id' => $id]
+        );
+        $this->news->post($c->roundId, $c->id, 'op_result', ['op' => $op, 'target' => $camp, 'success' => 1, 'lost' => 0], false, $c->name);
         return $result;
     }
 
@@ -166,6 +202,9 @@ final class OpService
         $def = $this->def($op);
         $c = $this->store->load($casterId) ?? throw new GameError('no_empire');
         $t = $this->store->load($targetId) ?? throw new GameError('no_target');
+        if ($def['target'] === 'raiders') {
+            throw new GameError('raiders_op', ['op' => $op]);
+        }
         if ($def['target'] === 'self') {
             return ['op' => $op, 'target' => $c->name, 'band' => self::BANDS - 1];
         }
@@ -209,7 +248,7 @@ final class OpService
     public function inProtection(): ?string
     {
         foreach ($this->ruleset->ops() as $k => $def) {
-            if (($def['in_protection'] ?? false) && $def['target'] !== 'self') {
+            if (($def['in_protection'] ?? false) && $def['target'] === 'enemy') {
                 return (string)$k;
             }
         }

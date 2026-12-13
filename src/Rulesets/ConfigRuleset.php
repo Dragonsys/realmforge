@@ -127,6 +127,27 @@ class ConfigRuleset implements RulesetInterface
         return $this->config[$key] ?? null;
     }
 
+    public function raiders(): ?array
+    {
+        $r = $this->config['raiders'] ?? null;
+        if ($r === null) {
+            return null;
+        }
+        $ints = static fn(mixed $m): array => array_map('intval', is_array($m) ? $m : []);
+        $camps = [];
+        foreach ($r['camps'] ?? [] as $k => $c) {
+            $start = ['units' => $ints($c['units'] ?? []), 'loot' => $ints($c['loot'] ?? []), 'land' => $ints($c['land'] ?? [])];
+            $refill = $c['refill'] ?? null;
+            $camps[(string)$k] = $start + [
+                'refill' => $refill === null ? null : ['every' => (int)$refill['every'], 'units' => $ints($refill['units'] ?? []),
+                    'loot' => $ints($refill['loot'] ?? []), 'land' => $ints($refill['land'] ?? [])],
+                'cap' => ['units' => $ints($c['cap']['units'] ?? $start['units']), 'loot' => $ints($c['cap']['loot'] ?? $start['loot']),
+                    'land' => $ints($c['cap']['land'] ?? $start['land'])],
+            ];
+        }
+        return ['camps' => $camps];
+    }
+
     public function debtRules(): ?array
     {
         $u = $this->config['upkeep'] ?? null;
