@@ -217,6 +217,7 @@ class ConfigRuleset implements RulesetInterface
                 'in_protection' => (bool)($a['in_protection'] ?? !in_array('target', $a['params'] ?? [], true)),
                 'queue' => $a['queue'] ?? null,
                 'page' => (string)($a['page'] ?? 'actions'),
+                'kind' => isset($a['kind']) ? (string)$a['kind'] : null,
                 'gives' => $a['gives'] ?? [],
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),

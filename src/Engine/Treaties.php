@@ -6,7 +6,7 @@ namespace RealmForge\Engine;
 
 /**
  * Reading a treaty type's terms for one side. A type may set `proposer` and `acceptor` apart: a side's `defend`,
- * `covert` and `tribute` stand in place of the shared ones, and its `modifiers` add to them.
+ * `covert`, `shares` and `tribute` stand in place of the shared ones, and its `modifiers` add to them.
  */
 final class Treaties
 {
@@ -38,6 +38,33 @@ final class Treaties
             }
         }
         return $out;
+    }
+
+    /**
+     * What a side gains from a partner's ruleset action of a kind: its `shares` for that kind (0 for none).
+     * @param array<string,mixed> $def
+     */
+    public static function share(array $def, string $role, string $kind): float
+    {
+        $shares = self::term($def, $role, 'shares');
+        return is_array($shares) ? (float)($shares[$kind] ?? 0) : 0.0;
+    }
+
+    /**
+     * Does any type deliver goods to a partner (tribute, or shares of its work)? Then empires collect them
+     * (tribute_due) at each change.
+     * @param array<string,array<string,mixed>> $treaties
+     */
+    public static function delivers(array $treaties): bool
+    {
+        foreach ($treaties as $def) {
+            foreach (self::ROLES as $role) {
+                if (self::term($def, $role, 'shares') !== null) {
+                    return true;
+                }
+            }
+        }
+        return self::hasTribute($treaties);
     }
 
     /** @param array<string,array<string,mixed>> $treaties Does any type, for either side, pay tribute? */

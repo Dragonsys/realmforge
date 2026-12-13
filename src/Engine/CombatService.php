@@ -368,15 +368,15 @@ final class CombatService
     /**
      * Change the attacker, the defender and the partners whose treaties lend the defender part of their army, all in
      * one transaction (EmpireService::changeAll locks them lowest id first). An attack type with `allies: false` or
-     * no battle brings no helpers.
-     * @param callable(Empire, Empire, array<int,array{Empire,float}>): mixed $change gets the helpers as id => [empire, share]
+     * no battle brings no helpers, nor does a partner whose treaty with the attacker blocks it (`blocks_defend`).
+     * @param callable(Empire, Empire, array<int,array{Empire,float|array<string,float>}>): mixed $change gets the
+     *     helpers as id => [empire, share: one, or unit => share]
      */
     private function withDefenders(int $attackerId, int $defenderId, string $type, callable $change): void
     {
         $def = $this->ruleset->attackTypes()[$type] ?? [];
         $shares = ($def['allies'] ?? true) && ($def['battle'] ?? true)
-            ? $this->diplomacy?->helpers($defenderId, 'defend') ?? [] : [];
-        unset($shares[$attackerId]);
+            ? $this->diplomacy?->helpers($defenderId, 'defend', $attackerId) ?? [] : [];
         $this->empires->changeAll([$attackerId, $defenderId, ...array_keys($shares)],
             function (array $e) use ($attackerId, $defenderId, $shares, $change): void {
                 $helpers = [];
@@ -390,15 +390,19 @@ final class CombatService
     }
 
     /**
-     * Military units a helper lends: its share of each, rounded down.
+     * Military units a helper lends: its share of each (one share, or unit => share), rounded down; never a unit with
+     * `lends: false`.
+     * @param float|array<string,float> $share
      * @return array<string,int>
      */
-    private function lent(Empire $helper, float $share): array
+    private function lent(Empire $helper, float|array $share): array
     {
         $out = [];
         foreach ($helper->state->units as $unit => $count) {
-            if (($this->ruleset->units()[$unit]['role'] ?? 'military') === 'military' && (int)floor($count * $share) > 0) {
-                $out[$unit] = (int)floor($count * $share);
+            $def = $this->ruleset->units()[$unit] ?? [];
+            $n = (int)floor($count * (is_array($share) ? ($share[$unit] ?? 0.0) : $share));
+            if (($def['role'] ?? 'military') === 'military' && ($def['lends'] ?? true) !== false && $n > 0) {
+                $out[$unit] = $n;
             }
         }
         return $out;
@@ -407,7 +411,7 @@ final class CombatService
     /**
      * Inside a change of the empires: fight a recorded attack, bring the survivors home and apply the result.
      * Helpers' lent units fight beside the defender's and share its losses in proportion.
-     * @param array<int,array{Empire,float}> $helpers
+     * @param array<int,array{Empire,float|array<string,float>}> $helpers
      * @return array<string,mixed>|null the battle report (null when another run fought it already)
      */
     private function fight(Empire $a, Empire $d, int $attackId, array $helpers = []): ?array

@@ -96,6 +96,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The `treatyModifiers()` hook, and `TickContext::$partners` (type, role, land, score, net worth, hours held).
   - Migration `empire/0015_treaty_tribute.sql`: tables `tribute_due` and `treaty_tribute`. `treaty` and `tribute` join
     the reserved ruleset keys.
+- Treaty shares, precedence and lending by unit, 0.3.0 part 5 batch 2
+  ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A ruleset action's `kind`, and a treaty's (or side's) `shares`: a share of what the partner gains from an action of
+    that kind, delivered at the next turn or action (news `treaty_share`).
+  - `requires`: a type offered only while another is in force between the two, which it replaces when signed (error
+    `treaty_requires`).
+  - `blocks_defend`: a partner lends no help, in battle or against ops, against the other side of such a treaty.
+  - `defend` may be military unit => share, and a unit with `lends: false` is never lent.
 
 ### Changed
 
@@ -108,7 +116,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
   upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
   to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)); and fealty, a
-  treaty that trades tribute for a shield, sharing a limit with pacts ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
+  treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
+  the forage and keeps archers at home ([#104](https://github.com/Dragonsys/realmforge/issues/104)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

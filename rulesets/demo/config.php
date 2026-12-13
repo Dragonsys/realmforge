@@ -88,8 +88,9 @@ return [
         // archer defence is 2/50 = 2 x 1.2/60 a gold; archer attack against soldier defence is 1.2/60 = 1/50).
         'soldier' => ['cost' => ['gold' => 50], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 2, 'defence' => 1,
             'sell' => 0.5, 'start' => 10],
+        // archers guard their own woods and are never lent to an ally
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
-            'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
+            'races' => ['elf'], 'vs' => ['soldier' => 1.2], 'lends' => false],
         'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
         'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage', 'max' => 20],
     ],
@@ -134,6 +135,8 @@ return [
         'alms' => ['params' => ['amount'], 'max_amount' => 20, 'turns' => 0, 'cost' => ['gold' => 20], 'meters' => ['cheer' => 1]],
         'envoy' => ['params' => ['target'], 'turns' => [1, 2], 'cost' => ['gold' => 30], 'meters' => ['cheer' => 5],
             'queue' => 'nightly', 'news' => true],
+        // foraging the woods: 80 food a use, a harvest that a league partner shares in
+        'forage' => ['turns' => 1, 'kind' => 'harvest', 'gives' => ['food' => 80]],
     ],
 
     // The nightly run, at 03:00 UTC: queued envoys arrive
@@ -229,12 +232,16 @@ return [
     // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
     // agents help defend; fealty: the proposer takes the acceptor under its shield (a third of its army defends the
     // acceptor), and the acceptor pays a tenth of its gold income as tribute and lends nothing. An empire holds at
-    // most two pacts and fealties together.
+    // most two pacts, fealties and leagues together. A league needs peace first and takes its place: half of each
+    // other's soldiers defend, each gets a quarter of what the other forages, and neither helps a third empire against
+    // the other.
     'treaties' => [
         'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
         'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5, 'group' => 'bond'],
         'fealty' => ['binding_hours' => 48, 'peace' => true, 'group' => 'bond',
             'proposer' => ['defend' => 0.33], 'acceptor' => ['tribute' => ['gold' => 0.1]]],
+        'league' => ['binding_hours' => 24, 'peace' => true, 'aid' => true, 'group' => 'bond', 'requires' => 'peace',
+            'defend' => ['soldier' => 0.5], 'shares' => ['harvest' => 0.25], 'blocks_defend' => true],
     ],
     'treaty_groups' => ['bond' => 2],
 

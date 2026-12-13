@@ -120,10 +120,11 @@ interface RulesetInterface
      * with defaults filled in: params (a list of target, item, amount), items (the keys an item may be), max_amount,
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
-     * to wait), page (the page it is offered on), and the settings ConfigRuleset::perform() reads: gives, meters,
+     * to wait), page (the page it is offered on), kind (null, or a word such as research that treaty `shares` name),
+     * and the settings ConfigRuleset::perform() reads: gives, meters,
      * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
-     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, gives:array<string,int|float>,
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, gives:array<string,int|float>,
      *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;

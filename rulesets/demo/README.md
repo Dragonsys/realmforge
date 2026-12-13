@@ -32,7 +32,7 @@ example to copy.
   watchtowers stand against raids; spies scout (even under protection), pilfer, spread
   rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
   gloom), and elves may learn both; six ops a day in all. A newcomer may give up its protection early.
-- **Diplomacy and trade:** peace treaties, pacts and fealty, a food and ore market, and trades between players.
+- **Diplomacy and trade:** peace treaties, pacts, fealty and leagues, a food and ore market, and trades between players.
 - **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
   net worth from everything a realm owns; the rankings also show each realm's muster and gold.
 
@@ -44,7 +44,7 @@ be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
 halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
-RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and alms and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, and an oath of fealty that pays tribute for a shield. Its numbers keep a test round short and lively; they are not balanced for a real game.
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and alms and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, and a league that grows out of peace and shares the forage. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 
