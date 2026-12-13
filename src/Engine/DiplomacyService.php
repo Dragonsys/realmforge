@@ -48,6 +48,7 @@ final class DiplomacyService
         private NewsService $news,
         private Clock $clock,
         private ?Protection $protection = null,
+        private ?Management $management = null,
     ) {}
 
     public function enabled(): bool
@@ -56,12 +57,32 @@ final class DiplomacyService
     }
 
     /**
-     * Offer a treaty of a type to another empire, with terms within the type's `custom` bounds when it has them.
+     * Offer a treaty of a type to another empire, with terms within the type's `custom` bounds when it has them, paying
+     * the turns `management.treaty` costs (in WorldCalendar, a proposal that costs turns is planned instead).
      * @param array<string,mixed> $terms
      * @return int the treaty's id
-     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit, bad_terms
+     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit, bad_terms, treaty_requires, no_turns,
+     *     plan_it
      */
     public function propose(int $empireId, int $targetId, string $type, array $terms = []): int
+    {
+        if (($this->management?->cost('treaty') ?? 0) < 1) {
+            return $this->proposeNow($empireId, $targetId, $type, $terms);
+        }
+        $id = 0;
+        $this->empires->change($empireId, function (Empire $e) use ($targetId, $type, $terms, &$id): void {
+            $this->management?->charge($e, 'treaty');
+            $id = $this->proposeNow($e->id, $targetId, $type, $terms);
+        });
+        return $id;
+    }
+
+    /**
+     * propose() without the turns `management.treaty` costs (a planned proposal in WorldCalendar).
+     * @param array<string,mixed> $terms
+     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit, bad_terms, treaty_requires
+     */
+    public function proposeNow(int $empireId, int $targetId, string $type, array $terms = []): int
     {
         $def = $this->def($type);
         $terms = Treaties::terms($def, $terms);
@@ -87,8 +108,28 @@ final class DiplomacyService
         });
     }
 
-    /** The offered empire signs. Ends any war between the two. @throws GameError no_treaty, treaty_limit */
+    /**
+     * The offered empire signs, paying the turns `management.treaty` costs. Ends any war between the two.
+     * @throws GameError no_treaty, treaty_limit, no_turns
+     */
     public function accept(int $empireId, int $treatyId): void
+    {
+        if (($this->management?->cost('treaty') ?? 0) < 1) {
+            $this->acceptNow($empireId, $treatyId);
+            return;
+        }
+        $proposer = (int)$this->db->fetchValue('SELECT empire_a FROM treaties WHERE treaty_id = :id', ['id' => $treatyId]);
+        if ($proposer === 0 || $proposer === $empireId) {
+            throw new GameError('no_treaty');
+        }
+        $this->empires->changeBoth($proposer, $empireId, function (Empire $a, Empire $b) use ($treatyId): void {
+            $this->management?->charge($b, 'treaty', false);
+            $this->acceptNow($b->id, $treatyId);
+        });
+    }
+
+    /** accept() without the turns. @throws GameError no_treaty, treaty_limit */
+    private function acceptNow(int $empireId, int $treatyId): void
     {
         $this->db->transaction(function (Database $db) use ($empireId, $treatyId): void {
             $t = $this->lockTreaty($treatyId);

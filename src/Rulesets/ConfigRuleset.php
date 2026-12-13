@@ -432,6 +432,13 @@ class ConfigRuleset implements RulesetInterface
         return ['max' => (int)$g['max'], 'groups' => $groups];
     }
 
+    public function management(): array
+    {
+        $m = $this->config['management'] ?? [];
+        return ['build' => (int)($m['build'] ?? 0), 'train' => (int)($m['train'] ?? 0), 'trade' => (int)($m['trade'] ?? 0),
+            'treaty' => (int)($m['treaty'] ?? 0)];
+    }
+
     public function military(): array
     {
         $m = $this->config['military'] ?? [];

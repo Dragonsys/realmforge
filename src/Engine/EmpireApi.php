@@ -135,9 +135,12 @@ final class EmpireApi
                 $g->ops->chance($e($u)->id, self::text($p, 'op'), self::int($p, 'target'))],
             'learn_group' => ['params' => ['group'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->ops->learn($e($u)->id, self::text($p, 'group')))],
-            'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target'], 'run' => static fn(int $u, array $p): array =>
+            'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target', 'count', 'gives', 'wants', 'terms'],
+                'run' => static fn(int $u, array $p): array =>
                 ['day' => $g->calendar->plan($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'), self::text($p, 'action'),
-                    self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null)]],
+                    self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null,
+                    ['count' => isset($p['count']) ? self::int($p, 'count') : 0, 'gives' => self::map($p, 'gives', false),
+                        'wants' => self::map($p, 'wants', false), 'terms' => self::map($p, 'terms', false)])]],
             'cancel_plan' => self::done(['day', 'slot'], static function (int $u, array $p) use ($g, $e): void {
                 $g->calendar->cancel($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'));
             }),

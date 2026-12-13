@@ -31,6 +31,8 @@ final class EmpireService
         private ?Hooks $hooks = null,
     ) {}
 
+    private ?Management $management = null;
+
     /**
      * Found the player's empire in the round.
      * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
@@ -175,50 +177,68 @@ final class EmpireService
      * Build $count of a building, paying its cost times the build_cost modifier. A building with `build_turns` goes
      * into the queue and joins the buildings when its turns have passed; buildings under way count toward `max`,
      * `excludes` and `requires`, and their number is capped by construction.slots. A building with `acres` needs that
-     * much free land (of its `land` type, when it names one).
-     * @throws GameError unknown, bad_count, cannot_build (reason), slots_full, no_room, not_enough
+     * much free land (of its `land` type, when it names one). The order costs `management.build` turns.
+     * @throws GameError unknown, bad_count, cannot_build (reason), slots_full, no_room, not_enough, no_turns, plan_it
      */
     public function build(int $empireId, string $building, int $count): Empire
     {
+        isset($this->ruleset->buildings()[$building]) || throw new GameError('unknown', ['item' => $building]);
+        self::checkCount($count);
+        return $this->change($empireId, function (Empire $e) use ($building, $count): void {
+            $this->management?->charge($e, 'build');
+            $this->buildIn($e, $building, $count);
+        });
+    }
+
+    /**
+     * build() on an empire already locked for change, without the turns (a planned build in WorldCalendar).
+     * @throws GameError unknown, bad_count, cannot_build (reason), slots_full, no_room, not_enough
+     */
+    public function buildIn(Empire $e, string $building, int $count): void
+    {
         $def = $this->ruleset->buildings()[$building] ?? throw new GameError('unknown', ['item' => $building]);
         self::checkCount($count);
-        return $this->change($empireId, function (Empire $e) use ($def, $building, $count): void {
-            $s = $e->state;
-            // the checks see buildings under way as built
-            $check = $s->with(['buildings' => self::plus($s->buildings, $s->queued())]);
-            for ($i = 0; $i < $count; $i++) {
-                $reason = $this->ruleset->cannotBuild($check, $building);
-                if ($reason !== null) {
-                    throw new GameError('cannot_build', ['building' => $building, 'reason' => $reason]);
-                }
-                $check = $check->with(['buildings' => [$building => ($check->buildings[$building] ?? 0) + 1] + $check->buildings]);
+        $s = $e->state;
+        // the checks see buildings under way as built
+        $check = $s->with(['buildings' => self::plus($s->buildings, $s->queued())]);
+        for ($i = 0; $i < $count; $i++) {
+            $reason = $this->ruleset->cannotBuild($check, $building);
+            if ($reason !== null) {
+                throw new GameError('cannot_build', ['building' => $building, 'reason' => $reason]);
             }
-            $acres = (int)($def['acres'] ?? 0) * $count;
-            if ($acres > 0) {
-                $free = Limits::free($this->ruleset, $s);
-                $room = isset($def['land']) ? ($free['types'][$def['land']] ?? 0) : $free['total'];
-                if ($acres > $room) {
-                    throw new GameError('no_room', ['building' => $building, 'acres' => $acres, 'free' => $room]);
-                }
+            $check = $check->with(['buildings' => [$building => ($check->buildings[$building] ?? 0) + 1] + $check->buildings]);
+        }
+        $acres = (int)($def['acres'] ?? 0) * $count;
+        if ($acres > 0) {
+            $free = Limits::free($this->ruleset, $s);
+            $room = isset($def['land']) ? ($free['types'][$def['land']] ?? 0) : $free['total'];
+            if ($acres > $room) {
+                throw new GameError('no_room', ['building' => $building, 'acres' => $acres, 'free' => $room]);
             }
-            $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($s, 'build_cost'));
-            $s = Costs::pay($s, $price);
-            $turns = (int)($def['build_turns'] ?? 0);
-            if ($turns < 1) {
-                $e->state = $s->with(['buildings' => [$building => ($s->buildings[$building] ?? 0) + $count] + $s->buildings]);
-                $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count], false, $e->name);
-                return;
-            }
-            $slots = $this->ruleset->construction()['slots'];
-            if ($slots !== null && array_sum($s->queued()) + $count > $slots) {
-                throw new GameError('slots_full', ['slots' => $slots, 'busy' => array_sum($s->queued())]);
-            }
-            $id = max([0, ...array_column($s->queue, 'id')]) + 1;
-            $queue = [...$s->queue, ['id' => $id, 'building' => $building, 'count' => $count, 'left' => (float)$turns, 'cost' => $price]];
-            $e->state = $s->with(['queue' => $queue]);
-            $this->news->post($e->roundId, $e->id, 'build_queued', ['building' => $building, 'count' => $count, 'turns' => $turns],
-                false, $e->name);
-        });
+        }
+        $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($s, 'build_cost'));
+        $s = Costs::pay($s, $price);
+        $turns = (int)($def['build_turns'] ?? 0);
+        if ($turns < 1) {
+            $e->state = $s->with(['buildings' => [$building => ($s->buildings[$building] ?? 0) + $count] + $s->buildings]);
+            $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count], false, $e->name);
+            return;
+        }
+        $slots = $this->ruleset->construction()['slots'];
+        if ($slots !== null && array_sum($s->queued()) + $count > $slots) {
+            throw new GameError('slots_full', ['slots' => $slots, 'busy' => array_sum($s->queued())]);
+        }
+        $id = max([0, ...array_column($s->queue, 'id')]) + 1;
+        $queue = [...$s->queue, ['id' => $id, 'building' => $building, 'count' => $count, 'left' => (float)$turns, 'cost' => $price]];
+        $e->state = $s->with(['queue' => $queue]);
+        $this->news->post($e->roundId, $e->id, 'build_queued', ['building' => $building, 'count' => $count, 'turns' => $turns],
+            false, $e->name);
+    }
+
+    /** The turn costs of management steps; set by Game once the turn service exists. */
+    public function useManagement(Management $management): void
+    {
+        $this->management = $management;
     }
 
     /**

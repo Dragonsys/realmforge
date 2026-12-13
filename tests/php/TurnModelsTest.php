@@ -363,7 +363,8 @@ final class TurnModelsTest extends DbTestCase
         $this->play(new ConfigRuleset(self::days()));
         $e = $this->newEmpire();
         $this->assertSame(0, $this->game->calendar->plan($e->id, 0, 0, 'farm'));
-        $this->assertSame([['day' => 0, 'slot' => 0, 'action' => 'farm', 'units' => [], 'target' => null]], $this->game->calendar->plans($e->id));
+        $this->assertSame([['day' => 0, 'slot' => 0, 'action' => 'farm', 'units' => [], 'target' => null, 'count' => 0,
+            'gives' => [], 'wants' => [], 'terms' => [], 'part_of' => null]], $this->game->calendar->plans($e->id));
         $this->clock->advance(7200);
         $this->game->calendar->advance();
         $this->assertSameState($this->ticked($e->state, 1, 'farm', 1.0), $this->reload($e)->state);

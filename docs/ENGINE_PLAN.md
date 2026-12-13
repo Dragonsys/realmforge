@@ -333,12 +333,15 @@ ones declared on it; `requires: war` is met by a war either side declared.
 
 In [#110](https://github.com/Dragonsys/realmforge/issues/110), in three batches: units in trade, wider protection and
 the transfer hook; then the land market window and the optional extras; then management that costs turns or days.
-Batches 1 and 2 are done.
+All three batches are done.
 Besides the plan: protection's default blocks are `attack` and `ops`, as before (ops were already blocked); `trade` and
 `aid` count both sides, `market` only the empire that buys or lists; a raider camp strikes only empires whose protection
 blocks attacks; aid may still send any unit, as before, while deals and listings take only units with `trade: true`. In batch 2: `window_minutes` works in any turn model; the
 military market is a daily supply of training the round shares (UTC days), not a separate shop, and its units cost
-what training them costs.
+what training them costs. In batch 3: the costs are one `management` section (`build`, `train`, `trade`, `treaty`)
+instead of a `turns` key in each place, and aid keeps `diplomacy.aid_turns`; a cost of N fills N slots in a row (at
+least one), as `days` does, running on into the next day; accepting a deal or treaty and the players' market can't be
+planned, so they cost nothing in WorldCalendar.
 
 - **Units in trade.** Units with `trade: true` may go in trade deals and player listings.
 - **Protection that blocks more.** `protection.blocks`: any of `attack` (the default), `ops`, `trade`, `aid` and

@@ -378,6 +378,14 @@ final class RulesetSchema
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
+        $this->checkManagement($c['management'] ?? null);
+        foreach (['actions', 'attack_types', 'ops'] as $section) {
+            foreach (is_array($c[$section] ?? null) ? $c[$section] : [] as $k => $def) {
+                if (is_array($def) && array_key_exists('days', $def)) {
+                    $this->int($def, 'days', "$section.$k", 1, true, 30);
+                }
+            }
+        }
         $this->checkTradeRules($c['trade'] ?? null, $treatyTypes, array_map('strval', $unitKeys));
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
@@ -729,6 +737,25 @@ final class RulesetSchema
         $this->int($t, 'deal_hours', 'trade', 1, false, 720);
         $this->int($t, 'max_deals', 'trade', 1, false, 100);
         $this->bool($t, 'withdraw', 'trade');
+    }
+
+    /** `management`: turns a build, training, trade or treaty step costs (each 0 to 10; default 0). */
+    private function checkManagement(mixed $m): void
+    {
+        if ($m === null) {
+            return;
+        }
+        if (!is_array($m)) {
+            $this->error('management', 'must be a list of build, train, trade and treaty => turns');
+            return;
+        }
+        foreach ($m as $kind => $turns) {
+            if (!in_array($kind, ['build', 'train', 'trade', 'treaty'], true)) {
+                $this->error("management.$kind", 'is not build, train, trade or treaty');
+                continue;
+            }
+            $this->int($m, (string)$kind, 'management', 0, true, 10);
+        }
     }
 
     /** `protection`: `blocks`, a list of attack, ops, trade, aid and market (default attack and ops). */

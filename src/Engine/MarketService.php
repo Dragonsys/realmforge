@@ -40,6 +40,7 @@ final class MarketService
         private NewsService $news,
         private Clock $clock,
         private ?Protection $protection = null,
+        private ?Management $management = null,
     ) {}
 
     public function enabled(): bool
@@ -203,6 +204,7 @@ final class MarketService
                 throw new GameError('listing_limit', ['max' => $trade['max_listings']]);
             }
             $this->protection?->check('market', $e);
+            $this->management?->charge($e, 'trade', false);
             $e->state = Costs::payGoods($e->state, [$resource => $amount], $this->ruleset->units());
             $now = $this->clock->now();
             $this->db->execute(
@@ -276,6 +278,7 @@ final class MarketService
             $cost = $amount * (int)$o['price'];
             $money = $this->money();
             $this->protection?->check('market', $b);
+            $this->management?->charge($b, 'trade', false);
             $b->state = Costs::receiveGoods(Costs::pay($b->state, [$money => $cost]), [$resource => $amount], $this->ruleset->units());
             $earned = (int)floor($cost * (1 - $fee) + 1e-9);
             $s->state = Costs::receive($s->state, [$money => $earned]);
