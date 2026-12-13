@@ -284,6 +284,9 @@ return [
     // mages are scarce: the whole vale may train only 3 a day
     'military' => ['market' => ['mage' => 3]],
 
+    // laying a foundation or sealing a treaty takes a turn of the lord's time
+    'management' => ['build' => 1, 'treaty' => 1],
+
     // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
     'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 

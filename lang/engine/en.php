@@ -143,6 +143,7 @@ return [
     'error.not_releasable' => '{land_type} cannot be released.',
     'error.too_little_land' => 'You only have {have} acres of {land_type}.',
     'error.no_market' => 'This game has no land market.',
+    'error.plan_it' => 'In this game that takes {slots} of your daily actions: plan it on the Plans page.',
     'error.market_limit_window' => 'You may buy only {acres} more acres until {until}.',
     'error.listing_fixed' => 'Listings in this game stay up until they sell or run out; they cannot be taken down.',
     'error.unit_supply' => 'Only {left} {unit} can be trained in the realm for the rest of today.',

@@ -103,8 +103,22 @@ final class EmpirePagesController
         return $this->page('plans', 'Day plans', function (Empire $e): array {
             $g = $this->game;
             $pace = $g->ruleset->pace();
+            $costs = $g->ruleset->management();
+            $prefixed = static fn(string $prefix, array $list): array => $list === [] ? [] : array_combine(
+                array_map(static fn(string $k): string => $prefix . ':' . $k, array_keys($list)), array_values($list));
+            $units = array_filter($g->ruleset->units(), fn(string $k): bool => $g->military->buyable($k), ARRAY_FILTER_USE_KEY);
+            $goods = array_merge(array_fill_keys(array_keys($g->ruleset->resources()), 'resource'),
+                array_fill_keys(array_keys(array_filter($g->ruleset->units(), static fn(array $u): bool => (bool)($u['trade'] ?? false))), 'unit'));
             return [
                 'plans' => $g->calendar->plans($e->id),
+                'costs' => $costs,
+                'goods' => $g->ruleset->trade() !== null && $costs['trade'] > 0 ? $goods : [],
+                'management' => [
+                    'Build' => $costs['build'] > 0 ? $prefixed('build', $g->ruleset->buildings()) : [],
+                    'Train' => $costs['train'] > 0 ? $prefixed('train', $units) : [],
+                    'Trade' => $g->ruleset->trade() !== null && $costs['trade'] > 0 ? ['deal' => []] : [],
+                    'Treaties' => $g->diplomacy->enabled() && $costs['treaty'] > 0 ? $prefixed('treaty', $g->ruleset->treaties()) : [],
+                ],
                 'openDay' => (int)$e->worldDay + 1,
                 'slots' => (int)$pace['actions_per_day'],
                 'queueDays' => max(1, (int)$pace['queue_days']),

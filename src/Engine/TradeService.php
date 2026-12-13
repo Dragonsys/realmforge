@@ -37,6 +37,7 @@ final class TradeService
         private NewsService $news,
         private Clock $clock,
         private ?Protection $protection = null,
+        private ?Management $management = null,
     ) {}
 
     /**
@@ -49,8 +50,26 @@ final class TradeService
      */
     public function offer(int $fromId, int $toId, array $gives, array $wants): int
     {
+        $this->trade();
+        $id = 0;
+        $this->empires->change($fromId, function (Empire $from) use ($toId, $gives, $wants, &$id): void {
+            $this->management?->charge($from, 'trade');
+            $id = $this->offerFrom($from, $toId, $gives, $wants);
+        });
+        return $id;
+    }
+
+    /**
+     * offer() from an empire already locked for change, without the turns (a planned deal in WorldCalendar).
+     * @param array<string,mixed> $gives
+     * @param array<string,mixed> $wants
+     * @throws GameError no_trade, self_target, no_target, bad_deal, unknown, bad_count, deal_limit, not_enough,
+     *     deal_needs_treaty, no_transport
+     */
+    public function offerFrom(Empire $from, int $toId, array $gives, array $wants): int
+    {
         $trade = $this->trade();
-        if ($fromId === $toId) {
+        if ($from->id === $toId) {
             throw new GameError('self_target');
         }
         $gives = $this->goods($gives);
@@ -58,33 +77,30 @@ final class TradeService
         if ($gives === [] || $wants === []) {
             throw new GameError('bad_deal');
         }
-        $id = 0;
-        $this->empires->change($fromId, function (Empire $from) use ($toId, $gives, $wants, $trade, &$id): void {
-            $to = $this->store->load($toId);
-            if ($to === null || $to->roundId !== $from->roundId) {
-                throw new GameError('no_target');
-            }
-            $this->protection?->check('trade', $from, $to);
-            $this->checkPartners($from, $to, $trade);
-            $this->checkTransport($from, $gives, $trade);
-            $open = (int)$this->db->fetchValue("SELECT COUNT(*) FROM trade_deals WHERE from_id = :f AND status = 'pending'",
-                ['f' => $from->id]);
-            if ($open >= $trade['max_deals']) {
-                throw new GameError('deal_limit', ['max' => $trade['max_deals']]);
-            }
-            $from->state = Costs::payGoods($from->state, $gives, $this->ruleset->units());
-            $now = $this->clock->now();
-            $this->db->execute(
-                "INSERT INTO trade_deals (round_id, from_id, to_id, gives, wants, status, created_at, expires_at)
-                 VALUES (:r, :f, :t, :gives, :wants, 'pending', :now, :until)",
-                ['r' => $from->roundId, 'f' => $from->id, 't' => $to->id, 'now' => $now,
-                    'until' => $now + $trade['deal_hours'] * 3600,
-                    'gives' => (string)json_encode($gives, JSON_THROW_ON_ERROR),
-                    'wants' => (string)json_encode($wants, JSON_THROW_ON_ERROR)]
-            );
-            $id = $this->db->lastInsertId();
-            $this->news->post($to->roundId, $to->id, 'deal_offered', ['empire' => $from->name], false, $to->name);
-        });
+        $to = $this->store->load($toId);
+        if ($to === null || $to->roundId !== $from->roundId) {
+            throw new GameError('no_target');
+        }
+        $this->protection?->check('trade', $from, $to);
+        $this->checkPartners($from, $to, $trade);
+        $this->checkTransport($from, $gives, $trade);
+        $open = (int)$this->db->fetchValue("SELECT COUNT(*) FROM trade_deals WHERE from_id = :f AND status = 'pending'",
+            ['f' => $from->id]);
+        if ($open >= $trade['max_deals']) {
+            throw new GameError('deal_limit', ['max' => $trade['max_deals']]);
+        }
+        $from->state = Costs::payGoods($from->state, $gives, $this->ruleset->units());
+        $now = $this->clock->now();
+        $this->db->execute(
+            "INSERT INTO trade_deals (round_id, from_id, to_id, gives, wants, status, created_at, expires_at)
+             VALUES (:r, :f, :t, :gives, :wants, 'pending', :now, :until)",
+            ['r' => $from->roundId, 'f' => $from->id, 't' => $to->id, 'now' => $now,
+                'until' => $now + $trade['deal_hours'] * 3600,
+                'gives' => (string)json_encode($gives, JSON_THROW_ON_ERROR),
+                'wants' => (string)json_encode($wants, JSON_THROW_ON_ERROR)]
+        );
+        $id = $this->db->lastInsertId();
+        $this->news->post($to->roundId, $to->id, 'deal_offered', ['empire' => $from->name], false, $to->name);
         return $id;
     }
 
@@ -103,6 +119,7 @@ final class TradeService
             $gives = self::decode((string)$d['gives']);
             $wants = self::decode((string)$d['wants']);
             $trade = $this->trade();
+            $this->management?->charge($to, 'trade', false);
             $this->protection?->check('trade', $to, $from);
             $this->checkPartners($from, $to, $trade);
             $this->checkTransport($to, $wants, $trade);

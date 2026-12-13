@@ -127,6 +127,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `military.market`: unit => how many the round may train a day (error `unit_supply`); the empire page shows what
     is left. Migration `empire/0017_military_market.sql` adds the table `military_market`, and `military` joins the
     reserved ruleset keys.
+- Management that costs turns or days, 0.3.0 part 6 batch 3
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - `management`: the turns a build order, a training order, a trade step (offering or accepting a deal, listing or
+    buying a listing) and a treaty step (proposing or accepting) cost; 0 by default. Aid keeps `diplomacy.aid_turns`.
+  - In WorldCalendar a build, training, deal or treaty that costs turns is planned on the Plans page instead (error
+    `plan_it`): plan kinds `build:<building>` and `train:<unit>` with a count, `deal` with a target and goods, and
+    `treaty:<type>` with a target and terms, done at the end of their last slot. Steps that can't be planned
+    (accepting, listings) cost nothing there. The API's `plan` takes `count`, `gives`, `wants` and `terms`.
+  - Actions, attack types and ops may take `days`: the plan fills that many slots in a row, running on into the next
+    day, and is done in its last one; the slots before it tick with no action. Cancelling any slot of a plan removes
+    all of it, and a new plan replaces any plan in its way.
+  - Migration `empire/0018_plan_spans.sql` adds `empire_plans.main_day` and `main_slot`, and lengthens `action_key`.
 
 ### Changed
 
@@ -143,8 +155,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
   the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
   partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
-  and spies for sale, protection that also stops aid and a daily supply of mages
-  ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
+  and spies for sale, protection that also stops aid, a daily supply of mages, and building and treaties that take a
+  turn ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

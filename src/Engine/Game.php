@@ -92,25 +92,28 @@ final class Game implements FamilyGame, RoundHooks
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->protection = new Protection($ruleset, $clock);
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
-        $this->military = new MilitaryService($ruleset, $this->empires, $db, $clock);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection, $clock);
         $random ??= new SystemRandom();
         $this->world = new WorldService($db);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,
             $random, $this->world);
+        $management = new Management($ruleset, $this->turns);
+        $this->empires->useManagement($management);
+        $this->military = new MilitaryService($ruleset, $this->empires, $db, $clock, $management);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
-            $this->news, $clock, $this->protection);
+            $this->news, $clock, $this->protection, $management);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
+        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection, $management);
+        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock, $this->protection,
+            $management);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
-            $this->turns, $this->news, $clock);
-        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection);
-        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock, $this->protection);
+            $this->turns, $this->news, $clock, $this->military, $this->trade, $this->diplomacy, $management);
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->world, $this->messages, $lang, $this->diplomacy);

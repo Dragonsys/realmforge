@@ -272,6 +272,13 @@ interface RulesetInterface
     public function military(): array;
 
     /**
+     * Turns a management step costs (0 when the ruleset sets none): build (a build order), train (a training order),
+     * trade (offering or accepting a trade deal, listing goods or buying a listing) and treaty (proposing or accepting).
+     * @return array{build:int, train:int, trade:int, treaty:int}
+     */
+    public function management(): array;
+
+    /**
      * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
      *         price_per_acre, max_per_turn, starter_acres, and optionally window_minutes: the allowance resets on that
      *         window instead of on turns), or null when land only comes from exploring
