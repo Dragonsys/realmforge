@@ -10,8 +10,9 @@ use RealmForge\Rulesets\RulesetInterface;
 
 /**
  * Loads and saves empires: the `empires` row plus one row per owned item in empire_resources, empire_land,
- * empire_buildings, empire_units and empire_workers, and one per meter in empire_meters. Call load() with $lock inside a transaction before changing an
- * empire, so two requests at once cannot both spend the same turns or gold.
+ * empire_buildings, empire_units and empire_workers (with each job's skill), and one per meter in empire_meters; the
+ * buildings under way are a JSON list in empires.construction. Call load() with $lock inside a transaction before
+ * changing an empire, so two requests at once cannot both spend the same turns or gold.
  */
 final class EmpireStore
 {
@@ -117,13 +118,13 @@ final class EmpireStore
     {
         $this->db->execute(
             'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, networth,
-                                  ranking_columns, extra, created_at, ticked_at, world_day, nightly_at)
-             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :extra,
+                                  ranking_columns, construction, extra, created_at, ticked_at, world_day, nightly_at)
+             VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :queue, :extra,
                      :now, :ticked, :day, :nightly)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
-                'networth' => $networth, 'columns' => self::numbers($columns),
+                'networth' => $networth, 'columns' => self::numbers($columns), 'queue' => self::queue($state->queue),
                 'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
@@ -138,14 +139,14 @@ final class EmpireStore
         $this->db->execute(
             'UPDATE empires SET race = :race, population = :population, unrest = :unrest, tax_rate = :tax, turns = :turns,
                     turns_used = :used, turn_bonus = :bonus, score = :score, networth = :networth,
-                    ranking_columns = :columns, market_turn = :market_turn, market_bought = :market_bought,
+                    ranking_columns = :columns, construction = :queue, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
                     nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier,
                     unsettled_land = :unsettled
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score,
-                'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'market_turn' => $e->marketTurn,
+                'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'queue' => self::queue($s->queue), 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
                 'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled, 'id' => $e->id]
@@ -184,12 +185,19 @@ final class EmpireStore
         foreach (self::TABLES as $field => $table) {
             $this->db->execute("DELETE FROM $table WHERE empire_id = :id", ['id' => $empireId]);
             foreach ($s->$field as $key => $amount) {
-                if ($amount !== 0) {
-                    $this->db->execute(
-                        "INSERT INTO $table (empire_id, item_key, amount) VALUES (:id, :item, :amount)",
-                        ['id' => $empireId, 'item' => (string)$key, 'amount' => (int)$amount]
-                    );
+                if ($amount === 0) {
+                    continue;
                 }
+                if ($field === 'workers') {
+                    $skill = $s->skills[$key] ?? null;
+                    $this->db->execute('INSERT INTO empire_workers (empire_id, item_key, amount, skill) VALUES (:id, :item, :amount, :skill)',
+                        ['id' => $empireId, 'item' => (string)$key, 'amount' => (int)$amount, 'skill' => $skill === null ? null : (float)$skill]);
+                    continue;
+                }
+                $this->db->execute(
+                    "INSERT INTO $table (empire_id, item_key, amount) VALUES (:id, :item, :amount)",
+                    ['id' => $empireId, 'item' => (string)$key, 'amount' => (int)$amount]
+                );
             }
         }
     }
@@ -250,6 +258,11 @@ final class EmpireStore
                 $items[$field][(string)$r['item_key']] = (int)$r['amount'];
             }
         }
+        $skills = [];
+        foreach ($this->db->fetchAll('SELECT item_key, skill FROM empire_workers WHERE empire_id = :id AND skill IS NOT NULL ORDER BY item_key',
+            ['id' => $id]) as $r) {
+            $skills[(string)$r['item_key']] = (float)$r['skill'];
+        }
         $meters = [];
         foreach ($this->db->fetchAll('SELECT item_key, amount FROM empire_meters WHERE empire_id = :id ORDER BY item_key', ['id' => $id]) as $r) {
             $meters[(string)$r['item_key']] = (float)$r['amount'];
@@ -273,6 +286,8 @@ final class EmpireStore
             opTier: (int)($row['op_tier'] ?? 0),
             settings: $this->settings($id),
             unsettled: (int)($row['unsettled_land'] ?? 0),
+            skills: $skills,
+            queue: self::loadQueue($row['construction'] ?? null),
         );
         return new Empire(
             $id, (int)$row['round_id'], (int)$row['user_id'], (string)$row['name'], $state,
@@ -309,6 +324,39 @@ final class EmpireStore
     private static function numbers(array $columns): string
     {
         return (string)json_encode($columns === [] ? new \stdClass() : $columns, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /**
+     * Raise every worker's skill in a job across the round by $rise, up to $max (the daily run); workers with no
+     * skill saved yet start from $start.
+     */
+    public function raiseSkill(int $roundId, string $job, float $rise, float $max, float $start): void
+    {
+        $this->db->execute(
+            'UPDATE empire_workers w JOIN empires e ON e.empire_id = w.empire_id
+             SET w.skill = LEAST(:max, COALESCE(w.skill, :start) + :rise)
+             WHERE e.round_id = :r AND w.item_key = :job',
+            ['max' => $max, 'start' => $start, 'rise' => $rise, 'r' => $roundId, 'job' => $job]
+        );
+    }
+
+    /** @param list<array<string,mixed>> $queue */
+    private static function queue(array $queue): ?string
+    {
+        return $queue === [] ? null : (string)json_encode($queue, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /** @return list<array{id:int, building:string, count:int, left:float, cost:array<string,int>}> */
+    private static function loadQueue(mixed $json): array
+    {
+        $out = [];
+        foreach ((array)json_decode((string)($json ?? ''), true) as $q) {
+            if (is_array($q) && isset($q['id'], $q['building'], $q['count'], $q['left'])) {
+                $out[] = ['id' => (int)$q['id'], 'building' => (string)$q['building'], 'count' => (int)$q['count'],
+                    'left' => (float)$q['left'], 'cost' => array_map('intval', (array)($q['cost'] ?? []))];
+            }
+        }
+        return $out;
     }
 
     /** @param array<string,mixed> $value */

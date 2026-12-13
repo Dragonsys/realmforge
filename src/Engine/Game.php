@@ -203,7 +203,8 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * The daily run for the active round: each empire's +turns bonus, then the ruleset's daily() with the round's
+     * The daily run for the active round: each empire's +turns bonus, workers' skill rising by each job's skill.rise,
+     * then the ruleset's daily() with the round's
      * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
      * meters, timed effects, a change) and its news posted there.
      * @return int news posted
@@ -216,6 +217,12 @@ final class Game implements FamilyGame, RoundHooks
             return 0;
         }
         $roundId = (int)$round['round_id'];
+        foreach ($this->ruleset->jobs() as $job => $def) {
+            $skill = $def['skill'] ?? null;
+            if ($skill !== null && ($skill['rise'] ?? 0) > 0) {
+                $this->store->raiseSkill($roundId, (string)$job, (float)$skill['rise'], (float)$skill['max'], (float)$skill['start']);
+            }
+        }
         $this->world->forget();
         $empires = [];
         foreach ($this->store->inRound($roundId) as $e) {

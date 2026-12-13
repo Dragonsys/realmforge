@@ -26,6 +26,9 @@ final readonly class EmpireState
      * @param array<string,mixed> $settings  the player's empire settings (empire_settings): key => a map of shares,
      *                                       a rate, or the option chosen; a missing key is its default
      * @param int                 $unsettled acres won or bought that wait for the player to give them a land type
+     * @param array<string,float> $skills    the average skill of each job's workers (jobs with `skill`)
+     * @param list<array{id:int, building:string, count:int, left:float, cost:array<string,int>}> $queue buildings
+     *                                       under way: what, how many, turns left, and what was paid (for a cancel)
      */
     public function __construct(
         public array $resources = [],
@@ -44,6 +47,8 @@ final readonly class EmpireState
         public int $opTier = 0,
         public array $settings = [],
         public int $unsettled = 0,
+        public array $skills = [],
+        public array $queue = [],
     ) {}
 
     /** A copy with some fields replaced: $state->with(['population' => 120]). */
@@ -67,6 +72,21 @@ final readonly class EmpireState
     public function resource(string $key): int
     {
         return $this->resources[$key] ?? 0;
+    }
+
+    public function totalWorkers(): int
+    {
+        return array_sum($this->workers);
+    }
+
+    /** @return array<string,int> buildings under way: building => count */
+    public function queued(): array
+    {
+        $out = [];
+        foreach ($this->queue as $q) {
+            $out[$q['building']] = ($out[$q['building']] ?? 0) + $q['count'];
+        }
+        return $out;
     }
 
     public function meter(string $key): float

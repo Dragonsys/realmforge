@@ -12,6 +12,7 @@ use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\Game;
+use RealmForge\Engine\Limits;
 use RealmForge\Engine\TurnService;
 
 /**
@@ -104,8 +105,10 @@ class GameController
         return $this->act(function (array $round, int $userId, Empire $e): void {
             $building = (string)($_POST['building'] ?? '');
             $count = self::count('count');
-            $this->game->empires->build($e->id, $building, $count);
-            $this->session->flash('Built ' . $this->lang->number($count) . ' ' . $this->lang->name($building, 'building') . '.');
+            $after = $this->game->empires->build($e->id, $building, $count);
+            $started = count($after->state->queue) > count($e->state->queue);
+            $this->session->flash(($started ? 'Started building ' : 'Built ') . $this->lang->number($count) . ' '
+                . $this->lang->name($building, 'building') . '.');
         });
     }
 
@@ -180,6 +183,7 @@ class GameController
             ] : null,
             'news' => $this->game->news->forSubject($e->roundId, $e->id, 15),
             'money' => $r->resourceWithRole('money'),
+            'freeLand' => Limits::usesAcres($r) ? Limits::free($r, $e->state) : null,
         ];
     }
 

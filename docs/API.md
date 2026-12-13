@@ -44,7 +44,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | Call | Answers |
 |------|---------|
 | `GET /api/v1` | The API version and limits; needs no token |
-| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any, its learned `op_groups`, its `op_tier`, its `settings`, its `unsettled_land`, its `networth` and its `ranking_columns`), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any, its learned `op_groups`, its `op_tier`, its `settings`, its `unsettled_land`, its `networth` and its `ranking_columns`, its `workers` with their `skills`, its `idle` people, the buildings under way in `construction` (each with an `id`, `building`, `count`, turns `left` and the `cost` paid) and its `free_land` when buildings take acres), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings`, each with its `networth` and the ruleset's `columns`; `?sort=` orders them by `networth`, `land`, `population` or a column key instead of `score` |
 | `GET /api/v1/news` | The running round's public `news` |
@@ -64,7 +64,10 @@ on.
 |--------|------------|------|
 | `found` | `name`, `choices` (such as `{"race": "human"}`) | Found the player's empire in the running round |
 | `turns` | `action` (blank for an ordinary turn), `times` | Spend turns |
-| `build` | `building`, `count` | Build |
+| `build` | `building`, `count` | Build, or start building when the building takes turns |
+| `cancel_build` | `queue` (an `id` from `construction`) | Stop a building under way, for all its cost back |
+| `demolish` | `building`, `count` | Pull buildings down, for the ruleset's refund |
+| `hire`, `fire` | `job`, `count` | Put idle people to work in a job, or send workers back |
 | `train`, `release` | `unit`, `count` | Train or release units |
 | `buy_land` | `land_type`, `acres` | Buy land from the land market |
 | `release_land` | `land_type`, `acres` | Give up land of a type that may be released, for nothing |

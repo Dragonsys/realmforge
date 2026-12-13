@@ -28,12 +28,29 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     net worth.
   - Past rounds' final standings keep each empire's net worth.
   - Migration `empire/0011_networth.sql`: columns `empires.networth` and `empires.ranking_columns`.
+- Workers and the building queue, 0.3.0 part 2 ([#91](https://github.com/Dragonsys/realmforge/issues/91)):
+  - Hiring and firing: `EmpireService::hire()` and `fire()`, a Workers section on the empire page, and the API
+    actions `hire` and `fire`. A hire takes only people not working yet, and workers are cut in proportion when the
+    population falls. `jobs.<key>.start` gives a new empire its workers.
+  - Skill: `jobs.<key>.skill` (`start`, `max`, `first_start`, `rise`), one average per job and empire, rising each
+    daily run; a job's output is times skill / max. A ruleset hook `onHire()` sets a new hire's skill.
+  - The building queue: `buildings.<key>.build_turns` and `construction.slots`. Buildings under way move on with each
+    tick, show on the empire page and in `GET /api/v1/me` (`construction`), and can be cancelled for their cost back
+    (API `cancel_build`).
+  - Building acres: `buildings.<key>.acres` and `land` take free land; buildings go when the land under them is lost,
+    and attacks that take land take only free acres.
+  - Demolishing: `EmpireService::demolish()`, a button on the empire page and the API action `demolish`, paying back
+    `buildings.<key>.refund` or `construction.refund` of the cost.
+  - A ruleset hook `construction()`; an engine class `Limits` for free land and fitting workers and buildings.
+  - Migration `empire/0012_workers_queue.sql`: `empire_workers.skill` and `empires.construction`.
 
 ### Changed
 
 - The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
 - The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
-  and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)).
+  and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
+  farms that take land, temples and muster halls that take turns, and pulling buildings down
+  ([#91](https://github.com/Dragonsys/realmforge/issues/91)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12
