@@ -218,6 +218,7 @@ class ConfigRuleset implements RulesetInterface
                 'queue' => $a['queue'] ?? null,
                 'page' => (string)($a['page'] ?? 'actions'),
                 'kind' => isset($a['kind']) ? (string)$a['kind'] : null,
+                'requires' => isset($a['requires']) ? (string)$a['requires'] : null,
                 'gives' => $a['gives'] ?? [],
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),
@@ -299,6 +300,7 @@ class ConfigRuleset implements RulesetInterface
             'aid_daily' => (int)($d['aid_daily'] ?? 3),
             'aid_share' => (float)($d['aid_share'] ?? 0.5),
             'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
+            'max_wars' => isset($d['max_wars']) ? (int)$d['max_wars'] : null,
         ];
     }
 
@@ -331,6 +333,9 @@ class ConfigRuleset implements RulesetInterface
             'max_listings' => (int)($t['max_listings'] ?? 10),
             'deal_hours' => (int)($t['deal_hours'] ?? 24),
             'max_deals' => (int)($t['max_deals'] ?? 5),
+            'requires_treaty' => is_array($t['requires_treaty'] ?? null) ? array_values(array_map('strval', $t['requires_treaty']))
+                : (bool)($t['requires_treaty'] ?? false),
+            'transport' => array_map('floatval', $t['transport'] ?? []),
         ];
     }
 

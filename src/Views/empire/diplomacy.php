@@ -23,6 +23,22 @@ $button = static function (string $action, array $fields, string $label, bool $s
         . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
 };
 $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']);
+// a custom treaty's terms in words: "30% of the army defends, 10% tribute, binding 48 hours"
+$termWords = static function (?array $terms): string {
+    $parts = [];
+    foreach ($terms ?? [] as $k => $v) {
+        $parts[] = match ($k) {
+            'defend' => round($v * 100) . '% of the army defends',
+            'covert' => round($v * 100) . '% of the agents guard',
+            'tribute' => round($v * 100) . '% of the acceptor\'s income as tribute',
+            'binding_hours' => 'binding ' . (int)$v . ' hours',
+            default => $k,
+        };
+    }
+    return implode(', ', $parts);
+};
+$termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that guard (share)',
+    'tribute' => 'Tribute from the acceptor (share)', 'binding_hours' => 'Binding (hours)'];
 ?>
 <h1>Diplomacy</h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
@@ -38,6 +54,7 @@ $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 
         <?php endforeach; ?>
         <?php foreach ($offers as $t): ?>
             <li><strong><?= e($t['other']) ?></strong> offers you a <?= e($lang->name($t['type'], 'treaty')) ?> treaty
+                <?= $t['terms'] !== null ? '(' . e($termWords($t['terms'])) . ')' : '' ?>
                 <?= $button('accept_treaty', ['treaty' => $t['treaty_id']], 'Accept') ?>
                 <?= $button('decline_treaty', ['treaty' => $t['treaty_id']], 'Decline', true) ?></li>
         <?php endforeach; ?>
@@ -119,6 +136,7 @@ $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 
                         <?php endif; ?></td><td><?= e($t['other']) ?></td>
                     <td><?php if ($t['status'] === 'active'): ?>in force<?= $t['binding_until'] !== null ? ', binding until ' . e($when($t['binding_until'])) : '' ?>
                         <?php else: ?>offered, waiting for their answer<?php endif; ?>
+                        <?php if ($t['terms'] !== null): ?><br><span class="muted"><?= e(ucfirst($termWords($t['terms']))) ?></span><?php endif; ?>
                         <?php if ($t['paid'] !== []): ?><br><span class="muted">Tribute paid so far: <?= e($items($t['paid'], 'resource')) ?></span><?php endif; ?>
                         <?php if ($t['received'] !== []): ?><br><span class="muted">Tribute received so far: <?= e($items($t['received'], 'resource')) ?></span><?php endif; ?></td>
                     <td><?php if ($t['status'] === 'active'): ?>
@@ -148,6 +166,23 @@ $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 
             </select>
             <button type="submit" class="small">Offer</button>
         </form>
+        <?php foreach ($treatyTypes as $k => $def): ?>
+            <?php if (!is_array($def['custom'] ?? null)) { continue; } ?>
+            <form method="post" action="/empire/act/propose_treaty" class="row">
+                <?= $csrf->field() ?>
+                <input type="hidden" name="back" value="/empire/diplomacy">
+                <input type="hidden" name="type" value="<?= e($k) ?>">
+                <?php $name = 'target'; $id = 'custom-target-' . $k; $label = 'Offer a ' . $lang->name($k, 'treaty') . ' to'; $optional = false;
+                $options = $treatyTargets; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
+                <?php foreach ($def['custom'] as $term => [$low, $high]): ?>
+                    <label for="term-<?= e($k . '-' . $term) ?>"><?= e($termLabels[$term] ?? $term) ?></label>
+                    <input type="number" id="term-<?= e($k . '-' . $term) ?>" name="terms[<?= e($term) ?>]"
+                        min="<?= e($low) ?>" max="<?= e($high) ?>" step="<?= $term === 'binding_hours' ? '1' : '0.01' ?>"
+                        placeholder="<?= e($low . '–' . $high) ?>">
+                <?php endforeach; ?>
+                <button type="submit" class="small">Offer</button>
+            </form>
+        <?php endforeach; ?>
     <?php endif; ?>
 </section>
 <?php endif; ?>

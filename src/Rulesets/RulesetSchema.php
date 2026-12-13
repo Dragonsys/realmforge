@@ -338,6 +338,7 @@ final class RulesetSchema
         foreach ($this->section($c, 'treaties', false) as $k => $t) {
             $p = "treaties.$k";
             $this->bool($t, 'blocks_defend', $p);
+            $this->checkCustom($t['custom'] ?? null, "$p.custom");
             if (isset($t['requires']) && (!in_array($t['requires'], $treatyTypes, true) || $t['requires'] === (string)$k)) {
                 $this->error("$p.requires", 'must be another treaty type');
             }
@@ -375,6 +376,7 @@ final class RulesetSchema
             $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkTradeRules($c['trade'] ?? null, $treatyTypes, array_map('strval', $unitKeys));
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
         $this->checkHonours($c['honours'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -724,8 +726,38 @@ final class RulesetSchema
     }
 
     /**
+     * Trade between partners: `requires_treaty` (true: any treaty in force; or a list of treaty types), and `transport`
+     * (unit => how much one carries: the goods each side sends must fit in its own units).
+     * @param list<string> $treatyTypes @param list<string> $unitKeys
+     */
+    private function checkTradeRules(mixed $t, array $treatyTypes, array $unitKeys): void
+    {
+        if (!is_array($t)) {
+            return;
+        }
+        $r = $t['requires_treaty'] ?? null;
+        if ($r !== null && !is_bool($r) && (!is_array($r) || $r === [] || !array_is_list($r) || array_diff($r, $treatyTypes) !== [])) {
+            $this->error('trade.requires_treaty', 'must be true or false, or a list of treaty types');
+        }
+        $transport = $t['transport'] ?? null;
+        if ($transport === null) {
+            return;
+        }
+        if (!is_array($transport) || $transport === []) {
+            $this->error('trade.transport', 'must be a list of unit => how much one carries');
+            return;
+        }
+        foreach ($transport as $unit => $carries) {
+            if (!in_array((string)$unit, $unitKeys, true)) {
+                $this->error("trade.transport.$unit", 'is not a unit');
+            }
+            $this->number($transport, (string)$unit, 'trade.transport', 0);
+        }
+    }
+
+    /**
      * Diplomacy settings (optional; defaults in ConfigRuleset::diplomacy()): require_war, aid_turns, aid_daily,
-     * aid_share, alliance_size.
+     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit).
      */
     private function checkDiplomacy(mixed $d): void
     {
@@ -742,6 +774,9 @@ final class RulesetSchema
         $this->int($d, 'aid_turns', 'diplomacy', 0, false);
         $this->int($d, 'aid_daily', 'diplomacy', 1, false);
         $this->number($d, 'aid_share', 'diplomacy', 0, 1, false);
+        if (($d['max_wars'] ?? null) !== null) {
+            $this->int($d, 'max_wars', 'diplomacy', 1);
+        }
         if (($d['alliance_size'] ?? null) !== null) {
             $this->int($d, 'alliance_size', 'diplomacy', 2);
         }
@@ -877,6 +912,9 @@ final class RulesetSchema
     {
         if (array_key_exists('kind', $a) && (!is_string($a['kind']) || preg_match(self::ITEM_KEY, $a['kind']) !== 1)) {
             $this->error("$p.kind", 'must be a key, such as research');
+        }
+        if (array_key_exists('requires', $a) && $a['requires'] !== 'war') {
+            $this->error("$p.requires", 'must be war');
         }
         $params = $a['params'] ?? [];
         if (!is_array($params) || !array_is_list($params) || array_diff($params, self::ACTION_PARAMS) !== []
@@ -1285,6 +1323,31 @@ final class RulesetSchema
             }
         } elseif ($tribute !== null) {
             $this->number($s, 'tribute', $p, 0, 1);
+        }
+    }
+
+    /**
+     * A treaty type's `custom` bounds: term (defend, covert, tribute, binding_hours) => [lowest, highest], within which
+     * the proposer sets each.
+     */
+    private function checkCustom(mixed $c, string $p): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c) || $c === []) {
+            $this->error($p, 'must be a list of term => [lowest, highest]');
+            return;
+        }
+        foreach ($c as $term => $range) {
+            $max = $term === 'binding_hours' ? 720 : 1;
+            if (!in_array($term, ['defend', 'covert', 'tribute', 'binding_hours'], true)) {
+                $this->error("$p.$term", 'is not a term a proposer may set (defend, covert, tribute, binding_hours)');
+            } elseif (!is_array($range) || !array_is_list($range) || count($range) !== 2
+                || array_filter($range, static fn(mixed $v): bool => !is_int($v) && !is_float($v)) !== []
+                || $range[0] < 0 || $range[0] > $range[1] || $range[1] > $max) {
+                $this->error("$p.$term", "must be [lowest, highest] from 0 to $max");
+            }
         }
     }
 

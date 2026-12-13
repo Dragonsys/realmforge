@@ -121,10 +121,11 @@ interface RulesetInterface
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
      * to wait), page (the page it is offered on), kind (null, or a word such as research that treaty `shares` name),
+     * requires (null, or war: the target, or with no target some empire, must be at war with the actor),
      * and the settings ConfigRuleset::perform() reads: gives, meters,
      * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
-     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, gives:array<string,int|float>,
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string, gives:array<string,int|float>,
      *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;
@@ -157,8 +158,9 @@ interface RulesetInterface
     public function combat(): array;
 
     /**
-     * Diplomacy settings with their defaults filled in.
-     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int}
+     * Diplomacy settings with their defaults filled in; max_wars is the most wars an empire may have declared at once
+     * (null: no limit).
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int}
      */
     public function diplomacy(): array;
 
@@ -172,8 +174,11 @@ interface RulesetInterface
     public function worldMarket(): array;
 
     /**
-     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither.
-     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}|null
+     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither. requires_treaty:
+     * deals only between empires with a treaty in force (true: any; or a list of types); transport: unit => how much
+     * one carries, so the goods each side sends in a deal must fit in its own units (empty: no limit).
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
+     *     requires_treaty:bool|list<string>, transport:array<string,float>}|null
      */
     public function trade(): ?array;
 

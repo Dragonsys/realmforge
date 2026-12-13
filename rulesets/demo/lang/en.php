@@ -75,6 +75,9 @@ return [
     'name.league' => 'Valley league',
     'name.forage' => 'Forage the woods',
     'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
+    'name.charter' => 'Charter',
+    'name.pillage' => 'Pillage farms',
+    'hint.pillage' => 'Carry off 60 food from the farms of an empire you are at war with.',
     // the realm's own actions, with a line on the Actions page
     'name.alms' => 'Give alms',
     'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',

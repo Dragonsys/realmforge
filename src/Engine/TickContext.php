@@ -33,7 +33,7 @@ final readonly class TickContext
         public Random $random = new SystemRandom(),
         public World $world = new World(),
         public bool $nightly = false,
-        /** @var list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int}> */
+        /** @var list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int, terms:array<string,int|float>|null}> */
         public array $partners = [],
     ) {}
 }

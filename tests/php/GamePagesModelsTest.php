@@ -195,4 +195,19 @@ final class GamePagesModelsTest extends DbTestCase
         $this->pages()->act('propose_treaty');
         $this->assertSame('pending', (string)$this->db()->fetchValue("SELECT status FROM treaties WHERE treaty_type = 'league'"));
     }
+
+    public function testACustomTreatyIsOfferedWithItsTerms(): void
+    {
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['treaties' => $c['treaties'] + ['charter' => ['custom' => ['defend' => [0, 0.5], 'binding_hours' => [0, 72]]]]]);
+        $page = $this->pages()->diplomacy();
+        $this->assertContains('name="terms[defend]"', $page);
+        $this->assertContains('name="terms[binding_hours]"', $page);
+        $bob = (int)$this->db()->fetchValue('SELECT MAX(empire_id) FROM empires');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/diplomacy', 'target' => (string)$bob,
+            'type' => 'charter', 'terms' => ['defend' => '0.4', 'binding_hours' => '']];
+        $this->pages()->act('propose_treaty');
+        $this->assertSame('{"defend":0.4,"binding_hours":0}', (string)$this->db()->fetchValue('SELECT terms FROM treaties'));
+        $this->assertContains('40% of the army defends, binding 0 hours', $this->pages()->diplomacy());
+    }
 }

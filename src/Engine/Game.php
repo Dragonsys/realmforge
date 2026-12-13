@@ -113,7 +113,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
-            $this->news, $clock, $random, $this->world, $this->messages, $lang);
+            $this->news, $clock, $random, $this->world, $this->messages, $lang, $this->diplomacy);
         $this->raiders = new RaiderService($db, $ruleset, $this->store, $this->empires, $this->combat, $this->ops, $this->turns,
             $this->protection, $this->news, $clock, $random, $lang);
         $this->nightly = new NightlyService($db, $ruleset, $this->empires, $this->actions, $this->turns, $clock);

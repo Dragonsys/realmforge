@@ -89,7 +89,7 @@ on.
 | `learn_group` | `group` | Learn an op group (a spell book) for good |
 | `act` | `action`, and as the action reads them: `target`, `item`, `amount` | One of the ruleset's own actions; answers its `result`, or `{"queued": true, "due_at": ...}` for one that waits (`due_at` null: the nightly run) |
 | `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target` | Plan or cancel a calendar day's action |
-| `propose_treaty` | `target`, `type` | Propose a treaty |
+| `propose_treaty` | `target`, `type`, `terms` (optional: term => value, within a type's `custom` bounds) | Propose a treaty |
 | `accept_treaty`, `decline_treaty`, `withdraw_treaty`, `end_treaty` | `treaty` | Answer, withdraw or end a treaty |
 | `declare_war`, `end_war` | `target` | Declare or end a war |
 | `send_aid` | `target`, `resources`, `units` | Send aid to a partner |
