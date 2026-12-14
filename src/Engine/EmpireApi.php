@@ -134,7 +134,7 @@ final class EmpireApi
                 ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
                     isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
             'turns_reminder' => self::done(['on'], static function (int $u, array $p) use ($g): void {
-                $g->turnsWarning->setReminder($u, self::text($p, 'on') === '1');
+                $g->turnsWarning->setReminder($u, self::int($p, 'on') === 1);
             }),
             'target_filters' => ['params' => ['hide', 'sort'], 'run' => static function (int $u, array $p) use ($g): array {
                 $filters = Targets::filters($p['hide'] ?? [], $p['sort'] ?? 'rank');

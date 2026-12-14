@@ -80,7 +80,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   number) and lasting `rounds.days`. The first round is always started by hand.
 - A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
 - With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
-  and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends.
+  and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends (while they
+  are hidden, the live rankings stay by score). Both are config-file settings, not admin-panel ones.
 - Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
   results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the
   honours and, with daily titles, each title's longest holders), stored by category; the family clears the round's play data; the round is marked ended and the news
@@ -149,10 +150,12 @@ does, not how; class and method names are RealmForge's own public interface, whi
   across rounds in `player_settings` (`Core\PlayerSettings`), as JSON under a name the family picks.
 - A family may give a signed-in player notes shown under every page's header (`FamilyGame::notes()`), such as stored
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
-- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list may not
-  take the name of one of the core's reads.
+- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the
+  core's reads (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
 - A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
   (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
+- Lengths of time shown to players use `Lang::span()` ("3 h 20 min") and `Lang::ago()` ("14 min ago"), with the
+  `time.*` wording.
 
 ## Rate limiter
 
@@ -180,9 +183,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin panel
 
-- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, scheduler, backups, modules and API settings) can be
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, scheduler, backups, modules, rulesets and API settings) can be
   stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
-  the config files; resetting forgets them all. Database details, passwords and keys never go in the database.
+  the config files; resetting forgets them all except the ruleset the admin switched to. Database details, passwords and keys never go in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
@@ -254,7 +257,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ### Migrations
 
 - SQL files live in `database/migrations/<folder>/`, and a ruleset's own in `rulesets/<key>/migrations/`. A ruleset's
-  migrations are `core/`, then its family's folder, then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder, then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
   `.sql`.
 - Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
   checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file

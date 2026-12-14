@@ -617,9 +617,11 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 
 **Drop or postpone:**
 
-- Races and eras as Promisance has them: `baronies` has neither; `glassfalcon` gets its own races in phase 7.
-- Spells: `baronies` has espionage ops instead (phase 4); `glassfalcon` gets its own spells.
-- Lottery and bank in `baronies` (the `sovereign` ruleset has bonds, a bank and a lottery in phase 8).
+- Races and eras as Promisance has them: `baronies` has neither; `glassfalcon` gets its own races in its ruleset
+  (plan phase 10).
+- Spells: `baronies` has espionage ops instead (the op system, phase 6); `glassfalcon` gets its own spells.
+- Lottery and bank in `baronies` (the shared `bank` feature, from engine 0.3.0, is there if it wants one; the
+  `sovereign` ruleset has bonds, a bank and a lottery, plan phase 11).
 - Page-load turn processing without cron; the in-game guide; styles; BBCode.
 
 **Mapping the Promisance economy onto `baronies`** (proposal for phase 3; the plan's land types are farmland, mines,

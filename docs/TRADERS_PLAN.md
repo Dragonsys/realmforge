@@ -75,9 +75,11 @@ spec and its status.
 ## Architecture
 
 ```
-src/Core/              shared (after REALMFORGE_PLAN phase 4b), including modules
+src/Core/              shared, including modules
 src/Shared/            shared features allowed per family (REALMFORGE_PLAN, "Shared features"): the bank, round
-                       pools, daily titles; Traders writes adapters (a ship or player as Owner, credits as Purse)
+                       pools, daily titles. Traders registers in config/families.php and config/features.php
+                       and writes adapters: Purse (credits) for the pools and the bank, Ranked and Boons for
+                       daily titles; its owners are Owner values of kind ship or player
 src/Traders/           the Traders engine
   UniverseService      sectors, links, layouts (generators), regions, protected space
   ShipService          classes, upgrades, devices, cargo, fuel
@@ -89,9 +91,9 @@ src/Traders/           the Traders engine
   NpcService           factions, decision loop, optional LLM driver
   EventService         galactic events, rumours, news writer
   ModeService          game modes, win conditions, modifiers (each a class + config)
-src/Traders/Rulesets/  TradersRulesetInterface, ConfigTradersRuleset, Traders/, Frontier/
-config/traders/<name>.php
-database/migrations/traders/
+src/Traders/Rulesets/  TradersRulesetInterface, ConfigTradersRuleset
+database/migrations/traders/   the Traders family's tables
+rulesets/starlane/, rulesets/frontier/   packages (docs/RULESETS.md): config.php, src/, migrations/, lang/
 ```
 
 Game modes and modifiers are pluggable: each is a small class with config, registered like a module, so new ones can
@@ -100,8 +102,9 @@ be added without touching the engine.
 ## Data model
 
 Main tables: `tr_sectors`, `tr_links`, `tr_ports`, `tr_port_stock`, `tr_ships`, `tr_ship_upgrades`, `tr_planets`,
-`tr_planet_stock`, `tr_defences`, `tr_bank`, `tr_bounties`, `tr_npcs`, `tr_events`, `tr_rumours`, `tr_modes`
-(round mode and modifier state). Accounts, rounds, news, messages and teams come from the core where they can.
+`tr_planet_stock`, `tr_defences`, `tr_bounties`, `tr_npcs`, `tr_events`, `tr_rumours`, `tr_modes`
+(round mode and modifier state). The bank is the shared `bank` feature. Accounts, rounds, news and messages come
+from the core; teams are Traders' own (alliances belong to the empire family).
 
 ## Moving players from bnt-enhanced
 
@@ -113,7 +116,7 @@ the next round starts on Traders. bnt-enhanced keeps running, under its AGPL lic
 
 1. **Parity checklist and specs** (spec work): `docs/TRADERS_PARITY.md` from bnt-enhanced's docs and play.
 2. **Universe:** sectors, layouts, travel, the map.
-3. **Ships, ports and trade**, bank.
+3. **Ships, ports and trade**; the Purse adapter for the shared bank.
 4. **Planets** and the planet economy.
 5. **Combat**, defences, salvage.
 6. **Law:** alignment, Wanted, police, bounties, contraband, protection.
@@ -122,7 +125,8 @@ the next round starts on Traders. bnt-enhanced keeps running, under its AGPL lic
 9. **`frontier`.**
 10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
 
-Traders can start once REALMFORGE_PLAN phase 4b is done; it runs alongside the Empire and Saga work.
+Phase 4b, which Traders needed, is done, so Traders can start at any time; it runs alongside the Empire and Saga
+work.
 
 ## Open questions
 
