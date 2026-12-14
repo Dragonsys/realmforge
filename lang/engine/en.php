@@ -99,6 +99,11 @@ return [
     'time.ago' => '{time} ago',
     'time.just_now' => 'just now',
 
+    // ---------------------------------------------------------------- a form or API call sent twice (OnceForms)
+    'error.in_progress' => 'An action with that Idempotency-Key is still running. Wait for it.',
+    'error.key_reused' => 'That Idempotency-Key was already used for {action}.',
+    'notice.already_done' => 'Already done: that form was sent twice, and it ran only once.',
+
     // ---------------------------------------------------------------- stored turns near the cap (TurnsWarning)
     'turns.near' => 'Your stored turns are nearly full: {turns} of {max}.',
     'turns.full_in' => 'Full in {time}.',

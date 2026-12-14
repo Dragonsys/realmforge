@@ -99,7 +99,9 @@ without a new controller method.
   `RETURNING`, `::casts` or `ON CONFLICT`; use `INSERT ... ON DUPLICATE KEY UPDATE` and `LAST_INSERT_ID()`.
 - **Views:** escape every printed value with `e()`. The pages send a strict Content-Security-Policy, so no inline
   `<script>` or `style=""`: put styles in `public/assets/css/` and scripts in `public/assets/js/`.
-- **Forms:** every POST form carries `$csrf->field()`, and every POST handler checks `$csrf->validRequest()`.
+- **Forms:** every POST form carries `$csrf->field()`, and every POST handler checks `$csrf->validRequest()`. The
+  field's one-time token makes a form run once however often it is sent (`Core\OnceForms`); a handler that acts
+  should end in a redirect, so a repeat can be sent to the same result.
 - **No original IP:** no names, text, art or data from the original door games; all wording is new.
 - **Clean room:** no code, text or data from QM Promisance, BlackNova Traders, bnt-enhanced, LotGD or any original
   game, not even translated or rewritten line by line ([CLEAN_ROOM.md](CLEAN_ROOM.md)).

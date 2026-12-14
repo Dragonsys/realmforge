@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\ApiIdempotency;
+use RealmForge\Core\ApiTokens;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Lang;
 use RealmForge\Engine\Empire;
@@ -13,8 +15,8 @@ use RealmForge\Engine\Targets;
 use RealmForge\Rulesets\ConfigRuleset;
 
 /**
- * Engine 0.3.0 part 8 batch 1 (docs/ENGINE_PLAN.md): the warning before stored turns are full, how old reports are,
- * and the War page's target filters, on the `test` ruleset (tests/rulesets/test.php: DailyTurns, 24 turns a day up to
+ * Engine 0.3.0 part 8 (docs/ENGINE_PLAN.md): the warning before stored turns are full, how old reports are, the War
+ * page's target filters (batch 1) and the API's idempotency keys (batch 2), on the `test` ruleset (tests/rulesets/test.php: DailyTurns, 24 turns a day up to
  * 100, 50 to start, 20 turns of protection; a target needs a quarter of the attacker's score).
  */
 final class PlayerPagesTest extends DbTestCase
@@ -181,5 +183,23 @@ final class PlayerPagesTest extends DbTestCase
         $this->assertSame(['Bobria', 'Catria'], array_column($list($ann->userId, [])['targets'], 'name'), 'the kept filters');
         $this->assertSame(['Danria', 'Catria'], array_column($list($ann->userId, ['hide' => 'friends', 'sort' => 'score'])['targets'], 'name'));
         $this->assertSame(['hide' => ['friends'], 'sort' => 'score'], $list($ann->userId, ['hide' => 'friends', 'sort' => 'score'])['filters']);
+    }
+
+    public function testAnIdempotencyKeyIsClaimedOnceAndKeptForADay(): void
+    {
+        $user = $this->game->players->register('kay', 'kay@example.test', 'password-123');
+        $token = (int)(new ApiTokens($this->db(), $this->clock))->create($user, 'bot')['token_id'];
+        $keys = new ApiIdempotency($this->db(), $this->clock);
+        $this->assertSame(null, $keys->claim($token, 'k1', 'build'), 'the first claim runs');
+        $this->assertSame(['action' => 'build', 'status' => null, 'body' => null], $keys->claim($token, 'k1', 'build'),
+            'a repeat while it runs');
+        $keys->finish($token, 'k1', 200, ['empire_id' => 7, 'rate' => 1.0]);
+        $this->assertSame(['action' => 'build', 'status' => 200, 'body' => ['empire_id' => 7, 'rate' => 1.0]],
+            $keys->claim($token, 'k1', 'build'));
+        $this->assertSame(null, $keys->claim($token, 'k2', 'train'));
+        $keys->release($token, 'k2');
+        $this->assertSame(null, $keys->claim($token, 'k2', 'train'), 'released after a server failure: may run again');
+        $later = new ApiIdempotency($this->db(), new Clock(self::T0 + ApiIdempotency::KEEP + 1));
+        $this->assertSame(null, $later->claim($token, 'k1', 'build'), 'gone after a day');
     }
 }

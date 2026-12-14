@@ -84,10 +84,11 @@ final class AdminFlowTest extends TestCase
     }
 
     /** @return array{status:int, headers:array<string,string>, json:mixed} */
-    private function api(HttpServer $http, string $method, string $path, string $token, ?array $params = null): array
+    /** @param array<string,string> $headers */
+    private function api(HttpServer $http, string $method, string $path, string $token, ?array $params = null, array $headers = []): array
     {
         $r = $http->request($method, '/api/v1' . $path, $params === null ? [] : (string)json_encode($params),
-            $token === '' ? [] : ['Authorization' => "Bearer $token"]);
+            ($token === '' ? [] : ['Authorization' => "Bearer $token"]) + $headers);
         return ['status' => $r['status'], 'headers' => $r['headers'], 'json' => json_decode($r['body'], true)];
     }
 
@@ -169,6 +170,40 @@ final class AdminFlowTest extends TestCase
             $this->assertContains('Top empires', $fame['body']);
             $this->assertContains('Malland', $http->request('GET', "/hall-of-fame/{$round[1]}")['body']);
             $this->assertSame(404, $http->request('GET', '/hall-of-fame/999999')['status']);
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testAnIdempotencyKeyRunsAnApiActionOnce(): void
+    {
+        $http = $this->server();
+        try {
+            $this->adminSignIn($http);
+            if (preg_match('#/admin/rounds/(\d+)/end#', $http->request('GET', '/admin')['body']) !== 1) {
+                $this->submit($http, '/admin', '/admin/rounds', ['name' => 'Key Round', 'days' => '14']);
+            }
+            $this->submit($http, '/signup', '/signup', ['username' => 'kay', 'email' => 'kay@example.test',
+                'password' => 'password-123', 'password_confirm' => 'password-123']);
+            $page = $this->submit($http, '/account/tokens', '/account/tokens', ['name' => 'retrying bot']);
+            $this->assertSame(1, preg_match('/rf_[0-9a-f]{40}/', $page['body'], $m));
+            $token = $m[0];
+            $this->assertSame(200, $this->api($http, 'POST', '/actions/found', $token, ['name' => 'Kaywood', 'choices' => ['race' => 'human']])['status']);
+            $before = $this->api($http, 'GET', '/me', $token)['json']['empire']['buildings']['house'] ?? 0;
+
+            $key = ['Idempotency-Key' => 'build-house-1'];
+            $first = $this->api($http, 'POST', '/actions/build', $token, ['building' => 'house', 'count' => 1], $key);
+            $again = $this->api($http, 'POST', '/actions/build', $token, ['building' => 'house', 'count' => 1], $key);
+            $this->assertSame([200, 200], [$first['status'], $again['status']]);
+            $this->assertSame($first['json'], $again['json'], 'the first answer, sent again');
+            $this->assertSame(['', 'true'], [$first['headers']['idempotent-replayed'] ?? '', $again['headers']['idempotent-replayed'] ?? '']);
+            $this->assertSame($before + 1, $this->api($http, 'GET', '/me', $token)['json']['empire']['buildings']['house'] ?? null,
+                'built once');
+            $other = $this->api($http, 'POST', '/actions/train', $token, ['unit' => 'soldier', 'count' => 1], $key);
+            $this->assertSame([422, 'key_reused'], [$other['status'], $other['json']['error'] ?? null]);
+            $bad = $this->api($http, 'POST', '/actions/build', $token, ['building' => 'house', 'count' => 1],
+                ['Idempotency-Key' => 'no spaces allowed']);
+            $this->assertSame([422, 'bad_param'], [$bad['status'], $bad['json']['error'] ?? null]);
         } finally {
             $http->stop();
         }

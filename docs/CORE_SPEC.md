@@ -40,6 +40,21 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - A request carries it in the form field `csrf_token`, or else in an `X-CSRF-Token` header.
 - Forms print it as a hidden field, escaped.
 
+### One-time form tokens
+
+- `Csrf::field()` also prints a fresh one-time token (`_once`, 32 hex characters) for every form (`Core\OnceForms`).
+- Every POST goes through one check before its handler: the first POST with a token runs, and when it ends in a
+  redirect, the session keeps the token with the redirect and the values it left for the next page (`_flash`,
+  `_outcome`, `_report`). The last 100 tokens are kept.
+- The same token sent again (a double click, a reload of a POST, the back button) runs nothing: the visitor goes to the
+  same page with the same values, and the message starts with lang `notice.already_done`.
+- PHP's session lock makes two clicks from one browser run one after the other, so the second always sees the first.
+- A POST without a token (tests, scripts) runs as before; a handler that shows a page instead of redirecting (a form
+  with problems) keeps nothing, so the corrected form can be sent.
+- The JSON API takes an `Idempotency-Key` header instead (`Core\ApiIdempotency`, table `api_idempotency`): per API
+  token and key, the first answer is kept for a day and sent again for a repeat (`Idempotent-Replayed: true`); a
+  repeat while the first runs gets 409 `in_progress`, and the key used for another action gets `key_reused`.
+
 ## Database
 
 - One lazy connection to MySQL or MariaDB through PDO: utf8mb4, errors as exceptions, rows as associative arrays,

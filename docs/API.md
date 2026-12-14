@@ -36,6 +36,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | 401 | No token, or an unknown one (`bad_token`) |
 | 404 | No such address (`not_found`), round (`no_such_round`), or the API is off (`api_off`) |
 | 405 | The address does not take this method (`not_allowed`) |
+| 409 | An action with the same `Idempotency-Key` is still running (`in_progress`) |
 | 422 | The game refused (`error` is the same key the web pages use), or a parameter is wrong (`bad_param`, `bad_json`, `no_action`) |
 | 429 | Too many calls this minute (`rate_limited`) |
 
@@ -60,6 +61,12 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 be JSON numbers or strings of digits; `units`, `resources`, `gives` and `wants` are objects of key to count, such as
 `{"soldier": 20}`. Which actions a game allows depends on its ruleset: a game without combat refuses `attack`, and so
 on.
+
+To make a retry safe, send an `Idempotency-Key` header (1 to 64 letters, digits and `_ . : -`) with an action: a
+repeat with the same key from the same token runs nothing and gets the first answer again, with the same status and
+the header `Idempotent-Replayed: true`. A repeat while the first is still running gets 409 `in_progress`, and a key
+already used for another action gets 422 `key_reused`. Keys are kept for a day. Without the header an action runs
+each time it is sent.
 
 | Action | Parameters | Does |
 |--------|------------|------|
