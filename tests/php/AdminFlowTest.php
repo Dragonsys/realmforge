@@ -251,6 +251,9 @@ final class AdminFlowTest extends TestCase
 
             $me = $this->api($http, 'GET', '/me', $token);
             $this->assertSame(['Annwood', 1], [$me['json']['empire']['name'] ?? null, $me['json']['empire']['buildings']['house'] ?? null]);
+            $house = $me['json']['afford']['buildings']['house'] ?? [];
+            $this->assertTrue(isset($house['each'], $house['max'], $house['short']) && is_array($me['json']['modifiers']['totals'] ?? null),
+                'what the empire can afford and its bonuses in force');
             $listed = $this->api($http, 'GET', '/actions', $token)['json']['actions'] ?? [];
             foreach (['found', 'build', 'attack', 'market_buy', 'offer_deal', 'send_message'] as $action) {
                 $this->assertTrue(array_key_exists($action, $listed), "$action is listed");

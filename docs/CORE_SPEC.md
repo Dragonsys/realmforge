@@ -151,6 +151,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
 - A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list may not
   take the name of one of the core's reads.
+- A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
+  (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
 
 ## Rate limiter
 

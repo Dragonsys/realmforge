@@ -3,6 +3,7 @@
  * The markets: the world market's prices, the players' market, and trade deals between two empires.
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var array $prices
+ * @var array<string,array{each:array<string,int>, max:int, short:array<string,int>}> $afford the goods the empire can buy (Engine\Afford)
  * @var ?array $trade @var array $listings @var array $myListings @var array $deals @var ?string $money
  * @var list<array{empire_id:int, name:string}> $others @var list<array{text:string, at:int}> $recent
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
@@ -73,7 +74,11 @@ $button = static function (string $action, array $fields, string $label, bool $s
                         <input type="hidden" name="back" value="/empire/market">
                         <input type="hidden" name="resource" value="<?= e($k) ?>">
                         <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to buy">
-                        <button type="submit" class="small">Buy</button>
+                        <button type="submit" class="small">Buy</button><?php $a = $afford[$k] ?? null; if ($a !== null && $a['max'] > 0): ?>
+                            <button type="button" class="fill" data-fill="amount" data-value="<?= e($a['max']) ?>"><?= e($lang->t('afford.max', ['n' => $lang->number($a['max'])])) ?></button>
+                        <?php elseif ($a !== null && $a['short'] !== []): ?>
+                            <span class="short"><?= e($lang->t('afford.short', ['list' => $lang->number(array_sum($a['short'])) . ' ' . $moneyName])) ?></span>
+                        <?php endif; ?>
                     </form>
                     <?php if ($p['sell'] > 0): ?>
                         <form method="post" action="/empire/act/market_sell" class="row">

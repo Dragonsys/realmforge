@@ -279,6 +279,10 @@ Battles, ops and settings that the config cannot describe use these hooks:
   its terms: `$role` is proposer or acceptor, `$me` and `$partner` give `land`, `score` and `networth` as last saved,
   and `$hoursHeld` counts whole hours since signing (a treaty worth more with a bigger partner, or the longer it lasts).
   `ConfigRuleset`'s adds none. A tick sees the same partners in `TickContext::$partners`.
+- `modifierSources($state)` lists where the empire's standing modifiers come from, for the empire page's bonuses panel
+  and the API: its race, each building with modifiers (per_building applied for the count owned) and each chosen
+  option. A ruleset that overrides `modifier()` or `bonus()` with modifiers of its own lists them here too; the totals
+  shown are always `modifier()` and `bonus()` themselves.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
   an item arrive than was sent) and `to` (the receiver's state, changed if the goods do more than add up). Goods lost

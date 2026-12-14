@@ -230,6 +230,7 @@ final class EmpirePagesController
             $trade = $g->ruleset->trade();
             return [
                 'prices' => $g->ruleset->worldMarket() === [] ? [] : $g->market->prices($e),
+                'afford' => $g->afford->goods($e),
                 'trade' => $trade,
                 'listings' => $trade === null ? [] : $g->market->listings($e->roundId),
                 'myListings' => $trade === null ? [] : $g->market->myListings($e->id),

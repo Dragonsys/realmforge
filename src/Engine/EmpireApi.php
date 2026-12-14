@@ -62,6 +62,8 @@ final class EmpireApi
         $out['plans'] = $g->calendar->enabled() ? $g->calendar->plans($empire->id) : [];
         $out['queued_actions'] = $g->actions->enabled() ? $g->actions->queued($empire->id) : [];
         $out['news'] = $g->news->forSubject($empire->roundId, $empire->id, 20);
+        $out['afford'] = $g->afford->of($empire);
+        $out['modifiers'] = $g->bonuses->of($empire);
         return $out;
     }
 

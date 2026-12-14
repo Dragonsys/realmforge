@@ -75,6 +75,8 @@ final class Game implements FamilyGame, RoundHooks
     public readonly PlayerSettings $playerSettings;
     public readonly TurnsWarning $turnsWarning;
     public readonly Targets $targets;
+    public readonly Afford $afford;
+    public readonly Bonuses $bonuses;
     /** Seconds after which a report about another empire is greyed out (reports.stale_minutes). */
     public readonly int $reportsStale;
 
@@ -150,6 +152,8 @@ final class Game implements FamilyGame, RoundHooks
             $ruleset->key(), (int)($config['turns']['warn_percent'] ?? 90));
         $this->reportsStale = max(1, (int)($config['reports']['stale_minutes'] ?? 360)) * 60;
         $this->targets = new Targets($this, max(1, (int)($config['targets']['idle_hours'] ?? 72)) * 3600);
+        $this->afford = new Afford($this);
+        $this->bonuses = new Bonuses($this);
         // shared features: the family's adapters, checked against what each switched-on feature needs
         $purse = new EmpirePurse($this->empires, $ruleset, $db);
         $ranked = new EmpireRanked($this->store, $ruleset);
