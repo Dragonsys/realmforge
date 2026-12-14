@@ -73,6 +73,10 @@ return [
         'name' => 'Round {n}',
         // Places kept in the Hall of Fame for empires and for alliances.
         'hall_of_fame' => 10,
+        // With daily titles: 'points' ranks a round's end by title points instead of score, and hide_points keeps
+        // title days and points out of sight until the round ends.
+        'rank_by' => 'score',
+        'hide_points' => false,
     ],
 
     'backups' => [

@@ -1,4 +1,5 @@
-<?php /** @var array $round @var array $fame @var array $results @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var array $round @var array $fame @var array $results @var \RealmForge\Core\Lang $lang */
+$pointed = array_filter($results, static fn(array $r): bool => isset($r['details']['title_points'])) !== []; ?>
 <h1><?= e($round['name']) ?></h1>
 <p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
@@ -12,7 +13,7 @@
         <p class="muted">No empires took part.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>#</th><th>Empire</th><th>Player</th><th>Alliance</th><th class="num">Land</th><th class="num">Score</th></tr></thead>
+        <thead><tr><th>#</th><th>Empire</th><th>Player</th><th>Alliance</th><th class="num">Land</th><?php if ($pointed): ?><th class="num">Title points</th><?php endif; ?><th class="num">Score</th></tr></thead>
         <tbody>
         <?php foreach ($results as $r): ?>
             <tr>
@@ -21,6 +22,7 @@
                 <td><?= e($r['player'] ?? '') ?></td>
                 <td><?= e($r['details']['alliance'] ?? '') ?></td>
                 <td class="num"><?= isset($r['details']['land']) ? e($lang->number((int)$r['details']['land'])) : '' ?></td>
+                <?php if ($pointed): ?><td class="num"><?= e($lang->number((int)($r['details']['title_points'] ?? 0))) ?></td><?php endif; ?>
                 <td class="num"><?= e($lang->number($r['score'])) ?></td>
             </tr>
         <?php endforeach; ?>

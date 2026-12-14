@@ -360,10 +360,13 @@ planned, so they cost nothing in WorldCalendar.
 ### Part 7: daily titles (item 23)
 
 In [#116](https://github.com/Dragonsys/realmforge/issues/116), in two batches: the titles and their daily run, then the
-Hall of Fame and rounds ranked by points. Batch 1 is done.
+Hall of Fame and rounds ranked by points. Both batches are done.
 Besides the plan: moving the modifiers takes a second contract, `Boons` (timed modifiers by source), next to `Ranked`;
 the categories include population; the run is the feature's own hourly task that hands out titles once a UTC day per
-round; a holder's modifiers last two days and are renewed each run, so they lapse if the runs stop.
+round; a holder's modifiers last two days and are renewed each run, so they lapse if the runs stop. In batch 2:
+`rank_by` and `hide_points` are site settings under `rounds`, as planned; hiding keeps who holds each title in view and
+hides only days and points; the Hall of Fame keeps each title's longest holders (by days), and a round ranked by points
+shows title points for its top empires; final standings keep every empire's title points.
 
 - **Shared.** Daily titles are a shared feature reading a `Ranked` contract (an owner's numbers by category), which
   the empire family's adapter fills from score, land, net worth and ranking columns.

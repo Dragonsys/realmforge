@@ -21,14 +21,15 @@ interface FamilyGame
 
     /**
      * The round's leaders, best first: by score, or by another number the family ranks by ($sort; an unknown one
-     * sorts by score).
+     * sorts by score, and an empty one by what the family ranks the round by).
      * @return list<array<string,mixed>> rows with at least rank, name and score
      */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
 
     /**
-     * The round's daily titles and their holders, in the ruleset's order; empty when the game has none.
-     * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:int, points:int}>
+     * The round's daily titles and their holders, in the ruleset's order; empty when the game has none. Days and
+     * points are null while the game hides them until the round ends.
+     * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:?int, points:?int}>
      */
     public function titles(int $roundId): array;
 
