@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Controllers;
 
+use RealmForge\Core\ApiIdempotency;
 use RealmForge\Core\ApiTokens;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
@@ -33,6 +34,7 @@ final class ApiController
         private RateLimiter $limiter,
         private Lang $lang,
         private array $config,
+        private ?ApiIdempotency $idempotency = null,
     ) {}
 
     /** Register the API's routes. */
@@ -54,7 +56,7 @@ final class ApiController
             fn(int $r): array => $this->game->news()->feed($r, 100))]));
         $router->get("$base/actions", $this->guarded(fn(): array => ['actions' => array_map(
             static fn(array $a): array => $a['params'], $this->game->apiActions())]));
-        $router->post("$base/actions/{name}", $this->guarded(fn(string $name): array => $this->act($name)));
+        $router->post("$base/actions/{name}", $this->guarded(fn(string $name): array|ApiAnswer => $this->act($name)));
         foreach ($this->game->apiLists() as $name => $list) {
             if (preg_match('/^[a-z][a-z0-9_-]{0,31}$/', $name) === 1 && !in_array($name, self::CORE_READS, true)) {
                 $router->get("$base/$name", $this->guarded(fn(): array => $list($this->caller['user_id'] ?? 0, $_GET)));
@@ -105,16 +107,76 @@ final class ApiController
             header('X-RateLimit-Limit: ' . $this->perMinute());
             header('X-RateLimit-Remaining: ' . max(0, $this->perMinute() - $used));
             try {
-                return $this->send(200, $handler(...$args));
+                $answer = $handler(...$args);
+                if ($answer instanceof ApiAnswer) {
+                    if ($answer->replayed) {
+                        header('Idempotent-Replayed: true');
+                    }
+                    return $this->send($answer->status, $answer->data);
+                }
+                return $this->send(200, $answer);
             } catch (GameError $e) {
-                return $this->send($e->key === 'no_such_round' ? 404 : 422,
-                    ['error' => $e->key, 'message' => $this->lang->t('error.' . $e->key, $e->params)]);
+                return $this->send(self::status($e), $this->refusal($e));
             }
         };
     }
 
-    /** POST /api/v1/actions/{name} with a JSON object of parameters. @return array<string,mixed> */
-    private function act(string $name): array
+    /** The HTTP status for a refusal. */
+    private static function status(GameError $e): int
+    {
+        return match ($e->key) {
+            'no_such_round' => 404,
+            'in_progress' => 409,
+            default => 422,
+        };
+    }
+
+    /** @return array{error:string, message:string} */
+    private function refusal(GameError $e): array
+    {
+        return ['error' => $e->key, 'message' => $this->lang->t('error.' . $e->key, $e->params)];
+    }
+
+    /**
+     * POST /api/v1/actions/{name}, run once per Idempotency-Key when the client sends one: a repeat gets the first
+     * answer (marked with Idempotent-Replayed: true), or in_progress while the first still runs.
+     * @return array<string,mixed>|ApiAnswer
+     */
+    private function act(string $name): array|ApiAnswer
+    {
+        $key = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? null;
+        if ($key === null || $this->idempotency === null) {
+            return $this->run($name);
+        }
+        if (!is_string($key) || preg_match(ApiIdempotency::KEY_PATTERN, $key) !== 1) {
+            throw new GameError('bad_param', ['param' => ApiIdempotency::HEADER]);
+        }
+        $token = (int)($this->caller['token_id'] ?? 0);
+        $earlier = $this->idempotency->claim($token, $key, $name);
+        if ($earlier !== null) {
+            if ($earlier['action'] !== $name) {
+                throw new GameError('key_reused', ['action' => $earlier['action']]);
+            }
+            if ($earlier['status'] === null) {
+                throw new GameError('in_progress');
+            }
+            return new ApiAnswer($earlier['status'], $earlier['body'] ?? [], true);
+        }
+        try {
+            $result = $this->run($name);
+        } catch (GameError $e) {
+            $this->idempotency->finish($token, $key, self::status($e), $this->refusal($e));
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->idempotency->release($token, $key);
+            throw $e;
+        }
+        $this->idempotency->finish($token, $key, 200, $result);
+        return $result;
+    }
+
+    /** Run an action with the request's JSON object of parameters. @return array<string,mixed> */
+    private function run(string $name): array
     {
         $actions = $this->game->apiActions();
         if (!isset($actions[$name])) {

@@ -127,6 +127,17 @@ final class GamePagesTest extends TestCase
             }
             $this->assertNotContains('/empire/plans', $empire, 'no day plans outside a calendar game');
             $this->assertContains('Spend turns', $empire);
+            // a form sent twice (a double click, a reload) runs once and shows the first result again
+            preg_match('/name="_once" value="([0-9a-f]{32})"/', $empire, $once);
+            $turns = static fn(string $html): int => preg_match('#<dt>Turns</dt><dd>(\d+) of#', $html, $t) === 1 ? (int)$t[1] : -1;
+            $form = ['csrf_token' => HttpServer::csrf($empire), '_once' => $once[1] ?? '', 'action' => '', 'times' => '1'];
+            $firstPost = $ann->request('POST', '/empire/turns', $form);
+            $secondPost = $ann->request('POST', '/empire/turns', $form);
+            $this->assertSame([303, 303], [$firstPost['status'], $secondPost['status']]);
+            $this->assertSame($firstPost['headers']['location'] ?? 'a', $secondPost['headers']['location'] ?? 'b');
+            $page = $ann->request('GET', '/empire')['body'];
+            $this->assertContains('Already done: that form was sent twice, and it ran only once. You spent 1 turn.', $page);
+            $this->assertSame($turns($empire) - 1, $turns($page), 'one turn spent, not two');
             $this->assertContains('Full in ', $empire, 'the time until the stored turns are full');
             $page = $this->submit($ann, '/empire', '/empire/act/turns_reminder', ['back' => '/empire', 'on' => '1']);
             $this->assertContains('Saved your turns reminder.', $page['body']);

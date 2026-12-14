@@ -170,6 +170,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     choices follow them, each player's filters are kept (`target_filters`), and `GET /api/v1/targets` takes the same.
   - Core: `player_settings` and `Core\PlayerSettings`; `FamilyGame::notes()` and `FamilyGame::apiLists()`;
     `Lang::span()` and `Lang::ago()`. Migrations core/0008 and empire/0019.
+- One-time tokens, 0.3.0 part 8 batch 2 ([#119](https://github.com/Dragonsys/realmforge/issues/119);
+  [#78](https://github.com/Dragonsys/realmforge/issues/78)):
+  - Every form carries a one-time token with its anti-forgery field, and a form sent twice (a double click, a reload
+    of a POST) runs once: the repeat goes to the page the first one led to, with its message, report and outcome, and
+    says it was already done. One check before every POST handler covers the game's, the rulesets' and the modules'
+    forms and the admin panel (`Core\OnceForms`).
+  - API actions take an `Idempotency-Key` header: a repeat with the same key gets the first answer again
+    (`Idempotent-Replayed: true`), 409 `in_progress` while the first runs, and `key_reused` for another action. Keys are
+    kept for a day per API token (`Core\ApiIdempotency`, migration core/0009).
 
 ### Changed
 

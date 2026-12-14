@@ -198,6 +198,9 @@ public function routes(ModuleRoutes $routes, Web $web): void
 `$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
 session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
 `$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
+The field also carries a one-time token, so a module's form runs once however often it is sent (a double click, a
+reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
+redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
 
 ## Tested versions
 

@@ -229,6 +229,9 @@ the acting empire and its target are locked in one transaction. `ActionContext` 
 notices for either side (`notify('target', 'pilfered', [...], named: false, mail: true)`: worded by `news.<event>`,
 with `{empire}` the actor's name when `named`), public news (`post()`), timed effects (`effect()`) and `result`, the
 numbers the player sees. Throwing a `GameError` refuses the action and keeps nothing, the cost included.
+Every action, the ruleset's own included, runs once however often its form is sent (the one-time token in
+`$csrf->field()`) and once per `Idempotency-Key` in the API; a ruleset whose views draw their own forms only needs to
+print `$csrf->field()` in each.
 `ConfigRuleset::perform()` applies `gives`, `meters` and `effects`; a class calls `parent::perform()` for the actions
 it leaves alone. A queued action is paid for when it is ordered and performed when its time comes, checked again then.
 

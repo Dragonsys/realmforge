@@ -392,13 +392,16 @@ shows title points for its top empires; final standings keep every empire's titl
   ([#78](https://github.com/Dragonsys/realmforge/issues/78)).
 
 In [#119](https://github.com/Dragonsys/realmforge/issues/119), in three batches: the turns warning, report ages and
-target filters; then one-time tokens; then what you can afford and active bonuses. Batch 1 is done.
+target filters; then one-time tokens; then what you can afford and active bonuses. Batches 1 and 2 are done.
 Besides the plan: the warning mark (`turns.warn_percent`), the age after which a report is greyed out
 (`reports.stale_minutes`) and when an empire counts as idle (`targets.idle_hours`, no turn spent) are server settings
 the admin panel can change; the reminder and the filters are kept per player across rounds (`player_settings`); the
 War page gains a list of the empire's latest battle and op reports, so a delayed op's report can be read; the
 filters also narrow the attack choice (and, all but the range, the op choice); the API gets the list as
-`GET /api/v1/targets`, the first family list (`FamilyGame::apiLists()`).
+`GET /api/v1/targets`, the first family list (`FamilyGame::apiLists()`). In batch 2: the one-time token comes with
+`Csrf::field()`, so every form has one, and one check before every POST handler (`Core\OnceForms`) covers the engine's,
+the rulesets' and the modules' forms and the admin panel alike; used tokens are kept in the session, whose lock makes a
+double click run in turn; the API's key is the `Idempotency-Key` header, kept a day per API token.
 
 **When 0.3.0 is done**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
 everything on their lists except what 0.4.0 brings (a daily clock, rounds players end, defeat and events).

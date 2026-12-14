@@ -172,10 +172,12 @@ final class App
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);
         $router->post('/admin/ruleset', [$rulesetPage, 'switch']);
 
-        $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
-            'title' => $status === 405 ? 'Not allowed' : 'Not found',
-            'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
-        ]));
+        // every form runs once, however often it is sent (OnceForms)
+        (new OnceForms($session, $lang))->handle($method, static fn() => $router->dispatch($method, $uri,
+            fn(int $status): string => $view->render('error', [
+                'title' => $status === 405 ? 'Not allowed' : 'Not found',
+                'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
+            ])));
     }
 
     /**
@@ -215,7 +217,8 @@ final class App
             echo json_encode(['error' => 'no_game', 'message' => 'This server has no game running yet.']);
             return;
         }
-        $api = new ApiController($game, new ApiTokens($db, $clock), new RateLimiter($db), new Lang($ruleset), $this->config);
+        $api = new ApiController($game, new ApiTokens($db, $clock), new RateLimiter($db), new Lang($ruleset), $this->config,
+            new ApiIdempotency($db, $clock));
         $router = new Router();
         $api->routes($router);
         $router->dispatch($method, $uri, [$api, 'notFound']);
