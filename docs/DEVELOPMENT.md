@@ -23,12 +23,14 @@ realmforge/
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
+│   ├── features.php       # the shared features and the families that may use them
 │   ├── modules.php        # the tested module versions: every file's SHA-256
 │   ├── local.php          # this server's settings, written by the installer; not in git
 │   └── rulesets.php       # the tested ruleset versions: every file's SHA-256
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
 │   ├── empire/            # the empire family's tables: empires and what they own, the land market
+│   └── shared/            # the shared features' tables: round pools, the bank, daily titles
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install and development guides, changelog
 ├── lang/
 │   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
@@ -44,7 +46,8 @@ realmforge/
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
 │   │                      #   Modules, Module, ModuleContext, ModuleRoutes, Random and SystemRandom, Messages,
-│   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens
+│   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens, ApiIdempotency,
+│   │                      #   OnceForms, PlayerSettings
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
 │   │                      #   EmpirePages (war, day plans, diplomacy, market, messages, actions), Admin and
 │   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token
@@ -53,6 +56,8 @@ realmforge/
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService and the rest in the table below
+│   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
+│   │                      #   Pools, Bank and Titles; each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
 │   │                      #   RulesetTasks; a ruleset's own classes and views live in its package
 │   └── Views/             # PHP templates
@@ -125,7 +130,8 @@ that changed after it was applied).
 `Core\GameSchedule::build()` registers `housekeeping` (hourly), `backup` and `rounds` for every server, then asks the
 running game for its own (`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns`
 (DailyTurns rulesets: one turn every day / `turns_per_day`), `economy`, `world_day`, `orders`, `attacks`, `ops`,
-`daily`, `actions`, `nightly`, `land_market` and `market`, each only where the ruleset uses it, plus a ruleset's own
+`daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest` and `daily_titles`, each only
+where the ruleset uses it, plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
@@ -173,6 +179,15 @@ every family shares:
 | `Bonuses` | The modifiers in force on an empire: each total and the parts it comes from (race, buildings, settings, treaties, timed effects, hostile ones marked) |
 | `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
+| `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
+| `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
+| `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
+| `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
+
+The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
+`BankService` (accounts with interest, and holdings to invest in and cash in) and `TitlesService` (daily titles). They reach an empire only through the
+family's adapters in `Engine/Adapters`: `EmpirePurse` (resources, changed in one transaction), `EmpireRanked`
+(leaders by category) and `EmpireBoons` (timed modifiers).
 
 Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks
 the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new score and commits, so two requests at

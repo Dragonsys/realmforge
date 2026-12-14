@@ -1,7 +1,7 @@
 # RealmForge engine: plan for the releases after 0.1.0
 
-Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12. 0.3.0 is next, designed in
-parts on 2026-12-12 ([#87](https://github.com/Dragonsys/realmforge/issues/87)). RealmForge 0.1.0 ships a complete
+Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
+(parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14. 0.4.0 is next. RealmForge 0.1.0 ships a complete
 empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
