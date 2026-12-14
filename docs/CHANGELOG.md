@@ -187,7 +187,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - A "Bonuses in force" panel on the empire page: the total of each modifier and where each part comes from (race,
     buildings, chosen settings, treaties and timed effects with the time left); effects other empires put on the
     empire are listed apart. The API state gives the same (`modifiers`; `Engine\Bonuses`,
-    `RulesetInterface::modifierSources()`, `EmpireStore::effectSources()`).
+    `RulesetInterface::modifierSources()`, `EmpireStore::effectSources()`). A ruleset class that adds modifiers of its own
+    lists each rule as kind `rule`, named by lang `rule.<key>` ([#123](https://github.com/Dragonsys/realmforge/issues/123)).
   - The site's first script (`public/assets/js/site.js`) fills in a field from a button.
 
 ### Changed

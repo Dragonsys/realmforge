@@ -298,4 +298,34 @@ final class PlayerPagesTest extends DbTestCase
         $ann = $this->game->store->load($ann->id) ?? throw new \LogicException('gone');
         $this->assertSame(['income' => 1.05], $this->game->bonuses->of($ann)['totals'], 'the partner has it too');
     }
+
+    public function testARulesetsOwnRulesAreListedToo(): void
+    {
+        // a ruleset class adding a modifier of its own in modifier() lists it as a rule
+        $rules = new class(require __DIR__ . '/../rulesets/test.php') extends ConfigRuleset {
+            public function modifier(\RealmForge\Engine\EmpireState $state, string $name, ?string $action = null): float
+            {
+                return parent::modifier($state, $name, $action) * ($name === 'attack' ? 1.2 : 1.0);
+            }
+
+            public function modifierSources(\RealmForge\Engine\EmpireState $state): array
+            {
+                return [...parent::modifierSources($state),
+                    ['kind' => 'rule', 'key' => 'region:ridge', 'count' => 1, 'modifiers' => ['attack' => 1.2]]];
+            }
+        };
+        $game = new Game($this->db(), $rules, static::$config, $this->clock);
+        $user = $game->players->register('cyril', 'cyril@example.test', 'password-123');
+        $cy = $game->empires->create($this->round, $user, 'Cyland', ['race' => 'human']);
+        $in = $game->bonuses->of($cy);
+        $this->assertSame(['attack' => 1.2], $in['totals'], 'a modifier only the rule makes shows');
+        $this->assertSame([['kind' => 'rule', 'key' => 'region:ridge', 'modifier' => 'attack']],
+            array_map(static fn(array $s): array => ['kind' => $s['kind'], 'key' => $s['key'], 'modifier' => $s['modifier']], $in['sources']));
+        $lang = new Lang('test');
+        $bonuses = $in;
+        $now = self::T0;
+        ob_start();
+        include __DIR__ . '/../../src/Views/partials/bonuses.php';
+        $this->assertContains('Region (Ridge) +20%', (string)ob_get_clean());
+    }
 }
