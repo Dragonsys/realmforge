@@ -19,17 +19,17 @@ Every resolved attack is written down: who attacked whom, with which attack type
 
 - **Settings** (admin panel, **Modules**): the page's title and menu link, how many battles it shows (5 to 200), and
   whether the menu links to it.
-- **Preference** (each player's settings): show only the battles my empire fought.
+- **Preference** (each player's **Preferences** page): show only the battles my empire fought.
 - **Hooks:** `empire.attack_resolved` records a battle inside the attack's transaction; `nav.links` adds the menu
   link.
 
 ## State
 
-Version 1.0.0 ships with RealmForge 0.1.
+Version 1.0.0, shipped with RealmForge since 0.1.0 and unchanged through 0.3.0.
 
 ## Installing
 
-It comes with the engine. Switch it on or off on the admin panel's **Modules** page. Its tested-version entry is in
+It comes with the engine. On the admin panel's **Modules** page, **Install** it, then **Switch on**. Its tested-version entry is in
 `config/modules.php`.
 
 ## Files
@@ -37,7 +37,7 @@ It comes with the engine. Switch it on or off on the admin panel's **Modules** p
 | File | What it holds |
 |------|---------------|
 | `module.json` | The manifest: name, title, version, API, class, families, rulesets, hooks, settings and preferences |
-| `Chronicle.php` | The module's class: the two hook listeners and the page |
+| `Chronicle.php` | The module's class: its listener (`recordBattle`), its menu filter (`menuLink`) and the page |
 | `migrations/0001_battles.sql` | Its table of battles |
 | `views/chronicle.php` | The page's template |
 | `README.md` | This page |

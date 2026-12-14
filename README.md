@@ -22,7 +22,7 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** version 0.3.0. The engine is complete for the empire family and playable on the demo ruleset: accounts,
+**Status:** version 0.3.1. The engine is complete for the empire family and playable on the demo ruleset: accounts,
 empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances,
 messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API,
 and modules that add features without changing the engine. Version 0.2.0 added the hooks the game rulesets need:
@@ -31,9 +31,9 @@ tiers for ops, empire settings, and land that changes type or arrives unsettled.
 diplomacy and management: net worth and ranking columns, workers and a building queue, upkeep debt, round pools, a
 shared tax and a bank, raider camps, uneven treaties and tribute, trade carried by units, turn costs for managing an
 empire, daily titles, and player pages that warn before turns overflow, filter targets, show what can be afforded and
-the bonuses in force, and never run a form twice. The game rulesets come next, one at a time, in the add-ons
-repository, following [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in
-[docs/CHANGELOG.md](docs/CHANGELOG.md).
+the bonuses in force, and never run a form twice. Version 0.3.1 fixes the docs and one API detail. The game
+rulesets come next, one at a time, in the add-ons repository, following
+[docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements
 

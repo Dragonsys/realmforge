@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * Ruleset "test": made-up round numbers that every engine test runs on, so engine tests never depend on a real game's
- * balance. It lives under tests/ so the installer never offers it. It uses every config section once, so a change to
- * the schema shows up here first.
+ * balance. It lives under tests/ so the installer never offers it. It uses most config sections; tests of newer sections
+ * (bank, pools, titles, raiders, debt, net worth and others) add theirs to this config themselves.
  *
  * Numbers are chosen so a tick can be worked out by hand: see tests/php/ConfigRulesetTest.php.
  */

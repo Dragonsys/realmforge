@@ -104,6 +104,10 @@ final class PlayerPagesTest extends DbTestCase
         $this->set($ann, turns: 91);
         $this->assertSame(1, $this->game->turnsWarning->remind(), 'again after dropping below');
 
+        ($actions['turns_reminder']['run'])($ann->userId, ['on' => 0]);
+        $this->assertFalse($this->game->turnsWarning->reminderOn($ann->userId), 'a JSON number works like the string');
+        ($actions['turns_reminder']['run'])($ann->userId, ['on' => 1]);
+        $this->assertTrue($this->game->turnsWarning->reminderOn($ann->userId));
         ($actions['turns_reminder']['run'])($ann->userId, ['on' => '0']);
         $this->set($ann, turns: 10);
         $this->game->turnsWarning->remind();

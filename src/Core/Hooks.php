@@ -10,8 +10,8 @@ namespace RealmForge\Core;
  * priority, lowest first, then in the order they were added.
  *
  * A handler that throws is logged and skipped, so a broken module never breaks a page or a turn; a filter that throws
- * leaves the value as it was. Listeners run inside the action's transaction, so what they write is kept or rolled
- * back with it.
+ * leaves the value as it was. Listeners of game events run inside the action's transaction, so what they write is
+ * kept or rolled back with it; player.signup and player.login run after the account change is saved.
  */
 final class Hooks
 {

@@ -6,8 +6,8 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every engine
-feature, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
+The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every config
+section, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
@@ -84,9 +84,9 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.5.0",
+    "version": "1.6.1",
     "family": "empire",
-    "engine": "^0.2",
+    "engine": "^0.3 || ^0.4",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -100,30 +100,31 @@ package should have a README; the demo ruleset has a manifest, a config file, it
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
 | `family` | The engine family it runs on (`empire`; the default) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
-| `author`, `license` | Who wrote it, and its license |
+| `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
 
-The manifest's identity (key, name, tagline, family, version) is laid over the config file, so the config file does
+The manifest's identity (key, name, tagline, family, version, class) is laid over the config file, so the config file does
 not repeat it.
 
 ## The config file
 
 `config.php` returns an array with every game number. `Rulesets\RulesetSchema` documents and checks every section.
 While a ruleset is being written, the file may hold only `turn_model`: the installer offers it, but the server shows
-"being forged", with no game pages, until the whole game is there. The whole game adds these sections; `land`,
-`buildings`, `units`, `population` and `unrest` may be left out for a game without them (`cornerkings`, `seventh`):
+"being forged", with no game pages, until the whole game is there. The whole game adds these sections. Only `pace`,
+`resources` and `score` are required; every other section may be left out for a game without it (`land`,
+`buildings` and `units`, for example, in `cornerkings` and `seventh`):
 
 | Section | What it holds |
 |---------|---------------|
-| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead |
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead. Each model also needs the turns a new empire starts with (`start_turns` or `start_action_turns`; none for WorldCalendar) and how long its protection lasts (`protection_turns`, `protection_hours` or `protection_days`) |
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn; `safe: true` keeps it out of reach of attacks that take resources, and no op may steal it |
 | `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing`. Without it there are no people: no tax, food for people or growth, and no tax rate |
 | `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep`, `release` (true: may be given up for nothing), `settle` (false: unsettled land can't be given this type, as for waste), `mix` (a shares setting that splits what it produces) |
 | `land.market` | Optional shared land market: `stock` at round start, `max_stock`, `refill_per_day`, `price` per acre, `price_per_acre` added for each acre the buyer owns, `max_per_turn`, `starter_acres` a protected newcomer may always buy, `window_minutes` (optional: the `max_per_turn` allowance starts again with each window of that many minutes, up to 10080, instead of after each turn; for turn models whose turns are not the clock, such as ContinuousWithActions) |
-| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers`, `per_building` (true: the modifiers count once for each one owned, `1.05` x 3 = `1.15`), `build_turns` (turns it is under way before it counts; 0, built at once), `acres` (free land it stands on), `land` (the land type those acres must be; any land without it) and `refund` (the share of its cost a demolish pays back; `construction.refund` without it) |
+| `buildings` | `cost`, `requires`, `excludes`, `races`, `max`, `housing`, `produces`, `upkeep`, `modifiers`, `per_building` (true: the modifiers count once for each one owned, `1.05` x 3 = `1.15`), `build_turns` (turns it is under way before it counts; 0, built at once), `acres` (free land it stands on), `land` (the land type those acres must be; any land without it) `refund` (the share of its cost a demolish pays back; `construction.refund` without it) and `start` (how many a new empire owns) |
 | `construction` | Optional: `slots` (how many buildings may be under way at once; no limit without it) and `refund` (the share of cost a demolish pays back; 0) |
-| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it), `buyable` (false: never trained), `max` (the most an empire may own), `lends` (false: never lent to an ally's defence), `trade` (true: may go in trade deals and player listings like a resource), and in battle `loss_weight` (1; 0 for a unit lost only to foes whose `hits` name it), `hits` (units it can hurt whatever their `loss_weight`), `escort` (`unit` and `per`: one escort for every `per` of this unit, or the rest stay out of the battle) and `first_strike` (rounds it fights before the battle, with nobody striking back) |
+| `units` | `cost`, `upkeep`, `food`, `attack`, `defence`, `sell` (share of cost refunded), `role` (military, agent, mage), `races`, `vs` (the matrix: unit key => multiplier against it), `buyable` (false: never trained), `max` (the most an empire may own), `lends` (false: never lent to an ally's defence), `trade` (true: may go in trade deals and player listings like a resource), and in battle `loss_weight` (1; 0 for a unit lost only to foes whose `hits` name it), `hits` (units it can hurt whatever their `loss_weight`), `escort` (`unit` and `per`: one escort for every `per` of this unit, or the rest stay out of the battle) `first_strike` (rounds it fights before the battle, with nobody striking back), and `start` (how many a new empire owns) |
 | `military` | Optional: `buy` (true; false: no unit is trained, units come only from production), `market` (unit => how many the whole round may train a day, UTC; the count starts again each day, and units not listed have no limit) |
 | `jobs` | Workers, hired from the people not working yet: `produces`, `wage`, `mix`, `start` (workers a new empire has) and `skill` (optional: `start`, the skill a new hire has; `max`; `first_start`, the starting workers' skill; and `rise`, how much it grows each day, up to `max`). A job with skill makes its output times the workers' average skill / `max` |
 | `empire_settings` | Optional settings each player sets for the empire, like the tax rate, on the empire page or with the API action `set_setting`. Each has a `kind`: `shares` (`targets`, resources or units; `rest`, what gets the share left over; `start`, target => percent: whole percents adding up to at most 100), `rate` (`min`, `max`, `start`) or `choice` (`options`, option => `modifiers` that apply once it is chosen; chosen once, for good). A land type, building or job with `mix` naming a shares setting makes each target's `produces` amount times its share |
@@ -167,8 +168,8 @@ Modifiers are multipliers (`1.1` = +10%): `income`, `growth`, `housing`, `food_c
 against that attack type only, such as forts against a raid), `covert_defence` and `magic_defence` (the defence
 against enemy ops), `exposure` (the chance a failed caster is named) and `covert.<op group>` and
 `magic.<op group>` (the caster's strength with one group's ops). `wage` and
-`decay.<resource>` may be 0. Those that apply (race, each building type owned, this turn's action, timed effects)
-multiply together. A modifier named `+` and a key is a bonus that adds instead (`'+attacks' => 1`): the engine reads
+`decay.<resource>` may be 0. Those that apply (race, each building type owned, this turn's action, each chosen
+empire-setting option, timed effects) multiply together. A modifier named `+` and a key is a bonus that adds instead (`'+attacks' => 1`): the engine reads
 `+attacks`, `+ops`, `+turns` (extra turns each day) and `+books` (op groups), and a ruleset may name others for its own rules and read them
 with `bonus()`.
 
@@ -176,12 +177,14 @@ with `bonus()`.
 `units.knight.cost.gems is not a known key`), so a bad balance change never reaches a round.
 
 The tick is a pure calculation: `tick(EmpireState, TickContext): TickReport`. No database, no clock. The engine
-loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs nine steps in
-order (explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unrest); the class comment gives each
+loads the empire, runs the tick and saves the result inside one transaction. `ConfigRuleset` runs ten steps in
+order (construct, explore, produce, collect tax, pay upkeep, feed, grow, decay, meters, unrest; without
+`population` it skips tax, feeding and growth, and without `unrest` the last step); the class comment gives each
 formula. `TickContext::$scale` shrinks every per-turn amount for rulesets that tick more often than their numbers are
 stated, and `TickContext::$random` is the engine's dice: a ruleset that rolls anything asks it, never PHP's own
 functions, so its tests can pass known numbers. `TickContext::$world` holds the round-wide numbers (`Engine\World`:
-the number of empires, and totals per land type, unit, job and resource, people, score and net worth), and
+the number of empires, and totals per land type, unit, job and resource, people, score and net worth, the round
+pools' amounts and the shared tax's current rate), and
 `TickContext::$nightly` is true in the nightly run.
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
@@ -213,7 +216,7 @@ A ruleset with a class may keep the numbers of its own rules in config sections 
 (`region_bonuses`, say). The engine's schema checks only the sections it knows and leaves other top-level sections
 alone, so the class checks its own: in its constructor, after `parent::__construct($config)`, it lists every problem
 as a path and a message (`region_bonuses.hills.max_share must be a number above 0, at most 1`) and throws
-`InvalidRulesetException` with the list, so the installer and the Ruleset page show them like the engine's. Pick
+`InvalidRulesetException` with the list, as the engine's schema does. Pick
 section names the engine is unlikely to use (prefix them with the key if in doubt): a later engine version that adds
 a section of the same name will check it by its own rules.
 
@@ -259,6 +262,11 @@ named `<key>_<name>` on the admin page). Its templates live in `views/`. A page 
 
 Battles, ops and settings that the config cannot describe use these hooks:
 
+- `cannotBuild($state, $building)` gives why one more of a building may not be built (race, `requires`,
+  `excludes`, `max`), or null; `mayTrain($state, $unit)` says whether the empire's race may train a unit.
+- `newEmpire($choices)` and `newEmpireChoices()` build a new empire from the sign-up choices (its race).
+- `score($state)` is the ranking score; `ConfigRuleset` uses the `score` weights.
+- `autoAction($state)` picks the action for a WorldCalendar day slot with no plan; `ConfigRuleset` reads `autoplay`.
 - `attackPower($type, $power, $attacker, $defender)` gets each battle round's attack power, after the units, the
   modifiers, morale, the type's bonus and the dice, and returns it, changed or not. A guerrilla strike might multiply
   it by the size of the defender's army.
@@ -307,7 +315,8 @@ Battles, ops and settings that the config cannot describe use these hooks:
 ## Tables
 
 Most rulesets need no tables of their own. A ruleset that does puts its migrations in `migrations/NNNN_what.sql`,
-recorded as `<key>/NNNN_what`; the Migrator applies the core's, then the family's, then the ruleset's. Name every
+recorded as `<key>/NNNN_what`; the Migrator applies the core's, then the shared features', then the
+family's, then the ruleset's. Name every
 table `<key>_...` (`glassfalcon_eye_holders`): the switch drops all of them when the server moves to another ruleset. The
 rules for migration files are in [DEVELOPMENT.md](DEVELOPMENT.md#database-changes).
 
@@ -326,13 +335,16 @@ admins can add it after reviewing the package.
 ## Testing a ruleset
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
-under `tests/`, is no package, and uses every config section once; `tests/rulesets/bare.php` has no land, units or
-buildings, the shape of `cornerkings` and `seventh`. When you add to the schema, add the new setting there too and work
-the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
+under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
+raiders, debt, net worth and others) add theirs to its config themselves. `tests/rulesets/bare.php` has no land,
+units or buildings, the shape of `cornerkings` and `seventh`. When you add to the schema, test the new setting either
+way and work the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
 the `test` ruleset: set `'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
 
-A ruleset package is checked by loading it: `new ConfigRuleset($config)` lists every problem in the config file,
-and the installer and the Ruleset page list every problem in the package.
+A ruleset package is checked by loading it: `new ConfigRuleset($config)` (or the ruleset's own class) lists every
+problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the
+package: the manifest, the engine range and the files. A server whose ruleset's config has problems treats the game
+as not playable yet and shows "being forged", the same as a config that holds only `turn_model`.
 
 ## Trust
 

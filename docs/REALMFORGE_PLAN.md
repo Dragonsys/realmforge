@@ -6,7 +6,8 @@ markets, rounds and admin with the module system) and 8b, the engine release: Re
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
 ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0. 0.2.0, the hooks every ruleset needs, was released on
-2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14; 0.4.0 is planned.
+2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day); 0.4.0 is
+planned.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -60,24 +61,40 @@ rulesets or realms on one server at once (designed for, built later as a feature
 ## Architecture
 
 ```
-public/            index.php (router), cron.php, assets
-src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter
-src/Engine/        Engine services (ruleset-agnostic)
+public/            index.php (front controller), router.php, setup/ (installer), assets/
+bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
+scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password
+src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
+                   NewsService, RoundService (with the Hall of Fame), modules, the game family registry, ...
+src/Shared/        shared features (Pools, Bank, Titles) and their contracts (see Shared features)
+src/Services/      Migrator
+src/Engine/        the empire family's services (ruleset-agnostic)
   TurnService      spends turns / runs ticks; calls the ruleset's tick hooks
+  EmpireService    founding, building and the building queue, hiring, tax, debt
   LandService      land totals, exploring and buying land
-  MilitaryService  training units, upkeep
+  MilitaryService  training and releasing units, the daily military market
   CombatService    attack resolution using the ruleset's attack types and unit matrix
-  EspionageService spy operations from the ruleset's op list
-  DiplomacyService alliances, treaties, aid
+  OpService        covert ops and spells from the ruleset's op list
+  AllianceService  alliances
+  DiplomacyService treaties, war, aid
   MarketService    player and world market
   TradeService     trade deals between two empires
-  NewsService, MessageService, RoundService, HallOfFameService, ProtectionService
+  OrderService     travelling orders
+  CalendarService  the WorldCalendar's planned days
+  ActionService    the ruleset's own actions
+  RaiderService    raider camps
+  NightlyService   the nightly run
+  Protection, Management, Treaties, Bonuses, Afford, ... (small rule helpers)
+  Adapters/        the empire family's adapters for the shared features
 src/Rulesets/     RulesetInterface, the contract each game implements; ConfigRuleset runs one from config,
-                  RulesetSchema checks it
+                  RulesetSchema checks it; TurnModel, RulesetPages, RulesetTasks
 src/Controllers/, src/Views/   web pages for every engine feature; a ruleset may override any view
 config/config.php              server settings (database, cron key, ruleset name)
-database/migrations/           core tables, then the family's (empire/)
+config/families.php, features.php, modules.php, rulesets.php   game families, shared features, tested add-ons
+database/migrations/           core/, then shared/ (the shared features' tables), then the family's (empire/); a
+                               ruleset's own migrations/ run last
 lang/engine/en.php             the engine's player-facing text
+tests/php/, tests/rulesets/    the test suite and the `test` ruleset
 modules/<name>/                module add-ons (see Modules)
 rulesets/<key>/                ruleset add-ons, one self-contained package each (docs/RULESETS.md):
   ruleset.json                 manifest: key, name, tagline, version, family, engine range, author, license
@@ -88,7 +105,8 @@ rulesets/<key>/                ruleset add-ons, one self-contained package each 
   migrations/                  its own tables, prefixed with its key (glassfalcon_, sovereign_, shires_)
 ```
 
-**RulesetInterface** (settled in phase 3; `src/Rulesets/RulesetInterface.php` is the authority):
+**RulesetInterface** (first drafted in phase 3 and extended in each engine release; `src/Rulesets/RulesetInterface.php`
+is the authority). An excerpt:
 
 ```php
 interface RulesetInterface
@@ -96,6 +114,7 @@ interface RulesetInterface
     // identity and time
     public function key(): string;
     public function name(): string;
+    public function family(): string;                   // the game family: empire
     public function turnModel(): TurnModel;             // DailyTurns | ContinuousWithActions | WorldCalendar
     public function pace(): array;                      // the turn model's pace numbers, from config
     // what an empire is made of, and what it can do (each a config section, keyed by short lowercase keys)
@@ -123,6 +142,8 @@ interface RulesetInterface
     public function tick(EmpireState $s, TickContext $ctx): TickReport;  // income, food, upkeep, growth, unrest
     public function score(EmpireState $s): int;
     public function daily(World $world, array $empires, Random $random): array;  // once a day, e.g. the daily prize
+    // ...plus construction, combat, ops, diplomacy, markets, management, settings, net worth, rankings and nightly
+    // hooks: see the file
 }
 ```
 
@@ -144,25 +165,23 @@ ruleset, and each ruleset belongs to one family.
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 
 **What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.
-One small refactor, **phase 4b (core separation)**, comes before phase 5, while the code is still small:
+One small refactor, **phase 4b (core separation)**, came before phase 5, while the code was still small. It is done;
+it made these changes:
 
-1. `src/Core` must not import `RealmForge\Engine` or `RealmForge\Rulesets`. Today `App`, `GameSchedule`,
-   `PlayerAuth` and `Rulesets` do.
-2. Move the family-neutral classes from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
-   `NewsService`. Split `RoundService` into a core round lifecycle (open, close, archive, Hall of Fame) and the empire's
-   hooks (new empire, score).
-3. Add a small `GameFamily` registry (`empire`, later `saga`). Each ruleset class reports its family; `Rulesets::load()`
-   builds the right ruleset type and `App` wires that family's controllers and views. `RulesetInterface` stays the
-   empire contract (it may be renamed `EmpireRulesetInterface`); Saga gets its own interface.
-4. Split migrations by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages) and
-   `database/migrations/empire/` (empires and their tables), later `database/migrations/saga/`. Move `users`, `rounds`
-   and `news` out of `0002_game.sql`. No real install exists yet, so renaming files is safe now; after the first install
-   the Migrator would need a name map.
-5. Optional and cosmetic: rename `src/Engine` to `src/Empire` (and the namespace) in the same step, only if the tests
-   make it cheap.
-6. Rulesets with no land, units or buildings must load (empty config sections), for `cornerkings` and `seventh`.
+1. `src/Core` imports neither `RealmForge\Engine` nor `RealmForge\Rulesets` (before it, `App`, `GameSchedule`,
+   `PlayerAuth` and `Rulesets` did).
+2. The family-neutral classes moved from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
+   `NewsService`. `RoundService` was split into a core round lifecycle (open, close, archive, Hall of Fame) and the
+   empire's hooks (`RoundHooks`: new empire, score).
+3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire`, later `saga`). Each ruleset reports
+   its family; `Rulesets::load()` builds the right ruleset type and `App` wires that family's game, controllers and
+   views. `RulesetInterface` stays the empire contract; Saga gets its own interface.
+4. Migrations are split by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages)
+   and `database/migrations/empire/` (empires and their tables), later `database/migrations/saga/`.
+5. The optional renames (`src/Engine` to `src/Empire`, `RulesetInterface` to `EmpireRulesetInterface`) were not made.
+6. Rulesets with no land, units or buildings load (empty config sections), for `cornerkings` and `seventh`.
 
-Tests: the whole suite passes unchanged, plus one test that fails if any file in `src/Core` references the
+Tests: the whole suite passed unchanged, and `CoreSeparationTest` fails if any file in `src/Core` references the
 `RealmForge\Engine` or `RealmForge\Rulesets` namespaces.
 
 ### Modules
@@ -175,7 +194,8 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
 - **Hooks:** the engines call named hooks at fixed points; a hook either listens (gets an event) or filters (gets a
   value and returns it, maybe changed), with a priority. Each family defines its hooks: Empire (tick steps, attack
   resolved, round end), Saga (new day, village and forest navigation, battle rounds, death, dragon kill), Traders (move,
-  trade, combat, port, round end). Core hooks: sign-up, login, page navigation, news, admin menu.
+  trade, combat, port, round end). Core hooks: sign-up, login, news, round end, site menu links and admin menu (see
+  [MODULES.md](MODULES.md)).
 - **Settings and preferences:** declared in the manifest, stored by the core, edited in the admin panel (settings) and
   the player's preferences page (preferences), with types checked on save.
 - **Data:** a module owns its own tables, created by its own migrations (`modules/<name>/migrations/`), prefixed
@@ -217,13 +237,16 @@ feature stays in its family when it only makes sense in that family's terms (acr
 sectors). When unsure, a new feature is built shared.
 
 **Contracts and adapters.** A shared feature never touches a family's own classes. It works through small
-family-neutral contracts, interfaces in `src/Shared/Contracts/`, and each family supplies an adapter for each contract
-it supports:
+family-neutral contracts in `src/Shared/Contracts/`. `Owner` and `Wallet` are shared classes; the others are
+interfaces, and each family supplies an adapter for each one it supports (the empire family's are in
+`src/Engine/Adapters/`):
 
-- `Owner`: who holds something: an owner key (`empire:12`, `character:7`, `ship:3`), its round, its display name.
+- `Owner` (a value class): who holds something: its kind and id (key `empire:12`, `character:7`, `ship:3`), its
+  round, its display name.
+- `Wallet`: the amounts per resource handed to a `Purse::change()` callback to read and change.
 - `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
-  own transaction with the owner's row locked (an action is still one transaction), and listing a round's owners
-  holding a resource (for timed tasks such as interest).
+  own transaction with the owner's row locked (an action is still one transaction), listing a round's owners
+  holding a resource (for timed tasks such as interest), and the resources the family has.
 - `Ranked`: the categories a family ranks its owners by, and a round's leader in one (for daily titles).
 - `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles).
 - More contracts as features need them, each as small as it can be.
@@ -231,15 +254,18 @@ it supports:
 News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
 
 **The master config.** `config/features.php` lists each shared feature: its class and the families allowed to use it,
-for example `'bank' => ['class' => Shared\Bank\BankFeature::class, 'families' => ['empire', 'saga', 'traders']]`. It
+for example `'bank' => ['class' => Shared\Bank\BankFeature::class, 'families' => ['empire']]` (today every feature
+lists only `empire`; Saga and Traders are added when they exist). It
 ships with the engine and is not an admin setting: allowing a family takes that family's adapters, which are code.
 Adding a future family to a feature is one line here plus its adapters.
 
-**A feature's parts.** A feature class implements `Shared\Feature`: its key, the contracts it needs, its config
-schema check, and optionally pages, API actions, timed tasks, hook points and migrations
-(`database/migrations/shared/NNNN_<feature>.sql`). Its tables key rows by owner key and round, since one table serves every
-family; rows go when their round is deleted. Views live in `src/Views/shared/<feature>/`, and a family or ruleset may
-override them as it does other views. Wording lives in the engine's language files under the feature's own prefix.
+**A feature's parts.** A feature class implements `Shared\Feature`: its key, the contracts it needs (`needs()`) and
+its config check (`check()`). Its service (for example `BankService`) holds the rules; the family's game builds the
+service when the feature is on and supplies its pages, API actions and timed tasks. Its tables are in
+`database/migrations/shared/NNNN_<feature>.sql`; they key rows by owner key and round, since one table serves every
+family, and rows go when their round is deleted. A feature's own views live in `src/Views/shared/<feature>/` (today
+the bank's panel; simpler displays sit in the family's pages), and a family or ruleset may override them as it does
+other views. Wording lives in the engine's language files under the feature's own prefix.
 
 **Switching a feature on.** A ruleset turns a shared feature on with a config section named after it (`bank`,
 `pools`, `daily_titles`), as it turns on family features today. The family's schema hands that section to the
@@ -255,8 +281,8 @@ stops with a clear error if the family lacks an adapter the feature needs. Tests
   family, so a feature that only works for empires fails.
 - Every family listed for a feature in `config/features.php` has its adapters.
 
-**Modules** stay as they are, for optional and third-party additions. A module may name the shared features it uses
-in `module.json`, and is not loaded where they are off.
+**Modules** stay as they are, for optional and third-party additions. Planned: a module may name the shared
+features it uses in `module.json`, and is not loaded where they are off.
 
 **Moving existing features.** Features already built in the empire family stay there until a second family needs
 them; then they move to the shared layer, keeping their config keys and API actions, so rulesets and clients do not
@@ -302,7 +328,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 
 | Table | Holds |
 |-------|-------|
-| `users` | Login name, email, bcrypt password, banned flag |
+| `users` | Login name, email, bcrypt password, ban flag with reason and time |
 | `rounds` | Ruleset, settings JSON, start/end, status (at most one active) |
 | `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
@@ -324,8 +350,14 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `trade_deals` | Goods-for-goods offers between two empires |
 | `messages` | Communication |
 | `news` | The public feed and each empire's own news, as language keys with parameters |
-| `hall_of_fame` | Round, rank, empire name, player, score, ruleset-specific honours |
-| `scheduler_tasks` | Last run times |
+| `round_results` | Every empire's final place in a past round |
+| `hall_of_fame` | Round, category (top empires, top alliances, each ruleset honour), rank, name, player, value, details |
+| `scheduler_tasks`, `scheduler_log`, `scheduler_runner` | Timed tasks' last runs, a log of runs, and when cron last called |
+| `rate_limits` | Hits per bucket and window |
+| `settings`, `announcements`, `backup_jobs` | Admin settings, announcements, backups in progress |
+| `api_tokens` | Players' API tokens, stored as hashes |
+| `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
+| `schema_migrations` | Applied migration files and their checksums (made by the Migrator) |
 
 Ruleset tables are prefixed with their ruleset's key
 (`glassfalcon_eye_holders`, `sovereign_bonds`, `shires_action_queue`, ...).
@@ -352,6 +384,7 @@ far it has got (`ticked_at` for the economy, `world_day` for the calendar), so a
 crash or a missed cron run is caught up on the next run. The formulas are written once, in the ruleset, rather than
 again in SQL. Plain counters (turn and action-turn accrual) stay one set-based UPDATE.
 
+- **DailyTurns** pace: `turns_per_day`, `max_turns`, `start_turns`, `protection_turns`.
 - **ContinuousWithActions** pace: `tick_minutes` (how often the economy ticks), `turn_minutes` (how much time one turn
   of the ruleset's numbers stands for; each tick is `tick_minutes / turn_minutes` of a turn), `action_turns_per_day`,
   `max_action_turns`, `start_action_turns`, `protection_hours`. A missed run catches up at most 144 ticks per empire
@@ -359,11 +392,15 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
 - **WorldCalendar** pace: `day_minutes`, `actions_per_day`, `queue_days` (how far ahead a player may plan),
   `protection_days`. Day 0 starts with the round. Each finished day runs one tick per action slot, with the planned
   action or the ruleset's `autoplay` choice. A plan for a day already applied moves to the next open day. At most 30
-  days per empire are caught up at a time.
+  days per empire are caught up at a time. A plan may fill several slots in a row (an action, attack type or op with
+  `days`, or a management step whose `management` cost is N); it runs in its last slot. Building, training, deals and
+  treaties can be planned like orders (`build:<building>`, `train:<unit>`, `deal`, `treaty:<type>`).
 - **Orders** (any model; the ruleset's `orders`): units leave home when the order is sent and are away until it
   arrives `travel_minutes` later; a scheduler task resolves arrived orders, one transaction each. DailyTurns pays turns
   for an order, ContinuousWithActions pays action turns, and in WorldCalendar an order is a day's planned action that
   leaves at the end of that day. Phase 5 ships one effect, `explore` (claim land); attacks plug in at phase 6.
+- **Nightly run** (any model; a ruleset with `nightly.hour`): once a day at that UTC hour each empire resolves its
+  queued night actions and runs the ruleset's `nightly()` step; the player sees a report at the next visit.
 
 ## Shared systems
 
@@ -382,17 +419,20 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   `combat.luck` range from an injectable random source, so tests are exact. A ruleset's battle settings are its
   `combat` section (rounds, luck, loss rate, attack turns, daily caps `max_attacks` and `max_hits`, `repeat_gain`,
   `min_score_ratio`, morale per unrest level) and each unit's `vs` matrix row. An attack type with `travel_minutes`
-  is in flight until it arrives, its units away; otherwise it is fought at once with both empires locked. The engine
-  ships four op effects: reveal, steal, destroy and modifier (a timed effect in `empire_effects`). In DailyTurns the
+  is in flight until it arrives, its units away; otherwise it is fought at once with both empires locked. Phase 6
+  shipped four op effects: reveal, steal, destroy and modifier (a timed effect in `empire_effects`); 0.2.0 added grant,
+  dispel, meter and unrest. In DailyTurns the
   turns an attack, op or order costs run the economy tick like any spent turn. Special attack types (guerrilla,
   nuclear) are left to the rulesets that need them, as ConfigRuleset subclasses that override the battle hooks
-  `attackPower()` and `battleOutcome()` (added in phase 8b).
+  `attackPower()` and `battleOutcome()` (added in phase 8b). 0.2.0 widened both: see `RulesetSchema::checkCombat` and
+  the battle hooks in `RulesetInterface` (attackPower, defencePower, battleMorale, fight, extraDefenders,
+  battleOutcome).
 - **Unrest:** a ruleset-defined ladder (popular support and morale, insurgency levels, approval) replaces
   Promisance's single health value; unpaid upkeep or hunger moves an empire down it.
 - **Diplomacy:** treaties between empires, not Promisance's clans. Treaty types come from the ruleset, each with a
   per-empire limit, an optional binding length, and effects (trade income, a share of an ally's army sent to defend,
   shared covert defence). A declaration of war can be required before attacking. Breaking a treaty posts news.
-  Optional alliance groups with chat sit on top.
+  Optional alliance groups sit on top (a chat for them is planned).
 - **As built in phase 7, part 1** (decided 2026-12-10): two empires hold at most one treaty, pending or active, at a
   time. Each treaty type sets `limit`, `binding_hours` (hours rather than turns, so it reads the same in every turn
   model), `peace` (no attacks or hostile ops between the two; the default), `modifiers` for both while it lasts,
@@ -401,8 +441,10 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   needs a war between the two; a war also lifts the score range, and signing a treaty ends it. Aid costs
   `diplomacy.aid_turns`, with a daily cap and a share of what the sender holds. Alliance groups (a name, a tag, a
   leader, invitations, `diplomacy.alliance_size`) rule out attacks and ops between members and are ranked by their
-  members' total score; the alliance chat comes with the pages. Player messages are a core service.
-- **Markets, as built in phase 7, part 2** (decided 2026-12-10): three ways to trade, none costing turns.
+  members' total score. An alliance chat is not built yet (planned). Player messages are a core service.
+- **Markets, as built in phase 7, part 2** (decided 2026-12-10): three ways to trade, costing no turns unless the
+  ruleset's `management.trade` sets a cost (0.3.0). (0.3.0 also added a military market: a daily supply of units the
+  round shares, `military.market`.)
   - The *world market* (the ruleset's `market`) buys and sells goods from a stock per round, refilled hourly. A unit
     costs `price` x (1 + `scarcity` x the share of `max_stock` missing) x (1 + `holdings` x the buyer's own amount
     over `max_stock`), priced at the middle of a purchase, so buying in one go costs about what buying one at a time
@@ -416,7 +458,7 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   (`round_results`) and the Hall of Fame (`hall_of_fame`: top empires, top alliances, and the ruleset's `honours`),
   then deletes the round's empires, alliances and markets. The next round starts by hand or on its own after a pause
   (`rounds` settings). The daily task gives the ruleset's `daily_prize`.
-- **Admin panel:** round setup, ruleset settings, bans, announcements, backup.
+- **Admin panel:** rounds, server settings, bans, announcements, backups, modules and the ruleset switch.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **As built in phase 8, part 2** (decided 2026-12-10): the admin panel's settings page stores an allow-list of
   server settings in the database; bans carry a reason; announcements can expire. Backups are written in the
@@ -626,7 +668,7 @@ Engine first, then the games as add-ons. The engine is finished, tested and rele
 built, so no game's quirks leak into it. Each phase ends with passing tests and, from phase 4 on, a playable state.
 
 1. **Skeleton.** Repo layout, router, config, database layer, migrations runner, sessions, CSRF, web installer,
-   scheduler (`cron.php?key=`), admin login.
+   scheduler (`bin/scheduler.php`, or `/webcron.php?key=`), admin login.
 2. **Study.** `docs/PROMISANCE_NOTES.md`, plus private notes on the original games' manuals (kept out of the repo).
 3. **Engine contract.** `RulesetInterface` and the config schema, drafted against all four games at once, and a small
    `test` ruleset (config only, made-up numbers) that every engine test runs on.
@@ -667,10 +709,12 @@ remains my top pick.
 
 - Unit tests for every formula against known inputs (later: against values from the originals and Patel's notes).
 - Turn tests: a tick applies once, inside a transaction, and survives a crash halfway (rollback).
-- Combat simulations: 10,000 random battles per matrix to check no unit type dominates.
+- Combat simulations (planned, with the first real ruleset): 10,000 random battles per matrix to check no unit
+  type dominates.
 - Calendar tests: missed days auto-play; a plan for a day already applied moves to the next open day (done in phase 5,
   on copies of the `test` ruleset; the `shires` ruleset's own numbers come with it).
-- A seeded "bot round" script that plays 50 empires for a simulated month, to catch runaway economies.
+- (Planned, with the first real ruleset) a seeded "bot round" script that plays 50 empires for a simulated month,
+  to catch runaway economies.
 
 ## Open questions
 
