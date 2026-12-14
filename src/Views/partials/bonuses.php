@@ -22,6 +22,9 @@ $from = static function (array $src) use ($lang): string {
         'race' => $lang->name($key, 'race'),
         'building' => $lang->number((int)$src['count']) . ' ' . $lang->name($key, 'building'),
         'setting' => $lang->name(explode(':', $key, 2)[1] ?? $key, 'option'),
+        // a ruleset's own rule: lang rule.<key>, else rule.<first part> with the rest named after it
+        'rule' => $lang->has("rule.$key") || !str_contains($key, ':') ? $lang->name($key, 'rule')
+            : $lang->name(explode(':', $key, 2)[0], 'rule') . ' (' . $lang->name(explode(':', $key, 2)[1]) . ')',
         'treaty' => $lang->t('bonus.with', ['treaty' => $lang->name($key, 'treaty'), 'empire' => (string)$src['partner_name']]),
         default => $lang->name($key),
     };

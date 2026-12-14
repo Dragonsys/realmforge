@@ -302,9 +302,11 @@ interface RulesetInterface
     /**
      * Where the empire's standing modifiers and bonuses come from, for the player to see: its race, each building it
      * owns that has any (with the share per_building gives for the count owned) and each option chosen in a choice
-     * setting. Timed effects and treaties are the store's (EmpireStore::effectSources()); a turn's action boost is
-     * not here.
-     * @return list<array{kind:'race'|'building'|'setting', key:string, count:int, modifiers:array<string,float>}>
+     * setting. A ruleset whose modifier() or bonus() adds modifiers of its own lists each of its rules as kind `rule`,
+     * keyed by the rule's name (`tech`, `region:ridge`), so the player sees them and their totals. Timed effects and
+     * treaties are the store's (EmpireStore::effectSources()); a turn's action boost, and modifiers that hold only
+     * during an action, are not here.
+     * @return list<array{kind:'race'|'building'|'setting'|'rule', key:string, count:int, modifiers:array<string,float>}>
      */
     public function modifierSources(EmpireState $state): array;
 
