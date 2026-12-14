@@ -6,7 +6,7 @@ markets, rounds and admin with the module system) and 8b, the engine release: Re
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
 ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0. 0.2.0, the hooks every ruleset needs, was released on
-2026-12-12; 0.3.0 and 0.4.0 are planned.
+2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14; 0.4.0 is planned.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -260,8 +260,8 @@ in `module.json`, and is not loaded where they are off.
 
 **Moving existing features.** Features already built in the empire family stay there until a second family needs
 them; then they move to the shared layer, keeping their config keys and API actions, so rulesets and clients do not
-change. Planned first: round pools and the bank pieces (0.3.0 part 3) and daily titles (0.3.0 part 7) are built shared
-from the start. Likely to move when Saga or Traders starts: alliances (The Clans, traders' teams), the world market
+change. Round pools and the bank pieces (0.3.0 part 3) and daily titles (0.3.0 part 7) were built shared from the
+start. Likely to move when Saga or Traders starts: alliances (The Clans, traders' teams), the world market
 and trade deals, turn models (Saga's DailyTurns), and ranking columns.
 
 ## Engine releases and add-ons
@@ -304,7 +304,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 |-------|-------|
 | `users` | Login name, email, bcrypt password, banned flag |
 | `rounds` | Ruleset, settings JSON, start/end, status (at most one active) |
-| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, land-market counters, ruleset-specific JSON column `extra` |
+| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
 | `land_market` | The shared land market's stock per round |
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
@@ -312,7 +312,12 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `empire_effects` | Timed effects of spells and ops |
 | `empire_meters`, `empire_settings`, `empire_op_groups` | Each empire's meters, settings and learned op groups (0.2.0) |
 | `empire_plans`, `empire_orders`, `empire_queued_actions`, `empire_reports` | Day plans, queued orders and actions, and reports kept for the player |
-| `treaties`, `wars`, `aid_log` | Diplomacy |
+| `empire_debt` | Upkeep each empire has put off (0.3.0) |
+| `treaties`, `wars`, `aid_log`, `treaty_tribute`, `tribute_due` | Diplomacy, with each treaty's custom terms and the tribute it carries (0.3.0) |
+| `raider_camps`, `raider_battles`, `raider_intel` | Raider camps per round, raids on them, and what each empire last saw (0.3.0) |
+| `military_market`, `round_shared_tax` | The realm's daily supply of units, and a round's shared tax (0.3.0) |
+| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs` | The shared features' tables: round pools, the bank and daily titles (0.3.0) |
+| `player_settings`, `api_idempotency` | A player's own page settings, and API actions kept for a repeat (0.3.0) |
 | `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
 | `world_market` | The world market's stock per good and round |
 | `market_orders` | Player market listings |
@@ -643,7 +648,7 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
-   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 is done.
+   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are done.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.

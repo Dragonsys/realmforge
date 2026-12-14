@@ -3,7 +3,14 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.3.0-dev
+## [0.3.0] - 2026-12-14
+
+Economy, diplomacy and management, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): net worth and ranking
+columns; workers and the building queue; upkeep debt, round pools, a shared tax and a bank; raider camps; uneven
+treaties and tribute; trade carried by units, protection rules and turn costs for managing an empire; daily titles
+and points; and player pages that warn before turns overflow, show how old reports are, filter targets, never run a
+form twice, and show what an empire can afford and the bonuses in force. Round pools, the bank and daily titles are
+the first shared features, written once for every family.
 
 ### Added
 
@@ -196,7 +203,6 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Traders plan credits `starlane` to Trade Wars 2002, by way of BlackNova Traders Enhanced Edition (bnt-enhanced).
 - The Saga and Traders plans name each ruleset after its own game: `wyrmhaven`, `cafeteria`, `deckrunner`,
   `halvenreach`, `clanhold` and `durunghin` (Saga), and `starlane` (Traders), as the base packages in rf-modules are.
-- The demo ruleset is version 1.5.1 and runs on engines `^0.2 || ^0.3`, so it still loads on the 0.3.0-dev engine.
 - The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
   and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
   farms that take land, temples and muster halls that take turns, and pulling buildings down
@@ -208,8 +214,26 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
   and spies for sale, protection that also stops aid, a daily supply of mages, and building and treaties that take a
   turn ([#110](https://github.com/Dragonsys/realmforge/issues/110)); and three daily titles
-  ([#116](https://github.com/Dragonsys/realmforge/issues/116)).
-- `FamilyGame::rankings()` takes an optional sort.
+  ([#116](https://github.com/Dragonsys/realmforge/issues/116)). Version 1.5.1 ran on engines `^0.2 || ^0.3`.
+- `RulesetInterface` gains, all implemented by `ConfigRuleset` so a class that extends it needs no other change:
+  `networth()` and `rankingColumns()` (part 1); `construction()` and `onHire()` (part 2); `feature()`, `debtRules()`,
+  `sharedTax()` and `sharedTaxShare()` (part 3); `raiders()` (part 4); `treatyGroups()`, `treatyModifiers()` and
+  `onTransfer()` (part 5); `protection()` and `management()` (part 6); and `modifierSources()` (part 8).
+- `FamilyGame` gains `titles()`, `notes()` and `apiLists()`, and `rankings()` takes an optional sort.
+- `Csrf::field()` prints a one-time token next to the anti-forgery one, so a form sent twice runs once.
+- `EmpireState` gains `skills`, `queue`, `debt` and `autoPayDebt`; `EmpireStore::effects()` folds the new
+  `effectSources()`.
+
+### Upgrading from 0.2.0
+
+Copy the files over and apply the new migrations in Admin: `core/0008` and `core/0009` (player settings and API
+idempotency keys), `empire/0011` to `empire/0019` (net worth, workers and the queue, debt and the shared tax,
+raiders, treaty tribute and terms, the military market, plan spans, the turns warning) and `shared/0001` to
+`shared/0003` (round pools, the bank, daily titles). The shared features are allowed for the empire family in
+`config/features.php` and switched on by a ruleset's own sections. A ruleset class that extends `ConfigRuleset` needs
+no change; one that adds modifiers in its own `modifier()` or `bonus()` should list them in `modifierSources()` as
+`rule` sources, so the bonuses panel shows them. Rulesets for 0.2 that need none of the new features can name both
+engines (`"engine": "^0.2 || ^0.3"`).
 
 ## [0.2.0] - 2026-12-12
 
