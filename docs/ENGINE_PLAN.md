@@ -2,8 +2,9 @@
 
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
-fixes) the same day. 0.4.0 is next. RealmForge 0.1.0 ships a complete
-empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
+fixes) the same day. 0.4.0 is next, designed in seven parts
+([#133](https://github.com/Dragonsys/realmforge/issues/133)). RealmForge 0.1.0 ships a complete empire engine, and
+the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
 parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
@@ -40,7 +41,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 |---------|-------|-------|----------|
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
-| **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29; issues #58-#61, #71, #74, #75, #81, #84, #85, #92 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
+| **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -415,28 +416,376 @@ everything on their lists except what 0.4.0 brings (a daily clock, rounds player
 
 ## 0.4.0: pace, round shapes and module reach
 
-- **A daily clock** (12). Pace options for DailyTurns, or a `DailyClock` turn model: refill once a day, nothing
-  banked, no economy tick per spend (the nightly run does it), costs in minutes or ranges, and a clock display.
-- **Rounds that players end** (25). `endRound($winner, $reason)` from an action result; a hook when N or fewer empires
-  remain; closing joining below N; rounds that end on a set day of the month.
-- **Defeat, death and starting over** (26). Empire states `dead` and a ruleset-named `out`, hidden from target lists;
-  a hook for what an empire comes back with; abdicating; deleting idle empires after a set number of days.
-- **Offers and random events** (27). Offers posted to an empire with a price and an expiry, and round-wide events once
-  a game year.
-- **Modules that change an empire** (29). A host API for modules (stake, bet cap, cost, `settle()` inside the empire's
-  transaction, state between moves, the random source) and the hook points `empire.turn_ended` and `round.daily`. This
-  raises the module API to version 2; modules on version 1 keep working.
-- **Round settings, modifiers and seasons** (issues [#60](https://github.com/Dragonsys/realmforge/issues/60),
-  [#84](https://github.com/Dragonsys/realmforge/issues/84), [#85](https://github.com/Dragonsys/realmforge/issues/85)),
-  beside rounds that players end: a Round settings page, rule switches for a round, and rounds with a goal.
-- **Look and navigation** (issues [#58](https://github.com/Dragonsys/realmforge/issues/58),
-  [#59](https://github.com/Dragonsys/realmforge/issues/59), [#61](https://github.com/Dragonsys/realmforge/issues/61),
-  [#71](https://github.com/Dragonsys/realmforge/issues/71), [#74](https://github.com/Dragonsys/realmforge/issues/74),
-  [#75](https://github.com/Dragonsys/realmforge/issues/75), [#81](https://github.com/Dragonsys/realmforge/issues/81)):
-  a ruleset's colours, themes and names for things, the top navigation, a full-width layout with columns, a shorter
-  footer and a Privacy Policy page.
-- **Switching off alliances, aid and messages** ([#92](https://github.com/Dragonsys/realmforge/issues/92)): a ruleset
-  can turn off alliances, sending aid and player messages, as it already can the other optional features.
+Seven parts, in this order: later parts use what earlier ones add. The daily clock comes first because it fixes how a
+day's turns, the nightly run and the daily run line up, and parts 4 and 5 hang their daily work on that day. Defeat
+comes before the round end because the "N or fewer empires remain" check counts live empires, and "live" is what part 2
+defines. Offers and events come after the round end because they read a round's day and its empires in play, and the
+Round settings page lists them. Module API 2 comes after the daily run and events because its hook points, `round.daily`
+and `empire.turn_ended`, sit on those runs, and it lets a module act on what parts 2 to 4 added (a fallen empire, an
+offer). Switching off alliances, aid and messages is small and comes before the look work, so the new navigation can
+hide what a ruleset turns off. Look and navigation come last because the player pages were 0.3.0's.
+
+Where each part sits:
+
+- **Shared features**, written once against family-neutral contracts and allowed per family in `config/features.php`
+  ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#shared-features), [#93](https://github.com/Dragonsys/realmforge/issues/93)):
+  offers and random events (part 4). Part 2 adds the one contract they need, `Roster`, to the empire family's adapters.
+- **Core and empire work**: the daily clock (1) and defeat (2) are empire-family work, since they touch turn models and
+  empire states. The round end, settings, modifiers and goals (3) are core, since rounds are core: the empire family
+  supplies the numbers they read. The module host (5) is a core contract with an empire adapter, as the shared features
+  are. Switching things off (6) is split the same way: messages are core, alliances and aid are empire. Look and
+  navigation (7) is core pages plus ruleset config.
+
+Every new setting defaults to today's behaviour, so a ruleset that sets none plays as on 0.3. Every new
+`RulesetInterface` method has a default in `ConfigRuleset`. Migrations continue each folder's numbering; the numbers
+below are the ones each part gets if the parts merge in order.
+
+### Part 1: a daily clock (item 12)
+
+Tracked in [#134](https://github.com/Dragonsys/realmforge/issues/134).
+
+Pace options on DailyTurns, not a fourth turn model. A fourth model would touch every `match` on `TurnModel` (about two
+dozen places), while everything a clock game needs (spending, protection by turns used, the turn warning, the API)
+already reads DailyTurns.
+
+- **`pace.clock`** (DailyTurns only; the section is optional). Keys:
+  - `refill_hour` (0-23, UTC, default 0): when each day's turns arrive.
+  - `bank` (default true): with false, the turns left at the refill are lost and the empire gets exactly
+    `turns_per_day`; the schema then needs `max_turns` equal to `turns_per_day`.
+  - `tick` (default true): with false, spending a turn runs no economy tick, and `pay()` runs none either. The economy
+    runs in the nightly run (item 11), so the schema needs `nightly.hour`. The plain Turns form, the API's `turns`
+    action and the focus `actions` are then refused with `not_ticking`, and the schema refuses an `actions` section
+    beside `tick: false`.
+  - `unit` (`turns` or `minutes`, default `turns`): `minutes` shows costs and what is left as hours and minutes. The
+    stored number is the same `empires.turns`.
+  - `shows_from` (minutes after midnight, optional): the story time the day starts at, so the page can say "it is 7:35
+    PM" for an empire that has used 155 minutes of a day that starts at 5 PM.
+- **Refill.** With `pace.clock`, the `turns` task is replaced by a timed task `clock` that checks every minute. It is
+  one set-based UPDATE (like `accrue()`): `turns` becomes `turns_per_day`, or with `bank` the turns plus `turns_per_day`
+  for each day missed, up to `max_turns`, for the empires whose `clock_day` is before today. `empires.clock_day` (the
+  UTC day number of the last refill) makes a run twice in a day, or a run after a cron outage, safe. A new empire is
+  founded with today's `clock_day` and `start_turns`, so it gets no second refill. The `daily` task and the nightly hour
+  are unchanged: setting `refill_hour` to `nightly.hour` puts the day's start and the nightly run together.
+- **Costs in ranges.** An attack type's, an op's and a ruleset action's `turns` may be a number or `[low, high]`
+  (ruleset actions have had this since 0.2.0). The engine rolls once with its `Random` when it charges, and the report
+  and the API's answer say what was charged. `management` costs stay whole numbers. The schema refuses a fixed cost
+  larger than `turns_per_day`, since it could never be paid.
+- **Clock display.** The empire page's header shows used and left today, the time to the next refill, and the story time
+  when `shows_from` is set. The API's `me` gains `clock` (`unit`, `left`, `per_day`, `resets_at`, `shows_at`). The
+  stored-turns warning and inbox reminder (`turns.warn_percent`, 0.3.0) apply only when `bank` is true: with nothing
+  banked there is nothing to overflow.
+- **Protection** stays `protection_turns`, counted in the clock's unit (a 540-minute day with `protection_turns: 540` is
+  one day).
+- **Migration** `empire/0020_daily_clock.sql`: `empires.clock_day`.
+- **Rulesets.** `cornerkings`: an evening of 540 minutes, a cost in minutes for everything, ranges where a cost varies,
+  and the evening clock shown from 1 PM. `seventh`: ten actions a day and nothing banked.
+- **Tests.** The refill is once a day however often the task runs; catching up after missed days with and without
+  `bank`; a new empire gets no second refill; with `tick: false` spending refuses and `pay()` runs no tick; a range cost
+  rolled with a fixed `Random` stays inside its range and is reported; the display's arithmetic; the schema's refusals.
+  The demo keeps its banked pace, since a clock is a different pace, so its use is a `[1, 2]`-turn range on one op, and
+  a made-up clock ruleset in `tests/rulesets` covers the rest.
+
+### Part 2: defeat, death and starting over (item 26)
+
+Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135).
+
+- **States.** `empires.status` (default `active`), `out_at`, `out_reason` and `restarts` (migration
+  `empire/0021_defeat.sql`, with an index on `round_id, status`). Two states leave play: `dead`, and `out`, whose
+  display name the ruleset gives in its language file (`status.out`: "Banished", "Exiled"). Both are hidden and take no
+  part in the round. The difference is how they end: a `dead` empire can only start again (below), while an `out` empire
+  keeps its state and may return, through an action result's `restore` flag.
+- **How an empire falls.** A `defeat` section. `defeat.when` is a list of conditions on the empire's numbers (`measure`:
+  `land`, `population`, `score`, `resource.<key>`, `unit.<key>`, `building.<key>`, with `at_most`, the `state` it leads
+  to and a `reason` key). They are checked in `EmpireService::change()` and `changeAll()` right after `rescore()`, in
+  the empire's own transaction, so an attack that takes the last acre defeats its target in the same commit. A hook
+  `defeated(EmpireState $s): ?array` returns `['state' => 'dead'|'out', 'reason' => key]` or null (its default reads
+  `defeat.when`). An action's result, and a battle's or op's outcome, may also carry `defeat => [side, state, reason]`
+  for a fall the numbers do not show (a kill). The engine refuses to change an empire that is out (`empire_out`), except
+  through the calls below.
+- **What a fall does** (one place, `Engine\Defeat`, in the same transaction): sets the status and reason, posts public
+  news (`empire_fell`), takes the empire out of its alliance, ends its treaties, withdraws its market listings and trade
+  deals, drops its planned and queued actions and orders, and closes its offers (part 4). Attacks already on their way
+  to it come home, and an attack aimed at it is refused with `target_out`. The row and its final state stay, for the
+  standings. A module hook `empire.defeated` (`empire_id`, `state`, `reason`) fires inside the transaction.
+- **Out of play** means skipped by every run (accrual, economy, nightly, daily, calendar, raiders striking), left out of
+  `World`'s counts and totals, hidden from target lists and the directory's choices, and refused as a target by attacks,
+  ops, aid, trade and the market (one check in `Protection::check()` and the target checks of the attack, op and action
+  services). `Roster` (a new contract in `src/Shared/Contracts`: a round's owners in play, an owner's state, the round's
+  day number) gets the empire adapter `EmpireRoster`, which reads `status`. The rankings page ranks live empires and
+  lists the fallen below them (`defeat.rankings: false` hides them). Final standings put live empires by score first,
+  then the fallen with the latest to fall first.
+- **Starting over.** `defeat.restart`: `allowed` (default false), `max` a round, `cooldown_hours`, `keeps` (resource =>
+  share of the old amount carried over) and `protection` (default true: the new empire is protected again). The player
+  gets a Start again button on the empire page (`POST /empire/restart`, API `restart`). A hook `restartState(EmpireState
+  $old, array $choices, int $restarts): EmpireState` builds the new state; its default is `newEmpire($choices)` plus
+  `keeps`. The row is reused, so the empire id, name and one-empire-per-player rule stay; `restarts` goes up, turns,
+  clocks and `created_at` start again, and alliances and treaties are not restored. News: `empire_returned`.
+- **Abdicating.** `defeat.abdicate` (`dead`, `out` or false; default false): a player may give up with a confirmed
+  button (`POST /empire/abdicate`, API `abdicate`), with the reason `abdicated`; starting over then works as above.
+- **Idle empires.** `defeat.idle_days` with `defeat.idle_action` (`dead` or `delete`): the daily run takes an empire
+  whose player has neither spent a turn nor signed in for that many days (the later of `last_turn_at` or `created_at`
+  and `users.last_login`) out of play, or removes it. A removed empire's rows cascade; news `empire_removed`.
+- **Round end.** `RoundHooks` gains `inPlay(Database $db, int $roundId): int`, so the core can count live subjects
+  without knowing the family. Part 3 uses it.
+- **Rulesets.** `baronies` and `sovereign`: no land is a fall, with one restart that keeps a share of the gold.
+  `shires`: the same, and idle counties removed. `seventh`: `out` is the banished god, which a ruleset action may bring
+  back, and `dead` is the killed one. `cornerkings`: bankrupt vendors start again once; idle ones are deleted. The demo
+  falls at no acres and may start again once, keeping a quarter of its gold.
+- **Tests.** Each condition; the same-transaction fall after an attack; what a fall clears; refusals against an out
+  empire; every run skipping it; `World` counting live empires only; restart limits, cooldown and `keeps`; abdication;
+  idle removal; the ranking and final-standings order.
+
+### Part 3: rounds that players end, the Round settings page, round modifiers and seasons (items 25; #60, #84, #85)
+
+Tracked in [#136](https://github.com/Dragonsys/realmforge/issues/136), with
+[#60](https://github.com/Dragonsys/realmforge/issues/60), [#84](https://github.com/Dragonsys/realmforge/issues/84) and
+[#85](https://github.com/Dragonsys/realmforge/issues/85). Four batches: the round end; the Round settings page; round
+modifiers; goals, seasons and tournaments.
+
+- **Ending a round from play.** `ActionResult::endRound(?int $winner, string $reason)`, also an `end_round` key on a
+  `daily()` item and in an outcome array. Ending clears the round's play data, so it must not run inside an action's
+  transaction. The engine instead sets `rounds.ends_at` to now, with `end_reason` and `winner_id`, inside the action's
+  transaction (the round is closed at once, since `isOpen()` turns false), and calls `RoundService::endDue()` after the
+  commit. The scheduler's `rounds` task is the backstop, and the first end wins. `end()` puts a declared winner first in
+  the standings, records the reason, and adds a Hall of Fame entry in the category `winner`. Migration
+  `core/0010_round_end_reason.sql`: `rounds.end_reason`, `rounds.winner_id`.
+- **N or fewer remain.** `round.end.remaining` (a number) and `round.end.min_started` (default 2: a round that began
+  with one empire does not end at once). After a fall and in the daily run, the engine counts live empires through
+  `RoundHooks::inPlay()`. At or below the number it calls a hook `fewRemain(array $live, World $world, Random $random):
+  ?array`, which returns `['winner' => id|null, 'reason' => key]` to end the round, or null to go on (a ruleset that
+  plays a final battle starts it here and ends the round later from `daily()`). The default ends it with the best score
+  among the live empires as the winner.
+- **Closing joining.** `round.join.close_below` (no new empire once fewer than that many are in play) and
+  `round.join.close_days_left` (none in the last days). `EmpireService::create()` refuses with `join_closed`; the new
+  empire page and the Round page say why.
+- **Ending on a set day.** `round.ends_on_day` (1-28, UTC, at the end of that day) with `round.min_days` (default 14): a
+  round starting at time T ends on the first such day at least `min_days` later. `RoundService::start()` takes the
+  length from it, the admin's start form shows the date instead of a number of days, and auto-started rounds use it too.
+- **The Round settings page** ([#60](https://github.com/Dragonsys/realmforge/issues/60)). A public page `/round`, with a
+  menu link and the API's `GET /api/v1/round`. It shows the round's name, start and end, the ruleset and engine
+  versions, the pace (turns a day, the most stored, the start, protection, the nightly hour, the day's length in a
+  calendar game, the clock of part 1), the limits (attacks and ops a day, attack types, the score ratio), what is
+  switched on or off, the join rules and the modifiers and goal below. It shows only what the ruleset uses. The core
+  renders it from rows the family supplies (`FamilyGame::roundInfo(int $roundId)`); the empire family builds them in
+  `Engine\RoundInfo`, one section per feature with a test of whether the ruleset uses it. A round's own choices live in
+  `rounds.settings` (JSON; the column has existed since the core migration and is empty today): `modifiers`, `goal`,
+  `season`.
+- **Round modifiers** ([#84](https://github.com/Dragonsys/realmforge/issues/84)). A `round_modifiers` section: key =>
+  `name`, `description`, and any of `set` (config path => value, for a value that exists), `scale` (path => factor, for
+  a number), `off` (optional sections or keys to remove, such as `bank.interest`) and `modifiers` (round-wide
+  multipliers or `+` bonuses every empire gets, shown as the source `round:<key>` on the bonuses list). The admin picks
+  any of them when starting a round; `rounds.modifiers` is the same choice for rounds that start on their own.
+  `EmpireFamily::start()` reads the active round's choice and applies it to the ruleset's config
+  (`RoundModifiers::apply()`) before the ruleset is built, so ruleset classes that read their config see it too. The
+  result goes through `RulesetSchema`; a modifier may not add or remove an item key (a resource, unit or land type).
+  Each modifier is checked alone when the ruleset loads, and the chosen set together when the round starts, so a broken
+  one is refused before the round begins. A round's modifiers are fixed for its length. The engine's own, for every
+  game: `fast` and `slow` (the pace numbers of the turn model made twice as quick or half as quick), `peaceful`
+  (attacks, ops and raiders off) and `no_trade` (trade and markets off); part 6 adds the three switches that use its
+  keys.
+- **Goals** ([#85](https://github.com/Dragonsys/realmforge/issues/85)). A `round_goals` section: key => `measure`
+  (`score`, `networth`, `land`, `population`, a ranking column, or one of the Hall of Fame honours' measures such as
+  `resource.<key>`) and `kind`: `first_to` (an empire reaches a target) or `best` (the best at the deadline). The admin
+  picks a goal and its number for a round. A first-to goal is checked for the saving empire after each save, one
+  comparison, and ends the round through the same path as above with the reason `goal`; a `best` goal ranks the end by
+  that measure instead of score, as `rounds.rank_by` does for points. The winner is posted in the news and recorded in
+  the Hall of Fame and in the round's results (`details.goal`).
+- **Seasons and tournaments.** A `seasons` section: key => `name`, `days`, `modifiers`, `goal`, and for a tournament
+  `tournament: true` with `signup_hours`. Choosing a season fills the round's choices, and the round is labelled with
+  its name. A tournament round is created with `starts_at` in the future: empires may be founded in the sign-up window,
+  but nothing ticks and no clock or protection starts before `starts_at` (every scheduled query already requires
+  `starts_at <= now`; founding uses `max(now, starts_at)` for clocks). Nobody joins after the start, nobody starts
+  again, and everyone starts equal. A declared winner closes it. Brackets and leagues wait.
+- **Rulesets.** `cornerkings`: the player who buys the diner ends the round (`endRound`), and the round ends on a set
+  day each month. `seventh`: `remaining: 2` hands over to its final battle, joining closes below five gods, and its
+  final battle ends the round from `daily()`. `shires`: a season of twelve months is a season with a goal of best at the
+  deadline. The others use time-limited rounds and modifiers.
+- **Tests.** An action's end closes the round at once, and a second end is ignored; the declared winner comes first; the
+  remaining count and the default winner; the join refusals; the set-day maths across month ends; the page shows only
+  what a ruleset uses, and the same numbers in the API; a modifier applies, a broken one is refused, a key-changing one
+  is refused; a first-to goal ends the round on the saving call; a tournament does not tick before its start.
+
+### Part 4: offers and random events (item 27)
+
+Tracked in [#137](https://github.com/Dragonsys/realmforge/issues/137). Two shared features, `offers` and
+`events`, built on `Owner`, `Purse`, `Boons` and part 2's `Roster`, and listed in `config/features.php` for `empire`.
+
+- **Offers.** An `offers` section: kind => `price` (resources), `gives` (resources and timed effects), `hours` (how long
+  it stays open; default 24), `max_open` (default 1 at a time per owner) and `chance` (0-1, a chance each owner gets one
+  each day). The feature's own daily run (once per UTC day per round, recorded in `offer_runs`, like the titles' run)
+  rolls the chance for each owner in play, using `Random`; its hourly task closes offers that have run out. An offer can
+  also be posted by `ActionResult::offer(kind, params, price?, hours?)`, by an event, or by the hook `offersFor(World
+  $world, array $empires, Random $random): array` for a ruleset that chooses who gets one and what is in it. Table
+  `owner_offers` and `offer_runs` (`database/migrations/shared/0004_offers.sql`): owner key, round, kind, `params`,
+  `price`, `gives`, `posted_at`, `expires_at`, `status` (open, taken, declined, expired).
+- **Taking an offer.** `POST /empire/offers/{id}/accept` and `/decline`, an Offers tab with a count badge like the
+  diplomacy tab's, and the API actions `offers`, `accept_offer` and `decline_offer`. Accepting is one transaction: the
+  owner is locked through `Purse::change()`, the offer must still be open and unexpired, the price is paid, `gives` are
+  granted (resources through the purse, timed effects through `Boons` with the source `offer:<kind>`) and the offer is
+  closed. An offer kind in the empire family may name a ruleset action (`action`) to run on acceptance with the offer's
+  `params`, at no turn cost, for what config cannot say. Core hooks `offer.posted` and `offer.accepted` (listen).
+- **Round-wide events.** An `events` section: `year_days` (the game year's length in days; UTC days, or in-game days in
+  a WorldCalendar game; default 30), `per_year` (default 1) and `list`: key => `weight`, `scope` (`all`, a `share` of
+  the owners drawn at random, or the `top` or `bottom` N by score through `Ranked`), what it gives or takes (resources,
+  as a number or a `percent`) and timed effects, and the news text. When a year starts, the feature draws its events
+  with `Random` and stores each with its strike day; the daily task strikes the ones due, once. Table `round_events`
+  (round, year, slot, event key, `due_day`, `struck_at`) makes a strike idempotent and gives the Round page its list of
+  past events. The strike gives every owner in scope its change through `Purse` and `Boons`, posts public news, and a
+  notice for each owner it hit. The round's day number comes from `Roster`.
+- **Events that need a ruleset.** An event with `hook: true` is handed to the ruleset's `worldEvent(string $key, World
+  $world, array $empires, Random $random): array`, which returns items in `daily()`'s shape and is applied with the same
+  code, one empire per transaction. The shared feature only sees a small `Strike` contract; the empire adapter supplies
+  it.
+- **Cleanup.** Both features' rows go with their round (`roundPurge`) and with a fallen empire's offers (part 2).
+- **Rulesets.** The demo: a travelling merchant's offer (food for gold) and a harvest festival each game year.
+  `cornerkings`: supplier offers, and city events such as a street fair (a boon) or an inspection week (a modifier).
+  `seventh`: omens as events. `shires`: a bad harvest or a good one on the in-game year. `sovereign`: trade offers from
+  passing freighters.
+- **Tests.** The chance roll with a fixed `Random`; the one-open rule; accepting twice, after expiry, and without the
+  price; the price and grants in one transaction; an offer closed when its owner falls; the year's draw happens once and
+  the strike is idempotent across reruns; scopes; a `worldEvent` hook; both features also run against the small test
+  family with its own adapters.
+
+### Part 5: modules that change an empire: module API 2 (item 29)
+
+Tracked in [#138](https://github.com/Dragonsys/realmforge/issues/138). This is Decision 5: `Modules::API`
+becomes 2, a manifest's `api` may be 1 or 2, and **version 1 modules keep working** and see exactly what they saw. A
+module on API 2 gets what follows; a module on API 1 that calls it gets a `ModuleError`, and one that names a version 2
+hook point is not loaded, with the reason on the admin's Modules page (`Hooks` gets a map of the API version each point
+came in).
+
+- **The host.** A core interface `Core\ModuleHost`, reached as `$this->module->host()`, with the empire family's
+  `Engine\EmpireModuleHost`; Saga and Traders write their own. Its one entry is `play(int $userId, string $kind,
+  callable $move, array $options = []): array`. It runs `$move(Play $play)` in one transaction after checking that the
+  round is open, the empire exists and is in play, and the ruleset allows the module (below). `options` may name a
+  `turns` cost (a number or a range, rolled with `Random` and paid through `TurnService`, as an action's; a
+  WorldCalendar game ignores it, as it does for every other action) and a `stake`.
+- **`Play`.** What a move may do: `stake()` and `resource()` (what the player put up, already checked against the cap),
+  `balance()` (read only), `random()` (the engine's `Random`, so tests pass a fixed one), `state()` and `keep(array)`
+  (state between moves, below), and `settle(int $net, array $notice = [])`, the one way to pay or take: the net change
+  of the stake's resource, refused if it would take the empire below nothing, saved in the same transaction as the turn
+  cost and the state, and posted as news if the notice says so. `settle()` inside the empire's transaction is why a
+  casino bet cannot be half-applied.
+- **Limits belong to the ruleset.** A ruleset `modules` section: module name => `resource`, `max_stake` and
+  `max_stake_share` (the cap is the lower of the two: "no more than a fortieth of your cash"), `daily` (moves a day),
+  `turns` (a default cost) and `allow` (resources and meters a module may change through the hooks below). A module with
+  no entry gets no host rights, so existing rulesets and modules are unchanged. Refusals: `module_off`,
+  `stake_too_high`, `daily_limit`. The schema checks the section.
+- **State between moves.** A core table `module_state` (module, owner key, round, name, JSON value, updated time;
+  migration `core/0011_module_state.sql`), read and written only through `Play`. It goes with the round's purge and with
+  the module's removal (dropped or kept as the admin chooses, like its tables).
+- **Hook point `empire.turn_ended`** (empire family, API 2, listen). It fires from `TurnService::apply()`, which every
+  tick goes through, so it covers each turn spent, each economy tick, each calendar slot and the nightly step, with
+  `kind` (`turn`, `economy`, `day`, `nightly`), the empire and round ids, the action and the tick's events. The event
+  carries an `EmpireChange`: a module adds or takes resources, moves a meter, sets a timed effect or adds a notice
+  through it; the engine applies it after every listener has run, in the same transaction, clamped by the ruleset's
+  `modules.<name>.allow`. The existing `empire.turns_spent` stays as it is (once per spend, after all its ticks).
+- **Hook point `round.daily`** (core, API 2, listen). The family fires it after its daily run with the round id, the day
+  number and the ids of the empires in play. A module changes an empire in it through `host()->forEmpire(int $empireId,
+  callable $change)`, one transaction each, with the same `EmpireChange` rules. It is not one transaction for all
+  empires, since the daily run is not.
+- **More points in the same API:** `empire.defeated` (part 2), `offer.posted` and `offer.accepted` (part 4).
+- **Admin and docs.** The Modules page shows each module's API version. MODULES.md gains the host, `Play`, the new
+  points and the ruleset `modules` section. `chronicle` stays on API 1, which keeps a test that version 1 still loads
+  and runs; a test module on API 2 covers the rest.
+- **Tests.** A bet inside its cap settles and a bet over it is refused; a failed move rolls back the stake, the turn
+  cost and the state together; state survives between moves and goes with the round; the daily limit;
+  `empire.turn_ended` fires for every tick kind and its change respects `allow`; `round.daily` changes empires one by
+  one; an API 1 module is refused the host and the new points; a module on a ruleset with no `modules` entry gets
+  nothing.
+- **What it opens.** The casino and lottery modules in rf-modules: stakes and caps for the games, a draw on
+  `round.daily` for the lottery. The engine plan says no more about them.
+
+### Part 6: switching off alliances, aid and messages ([#92](https://github.com/Dragonsys/realmforge/issues/92))
+
+- **Settings**, all on by default: `diplomacy.alliances` and `diplomacy.aid` (empire) and `messages.players` (core, set
+  through the family's game, so any family may turn it off). #92 sketched `messages: false`; a `messages` section keeps
+  to the other settings' shape and leaves room for more keys. `diplomacy.alliance_size` is ignored when alliances are
+  off.
+- **What off means.** The page, tab and links are gone and their routes are not registered. Every service refuses, not
+  only the page: `AllianceService` with `alliances_off`, `DiplomacyService::sendAid` with `aid_off`, and sending or
+  replying to a message with `messages_off`. The API actions refuse with the same errors, and `GET /api/v1/me` leaves
+  out `alliance` and the alliance's invitations. The Hall of Fame and final standings drop the alliance category and
+  tags when alliances are off.
+- **Messages keep what is not between players.** Admin announcements and system mail still reach the player. The inbox
+  and the unread count stay for them, read only, with no Compose or Reply. `Core\Messages::allowPlayers(bool)` is set by
+  the family when it builds the game; the core stays family-neutral.
+- **Round modifiers.** Part 3's list gains `no_alliances`, `no_aid` and `no_messages`, each one line using these keys.
+- **Schema and docs.** Checks for the new keys (a true or false each, and `messages` must be a list of settings),
+  RULESETS.md and API.md updated. The demo leaves all three on, since it shows every feature; the test ruleset turns
+  each off.
+- **Rulesets.** `cornerkings` has no alliances; `seventh` has no aid; a solo-race game may turn off all three.
+- **Tests.** Each switch off: the page is a 404, the service and the API refuse, `me` leaves the part out, system mail
+  still arrives and a player's reply is refused; each on keeps today's behaviour.
+
+### Part 7: look and navigation (#58, #59, #100, #74, #71, #75, #61, #81)
+
+Four batches, in this order, since each uses the one before: the footer and the Privacy Policy; names and navigation;
+layout and sections; colours and themes. Admin pages keep the engine's own colours, layout and names throughout, and a
+ruleset that sets nothing looks as it does today. A ruleset's stylesheet and themes are served from its package by the
+engine (a route per file in the package's `assets/` folder, `.css` only), so they work under the strict
+Content-Security-Policy with no inline styles. Colours reach the page as a generated stylesheet (`/theme.css`), not as
+style attributes.
+
+- **A shorter footer** ([#61](https://github.com/Dragonsys/realmforge/issues/61)). One small line: the version, the
+  copyright sign with the year, and "Source code" with the licence, split by bars. The year comes from the clock and
+  "Source code" links to the repository. The licence is CC BY-NC-SA 4.0, the one in force since 2026-12-10 (the issue
+  still names GPL v2). The rest of the old footer goes, and a "Privacy" link joins the line.
+- **A Privacy Policy page** ([#81](https://github.com/Dragonsys/realmforge/issues/81)). A public `/privacy`, linked from
+  the footer and the sign-up form. The engine's default text says what it stores and why (accounts, email addresses,
+  sign-in times, rate-limit counters, session cookies, messages, API tokens), written from the tables and listed among
+  the pages DEVELOPMENT.md's release review reads. The admin edits it in a new Privacy page, one text per language the
+  game offers (table `privacy_policy`, `lang` and `body`, migration `core/0012_privacy_policy.sql`). Text is plain, with
+  blank lines for paragraphs and every character escaped. With no edit, the default shows.
+- **Names for things and pages** ([#59](https://github.com/Dragonsys/realmforge/issues/59)). Every hard-coded name in
+  the views (Empire, War, Diplomacy, Market, Actions, Rankings, the page titles and headings) becomes a language key:
+  `term.<name>` and `term.<name>s` for the singular and plural of what a player rules, and `page.<key>` for pages and
+  menu entries. `Lang` already lets a ruleset's file override the engine's, with the engine's words as the fallback. A
+  test scans the views for the engine's own terms, so a new view cannot bring a hard-coded one back. The demo renames a
+  few, and RULESETS.md lists the keys.
+- **Top navigation** ([#71](https://github.com/Dragonsys/realmforge/issues/71)). `Core\Navigation` builds the bar the
+  layout prints. Every engine link gets a key (`rankings`, `news`, `hall_of_fame`, `round`, `empire`, `tokens`,
+  `preferences`, `privacy`), and a module's link is `module:<name>`. A `navigation` section in the ruleset: `hide`
+  (keys), `order` (keys; the rest follow in the engine's order) and `links` (a key, a label from the language file, a
+  path on this site or an `https://` address, and who sees it: `all`, `players`, `empire` or `admin`). A link to a page
+  the ruleset has turned off (part 6) is hidden automatically. The admin may override the ruleset's choices in a new
+  Navigation page (stored as a server setting that wins over the ruleset's). `FamilyGame` gains `hasEmpire(int $userId)`
+  for the "players with an empire" audience; modules still add links through `nav.links`, and a ruleset or the admin may
+  hide them.
+- **A full-width layout with columns** ([#75](https://github.com/Dragonsys/realmforge/issues/75)). `.page` fills the
+  window with side padding on player and admin pages; running text (help, news, messages) keeps a readable line length;
+  tables and panels use the room (panels side by side in a grid); and a family or ruleset may place panels in columns
+  (`.columns` with `main` and `side`), which stack into one column on phones.
+- **A ruleset's own style and layout** ([#100](https://github.com/Dragonsys/realmforge/issues/100)). Page sections get
+  stable keys: a partial wraps each section of the empire page, the war page and the others in `<section
+  data-section="empire.stores">` and so on (`empire.stores`, `empire.pools`, `empire.debt`, `empire.buildings`, ...),
+  and the list of keys is a constant that a test compares with the views, so a section cannot go missing from it. A
+  `layout` section in the ruleset: `width` (`narrow`, `normal`, `wide`, `full`; classes in the engine's stylesheet, not
+  inline values), `columns` per page (a number and a proportion from a fixed set), and per page which column each
+  section goes in and in what order. A section it does not name keeps the engine's place, so a section added by a later
+  engine release never goes missing. A package may ship a stylesheet (`assets/style.css`) loaded after the engine's. The
+  schema refuses unknown section keys and bad widths. On a phone everything is one column, in the ruleset's order.
+- **A ruleset's colours** ([#58](https://github.com/Dragonsys/realmforge/issues/58)). A `theme` section: `colors` (`bg`,
+  `panel`, `line`, `text`, `muted`, `accent`, `ok`, `bad`, `warn`, each a hex colour the schema checks). The engine
+  writes them as the CSS variables the stylesheet already uses, in `/theme.css`. None set: the engine's colours.
+- **Player-selectable themes** ([#74](https://github.com/Dragonsys/realmforge/issues/74)). A `themes` section: key =>
+  `name`, `colors`, a `font` from a fixed list of safe stacks, and an optional stylesheet or background image in the
+  package, with `default_theme`. The player picks one on the Preferences page, with a small swatch each (a class in the
+  generated stylesheet, not a style attribute); it is saved with the account (`player_settings`, `ui.theme`) and follows
+  them to every device. The admin may limit the offered themes and change the default (server settings `themes.offered`
+  and `themes.default`). With one theme the choice is hidden, and visitors who are not signed in see the default. The
+  `theme` section above is the ruleset's single default theme.
+- **Rulesets.** All of it is data in the ruleset's config and package. Each ruleset gives itself its own colours, names
+  and layout; none needs a class.
+- **Tests.** The footer's text and year; the privacy page's default, an admin edit, and its escaping; term overrides and
+  the view scan; navigation hide, order, audience, an external link, an admin override and a page turned off by part 6;
+  the section-key constant against the views, and the schema's refusals; theme colours reach `/theme.css`, a bad colour
+  is refused, the player's choice is saved and used, admin pages ignore all of it, and the CSP header still forbids
+  inline styles.
+
+**With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
+that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
+own look, names and navigation.
 
 ## Later
 

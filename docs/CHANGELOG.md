@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.4.0-dev
 
+### Added
+
+- [ENGINE_PLAN.md](ENGINE_PLAN.md) designs 0.4.0 in seven parts
+  ([#133](https://github.com/Dragonsys/realmforge/issues/133)): a daily clock; defeat, death and starting over; rounds
+  that players end, with the Round settings page, round modifiers and seasons; offers and random events; module API 2,
+  so modules can change an empire (version 1 modules keep working); switching off alliances, aid and messages; and
+  look and navigation (colours, themes, names for things, top navigation, a full-width layout with columns, a shorter
+  footer and a Privacy Policy page). It also names which parts are shared features and which are core or empire work.
+
 ## [0.3.1] - 2026-12-14
 
 Every doc read in full against the code, about 120 fixes, and one API fix.
