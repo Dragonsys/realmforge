@@ -21,6 +21,7 @@ class HomeController
             'playable' => $this->game !== null,
             'round' => $round,
             'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10),
+            'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }
 
@@ -33,6 +34,7 @@ class HomeController
             'round' => $round,
             'sort' => $sort,
             'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
+            'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }
 

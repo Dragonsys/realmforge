@@ -395,6 +395,8 @@ final class RulesetSchema
             [$path, $message] = explode(' ', $problem, 2) + [1 => ''];
             $this->error($path, $message);
         }
+        $this->checkTitles($c['daily_titles'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [],
+            $producible, $resKeys);
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -1665,6 +1667,30 @@ final class RulesetSchema
             }
             if (!is_int($v) && !is_float($v) || $v < 0) {
                 $this->error("$path.$k", 'must be a number of 0 or more');
+            }
+        }
+    }
+
+    /**
+     * The empire family's side of `daily_titles` (the feature checks the rest): each category is score, land,
+     * population, networth or a ranking column, and the modifiers are the family's own.
+     * @param list<int|string> $columns @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkTitles(mixed $titles, array $columns, array $producible, array $resKeys): void
+    {
+        if (!is_array($titles)) {
+            return;
+        }
+        $categories = ['score', 'land', 'population', 'networth', ...array_map('strval', $columns)];
+        foreach ($titles as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            if (is_string($def['category'] ?? null) && !in_array($def['category'], $categories, true)) {
+                $this->error("daily_titles.$key.category", 'must be one of ' . implode(', ', $categories));
+            }
+            if (is_array($def['modifiers'] ?? null)) {
+                $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
             }
         }
     }

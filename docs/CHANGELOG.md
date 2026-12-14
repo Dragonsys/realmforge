@@ -139,6 +139,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     day, and is done in its last one; the slots before it tick with no action. Cancelling any slot of a plan removes
     all of it, and a new plan replaces any plan in its way.
   - Migration `empire/0018_plan_spans.sql` adds `empire_plans.main_day` and `main_slot`, and lengthens `action_key`.
+- Daily titles, 0.3.0 part 7 batch 1 ([#116](https://github.com/Dragonsys/realmforge/issues/116)), a shared feature:
+  - `daily_titles`: each title's `category` (score, land, population, net worth or a ranking column), `min`, `points`
+    a day and `modifiers` for the holder. Once a UTC day each goes to its category's leader, or to nobody; its
+    modifiers move with it, and the holder's days and points add up. News `title_won` and `title_vacant`.
+  - Contracts `Ranked` and `Boons` in `src/Shared/Contracts`, with the empire adapters `EmpireRanked` and
+    `EmpireBoons`; `FamilyGame::titles()`.
+  - The front page and the rankings show the titles of the day; ranking rows carry `titles` and `title_points`, and
+    `GET /api/v1/me` has `titles`. Migration `shared/0003_daily_titles.sql` adds `title_holders`, `title_tally` and
+    `title_runs`, and `title` joins the reserved ruleset keys.
 
 ### Changed
 
@@ -156,7 +165,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
   partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
   and spies for sale, protection that also stops aid, a daily supply of mages, and building and treaties that take a
-  turn ([#110](https://github.com/Dragonsys/realmforge/issues/110)).
+  turn ([#110](https://github.com/Dragonsys/realmforge/issues/110)); and three daily titles
+  ([#116](https://github.com/Dragonsys/realmforge/issues/116)).
 - `FamilyGame::rankings()` takes an optional sort.
 
 ## [0.2.0] - 2026-12-12

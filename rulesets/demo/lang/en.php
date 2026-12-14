@@ -93,6 +93,9 @@ return [
     // ranking columns
     'ranking.muster' => 'Muster',
     'ranking.gold' => 'Gold',
+    'title.warden_of_the_marches' => 'Warden of the Marches',
+    'title.marshal_of_the_vale' => 'Marshal of the Vale',
+    'title.master_of_coin' => 'Master of Coin',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',

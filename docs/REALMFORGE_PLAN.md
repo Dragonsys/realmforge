@@ -224,8 +224,9 @@ it supports:
 - `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
   own transaction with the owner's row locked (an action is still one transaction), and listing a round's owners
   holding a resource (for timed tasks such as interest).
-- More contracts as features need them, each as small as it can be: for example `Ranked` (an owner's numbers by
-  category, for titles).
+- `Ranked`: the categories a family ranks its owners by, and a round's leader in one (for daily titles).
+- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles).
+- More contracts as features need them, each as small as it can be.
 
 News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
 
