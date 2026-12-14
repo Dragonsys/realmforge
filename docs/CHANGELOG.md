@@ -3,6 +3,12 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.4.0-dev
+
+### Changed
+
+- The demo ruleset is version 1.6.1 and runs on engines `^0.3 || ^0.4`, so it still loads on the 0.4.0-dev engine.
+
 ## [0.3.0] - 2026-12-14
 
 Economy, diplomacy and management, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): net worth and ranking
