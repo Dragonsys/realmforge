@@ -191,6 +191,10 @@ class GameController
             'freeLand' => Limits::usesAcres($r) ? Limits::free($r, $e->state) : null,
             'pools' => $this->game->pools?->amounts($e->roundId),
             'poolDefs' => $this->game->pools?->pools() ?? [],
+            'afford' => ['buildings' => $this->game->afford->buildings($e), 'units' => $this->game->afford->units($e),
+                'land' => $this->game->afford->land($e)],
+            'bonuses' => $this->game->bonuses->of($e),
+            'now' => $this->game->clock->now(),
         ];
     }
 

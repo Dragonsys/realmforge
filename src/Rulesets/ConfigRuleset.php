@@ -771,6 +771,36 @@ class ConfigRuleset implements RulesetInterface
         return $b + ($state->effects[$name] ?? 0.0);
     }
 
+    public function modifierSources(EmpireState $state): array
+    {
+        $out = [];
+        $race = $state->race === null ? [] : ($this->races()[$state->race]['modifiers'] ?? []);
+        if ($race !== []) {
+            $out[] = ['kind' => 'race', 'key' => (string)$state->race, 'count' => 1, 'modifiers' => array_map('floatval', $race)];
+        }
+        foreach ($this->buildings() as $k => $b) {
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned < 1 || ($b['modifiers'] ?? []) === []) {
+                continue;
+            }
+            $mods = [];
+            foreach ($b['modifiers'] as $name => $value) {
+                $name = (string)$name;
+                $mods[$name] = !($b['per_building'] ?? false) ? (float)$value
+                    : (str_starts_with($name, '+') ? $value * $owned : 1 + ($value - 1) * $owned);
+            }
+            $out[] = ['kind' => 'building', 'key' => (string)$k, 'count' => $owned, 'modifiers' => $mods];
+        }
+        foreach ($state->settings as $key => $value) {
+            $def = $this->config['empire_settings'][$key] ?? null;
+            $mods = $def !== null && $def['kind'] === 'choice' && is_string($value) ? ($def['options'][$value]['modifiers'] ?? []) : [];
+            if ($mods !== []) {
+                $out[] = ['kind' => 'setting', 'key' => $key . ':' . $value, 'count' => 1, 'modifiers' => array_map('floatval', $mods)];
+            }
+        }
+        return $out;
+    }
+
     /**
      * The modifiers of the options the empire has chosen in its choice settings.
      * @return list<array<string,float>>

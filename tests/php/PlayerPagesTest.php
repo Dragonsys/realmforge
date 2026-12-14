@@ -8,6 +8,7 @@ use RealmForge\Core\ApiIdempotency;
 use RealmForge\Core\ApiTokens;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Lang;
+use RealmForge\Engine\Afford;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireApi;
 use RealmForge\Engine\Game;
@@ -16,7 +17,8 @@ use RealmForge\Rulesets\ConfigRuleset;
 
 /**
  * Engine 0.3.0 part 8 (docs/ENGINE_PLAN.md): the warning before stored turns are full, how old reports are, the War
- * page's target filters (batch 1) and the API's idempotency keys (batch 2), on the `test` ruleset (tests/rulesets/test.php: DailyTurns, 24 turns a day up to
+ * page's target filters (batch 1), the API's idempotency keys (batch 2), and what an empire can afford and the bonuses
+ * in force (batch 3), on the `test` ruleset (tests/rulesets/test.php: DailyTurns, 24 turns a day up to
  * 100, 50 to start, 20 turns of protection; a target needs a quarter of the attacker's score).
  */
 final class PlayerPagesTest extends DbTestCase
@@ -201,5 +203,99 @@ final class PlayerPagesTest extends DbTestCase
         $this->assertSame(null, $keys->claim($token, 'k2', 'train'), 'released after a server failure: may run again');
         $later = new ApiIdempotency($this->db(), new Clock(self::T0 + ApiIdempotency::KEEP + 1));
         $this->assertSame(null, $later->claim($token, 'k1', 'build'), 'gone after a day');
+    }
+
+    /** A timed effect on an empire, ending $minutes from now. */
+    private function effect(Empire $e, string $modifier, float $value, string $source, bool $hostile, int $minutes): void
+    {
+        $this->db()->execute('INSERT INTO empire_effects (empire_id, modifier, value, source, hostile, expires_at)
+            VALUES (:e, :m, :v, :s, :h, :until)', ['e' => $e->id, 'm' => $modifier, 'v' => $value, 's' => $source,
+            'h' => (int)$hostile, 'until' => self::T0 + $minutes * 60]);
+    }
+
+    public function testTheMostThatCanBePaidForRoundsAsTheChargeDoes(): void
+    {
+        $this->assertSame(11, Afford::most(['gold' => 100], 0.9, ['gold' => 1000]), '11 at 90 is 990');
+        $this->assertSame(3, Afford::most(['gold' => 1, 'ore' => 1], 1.0, ['gold' => 10, 'ore' => 3]), 'the scarcer resource decides');
+        // 0.3 each, rounded up for the lot: 10 cost 3, 11 cost 4
+        $this->assertSame(10, Afford::most(['gold' => 1], 0.3, ['gold' => 3]));
+        $this->assertSame(7, Afford::most(['gold' => 0], 1.0, [], 7), 'free things stop at the cap');
+        $this->assertSame(['ore' => 45], Afford::short(['gold' => 450, 'ore' => 45], ['gold' => 1000]));
+        $lang = new Lang('test');
+        $this->assertSame(['+50%', '-10%', '+2', '0%'], [$lang->change('growth', 1.5), $lang->change('growth', 0.9),
+            $lang->change('+attacks', 2.0), $lang->change('growth', 1.0)]);
+        $this->assertSame('Price (' . $lang->name('ore', 'resource') . ')', $lang->modifier('price.ore'));
+    }
+
+    public function testWhatAnEmpireCanAfford(): void
+    {
+        $ann = $this->newEmpire('ann'); // 1,000 gold, no ore, 60 acres
+        $this->effect($ann, 'build_cost', 0.9, 'action:thrift', false, 60);
+        $ann = $this->game->store->load($ann->id) ?? throw new \LogicException('gone');
+        $all = $this->game->afford->of($ann);
+        $b = $all['buildings'];
+        $this->assertSame([['gold' => 90], 11, []], [$b['house']['each'], $b['house']['max'], $b['house']['short']],
+            'the price with the 10% off');
+        $this->assertSame([5, 2], [$b['farm']['max'], $b['barracks']['max']]);
+        $this->assertSame([0, ['ore' => 45]], [$b['temple']['max'], $b['temple']['short']], 'needs a house too; short of ore');
+        $this->assertSame([0, []], [$b['grove']['max'], $b['grove']['short']], 'an elf building: not for humans at all');
+        $u = $all['units'];
+        $this->assertSame([20, 33, 10, 0], [$u['soldier']['max'], $u['spy']['max'], $u['mage']['max'], $u['archer']['max']]);
+        $this->assertSame(['each' => ['gold' => 110], 'max' => 9, 'short' => []], $all['land'], '50 + 60 acres a piece');
+        $food = $all['goods']['food'];
+        $g = (require __DIR__ . '/../rulesets/test.php')['market']['food'];
+        $g += ['scarcity' => 0.0, 'holdings' => 0.0];
+        $cost = fn(int $n): int => $this->game->market->buyCost($g, 1000, 500, $n);
+        $this->assertTrue($food['max'] > 0 && $cost($food['max']) <= 1000 && $cost($food['max'] + 1) > 1000, 'the most 1,000 gold buys');
+
+        // spent down: what is missing shows
+        $poor = $this->game->empires->change($ann->id, static function (Empire $e): void {
+            $e->state = $e->state->with(['resources' => ['gold' => 40] + $e->state->resources]);
+        });
+        $all = $this->game->afford->of($poor);
+        $this->assertSame([0, ['gold' => 50]], [$all['buildings']['house']['max'], $all['buildings']['house']['short']]);
+        $this->assertSame(['gold' => 70], $all['land']['short']);
+    }
+
+    public function testTheBonusesInForceAndWhereTheyComeFrom(): void
+    {
+        $user = $this->game->players->register('bob', 'bob@example.test', 'password-123');
+        $bob = $this->game->empires->create($this->round, $user, 'Bobshire', ['race' => 'dwarf']); // growth 0.5, ore x2
+        $ann = $this->newEmpire('ann');
+        $this->game->empires->change($bob->id, static function (Empire $e): void {
+            $e->state = $e->state->with(['buildings' => ['house' => 1, 'temple' => 1]]); // growth 1.5
+        });
+        $this->effect($bob, 'growth', 1.5, 'bless', false, 120);
+        $this->effect($bob, 'growth', 0.8, 'attack:raid', true, 60);
+        $this->db()->execute("INSERT INTO treaties (round_id, treaty_type, empire_a, empire_b, status, proposed_at, started_at)
+            VALUES (:r, 'peace', :a, :b, 'active', :t, :t2)", ['r' => $this->round, 'a' => $ann->id, 'b' => $bob->id,
+            't' => self::T0, 't2' => self::T0]);
+        $bob = $this->game->store->load($bob->id) ?? throw new \LogicException('gone');
+
+        $in = $this->game->bonuses->of($bob);
+        $this->assertSame(['growth', 'income', 'production.ore'], array_keys($in['totals']));
+        $this->assertTrue(abs($in['totals']['growth'] - 0.9) < 1e-9, '0.5 x 1.5 x 1.5 x 0.8');
+        $this->assertSame($this->game->ruleset->modifier($bob->state, 'growth'), $in['totals']['growth'], 'what the turn applies');
+        $this->assertSame([1.05, 2.0], [$in['totals']['income'], $in['totals']['production.ore']]);
+        $by = array_map(static fn(array $s): string => $s['kind'] . ':' . $s['key'] . ':' . $s['modifier']
+            . ($s['hostile'] ? ':hostile' : '') . ($s['expires_at'] === null ? '' : ':' . ($s['expires_at'] - self::T0))
+            . ($s['partner_name'] === null ? '' : ':' . $s['partner_name']), $in['sources']);
+        $this->assertSame(['race:dwarf:production.ore', 'race:dwarf:growth', 'building:temple:growth', 'effect:bless:growth:7200',
+            'effect:attack:raid:growth:hostile:3600', 'treaty:peace:income:Annria'], $by);
+
+        // the panel: totals, sources with the time left, and what others put on the empire apart
+        $lang = new Lang('test');
+        $bonuses = $in;
+        $now = self::T0;
+        ob_start();
+        include __DIR__ . '/../../src/Views/partials/bonuses.php';
+        $html = (string)ob_get_clean();
+        $this->assertContains('-10%', $html);
+        $this->assertContains('+50% (' . $lang->t('bonus.left', ['time' => '2 h']) . ')', $html);
+        $this->assertContains('Put on you by others', $html);
+        $this->assertContains('-20% (1 h left)', $html);
+        $this->assertContains('with Annria +5%', $html);
+        $ann = $this->game->store->load($ann->id) ?? throw new \LogicException('gone');
+        $this->assertSame(['income' => 1.05], $this->game->bonuses->of($ann)['totals'], 'the partner has it too');
     }
 }

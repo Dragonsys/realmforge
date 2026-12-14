@@ -300,6 +300,15 @@ interface RulesetInterface
     public function bonus(EmpireState $state, string $name, ?string $action = null): float;
 
     /**
+     * Where the empire's standing modifiers and bonuses come from, for the player to see: its race, each building it
+     * owns that has any (with the share per_building gives for the count owned) and each option chosen in a choice
+     * setting. Timed effects and treaties are the store's (EmpireStore::effectSources()); a turn's action boost is
+     * not here.
+     * @return list<array{kind:'race'|'building'|'setting', key:string, count:int, modifiers:array<string,float>}>
+     */
+    public function modifierSources(EmpireState $state): array;
+
+    /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
      * dice. Return it unchanged for an ordinary attack; a ruleset can scale it, say by the size of the defender's army.
      * The defender's units include any its allies lent.

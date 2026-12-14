@@ -392,7 +392,7 @@ shows title points for its top empires; final standings keep every empire's titl
   ([#78](https://github.com/Dragonsys/realmforge/issues/78)).
 
 In [#119](https://github.com/Dragonsys/realmforge/issues/119), in three batches: the turns warning, report ages and
-target filters; then one-time tokens; then what you can afford and active bonuses. Batches 1 and 2 are done.
+target filters; then one-time tokens; then what you can afford and active bonuses. All three batches are done.
 Besides the plan: the warning mark (`turns.warn_percent`), the age after which a report is greyed out
 (`reports.stale_minutes`) and when an empire counts as idle (`targets.idle_hours`, no turn spent) are server settings
 the admin panel can change; the reminder and the filters are kept per player across rounds (`player_settings`); the
@@ -401,7 +401,11 @@ filters also narrow the attack choice (and, all but the range, the op choice); t
 `GET /api/v1/targets`, the first family list (`FamilyGame::apiLists()`). In batch 2: the one-time token comes with
 `Csrf::field()`, so every form has one, and one check before every POST handler (`Core\OnceForms`) covers the engine's,
 the rulesets' and the modules' forms and the admin panel alike; used tokens are kept in the session, whose lock makes a
-double click run in turn; the API's key is the `Idempotency-Key` header, kept a day per API token.
+double click run in turn; the API's key is the `Idempotency-Key` header, kept a day per API token. In batch 3:
+`Engine\Afford` works out, from the same costs, modifiers and limits the actions check, the price of one, the most the
+empire can buy and what it lacks, for buildings, units, land and world-market goods; `Engine\Bonuses` lists each
+modifier's total (`modifier()` and `bonus()` themselves, so they always agree with the game) and its parts, from the
+ruleset's `modifierSources()` and the store's `effectSources()`.
 
 **When 0.3.0 is done**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
 everything on their lists except what 0.4.0 brings (a daily clock, rounds players end, defeat and events).

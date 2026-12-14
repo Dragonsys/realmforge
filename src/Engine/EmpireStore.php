@@ -213,11 +213,30 @@ final class EmpireStore
     public function effects(int $empireId): array
     {
         $out = [];
+        foreach ($this->effectSources($empireId) as $fx) {
+            self::combine($out, $fx['modifier'], $fx['value']);
+        }
+        return $out;
+    }
+
+    /**
+     * What effects() folds together, one modifier at a time: each timed effect not yet over (`key` the source that set
+     * it, whether another empire put it on (`hostile`) and when it ends) and each modifier of each active treaty
+     * (`key` the treaty type, with the partner's id and name).
+     * @return list<array{kind:'effect'|'treaty', key:string, modifier:string, value:float, hostile:bool, expires_at:?int,
+     *     partner:?int, partner_name:?string}>
+     */
+    public function effectSources(int $empireId): array
+    {
+        $out = [];
         foreach ($this->db->fetchAll(
-            'SELECT modifier, value FROM empire_effects WHERE empire_id = :id AND expires_at > :now ORDER BY effect_id',
+            'SELECT modifier, value, source, hostile, expires_at FROM empire_effects WHERE empire_id = :id AND expires_at > :now
+             ORDER BY effect_id',
             ['id' => $empireId, 'now' => ($this->clock ?? new Clock())->now()]
         ) as $r) {
-            self::combine($out, (string)$r['modifier'], (float)$r['value']);
+            $out[] = ['kind' => 'effect', 'key' => (string)$r['source'], 'modifier' => (string)$r['modifier'],
+                'value' => (float)$r['value'], 'hostile' => (bool)$r['hostile'], 'expires_at' => (int)$r['expires_at'],
+                'partner' => null, 'partner_name' => null];
         }
         $rules = $this->ruleset;
         $treaties = $rules === null ? [] : $rules->treaties();
@@ -233,7 +252,8 @@ final class EmpireStore
                         ['land' => $p['land'], 'score' => $p['score'], 'networth' => $p['networth']], $p['hours']))
                 );
                 foreach ($mods as [$name, $value]) {
-                    self::combine($out, $name, $value);
+                    $out[] = ['kind' => 'treaty', 'key' => $p['type'], 'modifier' => $name, 'value' => $value, 'hostile' => false,
+                        'expires_at' => null, 'partner' => $p['empire_id'], 'partner_name' => $p['name']];
                 }
             }
         }
@@ -242,9 +262,9 @@ final class EmpireStore
 
     /**
      * The empire's partners in active treaties, lowest treaty id first: the treaty, its type, the empire's role in it
-     * (proposer or acceptor), the partner's id, land, score and net worth as last saved, whole hours held, and the
+     * (proposer or acceptor), the partner's id, name, land, score and net worth as last saved, whole hours held, and the
      * treaty's custom terms (null for none).
-     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int,
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, name:string, land:int, score:int, networth:int, hours:int,
      *     terms:array<string,int|float>|null}>
      */
     public function partners(int $empireId): array
@@ -252,10 +272,10 @@ final class EmpireStore
         $now = ($this->clock ?? new Clock())->now();
         return array_map(static fn(array $r): array => ['treaty_id' => (int)$r['treaty_id'], 'type' => (string)$r['treaty_type'],
             'role' => (int)$r['empire_a'] === $empireId ? 'proposer' : 'acceptor', 'empire_id' => (int)$r['partner'],
-            'land' => (int)$r['land'], 'score' => (int)$r['score'], 'networth' => (int)$r['networth'],
+            'name' => (string)$r['name'], 'land' => (int)$r['land'], 'score' => (int)$r['score'], 'networth' => (int)$r['networth'],
             'hours' => intdiv(max(0, $now - (int)$r['started_at']), 3600), 'terms' => Treaties::decode($r['terms'])],
             $this->db->fetchAll(
-                "SELECT t.treaty_id, t.treaty_type, t.empire_a, t.started_at, t.terms, e.empire_id AS partner, e.score, e.networth,
+                "SELECT t.treaty_id, t.treaty_type, t.empire_a, t.started_at, t.terms, e.empire_id AS partner, e.name, e.score, e.networth,
                         (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
                  FROM treaties t JOIN empires e ON e.empire_id = IF(t.empire_a = :id, t.empire_b, t.empire_a)
                  WHERE t.status = 'active' AND (t.empire_a = :id2 OR t.empire_b = :id3) ORDER BY t.treaty_id",

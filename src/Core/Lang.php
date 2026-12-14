@@ -61,6 +61,23 @@ final class Lang
     }
 
     /**
+     * A modifier's name: lang `modifier.<name>`, a leading `+` (a bonus) left off, and a resource after a dot named
+     * too (`price.food`: "Price (Food)").
+     */
+    public function modifier(string $name): string
+    {
+        $parts = explode('.', ltrim($name, '+'), 2);
+        return $this->name($parts[0], 'modifier') . (isset($parts[1]) ? ' (' . $this->name($parts[1], 'resource') . ')' : '');
+    }
+
+    /** A modifier's value as a change: a multiplier as a percent ("+15%", "-10%"), a bonus (a `+` name) as a number. */
+    public function change(string $name, float $value): string
+    {
+        $n = str_starts_with($name, '+') ? round($value, 2) : round(($value - 1) * 100, 1);
+        return ($n > 0 ? '+' : ($n < 0 ? '-' : '')) . $this->number(abs($n)) . (str_starts_with($name, '+') ? '' : '%');
+    }
+
+    /**
      * A length of time, roughly: "under a minute", "14 min", "3 h 20 min" (under ten hours), "5 h", "2 d"
      * (lang time.*).
      */

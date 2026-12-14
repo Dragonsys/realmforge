@@ -179,6 +179,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - API actions take an `Idempotency-Key` header: a repeat with the same key gets the first answer again
     (`Idempotent-Replayed: true`), 409 `in_progress` while the first runs, and `key_reused` for another action. Keys are
     kept for a day per API token (`Core\ApiIdempotency`, migration core/0009).
+- What you can afford and bonuses in force, 0.3.0 part 8 batch 3 ([#119](https://github.com/Dragonsys/realmforge/issues/119);
+  [#79](https://github.com/Dragonsys/realmforge/issues/79), [#80](https://github.com/Dragonsys/realmforge/issues/80)):
+  - The empire and market pages show prices with every modifier applied, an "up to" button beside each amount that
+    fills in the most the empire can buy now (its resources and the action's own limits), and what it lacks for one
+    when it can't ("120 Gold short"). The API state gives the same figures (`afford`; `Engine\Afford`).
+  - A "Bonuses in force" panel on the empire page: the total of each modifier and where each part comes from (race,
+    buildings, chosen settings, treaties and timed effects with the time left); effects other empires put on the
+    empire are listed apart. The API state gives the same (`modifiers`; `Engine\Bonuses`,
+    `RulesetInterface::modifierSources()`, `EmpireStore::effectSources()`).
+  - The site's first script (`public/assets/js/site.js`) fills in a field from a button.
 
 ### Changed
 

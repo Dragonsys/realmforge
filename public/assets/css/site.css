@@ -160,3 +160,9 @@ form.stack textarea { width: 100%; min-height: 12rem; box-sizing: border-box; fo
 .waiting li { margin: 0.3rem 0; }
 details.skipped { margin: 0.4rem 0; color: var(--muted); }
 details.skipped ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+
+/* what you can afford (#79) and bonuses in force (#80) */
+.short { color: var(--bad); font-size: 0.85rem; }
+button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--ok); font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.gain { color: var(--ok); }
+.loss { color: var(--bad); }

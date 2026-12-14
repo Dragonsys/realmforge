@@ -169,6 +169,8 @@ every family shares:
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
 | `TurnsWarning` | Stored turns against the cap: the warning mark, the time until full, the header note and the inbox reminder some players switch on |
 | `Targets` | The War page's target list: hiding empires in protection, out of range, allies and treaty partners and idle ones, sorting, and each player's kept filters |
+| `Afford` | What an empire can afford: the price of one with every modifier, the most it can buy now and what it lacks, for buildings, units, land and world-market goods |
+| `Bonuses` | The modifiers in force on an empire: each total and the parts it comes from (race, buildings, settings, treaties, timed effects, hostile ones marked) |
 | `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 

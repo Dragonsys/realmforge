@@ -97,6 +97,11 @@ return [
     'time.hours_minutes' => '{n} h {m} min',
     'time.days' => '{n} d',
     'time.ago' => '{time} ago',
+    'afford.short' => '{list} short',
+    'afford.max' => 'up to {n}',
+    'bonus.daily' => 'The day\'s gift',
+    'bonus.with' => '{treaty} with {empire}',
+    'bonus.left' => '{time} left',
     'time.just_now' => 'just now',
 
     // ---------------------------------------------------------------- a form or API call sent twice (OnceForms)
