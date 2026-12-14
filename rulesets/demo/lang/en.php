@@ -9,6 +9,14 @@ declare(strict_types=1);
 return [
     // resources
     'name.gold' => 'Silver',
+    'pool.temple_fund' => 'Temple fund',
+    'pool.common_purse' => 'Common purse',
+    'camp.hollow' => 'Thornhollow camp',
+    'attack_type.foray' => 'Foray',
+    'op.track' => 'Tracking',
+    'name.deposits' => 'Strongbox silver',
+    'account.strongbox' => 'Strongbox',
+    'holding.charter' => 'Merchant charter',
     'name.food' => 'Grain',
     'name.ore' => 'Iron',
     // land
@@ -55,6 +63,7 @@ return [
     'name.blight' => 'Blight',
     'name.rumour' => 'Spread rumours',
     'name.reckoning' => 'Reckoning',
+    'name.appraise' => 'Appraisal',
     'name.cleanse' => 'Cleansing',
     'name.gloom' => 'Gloom',
     'op_group.hearth' => 'Book of the Hearth',
@@ -62,6 +71,13 @@ return [
     // treaties
     'name.peace' => 'Peace',
     'name.pact' => 'Shield pact',
+    'name.fealty' => 'Fealty',
+    'name.league' => 'Valley league',
+    'name.forage' => 'Forage the woods',
+    'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
+    'name.charter' => 'Charter',
+    'name.pillage' => 'Pillage farms',
+    'hint.pillage' => 'Carry off 60 food from the farms of an empire you are at war with.',
     // the realm's own actions, with a line on the Actions page
     'name.alms' => 'Give alms',
     'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',
@@ -74,6 +90,12 @@ return [
     'level.uneasy' => 'Grumbling',
     'level.angry' => 'Angry',
     'level.revolt' => 'In revolt',
+    // ranking columns
+    'ranking.muster' => 'Muster',
+    'ranking.gold' => 'Gold',
+    'title.warden_of_the_marches' => 'Warden of the Marches',
+    'title.marshal_of_the_vale' => 'Marshal of the Vale',
+    'title.master_of_coin' => 'Master of Coin',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',

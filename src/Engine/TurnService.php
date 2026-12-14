@@ -13,6 +13,7 @@ use RealmForge\Core\Random;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Shared\Pools\PoolsService;
 
 /**
  * Turns and ticks for two of the turn models (docs/REALMFORGE_PLAN.md#turn-models):
@@ -51,11 +52,78 @@ final class TurnService
         private ?WorldService $world = null,
     ) {}
 
+    /** The round pools, when the ruleset has them (set by Game). */
+    public ?PoolsService $pools = null;
+
+    /** Keep a tick's or the nightly run's new state, settle its pool payments, and pay treaty tribute from its income. */
+    public function apply(Empire $e, TickReport $report): void
+    {
+        $before = $e->state->resources;
+        $e->state = $report->state;
+        $this->settlePools($e, $report->pools());
+        $this->payTribute($e, $before);
+    }
+
+    /**
+     * Inside the empire's change, after a tick: for each active treaty whose terms for the empire's side carry a
+     * `tribute`, that share of what each resource gained in the tick goes to the partner. It waits in tribute_due until
+     * the partner's next change (EmpireService), and adds to the treaty's running total in treaty_tribute.
+     * @param array<string,int> $before the resources before the tick
+     */
+    private function payTribute(Empire $e, array $before): void
+    {
+        $treaties = $this->ruleset->treaties();
+        if (!Treaties::hasTribute($treaties)) {
+            return;
+        }
+        $gained = $e->state->resources;
+        $resources = $gained;
+        foreach ($this->empires->partners($e->id) as $p) {
+            foreach (Treaties::tribute(Treaties::apply($treaties[$p['type']] ?? [], $p['terms']), $p['role'], array_keys($this->ruleset->resources())) as $res => $share) {
+                $n = min($resources[$res] ?? 0, (int)floor(max(0, ($gained[$res] ?? 0) - ($before[$res] ?? 0)) * $share));
+                if ($n <= 0) {
+                    continue;
+                }
+                $resources[$res] -= $n;
+                $this->db->execute('INSERT INTO tribute_due (empire_id, resource, amount) VALUES (:e, :r, :n)',
+                    ['e' => $p['empire_id'], 'r' => $res, 'n' => $n]);
+                $this->db->execute(
+                    'INSERT INTO treaty_tribute (treaty_id, payer_id, resource, amount) VALUES (:t, :p, :r, :n)
+                     ON DUPLICATE KEY UPDATE amount = amount + :n2',
+                    ['t' => $p['treaty_id'], 'p' => $e->id, 'r' => $res, 'n' => $n, 'n2' => $n]
+                );
+            }
+        }
+        $e->state = $e->state->with(['resources' => $resources]);
+    }
+
+    /**
+     * Inside the empire's change: pay into each pool (above 0) or out of it to the empire (below 0, up to what the
+     * pool holds), into the empire's resource of the pool's kind. The empire is locked already, then the pool.
+     * @param array<string,int> $moves
+     */
+    public function settlePools(Empire $e, array $moves): void
+    {
+        if ($moves === []) {
+            return;
+        }
+        $pools = $this->pools ?? throw new \LogicException('This ruleset has no round pools');
+        foreach ($moves as $pool => $n) {
+            if ($n > 0) {
+                $pools->add($e->roundId, $pool, $n);
+            } elseif ($n < 0) {
+                $paid = $pools->take($e->roundId, $pool, -$n);
+                $e->state = Costs::receive($e->state, [$pools->resource($pool) => $paid]);
+            }
+        }
+    }
+
     /** The context for one tick of this empire, with the engine's dice and its round's numbers. */
     public function context(?string $action, float $scale, Empire $e, int $now): TickContext
     {
         return new TickContext($action, $scale, $this->protection->active($e), $now, $this->random,
-            $this->world?->of($e->roundId) ?? new World());
+            $this->world?->of($e->roundId) ?? new World(), false,
+            $this->ruleset->treaties() === [] ? [] : $this->empires->partners($e->id));
     }
 
     /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */
@@ -199,7 +267,7 @@ final class TurnService
             for ($i = 0; $i < $times; $i++) {
                 $this->payAction($e, $action);
                 $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
-                $e->state = $report->state;
+                $this->apply($e, $report);
                 $this->actionEffects($e, $action, $now);
                 $e->turns -= $cost;
                 $e->turnsUsed += $cost;
@@ -238,7 +306,7 @@ final class TurnService
             $events = [];
             for ($i = 0; $i < $cost; $i++) {
                 $report = $this->ruleset->tick($e->state, $this->context(null, 1.0, $e, $now));
-                $e->state = $report->state;
+                $this->apply($e, $report);
                 array_push($events, ...$report->events());
             }
             $this->postNewsworthy($e, $events);
@@ -283,7 +351,7 @@ final class TurnService
                     for ($i = 0; $i < $ticks; $i++) {
                         $e->tickedAt = (int)$e->tickedAt + $seconds;
                         $report = $this->ruleset->tick($e->state, $this->context(null, $scale, $e, (int)$e->tickedAt));
-                        $e->state = $report->state;
+                        $this->apply($e, $report);
                         array_push($events, ...$report->events());
                     }
                     $this->postNewsworthy($e, $events);

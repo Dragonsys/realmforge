@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\GameError;
+use RealmForge\Engine\Adapters\EmpirePurse;
 
 /**
  * The empire family's side of the JSON API (docs/API.md): what GET /api/v1/me shows, and every action a player can
@@ -27,24 +28,42 @@ final class EmpireApi
         }
         $s = $empire->state;
         $out['empire'] = [
-            'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score, 'turns' => $empire->turns,
+            'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score,
+            'networth' => $empire->networth, 'ranking_columns' => $empire->columns, 'turns' => $empire->turns,
+            'turns_cap' => $g->turnsWarning->status($empire->turns), 'turns_reminder' => $g->turnsWarning->reminderOn($userId),
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
-            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'meters' => $s->meters,
+            'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'skills' => $s->skills,
+            'construction' => $s->queue, 'free_land' => Limits::usesAcres($g->ruleset) ? Limits::free($g->ruleset, $s) : null,
+            'idle' => max(0, $s->population - $s->totalWorkers()), 'meters' => $s->meters,
             'op_groups' => $s->opGroups, 'op_tier' => $s->opTier,
             'settings' => array_combine(array_keys($g->ruleset->empireSettings()), array_map(
                 static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
             'unsettled_land' => $s->unsettled,
+            'debt' => $s->debt, 'auto_pay_debt' => $s->autoPayDebt,
         ];
+        $out['pools'] = $g->pools?->amounts($empire->roundId);
+        $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),
+            'rates' => array_map(static fn(string $k): float => $g->bank->holdingRate($empire->roundId, $k),
+                array_combine(array_keys($g->bank->holdingTypes()), array_keys($g->bank->holdingTypes())))];
+        $out['titles'] = $g->titles === null ? null : ['holders' => $g->titles($empire->roundId),
+            'points' => $g->pointsHidden() ? null : $g->titles->points($empire->roundId)[EmpirePurse::KIND . ':' . $empire->id] ?? 0];
+        $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
+            ?? $g->ruleset->sharedTax()['rate'];
         $out['alliance'] = $g->alliances->of($empire->id);
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
         $out['deals'] = $g->trade->deals($empire->id);
         $out['listings'] = $g->market->myListings($empire->id);
         $out['market'] = $g->market->enabled() ? $g->market->prices($empire) : null;
         $out['outgoing'] = $g->combat->enabled() ? $g->combat->outgoing($empire->id) : [];
+        $out['reports'] = $g->combat->enabled() || $g->ops->enabled() ? $g->reports($empire) : [];
+        $out['raiders'] = !$g->raiders->enabled() ? null : ['camps' => array_column($g->raiders->camps($empire->roundId), 'key'),
+            'known' => $g->raiders->known($empire->id)];
         $out['plans'] = $g->calendar->enabled() ? $g->calendar->plans($empire->id) : [];
         $out['queued_actions'] = $g->actions->enabled() ? $g->actions->queued($empire->id) : [];
         $out['news'] = $g->news->forSubject($empire->roundId, $empire->id, 20);
+        $out['afford'] = $g->afford->of($empire);
+        $out['modifiers'] = $g->bonuses->of($empire);
         return $out;
     }
 
@@ -69,6 +88,26 @@ final class EmpireApi
             }],
             'build' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->build($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'cancel_build' => ['params' => ['queue'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->cancelBuild($e($u)->id, self::int($p, 'queue')))],
+            'demolish' => ['params' => ['building', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->demolish($e($u)->id, self::text($p, 'building'), self::int($p, 'count')))],
+            'deposit' => ['params' => ['account', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['received' => $g->bankOrFail()->deposit(EmpirePurse::owner($e($u)), self::text($p, 'account'), self::int($p, 'amount'))]],
+            'withdraw' => ['params' => ['account', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['received' => $g->bankOrFail()->withdraw(EmpirePurse::owner($e($u)), self::text($p, 'account'), self::int($p, 'amount'))]],
+            'invest' => ['params' => ['holding', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                ['holding_id' => $g->bankOrFail()->invest(EmpirePurse::owner($e($u)), self::text($p, 'holding'), self::int($p, 'amount'))]],
+            'cash_in' => ['params' => ['holding'], 'run' => static fn(int $u, array $p): array =>
+                $g->bankOrFail()->cashIn(EmpirePurse::owner($e($u)), self::int($p, 'holding'))],
+            'pay_debt' => ['params' => ['resource', 'amount'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->payDebt($e($u)->id, self::text($p, 'resource'), self::int($p, 'amount')))],
+            'auto_pay' => ['params' => ['on'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->setAutoPay($e($u)->id, self::int($p, 'on') === 1))],
+            'hire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->hire($e($u)->id, self::text($p, 'job'), self::int($p, 'count')))],
+            'fire' => ['params' => ['job', 'count'], 'run' => static fn(int $u, array $p): array =>
+                $id($g->empires->fire($e($u)->id, self::text($p, 'job'), self::int($p, 'count')))],
             'train' => ['params' => ['unit', 'count'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->military->train($e($u)->id, self::text($p, 'unit'), self::int($p, 'count')))],
             'release' => ['params' => ['unit', 'count'], 'run' => static fn(int $u, array $p): array =>
@@ -87,9 +126,21 @@ final class EmpireApi
                 $id($g->orders->send($e($u)->id, self::text($p, 'order'), self::map($p, 'units')))],
             'attack' => ['params' => ['target', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
                 ['battle' => $g->combat->attack($e($u)->id, self::int($p, 'target'), self::text($p, 'type'), self::map($p, 'units'))]],
+            'raid' => ['params' => ['camp', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
+                ['battle' => $g->raiders->raid($e($u)->id, self::text($p, 'camp'), self::text($p, 'type'), self::map($p, 'units'))]],
+            'scout' => ['params' => ['op', 'camp'], 'run' => static fn(int $u, array $p): array =>
+                ['result' => $g->raiders->scout($e($u)->id, self::text($p, 'op'), self::text($p, 'camp'))]],
             'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
                     isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
+            'turns_reminder' => self::done(['on'], static function (int $u, array $p) use ($g): void {
+                $g->turnsWarning->setReminder($u, self::text($p, 'on') === '1');
+            }),
+            'target_filters' => ['params' => ['hide', 'sort'], 'run' => static function (int $u, array $p) use ($g): array {
+                $filters = Targets::filters($p['hide'] ?? [], $p['sort'] ?? 'rank');
+                $g->targets->save($u, $filters);
+                return ['filters' => $filters];
+            }],
             'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
                 $id($g->combat->leaveProtection($e($u)->id))],
             'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
@@ -98,14 +149,18 @@ final class EmpireApi
                 $g->ops->chance($e($u)->id, self::text($p, 'op'), self::int($p, 'target'))],
             'learn_group' => ['params' => ['group'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->ops->learn($e($u)->id, self::text($p, 'group')))],
-            'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target'], 'run' => static fn(int $u, array $p): array =>
+            'plan' => ['params' => ['day', 'slot', 'action', 'units', 'target', 'count', 'gives', 'wants', 'terms'],
+                'run' => static fn(int $u, array $p): array =>
                 ['day' => $g->calendar->plan($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'), self::text($p, 'action'),
-                    self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null)]],
+                    self::map($p, 'units', false), isset($p['target']) ? self::int($p, 'target') : null,
+                    ['count' => isset($p['count']) ? self::int($p, 'count') : 0, 'gives' => self::map($p, 'gives', false),
+                        'wants' => self::map($p, 'wants', false), 'terms' => self::map($p, 'terms', false)])]],
             'cancel_plan' => self::done(['day', 'slot'], static function (int $u, array $p) use ($g, $e): void {
                 $g->calendar->cancel($e($u)->id, self::int($p, 'day'), self::int($p, 'slot'));
             }),
-            'propose_treaty' => ['params' => ['target', 'type'], 'run' => static fn(int $u, array $p): array =>
-                ['treaty_id' => $g->diplomacy->propose($e($u)->id, self::int($p, 'target'), self::text($p, 'type'))]],
+            'propose_treaty' => ['params' => ['target', 'type', 'terms'], 'run' => static fn(int $u, array $p): array =>
+                ['treaty_id' => $g->diplomacy->propose($e($u)->id, self::int($p, 'target'), self::text($p, 'type'),
+                    array_filter(self::map($p, 'terms', false), static fn(mixed $v): bool => $v !== ''))]],
             'accept_treaty' => self::done(['treaty'], static function (int $u, array $p) use ($g, $e): void {
                 $g->diplomacy->accept($e($u)->id, self::int($p, 'treaty'));
             }),

@@ -23,12 +23,14 @@ realmforge/
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
+│   ├── features.php       # the shared features and the families that may use them
 │   ├── modules.php        # the tested module versions: every file's SHA-256
 │   ├── local.php          # this server's settings, written by the installer; not in git
 │   └── rulesets.php       # the tested ruleset versions: every file's SHA-256
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
 │   ├── empire/            # the empire family's tables: empires and what they own, the land market
+│   └── shared/            # the shared features' tables: round pools, the bank, daily titles
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install and development guides, changelog
 ├── lang/
 │   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
@@ -44,7 +46,8 @@ realmforge/
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
 │   │                      #   Modules, Module, ModuleContext, ModuleRoutes, Random and SystemRandom, Messages,
-│   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens
+│   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens, ApiIdempotency,
+│   │                      #   OnceForms, PlayerSettings
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
 │   │                      #   EmpirePages (war, day plans, diplomacy, market, messages, actions), Admin and
 │   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token
@@ -53,6 +56,8 @@ realmforge/
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService and the rest in the table below
+│   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
+│   │                      #   Pools, Bank and Titles; each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
 │   │                      #   RulesetTasks; a ruleset's own classes and views live in its package
 │   └── Views/             # PHP templates
@@ -99,7 +104,9 @@ without a new controller method.
   `RETURNING`, `::casts` or `ON CONFLICT`; use `INSERT ... ON DUPLICATE KEY UPDATE` and `LAST_INSERT_ID()`.
 - **Views:** escape every printed value with `e()`. The pages send a strict Content-Security-Policy, so no inline
   `<script>` or `style=""`: put styles in `public/assets/css/` and scripts in `public/assets/js/`.
-- **Forms:** every POST form carries `$csrf->field()`, and every POST handler checks `$csrf->validRequest()`.
+- **Forms:** every POST form carries `$csrf->field()`, and every POST handler checks `$csrf->validRequest()`. The
+  field's one-time token makes a form run once however often it is sent (`Core\OnceForms`); a handler that acts
+  should end in a redirect, so a repeat can be sent to the same result.
 - **No original IP:** no names, text, art or data from the original door games; all wording is new.
 - **Clean room:** no code, text or data from QM Promisance, BlackNova Traders, bnt-enhanced, LotGD or any original
   game, not even translated or rewritten line by line ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
@@ -109,10 +116,11 @@ without a new controller method.
 Add a new file; never edit one that has been released (servers record each file's checksum, and Admin flags a file
 that changed after it was applied).
 
-- Tables every family uses: `database/migrations/core/NNNN_what.sql`. A family's tables:
+- Tables every family uses: `database/migrations/core/NNNN_what.sql`. A shared feature's tables, made for every family:
+  `database/migrations/shared/NNNN_<feature>.sql`. A family's tables:
   `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables come with the ruleset's package
-  (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The Migrator applies core, then the family, then
-  the ruleset.
+  (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The Migrator applies core, then shared, then the
+  family, then the ruleset.
 - The first comment line is the summary Admin shows.
 - End each statement with `;` at the end of a line. MySQL commits DDL at once, so a migration cannot roll back as a
   whole: write it so it can run again after a failure (`CREATE TABLE IF NOT EXISTS`, and so on).
@@ -122,7 +130,8 @@ that changed after it was applied).
 `Core\GameSchedule::build()` registers `housekeeping` (hourly), `backup` and `rounds` for every server, then asks the
 running game for its own (`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns`
 (DailyTurns rulesets: one turn every day / `turns_per_day`), `economy`, `world_day`, `orders`, `attacks`, `ops`,
-`daily`, `actions`, `nightly`, `land_market` and `market`, each only where the ruleset uses it, plus a ruleset's own
+`daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest` and `daily_titles`, each only
+where the ruleset uses it, plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
@@ -164,7 +173,21 @@ every family shares:
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
+| `TurnsWarning` | Stored turns against the cap: the warning mark, the time until full, the header note and the inbox reminder some players switch on |
+| `Targets` | The War page's target list: hiding empires in protection, out of range, allies and treaty partners and idle ones, sorting, and each player's kept filters |
+| `Afford` | What an empire can afford: the price of one with every modifier, the most it can buy now and what it lacks, for buildings, units, land and world-market goods |
+| `Bonuses` | The modifiers in force on an empire: each total and the parts it comes from (race, buildings, settings, treaties, timed effects, hostile ones marked) |
+| `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
+| `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
+| `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
+| `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
+| `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
+
+The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
+`BankService` (accounts with interest, and holdings to invest in and cash in) and `TitlesService` (daily titles). They reach an empire only through the
+family's adapters in `Engine/Adapters`: `EmpirePurse` (resources, changed in one transaction), `EmpireRanked`
+(leaders by category) and `EmpireBoons` (timed modifiers).
 
 Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks
 the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new score and commits, so two requests at

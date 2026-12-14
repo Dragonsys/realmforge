@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
-/** The session's anti-forgery token (docs/CORE_SPEC.md#csrf-tokens): every form sends it, every POST handler checks it. */
+/**
+ * The session's anti-forgery token (docs/CORE_SPEC.md#csrf-tokens): every form sends it, every POST handler checks it.
+ * Its field comes with a fresh one-time token (OnceForms), so a form sent twice runs once.
+ */
 class Csrf
 {
     public const FIELD = 'csrf_token';
@@ -41,6 +44,6 @@ class Csrf
 
     public function field(): string
     {
-        return sprintf('<input type="hidden" name="%s" value="%s">', self::FIELD, e($this->token()));
+        return sprintf('<input type="hidden" name="%s" value="%s">', self::FIELD, e($this->token())) . OnceForms::field();
     }
 }

@@ -8,12 +8,14 @@ use RealmForge\Controllers\EmpirePagesController;
 use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\PlayerSettings;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
 use RealmForge\Core\RoundHooks;
@@ -26,6 +28,20 @@ use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Engine\Adapters\EmpireBoons;
+use RealmForge\Engine\Adapters\EmpirePurse;
+use RealmForge\Engine\Adapters\EmpireRanked;
+use RealmForge\Shared\Bank\BankFeature;
+use RealmForge\Shared\Bank\BankService;
+use RealmForge\Shared\Contracts\Boons;
+use RealmForge\Shared\Contracts\Purse;
+use RealmForge\Shared\Contracts\Ranked;
+use RealmForge\Shared\Feature;
+use RealmForge\Shared\Features;
+use RealmForge\Shared\Pools\PoolsFeature;
+use RealmForge\Shared\Pools\PoolsService;
+use RealmForge\Shared\Titles\TitlesFeature;
+use RealmForge\Shared\Titles\TitlesService;
 
 /**
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
@@ -46,6 +62,7 @@ final class Game implements FamilyGame, RoundHooks
     public readonly CalendarService $calendar;
     public readonly CombatService $combat;
     public readonly OpService $ops;
+    public readonly RaiderService $raiders;
     public readonly AllianceService $alliances;
     public readonly DiplomacyService $diplomacy;
     public readonly Messages $messages;
@@ -55,7 +72,32 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Hooks $hooks;
+    public readonly PlayerSettings $playerSettings;
+    public readonly TurnsWarning $turnsWarning;
+    public readonly Targets $targets;
+    public readonly Afford $afford;
+    public readonly Bonuses $bonuses;
+    /** Seconds after which a report about another empire is greyed out (reports.stale_minutes). */
+    public readonly int $reportsStale;
+
+    /** The round pools, or null when the ruleset has none (shared feature `pools`). */
+    public readonly ?PoolsService $pools;
+
+    /** The bank, or null when the ruleset has none (shared feature `bank`). */
+    public readonly ?BankService $bank;
+
+    /** The daily titles, or null when the ruleset has none (shared feature `daily_titles`). */
+    public readonly ?TitlesService $titles;
+
+    /** @var array<string,Feature> the shared features the ruleset switches on */
+    public readonly array $features;
     private int $hallOfFameSize;
+
+    /** rounds.rank_by is `points` and the ruleset has daily titles: a round ends ranked by title points. */
+    private bool $byPoints = false;
+
+    /** rounds.hide_points: title days and points stay hidden until the round ends. */
+    private bool $hidePoints = false;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -73,40 +115,148 @@ final class Game implements FamilyGame, RoundHooks
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->protection = new Protection($ruleset, $clock);
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
-        $this->military = new MilitaryService($ruleset, $this->empires);
-        $this->land = new LandService($db, $ruleset, $this->empires, $this->protection);
+        $this->land = new LandService($db, $ruleset, $this->empires, $this->protection, $clock);
         $random ??= new SystemRandom();
         $this->world = new WorldService($db);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,
             $random, $this->world);
+        $management = new Management($ruleset, $this->turns);
+        $this->empires->useManagement($management);
+        $this->military = new MilitaryService($ruleset, $this->empires, $db, $clock, $management);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
-            $this->news, $clock);
+            $this->news, $clock, $this->protection, $management);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
+        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection, $management);
+        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock, $this->protection,
+            $management);
         $this->calendar = new CalendarService($db, $ruleset, $this->empires, $this->orders, $this->combat, $this->ops,
-            $this->turns, $this->news, $clock);
-        $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock);
-        $this->trade = new TradeService($db, $ruleset, $this->store, $this->empires, $this->news, $clock);
+            $this->turns, $this->news, $clock, $this->military, $this->trade, $this->diplomacy, $management);
         $lang = new Lang($ruleset->key());
         $this->actions = new ActionService($db, $ruleset, $this->empires, $this->turns, $this->protection,
-            $this->news, $clock, $random, $this->world, $this->messages, $lang);
+            $this->news, $clock, $random, $this->world, $this->messages, $lang, $this->diplomacy);
+        $this->raiders = new RaiderService($db, $ruleset, $this->store, $this->empires, $this->combat, $this->ops, $this->turns,
+            $this->protection, $this->news, $clock, $random, $lang);
         $this->nightly = new NightlyService($db, $ruleset, $this->empires, $this->actions, $this->turns, $clock);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
+        $this->playerSettings = new PlayerSettings($db);
+        $this->turnsWarning = new TurnsWarning($db, $this->turns, $this->playerSettings, $this->messages, $lang,
+            $ruleset->key(), (int)($config['turns']['warn_percent'] ?? 90));
+        $this->reportsStale = max(1, (int)($config['reports']['stale_minutes'] ?? 360)) * 60;
+        $this->targets = new Targets($this, max(1, (int)($config['targets']['idle_hours'] ?? 72)) * 3600);
+        $this->afford = new Afford($this);
+        $this->bonuses = new Bonuses($this);
+        // shared features: the family's adapters, checked against what each switched-on feature needs
+        $purse = new EmpirePurse($this->empires, $ruleset, $db);
+        $ranked = new EmpireRanked($this->store, $ruleset);
+        $boons = new EmpireBoons($db);
+        $this->features = Features::start(EmpireFamily::KEY, $ruleset->feature(...), [Purse::class => $purse,
+            Ranked::class => $ranked, Boons::class => $boons]);
+        $this->pools = isset($this->features[PoolsFeature::KEY])
+            ? new PoolsService($db, (array)$ruleset->feature(PoolsFeature::KEY), $purse) : null;
+        $this->turns->pools = $this->pools;
+        $this->world->pools = $this->pools;
+        $this->bank = isset($this->features[BankFeature::KEY])
+            ? new BankService($db, (array)$ruleset->feature(BankFeature::KEY), $purse, $clock, $this->pools) : null;
+        $this->titles = isset($this->features[TitlesFeature::KEY])
+            ? new TitlesService($db, (array)$ruleset->feature(TitlesFeature::KEY), $ranked, $boons, $this->news, $clock) : null;
+        $this->byPoints = $this->titles !== null && ($config['rounds']['rank_by'] ?? 'score') === 'points';
+        $this->hidePoints = $this->titles !== null && (bool)($config['rounds']['hide_points'] ?? false);
     }
 
-    /** A new round: the land market's and the world market's opening stock. */
+    public function titles(int $roundId): array
+    {
+        $holders = $this->titles?->holders($roundId) ?? [];
+        return $this->hidePoints ? array_map(static fn(array $h): array => ['days' => null, 'points' => null] + $h, $holders) : $holders;
+    }
+
+    /**
+     * The empire's latest reports about other empires, newest first: the battles it fought as the attacker and the
+     * ops it cast on others, once resolved (a delayed op's report comes in later). Each has its `kind` (battle or
+     * op), `id`, the time it was made (`at`), its `age` in seconds, whether it is `stale` (older than
+     * reports.stale_minutes), the `target`'s name and the `report` as the War page shows it.
+     * @return list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array<string,mixed>}>
+     */
+    public function reports(Empire $e, int $limit = 10): array
+    {
+        $limit = max(1, min(100, $limit));
+        $rows = $this->db->fetchAll(
+            "(SELECT 'battle' AS kind, a.attack_id AS id, a.resolved_at AS at, t.name AS target, a.result
+              FROM attacks a JOIN empires t ON t.empire_id = a.defender_id
+              WHERE a.attacker_id = :e1 AND a.resolved_at IS NOT NULL AND a.result IS NOT NULL
+              ORDER BY a.resolved_at DESC LIMIT $limit)
+             UNION ALL
+             (SELECT 'op' AS kind, o.op_id AS id, o.resolved_at AS at, t.name AS target, o.result
+              FROM spy_ops o JOIN empires t ON t.empire_id = o.target_id
+              WHERE o.caster_id = :e2 AND o.target_id <> o.caster_id AND o.resolved_at IS NOT NULL AND o.result IS NOT NULL
+              ORDER BY o.resolved_at DESC LIMIT $limit)
+             ORDER BY at DESC, id DESC LIMIT $limit",
+            ['e1' => $e->id, 'e2' => $e->id]
+        );
+        $now = $this->clock->now();
+        return array_map(fn(array $r): array => ['kind' => (string)$r['kind'], 'id' => (int)$r['id'], 'at' => (int)$r['at'],
+            'age' => max(0, $now - (int)$r['at']), 'stale' => $now - (int)$r['at'] >= $this->reportsStale,
+            'target' => (string)$r['target'], 'report' => (array)json_decode((string)$r['result'], true)], $rows);
+    }
+
+    /** The War page's target list for the player's empire (GET /api/v1/targets). */
+    public function apiLists(): array
+    {
+        return ['targets' => function (int $userId, array $query): array {
+            $round = $this->rounds->current();
+            $e = $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+            if ($e === null) {
+                throw new GameError('no_empire');
+            }
+            $filters = isset($query['hide']) || isset($query['sort'])
+                ? Targets::filters($query['hide'] ?? '', $query['sort'] ?? 'rank') : $this->targets->saved($userId);
+            return ['filters' => $filters, 'targets' => $this->targets->list($e, $filters)];
+        }];
+    }
+
+    /** The header note about the player's stored turns in the running round, if they are near or at the cap. */
+    public function notes(int $userId): array
+    {
+        $round = $this->rounds->current();
+        $empire = $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+        $note = $empire === null ? null : $this->turnsWarning->note($empire->turns);
+        return $note === null ? [] : [$note];
+    }
+
+    /** Whether the round's title days and points are hidden until it ends (rounds.hide_points). */
+    public function pointsHidden(): bool
+    {
+        return $this->hidePoints;
+    }
+
+    /** Whether a round ends ranked by title points (rounds.rank_by: points). */
+    public function rankedByPoints(): bool
+    {
+        return $this->byPoints;
+    }
+
+    /** The bank, or a refusal when the ruleset has none. @throws GameError no_bank */
+    public function bankOrFail(): BankService
+    {
+        return $this->bank ?? throw new GameError('no_bank');
+    }
+
+    /** A new round: the land market's and the world market's opening stock, and the raider camps. */
     public function roundStarted(Database $db, int $roundId, int $now): void
     {
         $this->land->roundStarted($db, $roundId, $now);
         $this->market->roundStarted($db, $roundId, $now);
+        if ($this->raiders->enabled()) {
+            $this->raiders->roundStarted($roundId, $now);
+        }
     }
 
     /**
@@ -138,26 +288,77 @@ final class Game implements FamilyGame, RoundHooks
         return $this->news;
     }
 
-    public function rankings(int $roundId, int $limit): array
+    /**
+     * The round's leaders. $sort `points` orders them by title points (when they are not hidden), and an empty one
+     * by what the round is ranked by: points with rounds.rank_by `points`, otherwise score.
+     */
+    public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
-        return $this->store->rankings($roundId, $limit);
+        if ($sort === '') {
+            $sort = $this->byPoints && !$this->hidePoints ? 'points' : 'score';
+        }
+        if ($this->titles === null) {
+            return $this->store->rankings($roundId, $limit, $sort);
+        }
+        if ($sort === 'points' && !$this->hidePoints) {
+            $rows = self::byPoints($this->store->rankings($roundId, 1000), $this->titles->points($roundId));
+            $rows = array_slice($rows, 0, max(1, min(1000, $limit)));
+            foreach ($rows as $i => $r) {
+                $rows[$i]['rank'] = $i + 1;
+            }
+        } else {
+            $rows = $this->store->rankings($roundId, $limit, $sort === 'points' ? 'score' : $sort);
+        }
+        $held = [];
+        foreach ($this->titles->holders($roundId) as $h) {
+            if ($h['id'] !== null) {
+                $held[$h['id']][] = $h['title'];
+            }
+        }
+        if ($this->hidePoints) {
+            return array_map(static fn(array $r): array => $r + ['titles' => $held[$r['empire_id']] ?? []], $rows);
+        }
+        $points = $this->titles->points($roundId);
+        return array_map(static fn(array $r): array => $r + ['titles' => $held[$r['empire_id']] ?? [],
+            'title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0], $rows);
     }
 
-    /** Every empire's final place, with its player, land, population, race and alliance tag. */
+    /**
+     * Rows that carry empire_id (by score already), ordered by title points, keeping their order among equals.
+     * @template T of array{empire_id:int}
+     * @param list<T> $rows @param array<string,int> $points owner key => points
+     * @return list<T>
+     */
+    private static function byPoints(array $rows, array $points): array
+    {
+        $of = static fn(array $r): int => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0;
+        usort($rows, static fn(array $a, array $b): int => $of($b) <=> $of($a));
+        return $rows;
+    }
+
+    /**
+     * Every empire's final place, with its player, land, population, net worth, race and alliance tag, and its title
+     * points when the ruleset has daily titles; ranked by title points with rounds.rank_by `points`.
+     */
     public function finalStandings(Database $db, int $roundId): array
     {
         $rows = $db->fetchAll(
-            'SELECT e.empire_id, e.name, e.score, e.population, e.race, u.username, a.tag,
+            'SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, u.username, a.tag,
                     (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
              FROM empires e JOIN users u ON u.user_id = e.user_id
              LEFT JOIN alliance_members m ON m.empire_id = e.empire_id LEFT JOIN alliances a ON a.alliance_id = m.alliance_id
              WHERE e.round_id = :r ORDER BY e.score DESC, e.empire_id',
             ['r' => $roundId]
         );
+        $points = $this->titles?->points($roundId);
+        if ($points !== null && $this->byPoints) {
+            $rows = self::byPoints(array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id']] + $r, $rows), $points);
+        }
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
-            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'race' => $r['race'],
-                'alliance' => $r['tag']]], $rows);
+            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race'],
+                'alliance' => $r['tag']] + ($points === null ? [] : ['title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0])],
+            $rows);
     }
 
     /**
@@ -169,8 +370,17 @@ final class Game implements FamilyGame, RoundHooks
         $out = [];
         $standings = $this->finalStandings($db, $roundId);
         foreach (array_slice($standings, 0, $this->hallOfFameSize) as $s) {
-            $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'], 'value' => $s['score'],
-                'details' => $s['details']];
+            $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'],
+                'value' => $this->byPoints ? (int)($s['details']['title_points'] ?? 0) : $s['score'],
+                'details' => $s['details'] + ($this->byPoints ? ['ranked_by' => 'points'] : [])];
+        }
+        // each title: the empires that held it longest
+        $players = array_column($standings, 'player', 'subject_id');
+        foreach (array_keys($this->titles?->titles() ?? []) as $title) {
+            foreach ($this->titles?->tally($roundId, (string)$title, $this->hallOfFameSize) ?? [] as $t) {
+                $out[] = ['category' => "title.$title", 'name' => $t['name'], 'player' => $players[$t['id']] ?? null,
+                    'value' => $t['days'], 'details' => ['points' => $t['points']]];
+            }
         }
         foreach ($this->alliances->rankings($roundId, $this->hallOfFameSize) as $a) {
             $out[] = ['category' => 'alliance', 'name' => $a['name'], 'player' => null, 'value' => $a['score'],
@@ -194,16 +404,18 @@ final class Game implements FamilyGame, RoundHooks
         return $out;
     }
 
-    /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances and markets. */
+    /** Every empire of the round goes, with all it owned (the tables cascade), and so do its alliances, markets and pools. */
     public function roundPurge(Database $db, int $roundId): void
     {
-        foreach (['empires', 'alliances', 'land_market', 'world_market'] as $table) {
+        foreach (['raider_camps', 'empires', 'alliances', 'land_market', 'world_market', 'round_pools', 'round_shared_tax', 'bank_holdings', 'bank_interest_runs',
+            'title_holders', 'title_tally', 'title_runs'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }
 
     /**
-     * The daily run for the active round: each empire's +turns bonus, then the ruleset's daily() with the round's
+     * The daily run for the active round: each empire's +turns bonus, workers' skill rising by each job's skill.rise,
+     * upkeep debt interest, the shared tax, raider camps striking, then the ruleset's daily() with the round's
      * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
      * meters, timed effects, a change) and its news posted there.
      * @return int news posted
@@ -216,10 +428,24 @@ final class Game implements FamilyGame, RoundHooks
             return 0;
         }
         $roundId = (int)$round['round_id'];
+        foreach ($this->ruleset->jobs() as $job => $def) {
+            $skill = $def['skill'] ?? null;
+            if ($skill !== null && ($skill['rise'] ?? 0) > 0) {
+                $this->store->raiseSkill($roundId, (string)$job, (float)$skill['rise'], (float)$skill['max'], (float)$skill['start']);
+            }
+        }
+        $interest = $this->ruleset->debtRules()['interest'] ?? 0.0;
+        if ($interest > 0) {
+            $this->store->addInterest($roundId, $interest);
+        }
+        $this->sharedTaxDay($roundId);
+        if ($this->raiders->enabled()) {
+            $this->raiders->strike($roundId);
+        }
         $this->world->forget();
         $empires = [];
         foreach ($this->store->inRound($roundId) as $e) {
-            $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'name' => $e->name];
+            $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'networth' => $e->networth, 'name' => $e->name];
         }
         $posted = 0;
         foreach ($this->ruleset->daily($this->world->of($roundId), $empires, $this->turns->random) as $item) {
@@ -235,6 +461,47 @@ final class Game implements FamilyGame, RoundHooks
             $posted++;
         }
         return $posted;
+    }
+
+    /**
+     * The shared tax's day: the pool's `payout` share goes back to the round's empires by sharedTaxShare(), then the
+     * rate drifts at random by up to `drift`, kept within `min` and `max`.
+     */
+    private function sharedTaxDay(int $roundId): void
+    {
+        $tax = $this->ruleset->sharedTax();
+        if ($tax === null || $this->pools === null) {
+            return;
+        }
+        $weights = [];
+        foreach ($this->store->inRound($roundId) as $e) {
+            $weights[$e->id] = max(0.0, $this->ruleset->sharedTaxShare($e->state));
+        }
+        $total = (int)floor($this->pools->amount($roundId, $tax['pool']) * $tax['payout'] + 1e-9);
+        $sum = array_sum($weights);
+        $resource = $this->pools->resource($tax['pool']);
+        foreach ($sum > 0 && $total > 0 ? $weights : [] as $id => $w) {
+            $share = (int)floor($total * $w / $sum + 1e-9);
+            if ($share < 1) {
+                continue;
+            }
+            $this->empires->change($id, function (Empire $e) use ($tax, $share, $resource): void {
+                $before = $e->state->resource($resource);
+                $this->turns->settlePools($e, [$tax['pool'] => -$share]);
+                $this->news->post($e->roundId, $e->id, 'shared_tax_payout',
+                    ['amount' => $e->state->resource($resource) - $before, 'resource' => $resource], false, $e->name);
+            });
+        }
+        $this->db->transaction(function (Database $db) use ($roundId, $tax): void {
+            $rate = $db->fetchValue('SELECT rate FROM round_shared_tax WHERE round_id = :r FOR UPDATE', ['r' => $roundId]);
+            $rate = $rate === null ? $tax['rate'] : (float)$rate;
+            if ($tax['drift'] > 0) {
+                $rate += $this->turns->random->between(-$tax['drift'], $tax['drift']);
+            }
+            $rate = round(max($tax['min'], min($tax['max'], $rate)), 6);
+            $db->execute('INSERT INTO round_shared_tax (round_id, rate) VALUES (:r, :rate)
+                ON DUPLICATE KEY UPDATE rate = :rate2', ['r' => $roundId, 'rate' => $rate, 'rate2' => $rate]);
+        });
     }
 
     /**
@@ -271,6 +538,7 @@ final class Game implements FamilyGame, RoundHooks
             $s = ($item['change'])($s);
         }
         $e->state = $s;
+        $this->turns->settlePools($e, $item['pools'] ?? []);
         $this->news->post($e->roundId, $e->id, $item['event'], $item['params'], (bool)($item['public'] ?? false), $e->name);
         if ($item['mail'] ?? false) {
             $this->messages->notify($e->userId, (new Lang($this->ruleset->key()))->t('news.' . $item['event'], $item['params']));
@@ -317,6 +585,7 @@ final class Game implements FamilyGame, RoundHooks
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
+     * - raiders (rulesets with raider camps that refill): each camp's refill when it is due; checked every hour.
      * - daily (every ruleset): the ruleset's daily() run, such as a daily prize; once a day.
      * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
@@ -326,7 +595,8 @@ final class Game implements FamilyGame, RoundHooks
     {
         if ($this->turns->accrues()) {
             $scheduler->register('turns', fn(int $cycles): string =>
-                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s)', $this->turns->accrualMinutes());
+                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s), reminded '
+                . $this->turnsWarning->remind() . ' player(s)', $this->turns->accrualMinutes());
         }
         if ($this->ruleset->turnModel() === TurnModel::ContinuousWithActions) {
             $scheduler->register('economy', fn(): string => 'ticked ' . $this->turns->economy() . ' empire(s)', 1, true);
@@ -347,7 +617,26 @@ final class Game implements FamilyGame, RoundHooks
             $scheduler->register('land_market', fn(int $cycles): string =>
                 'refilled the land market in ' . $this->land->refill($cycles, $this->clock->now()) . ' round(s)', 60);
         }
+        if (array_filter($this->raiders->defs(), static fn(array $c): bool => $c['refill'] !== null) !== []) {
+            $scheduler->register('raiders', function (): string {
+                $round = $this->rounds->current();
+                return 'refilled ' . ($round === null ? 0 : $this->raiders->refill((int)$round['round_id'])) . ' raider camp(s)';
+            }, 60, true);
+        }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
+        if ($this->bank !== null && $this->bank->interest() !== []) {
+            $scheduler->register('bank_interest', function (): string {
+                $round = $this->rounds->current();
+                return 'paid interest ' . ($round === null ? 0 : $this->bankOrFail()->payInterest((int)$round['round_id'])) . ' time(s)';
+            }, 60, true);
+        }
+        $titles = $this->titles;
+        if ($titles !== null) {
+            $scheduler->register('daily_titles', function () use ($titles): string {
+                $round = $this->rounds->current();
+                return 'moved ' . ($round === null ? 0 : $titles->run((int)$round['round_id'])) . ' title(s)';
+            }, 60, true);
+        }
         if (array_filter($this->ruleset->rulesetActions(), static fn(array $a): bool => is_int($a['queue'])) !== []) {
             $scheduler->register('actions', fn(): string => 'performed ' . $this->actions->resolve() . ' queued action(s)', 1, true);
         }
@@ -380,6 +669,7 @@ final class Game implements FamilyGame, RoundHooks
         $router->get('/empire/plans', [$pages, 'plans']);
         $router->get('/empire/diplomacy', [$pages, 'diplomacy']);
         $router->get('/empire/market', [$pages, 'market']);
+        $router->get('/empire/bank', [$pages, 'bank']);
         $router->get('/messages', [$pages, 'messages']);
         $router->get('/messages/{id}', [$pages, 'message']);
         $router->post('/empire/act/{action}', [$pages, 'act']);

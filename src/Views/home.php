@@ -1,6 +1,6 @@
 <?php
 /**
- * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top
+ * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var array $titles
  * @var ?array $player @var \RealmForge\Core\Lang $lang
  */
 ?>
@@ -20,6 +20,8 @@
         <?php endif; ?>
     <?php endif; ?>
 </section>
+
+<?php include __DIR__ . '/partials/titles.php'; ?>
 
 <?php if ($top !== []): ?>
 <section class="card">

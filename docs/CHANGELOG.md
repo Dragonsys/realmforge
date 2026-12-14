@@ -3,6 +3,238 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-14
+
+Economy, diplomacy and management, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): net worth and ranking
+columns; workers and the building queue; upkeep debt, round pools, a shared tax and a bank; raider camps; uneven
+treaties and tribute; trade carried by units, protection rules and turn costs for managing an empire; daily titles
+and points; and player pages that warn before turns overflow, show how old reports are, filter targets, never run a
+form twice, and show what an empire can afford and the bonuses in force. Round pools, the bank and daily titles are
+the first shared features, written once for every family.
+
+### Added
+
+- [ENGINE_PLAN.md](ENGINE_PLAN.md) designs 0.3.0 in eight parts
+  ([#87](https://github.com/Dragonsys/realmforge/issues/87)): net worth and ranking columns; workers and the building
+  queue; upkeep debt, round pools, shared tax and bank pieces; raiders; uneven treaties; trade, protection and
+  management costs; daily titles; and player-page improvements. It also places the engine's other new issues in 0.4.0
+  or later.
+- [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#shared-features) designs shared features
+  ([#93](https://github.com/Dragonsys/realmforge/issues/93)): a layer between the core and the families, written once
+  against family-neutral contracts and allowed per family in `config/features.php`. Round pools, the bank pieces and
+  daily titles in 0.3.0 are built this way; SAGA_PLAN and TRADERS_PLAN say how those families join in.
+- Net worth and ranking columns, 0.3.0 part 1 ([#89](https://github.com/Dragonsys/realmforge/issues/89)):
+  - A ruleset hook `networth()`, worked out with the score whenever an empire is saved. `ConfigRuleset` reads it from
+    an optional `networth` section of weights per acre, land type, person, resource, unit, building and worker.
+  - A ruleset hook `rankingColumns()`, read by `ConfigRuleset` from an optional `ranking_columns` section, labelled by
+    lang `ranking.<key>` and saved with the empire.
+  - The rankings show net worth (once above 0) and the columns, and sort by any of them, score, land or population
+    (`/rankings?sort=`, and `?sort=` on `GET /api/v1/rankings`). The empire page and `GET /api/v1/me` show them too.
+  - `World` has `totalNetworth` and `averageNetworth()`; ruleset `daily()` gets each empire's `networth`.
+  - An op effect `reveal` with `reveals: networth` tells a rival's score and net worth; an empire report includes
+    net worth.
+  - Past rounds' final standings keep each empire's net worth.
+  - Migration `empire/0011_networth.sql`: columns `empires.networth` and `empires.ranking_columns`.
+- Workers and the building queue, 0.3.0 part 2 ([#91](https://github.com/Dragonsys/realmforge/issues/91)):
+  - Hiring and firing: `EmpireService::hire()` and `fire()`, a Workers section on the empire page, and the API
+    actions `hire` and `fire`. A hire takes only people not working yet, and workers are cut in proportion when the
+    population falls. `jobs.<key>.start` gives a new empire its workers.
+  - Skill: `jobs.<key>.skill` (`start`, `max`, `first_start`, `rise`), one average per job and empire, rising each
+    daily run; a job's output is times skill / max. A ruleset hook `onHire()` sets a new hire's skill.
+  - The building queue: `buildings.<key>.build_turns` and `construction.slots`. Buildings under way move on with each
+    tick, show on the empire page and in `GET /api/v1/me` (`construction`), and can be cancelled for their cost back
+    (API `cancel_build`).
+  - Building acres: `buildings.<key>.acres` and `land` take free land; buildings go when the land under them is lost,
+    and attacks that take land take only free acres.
+  - Demolishing: `EmpireService::demolish()`, a button on the empire page and the API action `demolish`, paying back
+    `buildings.<key>.refund` or `construction.refund` of the cost.
+  - A ruleset hook `construction()`; an engine class `Limits` for free land and fitting workers and buildings.
+  - Migration `empire/0012_workers_queue.sql`: `empire_workers.skill` and `empires.construction`.
+- The shared-feature frame and round pools, 0.3.0 part 3 batch 1 ([#96](https://github.com/Dragonsys/realmforge/issues/96)):
+  - `src/Shared`: the `Feature` interface, the contracts `Owner`, `Purse` and `Wallet`, and `Features`, which reads
+    `config/features.php` (feature => class and allowed families), refuses a ruleset section for a feature its family
+    may not use, and refuses to start a family without the adapters a switched-on feature needs.
+  - The empire family's adapter `Engine\Adapters\EmpirePurse`, and a ruleset hook `feature()` for a feature's section.
+  - The Migrator applies `database/migrations/shared/` after `core/`, for every family.
+  - Round pools, the first shared feature: a `pools` section of named stores per round (`resource`, `start`,
+    `collects` shares of `upkeep` and `actions`), `PoolsService`, and `TickReport::pool()` and `ActionResult::pool()`
+    to pay in or out in the same transaction. `daily_prize.pool` pays the prize's resource out of a pool. Pools show
+    on the empire page, in `GET /api/v1/me` (`pools`) and in `World`, and go with the round.
+  - Migration `shared/0001_pools.sql`: table `round_pools`.
+- Upkeep debt and the shared tax, 0.3.0 part 3 batch 2 ([#96](https://github.com/Dragonsys/realmforge/issues/96)):
+  - An optional `upkeep` section: `due_share` of each turn's upkeep must be paid and the rest becomes debt per resource,
+    with daily `interest`. A Debt section on the empire page, `EmpireService::payDebt()` and `setAutoPay()`, the API
+    actions `pay_debt` and `auto_pay`, and `debt` and `auto_pay_debt` in `GET /api/v1/me`. Ruleset hook `debtRules()`.
+  - An optional `shared_tax` section on a round pool: a share of income (or of upkeep) paid in each turn, a rate that
+    drifts within bounds each day, and a daily payout weighted by the ruleset hook `sharedTaxShare()`. Ruleset hook
+    `sharedTax()`; `World::$sharedTaxRate`; `shared_tax_rate` in `GET /api/v1/me`.
+  - Migration `empire/0013_debt_shared_tax.sql`: table `empire_debt`, column `empires.debt_auto_pay` and table
+    `round_shared_tax`.
+- The bank, 0.3.0 part 3 batch 3 ([#96](https://github.com/Dragonsys/realmforge/issues/96)), a shared feature:
+  - An optional `bank` section with `accounts` (`deposit` and `withdraw` between two resources, at a rate, less a fee),
+    `interest` (paid every so many hours by the bank's own timed task `bank_interest`, with a cap) and `holdings`
+    (`invest` for a term at a rate that may float with a pool, and `cash_in`).
+  - `BankService` works through `Purse`, which now also lists a round's owners holding a resource. A Bank page and tab
+    (`/empire/bank`, showing the view `shared/bank/panel`), the API actions `deposit`, `withdraw`, `invest` and `cash_in`, and
+    `bank` in `GET /api/v1/me`.
+  - A resource flag `safe: true` keeps it from attacks that take resources and from ops that steal.
+  - Migration `shared/0002_bank.sql`: tables `bank_holdings` and `bank_interest_runs`.
+  - `bank` joins the ruleset keys a ruleset may not take (`Rulesets::RESERVED`), since the bank's tables start with it.
+- Raider camps, 0.3.0 part 4 batch 1 ([#101](https://github.com/Dragonsys/realmforge/issues/101)):
+  - An optional `raiders` section of camps with units, loot and land, made with each round, and refilled every so many
+    hours up to a cap by the timed task `raiders`.
+  - Attack types with `target: raiders` raid a camp (API action `raid`): fought at once with the camp as the defender,
+    taking a share of its loot and land, and counting towards `max_attacks`. Ops with `target: raiders` scout one (API
+    action `scout`). `RaiderService`; ruleset hook `raiders()`; `CombatService::checkCaps()`; `OpService::scoutCamp()`.
+  - A Raider camps section on the War page with each camp's last known strength and the raid and scout forms;
+    `raiders` in `GET /api/v1/me`.
+  - Migration `empire/0014_raiders.sql`: tables `raider_camps`, `raider_battles` and `raider_intel`. `raider` joins the
+    reserved ruleset keys.
+- Raider camps strike, 0.3.0 part 4 batch 2 ([#101](https://github.com/Dragonsys/realmforge/issues/101)): a camp's
+  optional `strike` lets it attack an empire in the daily run, at random or back at its last raider (`grudge`), taking
+  a share of its resources and land, keeping some (`keep`) and growing (`grow`). News `camp_strike` for the round, and
+  `camp_struck` or `camp_held` for the empire, which are also notices.
+- Uneven treaties, 0.3.0 part 5 batch 1 ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A treaty type's `proposer` and `acceptor` give each side its own `modifiers`, `defend` and `covert`; a partner
+    lends by its own side's terms.
+  - A side's `tribute` pays a share of its income each tick to the other side, collected at the partner's next turn or
+    action. The Diplomacy page shows each side and the tribute paid and received.
+  - `treaty_groups` and a type's `group`: one limit covers several types (error `treaty_group_limit`).
+  - The `treatyModifiers()` hook, and `TickContext::$partners` (type, role, land, score, net worth, hours held).
+  - Migration `empire/0015_treaty_tribute.sql`: tables `tribute_due` and `treaty_tribute`. `treaty` and `tribute` join
+    the reserved ruleset keys.
+- Treaty shares, precedence and lending by unit, 0.3.0 part 5 batch 2
+  ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A ruleset action's `kind`, and a treaty's (or side's) `shares`: a share of what the partner gains from an action of
+    that kind, delivered at the next turn or action (news `treaty_share`).
+  - `requires`: a type offered only while another is in force between the two, which it replaces when signed (error
+    `treaty_requires`).
+  - `blocks_defend`: a partner lends no help, in battle or against ops, against the other side of such a treaty.
+  - `defend` may be military unit => share, and a unit with `lends: false` is never lent.
+  - The Diplomacy page offers the upgrade on the row of a treaty that another type `requires`, and keeps that partner
+    in the offer form.
+- Custom treaties, trade between partners and one sworn enemy, 0.3.0 part 5 batch 3
+  ([#104](https://github.com/Dragonsys/realmforge/issues/104)):
+  - A treaty type's `custom` bounds: the proposer sets `defend`, `covert`, `tribute` and `binding_hours` within them
+    (error `bad_terms`); the Diplomacy page has a form for each such type and shows a treaty's terms. Migration
+    `empire/0016_treaty_terms.sql` adds `treaties.terms`.
+  - `trade.requires_treaty` (error `deal_needs_treaty`) and `trade.transport` (error `no_transport`).
+  - `diplomacy.max_wars` (error `war_limit`), and a ruleset action's `requires: war` (errors `needs_war`, `no_enemy`).
+- Units in trade, wider protection and the transfer hook, 0.3.0 part 6 batch 1
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - A unit with `trade: true` goes in trade deals and player listings, and the Market page offers it.
+  - `protection.blocks`: attack, ops, trade, aid and market (default attack and ops). Errors `protected_trade`,
+    `protected_aid`, `protected_market`, `partner_protected_trade` and `partner_protected_aid`.
+  - The `onTransfer($goods, $from, $to, $kind)` ruleset hook for trade deals and aid.
+- The land market window and the optional extras, 0.3.0 part 6 batch 2
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - `land.market.window_minutes`: the land allowance starts again with each window instead of each turn (error
+    `market_limit_window`).
+  - `trade.withdraw: false`: a listing can't be taken down (error `listing_fixed`).
+  - `military.market`: unit => how many the round may train a day (error `unit_supply`); the empire page shows what
+    is left. Migration `empire/0017_military_market.sql` adds the table `military_market`, and `military` joins the
+    reserved ruleset keys.
+- Management that costs turns or days, 0.3.0 part 6 batch 3
+  ([#110](https://github.com/Dragonsys/realmforge/issues/110)):
+  - `management`: the turns a build order, a training order, a trade step (offering or accepting a deal, listing or
+    buying a listing) and a treaty step (proposing or accepting) cost; 0 by default. Aid keeps `diplomacy.aid_turns`.
+  - In WorldCalendar a build, training, deal or treaty that costs turns is planned on the Plans page instead (error
+    `plan_it`): plan kinds `build:<building>` and `train:<unit>` with a count, `deal` with a target and goods, and
+    `treaty:<type>` with a target and terms, done at the end of their last slot. Steps that can't be planned
+    (accepting, listings) cost nothing there. The API's `plan` takes `count`, `gives`, `wants` and `terms`.
+  - Actions, attack types and ops may take `days`: the plan fills that many slots in a row, running on into the next
+    day, and is done in its last one; the slots before it tick with no action. Cancelling any slot of a plan removes
+    all of it, and a new plan replaces any plan in its way.
+  - Migration `empire/0018_plan_spans.sql` adds `empire_plans.main_day` and `main_slot`, and lengthens `action_key`.
+- Daily titles, 0.3.0 part 7 batch 1 ([#116](https://github.com/Dragonsys/realmforge/issues/116)), a shared feature:
+  - `daily_titles`: each title's `category` (score, land, population, net worth or a ranking column), `min`, `points`
+    a day and `modifiers` for the holder. Once a UTC day each goes to its category's leader, or to nobody; its
+    modifiers move with it, and the holder's days and points add up. News `title_won` and `title_vacant`.
+  - Contracts `Ranked` and `Boons` in `src/Shared/Contracts`, with the empire adapters `EmpireRanked` and
+    `EmpireBoons`; `FamilyGame::titles()`.
+  - The front page and the rankings show the titles of the day; ranking rows carry `titles` and `title_points`, and
+    `GET /api/v1/me` has `titles`. Migration `shared/0003_daily_titles.sql` adds `title_holders`, `title_tally` and
+    `title_runs`, and `title` joins the reserved ruleset keys.
+- The Hall of Fame and rounds ranked by points, 0.3.0 part 7 batch 2
+  ([#116](https://github.com/Dragonsys/realmforge/issues/116)):
+  - The Hall of Fame keeps each title's longest holders with their days held, and final standings keep every
+    empire's title points.
+  - `rounds.rank_by: points` (site settings) ranks a round by title points: its final standings, the Hall of Fame's
+    top empires and the rankings by default. Rankings sort by `points` too; an empty sort means the round's own.
+  - `rounds.hide_points` keeps title days and points hidden until the round ends; who holds each title still shows.
+- The turns warning, report ages and target filters, 0.3.0 part 8 batch 1
+  ([#119](https://github.com/Dragonsys/realmforge/issues/119); [#76](https://github.com/Dragonsys/realmforge/issues/76),
+  [#77](https://github.com/Dragonsys/realmforge/issues/77), [#86](https://github.com/Dragonsys/realmforge/issues/86)):
+  - From `turns.warn_percent` of the cap (90%), a note under every page's header and on the empire page says the
+    stored turns are nearly full and when they will be; at the cap it says new turns are being lost. A player may
+    switch on an inbox reminder (`turns_reminder`), sent once each time their turns pass the mark. The API state gives
+    `turns_cap` and `turns_reminder`. Only for turn models that bank turns.
+  - Reports about other empires show their age ("14 min ago"), and past `reports.stale_minutes` (6 hours) are greyed
+    out: the report after an action, the raider camps' last sightings, and a new list of the empire's latest battle
+    and op reports on the War page. The API state gives the `reports` with the time each was made.
+  - The War page lists the other empires with filters (hide empires in protection, out of attack range, allies and
+    treaty partners, and those idle for `targets.idle_hours`) and a sort (rank, score or land). The attack and op
+    choices follow them, each player's filters are kept (`target_filters`), and `GET /api/v1/targets` takes the same.
+  - Core: `player_settings` and `Core\PlayerSettings`; `FamilyGame::notes()` and `FamilyGame::apiLists()`;
+    `Lang::span()` and `Lang::ago()`. Migrations core/0008 and empire/0019.
+- One-time tokens, 0.3.0 part 8 batch 2 ([#119](https://github.com/Dragonsys/realmforge/issues/119);
+  [#78](https://github.com/Dragonsys/realmforge/issues/78)):
+  - Every form carries a one-time token with its anti-forgery field, and a form sent twice (a double click, a reload
+    of a POST) runs once: the repeat goes to the page the first one led to, with its message, report and outcome, and
+    says it was already done. One check before every POST handler covers the game's, the rulesets' and the modules'
+    forms and the admin panel (`Core\OnceForms`).
+  - API actions take an `Idempotency-Key` header: a repeat with the same key gets the first answer again
+    (`Idempotent-Replayed: true`), 409 `in_progress` while the first runs, and `key_reused` for another action. Keys are
+    kept for a day per API token (`Core\ApiIdempotency`, migration core/0009).
+- What you can afford and bonuses in force, 0.3.0 part 8 batch 3 ([#119](https://github.com/Dragonsys/realmforge/issues/119);
+  [#79](https://github.com/Dragonsys/realmforge/issues/79), [#80](https://github.com/Dragonsys/realmforge/issues/80)):
+  - The empire and market pages show prices with every modifier applied, an "up to" button beside each amount that
+    fills in the most the empire can buy now (its resources and the action's own limits), and what it lacks for one
+    when it can't ("120 Gold short"). The API state gives the same figures (`afford`; `Engine\Afford`).
+  - A "Bonuses in force" panel on the empire page: the total of each modifier and where each part comes from (race,
+    buildings, chosen settings, treaties and timed effects with the time left); effects other empires put on the
+    empire are listed apart. The API state gives the same (`modifiers`; `Engine\Bonuses`,
+    `RulesetInterface::modifierSources()`, `EmpireStore::effectSources()`). A ruleset class that adds modifiers of its own
+    lists each rule as kind `rule`, named by lang `rule.<key>` ([#123](https://github.com/Dragonsys/realmforge/issues/123)).
+  - The site's first script (`public/assets/js/site.js`) fills in a field from a button.
+
+### Changed
+
+- The Traders plan credits `starlane` to Trade Wars 2002, by way of BlackNova Traders Enhanced Edition (bnt-enhanced).
+- The Saga and Traders plans name each ruleset after its own game: `wyrmhaven`, `cafeteria`, `deckrunner`,
+  `halvenreach`, `clanhold` and `durunghin` (Saga), and `starlane` (Traders), as the base packages in rf-modules are.
+- The demo ruleset is version 1.6.0 and needs engine `^0.3`: it has net worth, ranking columns for muster and gold,
+  and an appraisal op ([#89](https://github.com/Dragonsys/realmforge/issues/89)); skilled miners to hire, houses and
+  farms that take land, temples and muster halls that take turns, and pulling buildings down
+  ([#91](https://github.com/Dragonsys/realmforge/issues/91)); and a temple fund that pays the daily prize,
+  upkeep debt, a shared tax and a bank ([#96](https://github.com/Dragonsys/realmforge/issues/96)); and a raider camp
+  to track and raid, which strikes back ([#101](https://github.com/Dragonsys/realmforge/issues/101)); and fealty, a
+  treaty that trades tribute for a shield, sharing a limit with pacts, and a league that grows out of peace, shares
+  the forage and keeps archers at home, a charter on the proposer's terms, trade carried by soldiers between treaty
+  partners, at most two wars and pillage against an enemy ([#104](https://github.com/Dragonsys/realmforge/issues/104));
+  and spies for sale, protection that also stops aid, a daily supply of mages, and building and treaties that take a
+  turn ([#110](https://github.com/Dragonsys/realmforge/issues/110)); and three daily titles
+  ([#116](https://github.com/Dragonsys/realmforge/issues/116)). Version 1.5.1 ran on engines `^0.2 || ^0.3`.
+- `RulesetInterface` gains, all implemented by `ConfigRuleset` so a class that extends it needs no other change:
+  `networth()` and `rankingColumns()` (part 1); `construction()` and `onHire()` (part 2); `feature()`, `debtRules()`,
+  `sharedTax()` and `sharedTaxShare()` (part 3); `raiders()` (part 4); `treatyGroups()`, `treatyModifiers()` and
+  `onTransfer()` (part 5); `protection()` and `management()` (part 6); and `modifierSources()` (part 8).
+- `FamilyGame` gains `titles()`, `notes()` and `apiLists()`, and `rankings()` takes an optional sort.
+- `Csrf::field()` prints a one-time token next to the anti-forgery one, so a form sent twice runs once.
+- `EmpireState` gains `skills`, `queue`, `debt` and `autoPayDebt`; `EmpireStore::effects()` folds the new
+  `effectSources()`.
+
+### Upgrading from 0.2.0
+
+Copy the files over and apply the new migrations in Admin: `core/0008` and `core/0009` (player settings and API
+idempotency keys), `empire/0011` to `empire/0019` (net worth, workers and the queue, debt and the shared tax,
+raiders, treaty tribute and terms, the military market, plan spans, the turns warning) and `shared/0001` to
+`shared/0003` (round pools, the bank, daily titles). The shared features are allowed for the empire family in
+`config/features.php` and switched on by a ruleset's own sections. A ruleset class that extends `ConfigRuleset` needs
+no change; one that adds modifiers in its own `modifier()` or `bonus()` should list them in `modifierSources()` as
+`rule` sources, so the bonuses panel shows them. Rulesets for 0.2 that need none of the new features can name both
+engines (`"engine": "^0.2 || ^0.3"`).
+
 ## [0.2.0] - 2026-12-12
 
 The hooks every empire ruleset needs, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): randomness,

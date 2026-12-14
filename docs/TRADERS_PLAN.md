@@ -1,7 +1,7 @@
 # RealmForge Traders: Design and Build Plan
 
 Status: planned. Written 2026-12-10. Traders is RealmForge's third engine family: browser **space trading and combat**
-games in the style of BlackNova Traders and TradeWars, built on the same core as the Empire and Saga families
+games in the style of Trade Wars 2002 and BlackNova Traders, built on the same core as the Empire and Saga families
 ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
 it replaces my bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly mine, under
 CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
@@ -26,11 +26,11 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 
 | Ruleset | Remake of | Working name | Notes |
 |---------|-----------|--------------|-------|
-| `traders` | BlackNova Traders as extended in bnt-enhanced | Starlane Traders | The main game, with every mode and modifier below |
+| `starlane` | Trade Wars 2002, by way of BlackNova Traders Enhanced Edition (bnt-enhanced) | Starlane Traders | The main game, with every mode and modifier below |
 | `frontier` | Planets: The Exploration of Space (Seth Robinson) | Frontier | Exploration rounds: star systems, an exploration modifier, encounters, daily turns |
 
 `frontier` follows my Exploration Rounds design (bnt-enhanced `docs/EXPLORATION_ROUNDS_DESIGN.md`, my
-own design, so it may be reused as a design). It can also be a game mode of `traders` rather than its own ruleset;
+own design, so it may be reused as a design). It can also be a game mode of `starlane` rather than its own ruleset;
 decide when building it.
 
 ## Feature parity with bnt-enhanced
@@ -76,6 +76,8 @@ spec and its status.
 
 ```
 src/Core/              shared (after REALMFORGE_PLAN phase 4b), including modules
+src/Shared/            shared features allowed per family (REALMFORGE_PLAN, "Shared features"): the bank, round
+                       pools, daily titles; Traders writes adapters (a ship or player as Owner, credits as Purse)
 src/Traders/           the Traders engine
   UniverseService      sectors, links, layouts (generators), regions, protected space
   ShipService          classes, upgrades, devices, cargo, fuel
@@ -125,5 +127,5 @@ Traders can start once REALMFORGE_PLAN phase 4b is done; it runs alongside the E
 ## Open questions
 
 - Working names: Starlane Traders and Frontier?
-- `frontier`: its own ruleset or a `traders` game mode?
+- `frontier`: its own ruleset or a `starlane` game mode?
 - Keep bnt-enhanced's invented names (its news writer, its contraband), or rename everything?

@@ -74,7 +74,7 @@ final class OpService
      * Cast an op now. Returns what happened: success, exposed, lost (agents), and the effect's result (report,
      * treaties, stolen, destroyed, until, granted, dispelled, meters, unrest), or queued and due_at for a delayed op.
      * @return array<string,mixed>
-     * @throws GameError plan_orders, unknown, no_target, self_target, you_protected, protected_target, no_agent,
+     * @throws GameError plan_orders, unknown, raiders_op, no_target, self_target, you_protected, protected_target, no_agent,
      *     not_learned, tier_locked, cannot_cast, op_limit, op_target_limit, ops_limit, not_enough, no_turns
      */
     public function cast(int $casterId, string $op, ?int $targetId = null): array
@@ -83,6 +83,9 @@ final class OpService
             throw new GameError('plan_orders');
         }
         $def = $this->def($op);
+        if ($def['target'] === 'raiders') {
+            throw new GameError('raiders_op', ['op' => $op]);
+        }
         $result = [];
         if ($def['target'] === 'self') {
             $this->empires->change($casterId, function (Empire $c) use ($op, &$result): void {
@@ -108,6 +111,39 @@ final class OpService
             }
             $result = $this->run($c, $t, $op, $this->record($c, $t->id, $op, $this->clock->now()));
         });
+        return $result;
+    }
+
+    /**
+     * Inside the caster's change: scout a raider camp with an op that targets raiders (RaiderService). Camps have no
+     * agents, so it always works; the op's agent, caps, cost and turns apply as for any op, and so does protection
+     * (unless the op has `in_protection`).
+     * @param string $camp the camp's name, for the news
+     * @param callable(): array<string,mixed> $report what the scouts see
+     * @return array{op:string, success:bool, exposed:bool, lost:int, camp:array<string,mixed>}
+     * @throws GameError plan_orders, unknown, not_raiders, you_protected, and as prepare() and TurnService::pay() do
+     */
+    public function scoutCamp(Empire $c, string $op, string $camp, callable $report): array
+    {
+        if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
+            throw new GameError('plan_orders');
+        }
+        $def = $this->def($op);
+        if (($def['target'] ?? null) !== 'raiders') {
+            throw new GameError('not_raiders', ['op' => $op]);
+        }
+        if ($this->protection->shields($c, 'ops') && !($def['in_protection'] ?? false)) {
+            throw new GameError('you_protected');
+        }
+        $this->prepare($c, $op, null);
+        $this->turns->pay($c, (int)($def['turns'] ?? 1));
+        $id = $this->record($c, null, $op, $this->clock->now());
+        $result = ['op' => $op, 'success' => true, 'exposed' => false, 'lost' => 0, 'camp' => $report()];
+        $this->db->execute(
+            'UPDATE spy_ops SET resolved_at = :now, success = 1, exposed = 0, result = :result WHERE op_id = :id',
+            ['now' => $this->clock->now(), 'result' => (string)json_encode($result, JSON_THROW_ON_ERROR), 'id' => $id]
+        );
+        $this->news->post($c->roundId, $c->id, 'op_result', ['op' => $op, 'target' => $camp, 'success' => 1, 'lost' => 0], false, $c->name);
         return $result;
     }
 
@@ -166,6 +202,9 @@ final class OpService
         $def = $this->def($op);
         $c = $this->store->load($casterId) ?? throw new GameError('no_empire');
         $t = $this->store->load($targetId) ?? throw new GameError('no_target');
+        if ($def['target'] === 'raiders') {
+            throw new GameError('raiders_op', ['op' => $op]);
+        }
         if ($def['target'] === 'self') {
             return ['op' => $op, 'target' => $c->name, 'band' => self::BANDS - 1];
         }
@@ -209,7 +248,7 @@ final class OpService
     public function inProtection(): ?string
     {
         foreach ($this->ruleset->ops() as $k => $def) {
-            if (($def['in_protection'] ?? false) && $def['target'] !== 'self') {
+            if (($def['in_protection'] ?? false) && $def['target'] === 'enemy') {
                 return (string)$k;
             }
         }
@@ -297,13 +336,14 @@ final class OpService
 
     /**
      * Agents (or mages, for magic) that the target's partners lend against hostile ops through treaties with covert:
-     * each one's share of them, rounded down. Read without locks; the partners don't change.
+     * each one's share of them, rounded down; none from a partner whose treaty with the caster has `blocks_defend`.
+     * Read without locks; the partners don't change.
      */
     private function lentAgents(Empire $t, string $op, int $casterId): int
     {
         $total = 0;
-        foreach ($this->diplomacy?->helpers($t->id, 'covert') ?? [] as $id => $share) {
-            $ally = $id === $casterId ? null : $this->store->load($id);
+        foreach ($this->diplomacy?->helpers($t->id, 'covert', $casterId) ?? [] as $id => $share) {
+            $ally = is_array($share) ? null : $this->store->load($id);
             if ($ally !== null) {
                 $total += $this->defenders($ally->state, $op, $share);
             }
@@ -324,10 +364,10 @@ final class OpService
         if ($c->roundId !== $t->roundId) {
             throw new GameError('no_target');
         }
-        if ($this->protection->active($c) && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
+        if ($this->protection->shields($c, 'ops') && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
             throw new GameError('you_protected');
         }
-        if ($this->protection->active($t)) {
+        if ($this->protection->shields($t, 'ops')) {
             throw new GameError('protected_target', ['name' => $t->name]);
         }
         $this->diplomacy?->checkHostile($c, $t, false);
@@ -549,8 +589,11 @@ final class OpService
                     return ['treaties' => array_values(array_map(static fn(array $x): array =>
                         ['type' => $x['type'], 'with' => $x['other']], $active)), 'of' => $t->name];
                 }
+                if (($def['reveals'] ?? 'empire') === 'networth') {
+                    return ['worth' => ['name' => $t->name, 'score' => $t->score, 'networth' => $t->networth]];
+                }
                 $s = $t->state;
-                return ['report' => ['name' => $t->name, 'score' => $t->score, 'population' => $s->population,
+                return ['report' => ['name' => $t->name, 'score' => $t->score, 'networth' => $t->networth, 'population' => $s->population,
                     'resources' => $s->resources, 'land' => $s->land, 'buildings' => $s->buildings, 'units' => $s->units]];
             case 'steal':
                 $what = (string)$def['resource'];
@@ -566,7 +609,8 @@ final class OpService
                     $c->state = $c->state->with(['population' => $c->state->population + array_sum($taken)]);
                     return ['stolen' => $taken, 'what' => 'workers'];
                 }
-                $n = (int)floor($t->state->resource($what) * $share);
+                $safe = ($this->ruleset->resources()[$what]['safe'] ?? false) === true;
+                $n = $safe ? 0 : (int)floor($t->state->resource($what) * $share);
                 $t->state = $t->state->with(['resources' => [$what => $t->state->resource($what) - $n] + $t->state->resources]);
                 $c->state = $c->state->with(['resources' => [$what => $c->state->resource($what) + $n] + $c->state->resources]);
                 return ['stolen' => [$what => $n], 'what' => 'resources'];

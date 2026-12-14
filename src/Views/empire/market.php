@@ -3,6 +3,7 @@
  * The markets: the world market's prices, the players' market, and trade deals between two empires.
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var array $prices
+ * @var array<string,array{each:array<string,int>, max:int, short:array<string,int>}> $afford the goods the empire can buy (Engine\Afford)
  * @var ?array $trade @var array $listings @var array $myListings @var array $deals @var ?string $money
  * @var list<array{empire_id:int, name:string}> $others @var list<array{text:string, at:int}> $recent
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
@@ -14,6 +15,14 @@ $s = $empire->state;
 $goods = [];
 foreach (array_keys($rules->resources()) as $k) {
     $goods[$k] = $lang->name($k, 'resource');
+}
+// units with `trade: true` are bought, sold and traded like goods
+$held = $s->resources;
+foreach ($rules->units() as $k => $u) {
+    if (($u['trade'] ?? false) === true) {
+        $goods[(string)$k] = $lang->name((string)$k, 'unit');
+        $held[(string)$k] = $s->units[$k] ?? 0;
+    }
 }
 $tradeable = array_diff_key($goods, [(string)$money => true]);
 $button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
@@ -65,7 +74,11 @@ $button = static function (string $action, array $fields, string $label, bool $s
                         <input type="hidden" name="back" value="/empire/market">
                         <input type="hidden" name="resource" value="<?= e($k) ?>">
                         <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to buy">
-                        <button type="submit" class="small">Buy</button>
+                        <button type="submit" class="small">Buy</button><?php $a = $afford[$k] ?? null; if ($a !== null && $a['max'] > 0): ?>
+                            <button type="button" class="fill" data-fill="amount" data-value="<?= e($a['max']) ?>"><?= e($lang->t('afford.max', ['n' => $lang->number($a['max'])])) ?></button>
+                        <?php elseif ($a !== null && $a['short'] !== []): ?>
+                            <span class="short"><?= e($lang->t('afford.short', ['list' => $lang->number(array_sum($a['short'])) . ' ' . $moneyName])) ?></span>
+                        <?php endif; ?>
                     </form>
                     <?php if ($p['sell'] > 0): ?>
                         <form method="post" action="/empire/act/market_sell" class="row">
@@ -88,7 +101,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
 <section class="card">
     <h2>Players' market</h2>
     <p class="muted">Listings stay up for <?= e($trade['listing_hours']) ?> hours; you may have <?= e($trade['max_listings']) ?> at a time.
-        The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.</p>
+        The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.<?= $trade['withdraw'] ? '' : ' A listing stays up until it sells or runs out.' ?></p>
     <?php if ($listings === []): ?>
         <p>Nothing is for sale.</p>
     <?php else: ?>
@@ -102,7 +115,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
                     <td><?= e($when($l['expires_at'])) ?></td>
                     <td>
                         <?php if ($l['seller_id'] === $empire->id): ?>
-                            <?= $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) ?>
+                            <?= $trade['withdraw'] ? $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) : '<span class="muted">yours</span>' ?>
                         <?php else: ?>
                             <form method="post" action="/empire/act/buy_listing" class="row">
                                 <?= $csrf->field() ?>
@@ -164,7 +177,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <?php $name = 'target'; $id = 'deal-target'; $label = 'Offer to'; $optional = false; $options = $others; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <fieldset>
                 <legend>You give</legend>
-                <?php $group = 'gives'; $labels = $goods; $have = $s->resources; $prefix = 'deal'; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
+                <?php $group = 'gives'; $labels = $goods; $have = $held; $prefix = 'deal'; include dirname(__DIR__) . '/partials/count_fields.php'; ?>
             </fieldset>
             <fieldset>
                 <legend>You want</legend>

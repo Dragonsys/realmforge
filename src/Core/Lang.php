@@ -60,6 +60,45 @@ final class Lang
         return $this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key));
     }
 
+    /**
+     * A modifier's name: lang `modifier.<name>`, a leading `+` (a bonus) left off, and a resource after a dot named
+     * too (`price.food`: "Price (Food)").
+     */
+    public function modifier(string $name): string
+    {
+        $parts = explode('.', ltrim($name, '+'), 2);
+        return $this->name($parts[0], 'modifier') . (isset($parts[1]) ? ' (' . $this->name($parts[1], 'resource') . ')' : '');
+    }
+
+    /** A modifier's value as a change: a multiplier as a percent ("+15%", "-10%"), a bonus (a `+` name) as a number. */
+    public function change(string $name, float $value): string
+    {
+        $n = str_starts_with($name, '+') ? round($value, 2) : round(($value - 1) * 100, 1);
+        return ($n > 0 ? '+' : ($n < 0 ? '-' : '')) . $this->number(abs($n)) . (str_starts_with($name, '+') ? '' : '%');
+    }
+
+    /**
+     * A length of time, roughly: "under a minute", "14 min", "3 h 20 min" (under ten hours), "5 h", "2 d"
+     * (lang time.*).
+     */
+    public function span(int $seconds): string
+    {
+        $s = max(0, $seconds);
+        return match (true) {
+            $s < 60 => $this->t('time.moment'),
+            $s < 3600 => $this->t('time.minutes', ['n' => intdiv($s, 60)]),
+            $s < 36000 && $s % 3600 >= 60 => $this->t('time.hours_minutes', ['n' => intdiv($s, 3600), 'm' => intdiv($s % 3600, 60)]),
+            $s < 86400 => $this->t('time.hours', ['n' => intdiv($s, 3600)]),
+            default => $this->t('time.days', ['n' => intdiv($s, 86400)]),
+        };
+    }
+
+    /** How long ago something was: "just now" under a minute, else "14 min ago" (lang time.ago). */
+    public function ago(int $seconds): string
+    {
+        return $seconds < 60 ? $this->t('time.just_now') : strtr($this->t('time.ago'), ['{time}' => $this->span($seconds)]);
+    }
+
     public function number(int|float $n): string
     {
         return is_int($n) || floor($n) === $n ? number_format((float)$n) : number_format($n, 2);

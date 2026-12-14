@@ -10,20 +10,21 @@ use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
+use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireApi;
 use RealmForge\Engine\Game;
 
 /**
  * The empire's other pages: war (attacks, covert ops and spells, expeditions), the day plans of a calendar game,
- * diplomacy and alliances, the markets and trade deals, and messages. Every form posts to act(), which runs the same
+ * diplomacy and alliances, the markets and trade deals, the bank, and messages. Every form posts to act(), which runs the same
  * action as the JSON API (EmpireApi), so the web and the API refuse and do exactly the same things.
  */
 final class EmpirePagesController
 {
     /** The pages an action may send the player back to. */
     private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages',
-        '/empire/actions'];
+        '/empire/actions', '/empire/bank'];
 
     /** Actions with pages of their own, not run through act(). */
     private const NOT_HERE = ['found', 'inbox', 'read_message', 'threads', 'read_thread'];
@@ -69,9 +70,16 @@ final class EmpirePagesController
                 ? $this->eligible($e, fn(Empire $d) => $g->combat->check($e, $d)) : [[], []];
             $op = $g->ops->enabled() && !$calendar
                 ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t, $g->ops->inProtection())) : [[], []];
+            // the player's filters: the target list and the attack choice follow them all; the op choice all but range
+            $filters = $g->targets->saved($e->userId);
+            $wide = $g->combat->enabled() || $g->ops->enabled()
+                ? $g->targets->list($e, ['hide' => array_values(array_diff($filters['hide'], ['range'])), 'sort' => $filters['sort']]) : [];
+            $shown = in_array('range', $filters['hide'], true) ? array_values(array_filter($wide, static fn(array $t): bool => !$t['range'])) : $wide;
+            $attack[0] = self::keep($attack[0], $shown);
+            $op[0] = self::keep($op[0], $wide);
             return [
                 'combat' => $g->combat->enabled(),
-                'ops' => $g->ops->enabled() ? $g->ruleset->ops() : [],
+                'ops' => $g->ops->enabled() ? array_filter($g->ruleset->ops(), static fn(array $d): bool => $d['target'] !== 'raiders') : [],
                 'opBlocked' => $g->ops->enabled() ? array_filter(array_map(
                     static fn(string $k): ?string => $g->ops->whyNot($e->state, $k)?->key, array_keys($g->ruleset->ops())
                 ), static fn(?string $x): bool => $x !== null) : [],
@@ -79,13 +87,20 @@ final class EmpirePagesController
                 'maxGroups' => $g->ops->maxGroups($e),
                 'learned' => $e->state->opGroups,
                 'orders' => $g->orders->enabled() ? $g->ruleset->orders() : [],
-                'attackTypes' => $g->ruleset->attackTypes(),
+                'attackTypes' => array_filter($g->ruleset->attackTypes(), static fn(array $d): bool => ($d['target'] ?? 'empires') === 'empires'),
+                'camps' => $g->raiders->enabled() ? array_column($g->raiders->camps($e->roundId), 'key') : [],
+                'known' => $g->raiders->enabled() ? $g->raiders->known($e->id) : [],
+                'raidTypes' => $g->raiders->raidTypes(),
+                'scoutOps' => $g->raiders->scoutOps(),
                 'outgoing' => $g->combat->enabled() ? $g->combat->outgoing($e->id) : [],
                 'expeditions' => $g->orders->enabled() ? $g->orders->outgoing($e->id) : [],
                 'calendar' => $calendar,
                 'attackTargets' => $attack[0], 'attackSkipped' => $attack[1],
                 'opTargets' => $op[0], 'opSkipped' => $op[1],
-                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back']),
+                'targets' => $shown, 'filters' => $filters, 'hidden' => count($this->directory()) - 1 - count($shown),
+                'reports' => $g->combat->enabled() || $g->ops->enabled() ? $g->reports($e) : [],
+                'now' => $g->clock->now(), 'staleAfter' => $g->reportsStale,
+                'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back', 'raid_result', 'camp_struck', 'camp_held']),
             ];
         });
     }
@@ -98,8 +113,22 @@ final class EmpirePagesController
         return $this->page('plans', 'Day plans', function (Empire $e): array {
             $g = $this->game;
             $pace = $g->ruleset->pace();
+            $costs = $g->ruleset->management();
+            $prefixed = static fn(string $prefix, array $list): array => $list === [] ? [] : array_combine(
+                array_map(static fn(string $k): string => $prefix . ':' . $k, array_keys($list)), array_values($list));
+            $units = array_filter($g->ruleset->units(), fn(string $k): bool => $g->military->buyable($k), ARRAY_FILTER_USE_KEY);
+            $goods = array_merge(array_fill_keys(array_keys($g->ruleset->resources()), 'resource'),
+                array_fill_keys(array_keys(array_filter($g->ruleset->units(), static fn(array $u): bool => (bool)($u['trade'] ?? false))), 'unit'));
             return [
                 'plans' => $g->calendar->plans($e->id),
+                'costs' => $costs,
+                'goods' => $g->ruleset->trade() !== null && $costs['trade'] > 0 ? $goods : [],
+                'management' => [
+                    'Build' => $costs['build'] > 0 ? $prefixed('build', $g->ruleset->buildings()) : [],
+                    'Train' => $costs['train'] > 0 ? $prefixed('train', $units) : [],
+                    'Trade' => $g->ruleset->trade() !== null && $costs['trade'] > 0 ? ['deal' => []] : [],
+                    'Treaties' => $g->diplomacy->enabled() && $costs['treaty'] > 0 ? $prefixed('treaty', $g->ruleset->treaties()) : [],
+                ],
                 'openDay' => (int)$e->worldDay + 1,
                 'slots' => (int)$pace['actions_per_day'],
                 'queueDays' => max(1, (int)$pace['queue_days']),
@@ -123,7 +152,10 @@ final class EmpirePagesController
             $leader = $alliance !== null && $alliance['leader_id'] === $e->id;
             $invited = $leader ? $g->alliances->invited($alliance['alliance_id']) : [];
             $invitedIds = array_column($invited, 'empire_id');
-            $withTreaty = array_column($treaties, 'other_id');
+            // an empire with a treaty in force may still be offered one that `requires` it (an upgrade)
+            $upgradable = array_map('strval', array_filter(array_column($g->ruleset->treaties(), 'requires')));
+            $withTreaty = array_column(array_filter($treaties, static fn(array $t): bool =>
+                $t['status'] !== 'active' || !in_array($t['type'], $upgradable, true)), 'other_id');
             $atWar = array_column(array_filter($wars, static fn(array $w): bool => $w['declared_by_me']), 'other_id');
             $aidTypes = array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid']));
             $aid = $aidTypes !== [] && !$g->calendar->enabled()
@@ -172,6 +204,22 @@ final class EmpirePagesController
         });
     }
 
+    /** The bank's page (rulesets with the shared feature `bank`): accounts, holdings and interest. */
+    public function bank(): string
+    {
+        $bank = $this->game->bank;
+        if ($bank === null) {
+            return $this->redirect('/empire');
+        }
+        return $this->page('bank', 'Bank', fn(Empire $e): array => [
+            'bank' => $bank,
+            'holdings' => $bank->holdings(EmpirePurse::owner($e)),
+            'rates' => array_map(static fn(string $k): float => $bank->holdingRate($e->roundId, $k),
+                array_combine(array_keys($bank->holdingTypes()), array_keys($bank->holdingTypes()))),
+            'now' => $this->game->clock->now(),
+        ]);
+    }
+
     public function market(): string
     {
         if (!$this->game->market->enabled()) {
@@ -182,6 +230,7 @@ final class EmpirePagesController
             $trade = $g->ruleset->trade();
             return [
                 'prices' => $g->ruleset->worldMarket() === [] ? [] : $g->market->prices($e),
+                'afford' => $g->afford->goods($e),
                 'trade' => $trade,
                 'listings' => $trade === null ? [] : $g->market->listings($e->roundId),
                 'myListings' => $trade === null ? [] : $g->market->myListings($e->id),
@@ -340,6 +389,9 @@ final class EmpirePagesController
         if ($g->market->enabled()) {
             $tabs['/empire/market'] = 'Market';
         }
+        if ($g->bank !== null) {
+            $tabs['/empire/bank'] = 'Bank';
+        }
         if ($g->actions->list('actions') !== []) {
             $tabs['/empire/actions'] = 'Actions';
         }
@@ -384,6 +436,23 @@ final class EmpirePagesController
             }
         }
         return [$ok, $skipped];
+    }
+
+    /**
+     * The choices that the player's target list keeps, in its order.
+     * @param list<array{empire_id:int, name:string}> $choices @param list<array{empire_id:int}> $list
+     * @return list<array{empire_id:int, name:string}>
+     */
+    private static function keep(array $choices, array $list): array
+    {
+        $byId = array_column($choices, null, 'empire_id');
+        $out = [];
+        foreach ($list as $t) {
+            if (isset($byId[$t['empire_id']])) {
+                $out[] = $byId[$t['empire_id']];
+            }
+        }
+        return $out;
     }
 
     /**
@@ -432,7 +501,7 @@ final class EmpirePagesController
             }
         }
         $r = $this->game->ruleset;
-        foreach (['type' => 'attack_type', 'op' => 'op', 'order' => 'order', 'resource' => 'resource'] as $k => $kind) {
+        foreach (['type' => 'attack_type', 'op' => 'op', 'order' => 'order', 'resource' => 'resource', 'camp' => 'camp'] as $k => $kind) {
             if (isset($params[$k]) && is_string($params[$k])) {
                 $words[$k] = $this->lang->name($params[$k], $kind);
             }

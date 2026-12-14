@@ -47,14 +47,61 @@ interface RulesetInterface
     /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
     public function landTypes(): array;
 
-    /** @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers */
+    /**
+     * @return array<string,array<string,mixed>> building key => cost, requires, excludes, races, modifiers, build_turns,
+     *     acres, land, refund
+     */
     public function buildings(): array;
 
     /** @return array<string,array<string,mixed>> unit key => cost, upkeep, food, attack, defence, role, races */
     public function units(): array;
 
-    /** @return array<string,array<string,mixed>> job key => produces, wage (empty when the ruleset has no workers) */
+    /** @return array<string,array<string,mixed>> job key => produces, wage, start, skill (empty without workers) */
     public function jobs(): array;
+
+    /**
+     * The building queue's settings: how many buildings may be under way at once (null: no limit) and the share of a
+     * building's cost a demolish pays back when the building has no `refund` of its own.
+     * @return array{slots:?int, refund:float}
+     */
+    public function construction(): array;
+
+    /**
+     * The ruleset's config section for a shared feature (docs/REALMFORGE_PLAN.md#shared-features), such as `pools`,
+     * or null when the ruleset does not switch that feature on.
+     */
+    public function feature(string $key): mixed;
+
+    /**
+     * Upkeep debt, or null when unpaid upkeep is simply lost: `due_share` (the share of each tick's upkeep that must be
+     * paid; the rest, and any shortfall, becomes debt) and `interest` (added to debt by each daily run).
+     * @return ?array{due_share:float, interest:float}
+     */
+    public function debtRules(): ?array;
+
+    /**
+     * Raider camps, or null when the game has none: camp key => its starting `units`, `loot` (resources) and `land`, a
+     * `refill` (null, or every so many hours some units, loot and land), a `cap` on each (default the start), and a
+     * `strike` (null, or each day a `chance` to strike an empire with the `attack` type's battle, taking `share` of what
+     * `takes` names, resources and/or land; `grudge` is the chance it goes after its last raider, `keep` the share of
+     * the take it adds to its loot and land, and `grow` the share its units grow by after a win).
+     * @return ?array{camps:array<string,array{units:array<string,int>, loot:array<string,int>, land:array<string,int>,
+     *     refill:?array{every:int, units:array<string,int>, loot:array<string,int>, land:array<string,int>},
+     *     cap:array{units:array<string,int>, loot:array<string,int>, land:array<string,int>},
+     *     strike:?array{attack:string, chance:float, share:float, takes:list<string>, grudge:float, keep:float, grow:float}}>}
+     */
+    public function raiders(): ?array;
+
+    /**
+     * The shared tax, or null without one: the round `pool` it pays into, what it is a share `of` (`income` or
+     * `upkeep`), its starting `rate` and the `min`/`max` the daily `drift` keeps it within, and the `payout` share of
+     * the pool handed back each day.
+     * @return ?array{pool:string, of:string, rate:float, min:float, max:float, drift:float, payout:float}
+     */
+    public function sharedTax(): ?array;
+
+    /** An empire's weight in the shared tax's daily payout (all equal by default). */
+    public function sharedTaxShare(EmpireState $state): float;
 
     /** @return array<string,array<string,mixed>> race key => modifiers, units, buildings (empty without races) */
     public function races(): array;
@@ -73,10 +120,12 @@ interface RulesetInterface
      * with defaults filled in: params (a list of target, item, amount), items (the keys an item may be), max_amount,
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
-     * to wait), page (the page it is offered on), and the settings ConfigRuleset::perform() reads: gives, meters,
+     * to wait), page (the page it is offered on), kind (null, or a word such as research that treaty `shares` name),
+     * requires (null, or war: the target, or with no target some empire, must be at war with the actor),
+     * and the settings ConfigRuleset::perform() reads: gives, meters,
      * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
-     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, gives:array<string,int|float>,
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string, gives:array<string,int|float>,
      *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;
@@ -109,10 +158,18 @@ interface RulesetInterface
     public function combat(): array;
 
     /**
-     * Diplomacy settings with their defaults filled in.
-     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int}
+     * Diplomacy settings with their defaults filled in; max_wars is the most wars an empire may have declared at once
+     * (null: no limit).
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int}
      */
     public function diplomacy(): array;
+
+    /**
+     * Protection settings with their defaults filled in: blocks, what protection keeps an empire out of (any of attack,
+     * ops, trade, aid and market; default attack and ops).
+     * @return array{blocks:list<string>}
+     */
+    public function protection(): array;
 
     /**
      * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
@@ -124,8 +181,12 @@ interface RulesetInterface
     public function worldMarket(): array;
 
     /**
-     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither.
-     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}|null
+     * Player listings and trade deals, with defaults filled in, or null when the ruleset has neither. requires_treaty:
+     * deals only between empires with a treaty in force (true: any; or a list of types); transport: unit => how much
+     * one carries, so the goods each side sends in a deal must fit in its own units (empty: no limit); withdraw: false
+     * keeps a listing up until it sells or runs out.
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
+     *     requires_treaty:bool|list<string>, transport:array<string,float>, withdraw:bool}|null
      */
     public function trade(): ?array;
 
@@ -145,10 +206,35 @@ interface RulesetInterface
     /**
      * Treaty types: limit (null: none), binding_hours, peace (no attacks or hostile ops; default true), modifiers (for
      * both, while active), defend (share of the ally's army that joins a defence), covert (share of the ally's agents
-     * that count against hostile ops), aid (may send aid).
+     * that count against hostile ops), aid (may send aid), group (a key of treatyGroups(), whose limit covers every type
+     * in it), and `proposer` and `acceptor`: the same settings for one side only (modifiers added to the shared ones;
+     * defend and covert in place of the shared share), plus `tribute`, a share of that side's income each tick (one
+     * number, or resource => share) paid to the other side.
      * @return array<string,array<string,mixed>>
      */
     public function treaties(): array;
+
+    /** @return array<string,int> treaty group => most treaties of its types an empire may hold at once */
+    public function treatyGroups(): array;
+
+    /**
+     * Modifiers a treaty gives one side on top of its settings, while it is in force: a treaty worth more with a bigger
+     * partner, or the longer it lasts. $role is proposer or acceptor; $me and $partner are summaries (land, score,
+     * networth) as last saved; $hoursHeld counts whole hours since it was signed.
+     * @param array{land:int, score:int, networth:int} $me
+     * @param array{land:int, score:int, networth:int} $partner
+     * @return array<string,float> modifier => value, combined like the treaty's own
+     */
+    public function treatyModifiers(string $type, string $role, array $me, array $partner, int $hoursHeld): array;
+
+    /**
+     * Goods passing from one empire to another ($kind: deal, either side's part of a trade deal; or aid), before the
+     * receiver gets them: return what arrives (some lost on the way, or turned into lesser goods) and the receiver's state
+     * (changed, if the goods do more than add up). The sender has already paid; goods not returned are lost.
+     * @param array<string,int> $goods item => count, resources and units
+     * @return array{goods:array<string,int>, to:EmpireState}
+     */
+    public function onTransfer(array $goods, EmpireState $from, EmpireState $to, string $kind): array;
 
     /**
      * @return list<string> unrest levels from best to worst; an empire starts on the first. Empty when the ruleset
@@ -179,14 +265,23 @@ interface RulesetInterface
     public function opLimits(): ?array;
 
     /**
-     * Military settings with defaults filled in: buy (false: units come only from production, never from training).
-     * @return array{buy:bool}
+     * Military settings with defaults filled in: buy (false: units come only from production, never from training);
+     * market: unit => how many the whole round may train a day (units not listed have no limit).
+     * @return array{buy:bool, market:array<string,int>}
      */
     public function military(): array;
 
     /**
+     * Turns a management step costs (0 when the ruleset sets none): build (a build order), train (a training order),
+     * trade (offering or accepting a trade deal, listing goods or buying a listing) and treaty (proposing or accepting).
+     * @return array{build:int, train:int, trade:int, treaty:int}
+     */
+    public function management(): array;
+
+    /**
      * @return array<string,int|float>|null the shared land market (stock, max_stock, refill_per_day, price,
-     *         price_per_acre, max_per_turn, starter_acres), or null when land only comes from exploring
+     *         price_per_acre, max_per_turn, starter_acres, and optionally window_minutes: the allowance resets on that
+     *         window instead of on turns), or null when land only comes from exploring
      */
     public function landMarket(): ?array;
 
@@ -203,6 +298,17 @@ interface RulesetInterface
      * to the empire (0.0 when none). Bonuses come from the same places as modifiers.
      */
     public function bonus(EmpireState $state, string $name, ?string $action = null): float;
+
+    /**
+     * Where the empire's standing modifiers and bonuses come from, for the player to see: its race, each building it
+     * owns that has any (with the share per_building gives for the count owned) and each option chosen in a choice
+     * setting. A ruleset whose modifier() or bonus() adds modifiers of its own lists each of its rules as kind `rule`,
+     * keyed by the rule's name (`tech`, `region:ridge`), so the player sees them and their totals. Timed effects and
+     * treaties are the store's (EmpireStore::effectSources()); a turn's action boost, and modifiers that hold only
+     * during an action, are not here.
+     * @return list<array{kind:'race'|'building'|'setting'|'rule', key:string, count:int, modifiers:array<string,float>}>
+     */
+    public function modifierSources(EmpireState $state): array;
 
     /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
@@ -298,6 +404,12 @@ interface RulesetInterface
     /** True when the empire's race may train the unit. */
     public function mayTrain(EmpireState $state, string $unit): bool;
 
+    /**
+     * The skill $count new workers in a job with `skill` start at; their hire pulls the job's average toward it. A
+     * ruleset can raise it, say for an empire with a building that trains recruits.
+     */
+    public function onHire(EmpireState $state, string $job, int $count): float;
+
     /** True when the empire may cast the op now, beyond its group and tier (ConfigRuleset: always). */
     public function mayCast(EmpireState $state, string $op): bool;
 
@@ -351,12 +463,26 @@ interface RulesetInterface
     public function score(EmpireState $state): int;
 
     /**
+     * The empire's net worth: what everything it owns is worth. Worked out with the score whenever the empire is
+     * saved, and ranked like it. 0 for a ruleset that doesn't value holdings; nothing shows it then.
+     */
+    public function networth(EmpireState $state): int;
+
+    /**
+     * The ruleset's own ranking columns for the empire, key => number, saved with it whenever it is saved. The
+     * rankings page and the API show them, labelled from the language file as `ranking.<key>`, and can sort by any.
+     *
+     * @return array<string,int|float>
+     */
+    public function rankingColumns(EmpireState $state): array;
+
+    /**
      * Once a day for the whole round, seeing every empire: a daily prize, a payout from a round pool, prices that
      * drift. Each item is news for the engine to post (public when it names no empire) and, for an empire, what to
      * change: resources to add (or take, below 0, down to none), meter changes, timed effects, and `change`, a
      * function the engine runs on the empire's state under its lock for anything else.
      *
-     * @param array<int,array{state:EmpireState, score:int, name:string}> $empires empire id => its state, oldest first
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state, oldest first
      * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
      *     resources?:array<string,int>, meters?:array<string,int|float>,
      *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>

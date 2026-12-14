@@ -24,6 +24,13 @@ use RealmForge\Rulesets\RulesetInterface;
  * A queued action (`queue`) is checked and paid for at once and performed later: at the acting empire's next nightly
  * run, or after `queue` minutes by the timed task `actions`. Then it is checked again (a target that has since come
  * under protection, or gone, makes it fail with a notice; what was paid is not given back).
+ *
+ * An action with `requires: war` needs a war between the actor and its target (either side's declaration), or with
+ * no target, some war the actor is in.
+ *
+ * An action with a `kind` shares its gains: a partner whose side of a treaty with the actor has `shares` for that kind
+ * gets that share of each resource the actor gained, on top (not taken from the actor). It waits in tribute_due until
+ * the partner's next change, and the partner hears of it (news treaty_share).
  */
 final class ActionService
 {
@@ -42,6 +49,7 @@ final class ActionService
         private WorldService $world,
         private Messages $messages,
         private Lang $lang,
+        private ?DiplomacyService $diplomacy = null,
     ) {}
 
     public function enabled(): bool
@@ -205,7 +213,7 @@ final class ActionService
 
     /**
      * @param array<string,mixed> $def
-     * @throws GameError self_target, no_target, you_protected, protected_target
+     * @throws GameError self_target, no_target, you_protected, protected_target, needs_war, no_enemy
      */
     private function check(Empire $e, ?Empire $t, array $def): void
     {
@@ -215,6 +223,14 @@ final class ActionService
             }
             if ($t->roundId !== $e->roundId) {
                 throw new GameError('no_target');
+            }
+        }
+        if (($def['requires'] ?? null) === 'war') {
+            if ($t !== null && !($this->diplomacy?->atWar($e->id, $t->id) ?? false)) {
+                throw new GameError('needs_war', ['name' => $t->name]);
+            }
+            if ($t === null && ($this->diplomacy?->wars($e->id) ?? []) === []) {
+                throw new GameError('no_enemy');
             }
         }
         if ($def['in_protection']) {
@@ -246,6 +262,15 @@ final class ActionService
             $resources[$resource] = $have - $need;
         }
         $e->state = $e->state->with(['resources' => $resources]);
+        // pools that collect a share of actions' costs
+        $moves = [];
+        $pools = $this->turns->pools;
+        foreach ($pools?->pools() ?? [] as $pool => $p) {
+            $share = $pools->collects($pool, 'actions');
+            $paid = (int)ceil(($def['cost'][$p['resource']] ?? 0) * $times - 1e-9);
+            $moves[$pool] = (int)floor($paid * $share + 1e-9);
+        }
+        $this->turns->settlePools($e, array_filter($moves));
         [$low, $high] = $def['turns'];
         $turns = $low === $high ? $low : min($high, $low + (int)floor($this->random->between(0, $high - $low + 1)));
         $this->turns->pay($e, $turns);
@@ -295,6 +320,35 @@ final class ActionService
     }
 
     /**
+     * Partners' shares of what an action of a kind gained the actor (see the class notes).
+     * @param array<string,int> $before the actor's resources before the action
+     */
+    private function shareGains(Empire $e, string $key, array $before): void
+    {
+        $kind = $this->ruleset->rulesetActions()[$key]['kind'];
+        $treaties = $this->ruleset->treaties();
+        if (!is_string($kind) || !Treaties::delivers($treaties)) {
+            return;
+        }
+        foreach ($this->empires->partners($e->id) as $p) {
+            $share = Treaties::share(Treaties::apply($treaties[$p['type']] ?? [], $p['terms']), $p['role'] === 'proposer' ? 'acceptor' : 'proposer', $kind);
+            $gains = [];
+            foreach ($e->state->resources as $res => $amount) {
+                $n = (int)floor(max(0, $amount - ($before[$res] ?? 0)) * $share);
+                if ($n > 0) {
+                    $gains[$res] = $n;
+                    $this->db->execute('INSERT INTO tribute_due (empire_id, resource, amount) VALUES (:e, :r, :n)',
+                        ['e' => $p['empire_id'], 'r' => $res, 'n' => $n]);
+                }
+            }
+            if ($gains !== []) {
+                $this->news->post($e->roundId, $p['empire_id'], 'treaty_share', ['empire' => $e->name, 'kind' => $kind,
+                    'gains' => $gains], false);
+            }
+        }
+    }
+
+    /**
      * Run the ruleset's perform() and keep what it returns.
      * @param array<string,mixed> $params
      * @return array<string,mixed> the action's result
@@ -303,11 +357,14 @@ final class ActionService
     {
         $now = $this->clock->now();
         $context = new ActionContext($now, $this->random, $this->world->of($e->roundId), $this->protection->active($e), $queued);
+        $before = $e->state->resources;
         $out = $this->ruleset->perform($key, $e->state, $t?->state, $params, $context);
         $e->state = $out->self;
+        $this->shareGains($e, $key, $before);
         if ($t !== null && $out->target !== null) {
             $t->state = $out->target;
         }
+        $this->turns->settlePools($e, $out->pools);
         foreach ($out->effects as $fx) {
             $who = $fx['side'] === 'target' ? $t : $e;
             if ($who === null) {

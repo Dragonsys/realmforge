@@ -6,7 +6,7 @@ markets, rounds and admin with the module system) and 8b, the engine release: Re
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
 ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0. 0.2.0, the hooks every ruleset needs, was released on
-2026-12-12; 0.3.0 and 0.4.0 are planned.
+2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14; 0.4.0 is planned.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -138,6 +138,7 @@ ruleset, and each ruleset belongs to one family.
 | Layer | Code | Games |
 |-------|------|-------|
 | Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
+| Shared features | `src/Shared` (from 0.3.0) | Features written once and allowed per family in `config/features.php`: see [Shared features](#shared-features) |
 | Empire | `src/Engine` today | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
@@ -185,7 +186,7 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
   Resurrection Enhanced's compatible-module list), unless the admin turns that check off for development.
 - **License:** modules shipped with RealmForge are written new under its license; third-party modules state their own.
 
-The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrm`
+The module system is built in phase 8 (rounds and admin) of this plan, so every family can use it; Saga's `wyrmhaven`
 ruleset needs it most.
 
 **As built in phase 8, part 3** (decided 2026-12-11): the manifest is `module.json`; hooks are listed in it by point,
@@ -196,6 +197,72 @@ A new install starts switched off, and a module whose files are a newer version 
 until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
 `empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
 [MODULES.md](MODULES.md).
+
+### Shared features
+
+Decided 2026-12-12 ([#93](https://github.com/Dragonsys/realmforge/issues/93)): between the core and the families sits
+a layer of **shared features**. A shared feature is written once and allowed per family in a master config, so a
+family that needs an existing feature adds itself to the config and writes a short adapter; the feature's own code
+does not change, and no module has to repeat it.
+
+| Layer | Code | Who has it |
+|-------|------|------------|
+| Core | `src/Core` | Every family, always: accounts, rounds, news, messages, scheduler, admin, modules |
+| Shared features | `src/Shared/<Feature>/` | The families `config/features.php` allows, in rulesets that switch the feature on |
+| Family | `src/Engine` (empire), later `src/Saga`, `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
+
+**Which layer.** The core holds what every game needs and nobody switches off. A feature goes in the shared layer
+when more than one family could use it, or a plan names it for more than one (the bank: empire, Saga, Traders). A
+feature stays in its family when it only makes sense in that family's terms (acres and buildings, character levels,
+sectors). When unsure, a new feature is built shared.
+
+**Contracts and adapters.** A shared feature never touches a family's own classes. It works through small
+family-neutral contracts, interfaces in `src/Shared/Contracts/`, and each family supplies an adapter for each contract
+it supports:
+
+- `Owner`: who holds something: an owner key (`empire:12`, `character:7`, `ship:3`), its round, its display name.
+- `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
+  own transaction with the owner's row locked (an action is still one transaction), and listing a round's owners
+  holding a resource (for timed tasks such as interest).
+- `Ranked`: the categories a family ranks its owners by, and a round's leader in one (for daily titles).
+- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles).
+- More contracts as features need them, each as small as it can be.
+
+News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
+
+**The master config.** `config/features.php` lists each shared feature: its class and the families allowed to use it,
+for example `'bank' => ['class' => Shared\Bank\BankFeature::class, 'families' => ['empire', 'saga', 'traders']]`. It
+ships with the engine and is not an admin setting: allowing a family takes that family's adapters, which are code.
+Adding a future family to a feature is one line here plus its adapters.
+
+**A feature's parts.** A feature class implements `Shared\Feature`: its key, the contracts it needs, its config
+schema check, and optionally pages, API actions, timed tasks, hook points and migrations
+(`database/migrations/shared/NNNN_<feature>.sql`). Its tables key rows by owner key and round, since one table serves every
+family; rows go when their round is deleted. Views live in `src/Views/shared/<feature>/`, and a family or ruleset may
+override them as it does other views. Wording lives in the engine's language files under the feature's own prefix.
+
+**Switching a feature on.** A ruleset turns a shared feature on with a config section named after it (`bank`,
+`pools`, `daily_titles`), as it turns on family features today. The family's schema hands that section to the
+feature's own check, so a feature's rules are checked the same way in every family. A ruleset of a family the master
+config does not allow is refused when it is checked.
+
+**At start-up**, the running family's game loads each feature allowed for it and switched on by the ruleset, and
+stops with a clear error if the family lacks an adapter the feature needs. Tests:
+
+- `src/Shared` imports no family namespace (`RealmForge\Engine`, `RealmForge\Rulesets`, later `Saga`, `Traders`),
+  as the core-separation test does for `src/Core`; families may import `src/Shared`.
+- Each shared feature runs its tests against a small test family with its own adapters as well as against the empire
+  family, so a feature that only works for empires fails.
+- Every family listed for a feature in `config/features.php` has its adapters.
+
+**Modules** stay as they are, for optional and third-party additions. A module may name the shared features it uses
+in `module.json`, and is not loaded where they are off.
+
+**Moving existing features.** Features already built in the empire family stay there until a second family needs
+them; then they move to the shared layer, keeping their config keys and API actions, so rulesets and clients do not
+change. Round pools and the bank pieces (0.3.0 part 3) and daily titles (0.3.0 part 7) were built shared from the
+start. Likely to move when Saga or Traders starts: alliances (The Clans, traders' teams), the world market
+and trade deals, turn models (Saga's DailyTurns), and ranking columns.
 
 ## Engine releases and add-ons
 
@@ -237,7 +304,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 |-------|-------|
 | `users` | Login name, email, bcrypt password, banned flag |
 | `rounds` | Ruleset, settings JSON, start/end, status (at most one active) |
-| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, land-market counters, ruleset-specific JSON column `extra` |
+| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
 | `land_market` | The shared land market's stock per round |
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
@@ -245,7 +312,12 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `empire_effects` | Timed effects of spells and ops |
 | `empire_meters`, `empire_settings`, `empire_op_groups` | Each empire's meters, settings and learned op groups (0.2.0) |
 | `empire_plans`, `empire_orders`, `empire_queued_actions`, `empire_reports` | Day plans, queued orders and actions, and reports kept for the player |
-| `treaties`, `wars`, `aid_log` | Diplomacy |
+| `empire_debt` | Upkeep each empire has put off (0.3.0) |
+| `treaties`, `wars`, `aid_log`, `treaty_tribute`, `tribute_due` | Diplomacy, with each treaty's custom terms and the tribute it carries (0.3.0) |
+| `raider_camps`, `raider_battles`, `raider_intel` | Raider camps per round, raids on them, and what each empire last saw (0.3.0) |
+| `military_market`, `round_shared_tax` | The realm's daily supply of units, and a round's shared tax (0.3.0) |
+| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs` | The shared features' tables: round pools, the bank and daily titles (0.3.0) |
+| `player_settings`, `api_idempotency` | A player's own page settings, and API actions kept for a repeat (0.3.0) |
 | `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
 | `world_market` | The world market's stock per good and round |
 | `market_orders` | Player market listings |
@@ -576,7 +648,7 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
-   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 is done.
+   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are done.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.

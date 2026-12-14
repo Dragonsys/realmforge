@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\Clock;
+use RealmForge\Core\GameError;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
 /**
  * New empires are untouchable for a while, measured the way their turn model counts time: spent turns (DailyTurns),
  * hours (ContinuousWithActions) or in-game days (WorldCalendar), all from the ruleset's pace.
+ *
+ * What it keeps an empire out of is the ruleset's `protection.blocks`: attacks and ops by default, and on top of those
+ * trade deals, aid and the market where the ruleset says so.
  */
 final class Protection
 {
@@ -19,6 +23,38 @@ final class Protection
     public function active(Empire $e): bool
     {
         return $this->remaining($e) > 0;
+    }
+
+    /** Does protection keep empires out of this (attack, ops, trade, aid or market)? */
+    public function blocks(string $what): bool
+    {
+        return in_array($what, $this->ruleset->protection()['blocks'], true);
+    }
+
+    /** Is the empire under protection that keeps it out of this? */
+    public function shields(Empire $e, string $what): bool
+    {
+        return $this->blocks($what) && $this->active($e);
+    }
+
+    /**
+     * Refuse when protection keeps either side out of a trade deal, aid or the market.
+     * @throws GameError protected_trade, protected_aid, protected_market (the actor), partner_protected_trade,
+     *     partner_protected_aid (the other side)
+     */
+    public function check(string $what, Empire $actor, ?Empire $other = null): void
+    {
+        if ($this->shields($actor, $what)) {
+            throw match ($what) {
+                'trade' => new GameError('protected_trade'),
+                'aid' => new GameError('protected_aid'),
+                default => new GameError('protected_market'),
+            };
+        }
+        if ($other !== null && $this->shields($other, $what)) {
+            throw $what === 'aid' ? new GameError('partner_protected_aid', ['name' => $other->name])
+                : new GameError('partner_protected_trade', ['name' => $other->name]);
+        }
     }
 
     /**

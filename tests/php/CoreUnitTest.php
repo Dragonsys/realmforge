@@ -40,6 +40,11 @@ final class CoreUnitTest extends TestCase
         $this->assertFalse($csrf->valid(['array']));
         $this->assertFalse($csrf->valid(str_repeat('0', 64)));
         $this->assertContains('value="' . $token . '"', $csrf->field());
+        // each form also gets its own one-time token (OnceForms)
+        preg_match_all('/name="_once" value="([0-9a-f]{32})"/', $csrf->field() . $csrf->field(), $m);
+        $this->assertSame(2, count(array_unique($m[1])), 'a fresh one-time token for every form');
+        $this->assertSame($m[1][0], \RealmForge\Core\OnceForms::given(['_once' => $m[1][0]]));
+        $this->assertSame([null, null], [\RealmForge\Core\OnceForms::given(['_once' => 'x']), \RealmForge\Core\OnceForms::given([])]);
     }
 
     // ------------------------------------------------------------------ session cookie

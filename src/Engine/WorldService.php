@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\Database;
+use RealmForge\Shared\Pools\PoolsService;
 
 /**
  * Works out a round's World: a few summing queries, kept for the rest of the request (or the scheduler run), so a
@@ -14,6 +15,9 @@ final class WorldService
 {
     /** @var array<int,World> round id => snapshot */
     private array $cache = [];
+
+    /** The round pools, when the ruleset has them (set by Game). */
+    public ?PoolsService $pools = null;
 
     public function __construct(private Database $db) {}
 
@@ -30,7 +34,8 @@ final class WorldService
     private function snapshot(int $roundId): World
     {
         $row = $this->db->fetchOne(
-            'SELECT COUNT(*) AS n, COALESCE(SUM(population), 0) AS people, COALESCE(SUM(score), 0) AS score
+            'SELECT COUNT(*) AS n, COALESCE(SUM(population), 0) AS people, COALESCE(SUM(score), 0) AS score,
+                    COALESCE(SUM(networth), 0) AS networth
              FROM empires WHERE round_id = :r',
             ['r' => $roundId]
         ) ?? [];
@@ -53,6 +58,10 @@ final class WorldService
             resources: $totals['resources'],
             population: (int)($row['people'] ?? 0),
             totalScore: (int)($row['score'] ?? 0),
+            totalNetworth: (int)($row['networth'] ?? 0),
+            pools: $this->pools?->amounts($roundId) ?? [],
+            sharedTaxRate: ($rate = $this->db->fetchValue('SELECT rate FROM round_shared_tax WHERE round_id = :r', ['r' => $roundId])) === null
+                ? null : (float)$rate,
         );
     }
 }

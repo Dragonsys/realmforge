@@ -20,17 +20,21 @@ class HomeController
         return $this->view->render('home', [
             'playable' => $this->game !== null,
             'round' => $round,
-            'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10),
+            'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10, ''),
+            'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }
 
     public function rankings(): string
     {
         $round = $this->game?->rounds()->current();
+        $sort = (string)($_GET['sort'] ?? '');
         return $this->view->render('rankings', [
             'title' => 'Rankings',
             'round' => $round,
-            'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500),
+            'sort' => $sort,
+            'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
+            'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }
 

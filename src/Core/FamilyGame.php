@@ -20,10 +20,25 @@ interface FamilyGame
     public function news(): NewsService;
 
     /**
-     * The round's leaders, best first.
+     * The round's leaders, best first: by score, or by another number the family ranks by ($sort; an unknown one
+     * sorts by score, and an empty one by what the family ranks the round by).
      * @return list<array<string,mixed>> rows with at least rank, name and score
      */
-    public function rankings(int $roundId, int $limit): array;
+    public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
+
+    /**
+     * The round's daily titles and their holders, in the ruleset's order; empty when the game has none. Days and
+     * points are null while the game hides them until the round ends.
+     * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:?int, points:?int}>
+     */
+    public function titles(int $roundId): array;
+
+    /**
+     * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
+     * are none.
+     * @return list<string>
+     */
+    public function notes(int $userId): array;
 
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;
@@ -43,6 +58,13 @@ interface FamilyGame
      * @return array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}>
      */
     public function apiActions(): array;
+
+    /**
+     * The family's own lists in the JSON API (GET /api/v1/{name}): name => what answers it for the player, given the
+     * query string. It throws GameError when the game refuses.
+     * @return array<string,callable(int,array<string,mixed>):array<string,mixed>>
+     */
+    public function apiLists(): array;
 
     /** Register the family's own pages. */
     public function routes(Router $router, Web $web): void;

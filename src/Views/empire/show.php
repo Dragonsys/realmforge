@@ -3,10 +3,17 @@
  * The empire page: its state and a form for every action.
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var int $protected
- * @var array $buildable @var array $trainable @var array $turnCosts @var array $releasable @var int $maxAtOnce
- * @var ?array $market
+ * @var array $buildable @var array $trainable @var array<string,int> $supply units left in the round's daily supply @var array $turnCosts @var array $releasable @var int $maxAtOnce
+ * @var ?array $market @var ?array{total:int, types:array<string,int>} $freeLand acres no building uses (rulesets with acres)
+ * @var ?array<string,int> $pools the round pools' amounts (rulesets with pools) @var array<string,array> $poolDefs
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
  * @var list<string> $night what the nightly runs did since the last visit
+ * @var ?array{max:int, warn_at:int, near:bool, full:bool, full_in:int} $turnsCap stored turns against the cap (null when
+ *     the turn model banks none) @var bool $reminder whether the player gets the turns reminder in their inbox
+ * @var array{buildings:array<string,array{each:array<string,int>, max:int, short:array<string,int>}>,
+ *     units:array<string,array{each:array<string,int>, max:int, short:array<string,int>}>,
+ *     land:?array{each:array<string,int>, max:int, short:array<string,int>}} $afford what the empire can afford (Engine\Afford)
+ * @var array{totals:array<string,float>, sources:list<array<string,mixed>>} $bonuses @var int $now
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 $s = $empire->state;
@@ -16,6 +23,17 @@ $cost = static function (array $price) use ($lang): string {
         $parts[] = $lang->number($v) . ' ' . $lang->name($k, 'resource');
     }
     return $parts === [] ? 'free' : implode(', ', $parts);
+};
+// what the empire can afford: an "up to" button that fills in the amount, or what it lacks for one
+$canAfford = static function (?array $a, string $field) use ($lang, $cost): string {
+    if ($a === null) {
+        return '';
+    }
+    if ($a['max'] > 0) {
+        return ' <button type="button" class="fill" data-fill="' . e($field) . '" data-value="' . e($a['max']) . '">'
+            . e($lang->t('afford.max', ['n' => $lang->number($a['max'])])) . '</button>';
+    }
+    return $a['short'] === [] ? '' : ' <span class="short">' . e($lang->t('afford.short', ['list' => $cost($a['short'])])) . '</span>';
 };
 $tax = $rules->population()['tax_rate'] ?? null;
 $meters = $rules->meters();
@@ -43,7 +61,17 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <section class="card">
     <h2>Overview</h2>
     <dl class="facts">
-        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)</dd>
+        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($turnsCap['max'] ?? $rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)
+            <?php if ($turnsCap !== null): ?>
+                <br><span class="<?= $turnsCap['full'] ? 'warn' : ($turnsCap['near'] ? 'warn' : 'muted') ?>"><?= $turnsCap['full']
+                    ? 'Full: new turns are being lost.' : 'Full in ' . e($lang->span($turnsCap['full_in'])) . '.' ?></span>
+                <form method="post" action="/empire/act/turns_reminder" class="inline">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="back" value="/empire">
+                    <input type="hidden" name="on" value="<?= $reminder ? '0' : '1' ?>">
+                    <button type="submit" class="link"><?= $reminder ? 'Stop the inbox reminder' : 'Remind me in my inbox when nearly full' ?></button>
+                </form>
+            <?php endif; ?></dd>
         <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?>
             <?php if ($protected > 0 && $rules->combat()['leave_protection']): ?>
                 <form method="post" action="/empire/act/leave_protection" class="inline">
@@ -60,6 +88,8 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <dt><?= e($lang->name($k, 'meter')) ?></dt><dd><?= e($lang->number(round($s->meters[$k] ?? $m['start'], 1))) ?> of <?= e($lang->number($m['max'])) ?></dd>
         <?php endforeach; ?>
         <dt>Score</dt><dd><?= e($lang->number($empire->score)) ?></dd>
+        <?php if ($empire->networth > 0): ?><dt>Net worth</dt><dd><?= e($lang->number($empire->networth)) ?></dd><?php endif; ?>
+        <?php foreach ($empire->columns as $k => $v): ?><dt><?= e($lang->name((string)$k, 'ranking')) ?></dt><dd><?= e($lang->number($v)) ?></dd><?php endforeach; ?>
     </dl>
     <?php if ($tax !== null): ?>
     <form method="post" action="/empire/tax" class="row">
@@ -131,6 +161,19 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         </tbody>
     </table>
 </section>
+<?php if ($pools !== null): ?>
+<section class="card">
+    <h2>Round pools</h2>
+    <table>
+        <tbody>
+        <?php foreach ($pools as $k => $n): ?>
+            <tr><th><?= e($lang->name($k, 'pool')) ?></th>
+                <td class="num"><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</section>
+<?php endif; ?>
 </div>
 
 <?php if ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::ContinuousWithActions): ?>
@@ -165,6 +208,8 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 </section>
 <?php endif; ?>
 
+<?php include dirname(__DIR__) . '/partials/bonuses.php'; ?>
+
 <section class="card">
     <h2>Land</h2>
     <table>
@@ -180,7 +225,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <p>
             <?= e($lang->number($market['stock'])) ?> acres for sale at <?= e($lang->number($market['price'])) ?>
             <?= e($lang->name((string)$money, 'resource')) ?> each. You may buy <?= e($lang->number($market['allowance'])) ?> more
-            before your next turn<?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
+            <?= $market['resets'] === null ? 'before your next turn' : 'until ' . e(gmdate('j M H:i', $market['resets'])) . ' UTC' ?><?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
         </p>
         <form method="post" action="/empire/land" class="row">
             <?= $csrf->field() ?>
@@ -190,7 +235,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             </select>
             <label for="acres">Acres</label>
             <input id="acres" name="acres" type="number" min="1" value="1">
-            <button type="submit" class="small">Buy</button>
+            <button type="submit" class="small">Buy</button><?= $canAfford($afford['land'], 'acres') ?>
         </form>
     <?php endif; ?>
     <?php if ($releasable !== []): ?>
@@ -209,27 +254,150 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <?php endif; ?>
 </section>
 
-<?php if ($rules->buildings() !== []): ?>
+<?php if ($rules->buildings() !== []): $queued = $s->queued(); $refund = $rules->construction()['refund']; ?>
 <section class="card">
     <h2>Buildings</h2>
+    <?php if ($freeLand !== null): ?>
+        <p>Free land: <?= e($lang->number($freeLand['total'])) ?> of <?= e($lang->number($s->totalLand())) ?> acres<?php
+            // per land type only for the types a building stands on
+            $typed = array_intersect_key($freeLand['types'], array_flip(array_column($rules->buildings(), 'land')));
+            ?><?= $typed === [] ? '' : ' (' . e(implode(', ', array_map(static fn(string $t, int $n): string => $lang->number($n) . ' ' . $lang->name($t, 'land_type'), array_keys($typed), $typed))) . ')' ?>.</p>
+    <?php endif; ?>
     <table>
-        <thead><tr><th>Building</th><th class="num">Owned</th><th>Cost each</th><th></th></tr></thead>
+        <thead><tr><th>Building</th><th class="num">Owned</th><?= $queued === [] ? '' : '<th class="num">Under way</th>' ?><th>Cost each</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($rules->buildings() as $k => $def): ?>
             <tr>
-                <td><?= e($lang->name($k, 'building')) ?></td>
+                <td><?= e($lang->name($k, 'building')) ?><?php
+                    $notes = [];
+                    if (($def['build_turns'] ?? 0) > 0) { $notes[] = $def['build_turns'] . ' turn' . ($def['build_turns'] === 1 ? '' : 's'); }
+                    if (($def['acres'] ?? 0) > 0) { $notes[] = $lang->number($def['acres']) . ' acre' . ($def['acres'] === 1 ? '' : 's') . (isset($def['land']) ? ' of ' . $lang->name($def['land'], 'land_type') : ''); }
+                    ?><?= $notes === [] ? '' : ' <span class="muted">(' . e(implode(', ', $notes)) . ')</span>' ?></td>
                 <td class="num"><?= e($lang->number($s->buildings[$k] ?? 0)) ?></td>
-                <td><?= e($cost($def['cost'])) ?></td>
+                <?php if ($queued !== []): ?><td class="num"><?= e($lang->number($queued[$k] ?? 0)) ?></td><?php endif; ?>
+                <td><?= e($cost($afford['buildings'][$k]['each'])) ?></td>
                 <td>
                     <?php if ($buildable[$k] === null): ?>
                         <form method="post" action="/empire/build" class="row">
                             <?= $csrf->field() ?>
                             <input type="hidden" name="building" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?>">
-                            <button type="submit" class="small">Build</button>
+                            <button type="submit" class="small">Build</button><?= $canAfford($afford['buildings'][$k], 'count') ?>
                         </form>
                     <?php else: ?>
                         <span class="muted"><?= e($lang->t('reason.' . $buildable[$k])) ?></span>
+                    <?php endif; ?>
+                    <?php if (($s->buildings[$k] ?? 0) > 0): $back = (float)($def['refund'] ?? $refund); ?>
+                        <form method="post" action="/empire/act/demolish" class="row">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="building" value="<?= e($k) ?>">
+                            <input name="count" type="number" min="1" max="<?= e($s->buildings[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?> to pull down">
+                            <button type="submit" class="small secondary">Pull down<?= $back > 0 ? ' (' . e($lang->number(round($back * 100))) . '% back)' : '' ?></button>
+                        </form>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php if ($s->queue !== []): $slots = $rules->construction()['slots']; ?>
+        <h3>Under way<?= $slots !== null ? ' (' . e($lang->number(array_sum($queued))) . ' of ' . e($lang->number($slots)) . ' at once)' : '' ?></h3>
+        <table>
+            <thead><tr><th>Building</th><th class="num">Count</th><th class="num">Turns left</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($s->queue as $q): ?>
+                <tr>
+                    <td><?= e($lang->name($q['building'], 'building')) ?></td>
+                    <td class="num"><?= e($lang->number($q['count'])) ?></td>
+                    <td class="num"><?= e($lang->number(round($q['left'], 2))) ?></td>
+                    <td>
+                        <form method="post" action="/empire/act/cancel_build" class="inline">
+                            <?= $csrf->field() ?>
+                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="queue" value="<?= e($q['id']) ?>">
+                            <button type="submit" class="small secondary">Cancel (<?= e($cost($q['cost'])) ?> back)</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($rules->debtRules() !== null): $debtRules = $rules->debtRules(); ?>
+<section class="card">
+    <h2>Debt</h2>
+    <p>Each turn you must pay <?= e($lang->number(round($debtRules['due_share'] * 100, 1))) ?>% of your upkeep; the rest is put off as debt<?=
+        $debtRules['interest'] > 0 ? ', which grows by ' . e($lang->number(round($debtRules['interest'] * 100, 2))) . '% a day' : '' ?>.</p>
+    <?php if ($s->debt === []): ?>
+        <p>You owe nothing.</p>
+    <?php else: ?>
+    <table>
+        <thead><tr><th>Resource</th><th class="num">Owed</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($s->debt as $k => $owed): ?>
+            <tr>
+                <td><?= e($lang->name($k, 'resource')) ?></td>
+                <td class="num"><?= e($lang->number($owed)) ?></td>
+                <td>
+                    <form method="post" action="/empire/act/pay_debt" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="resource" value="<?= e($k) ?>">
+                        <input name="amount" type="number" min="1" max="<?= e($owed) ?>" value="<?= e(min($owed, max(1, $s->resource($k)))) ?>" aria-label="How much <?= e($lang->name($k, 'resource')) ?> to pay">
+                        <button type="submit" class="small">Pay</button>
+                    </form>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php endif; ?>
+    <form method="post" action="/empire/act/auto_pay" class="row">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire">
+        <input type="hidden" name="on" value="<?= $s->autoPayDebt ? '0' : '1' ?>">
+        <span>Auto-pay is <?= $s->autoPayDebt ? 'on: each turn pays all its upkeep and as much debt as it can' : 'off' ?>.</span>
+        <button type="submit" class="small secondary"><?= $s->autoPayDebt ? 'Turn auto-pay off' : 'Turn auto-pay on' ?></button>
+    </form>
+</section>
+<?php endif; ?>
+
+<?php if ($rules->jobs() !== []): $idle = max(0, $s->population - $s->totalWorkers()); $people = $rules->population() !== []; ?>
+<section class="card">
+    <h2>Workers</h2>
+    <?php if ($people): ?><p><?= e($lang->number($idle)) ?> of your <?= e($lang->number($s->population)) ?> people are free to work.</p><?php endif; ?>
+    <table>
+        <thead><tr><th>Job</th><th class="num">Workers</th><th class="num">Skill</th><th>Makes each</th><th>Wage each</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($rules->jobs() as $k => $def): $skill = $def['skill'] ?? null; ?>
+            <tr>
+                <td><?= e($lang->name($k, 'job')) ?></td>
+                <td class="num"><?= e($lang->number($s->workers[$k] ?? 0)) ?></td>
+                <td class="num"><?= $skill === null ? '' : e($lang->number(round($s->skills[$k] ?? $skill['start'], 1))) . ' of ' . e($lang->number($skill['max'])) ?></td>
+                <td><?= e(implode(', ', array_map(static fn(string $t, int|float $n): string => $lang->number($n) . ' ' . $lang->name($t, $kind($t)), array_keys($def['produces'] ?? []), $def['produces'] ?? []))) ?></td>
+                <td><?= e($cost($def['wage'] ?? [])) ?></td>
+                <td>
+                    <?php if ($people): ?>
+                    <form method="post" action="/empire/act/hire" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="job" value="<?= e($k) ?>">
+                        <input name="count" type="number" min="1" max="<?= e(max(1, $idle)) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to hire">
+                        <button type="submit" class="small"<?= $idle < 1 ? ' disabled' : '' ?>>Hire</button>
+                    </form>
+                    <?php endif; ?>
+                    <?php if (($s->workers[$k] ?? 0) > 0): ?>
+                    <form method="post" action="/empire/act/fire" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="job" value="<?= e($k) ?>">
+                        <input name="count" type="number" min="1" max="<?= e($s->workers[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to let go">
+                        <button type="submit" class="small secondary">Let go</button>
+                    </form>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -250,14 +418,14 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($lang->name($k, 'unit')) ?></td>
                 <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
                 <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
-                <td><?= e($cost($def['cost'])) ?></td>
+                <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>
                 <td>
                     <?php if ($trainable[$k]): ?>
                         <form method="post" action="/empire/train" class="row">
                             <?= $csrf->field() ?>
                             <input type="hidden" name="unit" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'unit')) ?> to train">
-                            <button type="submit" class="small">Train</button>
+                            <button type="submit" class="small">Train</button><?= $canAfford($afford['units'][$k], 'count') ?>
                         </form>
                     <?php endif; ?>
                     <?php if (($s->units[$k] ?? 0) > 0): ?>

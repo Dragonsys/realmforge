@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.5.0 |
+| Version | 1.6.0 |
 | Family | empire |
-| Engine | RealmForge `^0.2` |
+| Engine | RealmForge `^0.3` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 or later |
 
@@ -20,19 +20,21 @@ example to copy.
 - **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
   from a shared land market or explored; land taken in a march arrives unsettled.
 - **Buildings:** houses, farms, granaries (grain spoils half as fast), temples and barracks (one more attack a
-  day), and a grove only elves can build.
+  day), and a grove only elves can build. Houses and farms take up land; temples and barracks take turns to build,
+  four buildings at most at once; buildings may be pulled down for part of their cost.
 - **Races and jobs:** humans, elves and dwarves, each with its own bonuses; miners dig ore for a wage (dwarves pay
-  half).
+  half), better as their skill grows; hire them from the people not yet working.
 - **Army:** soldiers and archers to fight, spies for covert work, up to 20 mages for spells.
 - **Turns:** farm or tax turns that boost one kind of income, exploring for land, a feast that costs grain and silver
   and lifts good cheer, and timed expeditions. Hills may be given up.
 - **Actions:** alms for the poor, and envoys to other realms that arrive at the nightly run (03:00 UTC).
 - **War:** a raid takes land, an archers' volley takes people, and fire arrows burn buildings without a battle;
   watchtowers stand against raids; spies scout (even under protection), pilfer, spread
-  rumours and reckon treaties; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
+  rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
   gloom), and elves may learn both; six ops a day in all. A newcomer may give up its protection early.
-- **Diplomacy and trade:** peace treaties and pacts, a food and ore market, and trades between players.
-- **The round:** unrest, good cheer, honours, a daily prize, and a score from land, people, troops and buildings.
+- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, a food and ore market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
+- **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
+  net worth from everything a realm owns; the rankings also show each realm's muster and gold.
 
 ## State
 
@@ -41,7 +43,8 @@ RealmForge 0.2: it uses a meter, a paid focus action, bonuses, the wage and deca
 be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions, one of them queued, and a nightly
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
-halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Its numbers keep a test round short and lively; they are not balanced for a real game.
+halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and alms and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

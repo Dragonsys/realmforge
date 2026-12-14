@@ -36,6 +36,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | 401 | No token, or an unknown one (`bad_token`) |
 | 404 | No such address (`not_found`), round (`no_such_round`), or the API is off (`api_off`) |
 | 405 | The address does not take this method (`not_allowed`) |
+| 409 | An action with the same `Idempotency-Key` is still running (`in_progress`) |
 | 422 | The game refused (`error` is the same key the web pages use), or a parameter is wrong (`bad_param`, `bad_json`, `no_action`) |
 | 429 | Too many calls this minute (`rate_limited`) |
 
@@ -44,13 +45,14 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | Call | Answers |
 |------|---------|
 | `GET /api/v1` | The API version and limits; needs no token |
-| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `meters` when the game has any, its learned `op_groups`, its `op_tier`, its `settings` and its `unsettled_land`), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time) and recent `news` |
+| `GET /api/v1/me` | `player`, the `round`, `unread_messages`, and the player's `empire` in it (null before founding, with its `turns_cap` (null when the game banks no turns: the `max`, the warning mark `warn_at`, whether turns are `near` the cap or `full`, and the seconds until `full_in`) and whether the `turns_reminder` is on, its `meters` when the game has any, its learned `op_groups`, its `op_tier`, its `settings`, its `unsettled_land`, its `networth` and its `ranking_columns`, its `workers` with their `skills`, its `idle` people, the buildings under way in `construction` (each with an `id`, `building`, `count`, turns `left` and the `cost` paid) and its `free_land` when buildings take acres, its `debt` per resource and `auto_pay_debt`), the round's `pools` (key => amount; null without pools), the `bank` (null without one: the empire's `holdings` and today's `rates` per holding), `raiders` (null without raider camps: the round's `camps` and what the empire last saw of each, `known`: `units`, `loot`, `land`, `seen_at` and `source`, scout or raid) `shared_tax_rate` (null without a shared tax) and `titles` (null without daily titles: the round's `holders`, each `title`, `owner`, `name`, `id`, `since`, `days` and `points`, and the empire's own title `points`; days and points are null while hidden until the round ends), with its `alliance`, `treaties`, `deals`, `listings`, world `market` prices, `outgoing` attacks, its latest `reports` about other empires (each `kind`, battle or op, its `id`, the time it was made `at`, its `age` in seconds, whether it is `stale`, the `target` and the `report`), calendar `plans`, `queued_actions` (the ruleset's actions waiting for their time), recent `news`, what the empire can `afford` (`buildings`, `units` and world-market `goods`, key => entry, and `land`, one entry or null without a land market; each entry the price of one with every modifier applied, `each`, the most it can buy now, `max`, and what it lacks for one, `short`, resource => amount) and the `modifiers` in force (`totals`, modifier => total: a multiplier, or for a `+` bonus a number to add; and `sources`, each part with its `kind`, race, building, setting, rule (the ruleset's own), effect or treaty, its `key`, the `count` of buildings, the `modifier` and `value`, whether another empire put it on, `hostile`, when it ends, `expires_at`, and a treaty's `partner` and `partner_name`) |
 | `GET /api/v1/round` | The running `round`, or null |
-| `GET /api/v1/rankings` | The running round's `rankings` |
+| `GET /api/v1/rankings` | The running round's `rankings`, each with its `networth` and the ruleset's `columns` (and, with daily titles, the `titles` it holds and its `title_points`, unless they are hidden until the round ends); `?sort=` orders them by `score`, `networth`, `land`, `population`, `points` (title points) or a column key, and without it by what the round is ranked by (title points with `rounds.rank_by: points`, otherwise score) |
 | `GET /api/v1/news` | The running round's public `news` |
 | `GET /api/v1/rounds` | Past `rounds`, latest first, each with the `ruleset` it was played with (a server may have switched since) |
 | `GET /api/v1/rounds/{id}/results` | A past round's final standings (`results`) |
 | `GET /api/v1/rounds/{id}/hall-of-fame` | A past round's `hall_of_fame`, by category |
+| `GET /api/v1/targets` | The War page's list of other empires (`targets`: each `empire_id`, `name`, `rank`, `score`, `land`, and whether it is `protected`, out of attack `range` or a `friend`) and the `filters` used: `?hide=` (comma-separated: `protected`, `range`, `friends`, `idle`) and `?sort=` (`rank`, `score` or `land`), or without them the player's kept filters |
 | `GET /api/v1/actions` | Every action's name and the parameters it reads |
 
 ## Actions
@@ -60,11 +62,25 @@ be JSON numbers or strings of digits; `units`, `resources`, `gives` and `wants` 
 `{"soldier": 20}`. Which actions a game allows depends on its ruleset: a game without combat refuses `attack`, and so
 on.
 
+To make a retry safe, send an `Idempotency-Key` header (1 to 64 letters, digits and `_ . : -`) with an action: a
+repeat with the same key from the same token runs nothing and gets the first answer again, with the same status and
+the header `Idempotent-Replayed: true`. A repeat while the first is still running gets 409 `in_progress`, and a key
+already used for another action gets 422 `key_reused`. Keys are kept for a day. Without the header an action runs
+each time it is sent.
+
 | Action | Parameters | Does |
 |--------|------------|------|
 | `found` | `name`, `choices` (such as `{"race": "human"}`) | Found the player's empire in the running round |
 | `turns` | `action` (blank for an ordinary turn), `times` | Spend turns |
-| `build` | `building`, `count` | Build |
+| `build` | `building`, `count` | Build, or start building when the building takes turns |
+| `cancel_build` | `queue` (an `id` from `construction`) | Stop a building under way, for all its cost back |
+| `demolish` | `building`, `count` | Pull buildings down, for the ruleset's refund |
+| `hire`, `fire` | `job`, `count` | Put idle people to work in a job, or send workers back |
+| `deposit`, `withdraw` | `account`, `amount` | Move resources into a bank account and back; answers with what arrived (`received`) |
+| `invest` | `holding`, `amount` | Buy a bank holding for its term; answers with its `holding_id` |
+| `cash_in` | `holding` (its id) | Cash a holding in: its amount, plus its interest once the term is over (`paid`, `interest`, `resource`, `early`) |
+| `pay_debt` | `resource`, `amount` | Pay up to that much of the empire's upkeep debt in a resource |
+| `auto_pay` | `on` (1 or 0) | Turn auto-pay of debt on or off |
 | `train`, `release` | `unit`, `count` | Train or release units |
 | `buy_land` | `land_type`, `acres` | Buy land from the land market |
 | `release_land` | `land_type`, `acres` | Give up land of a type that may be released, for nothing |
@@ -74,12 +90,16 @@ on.
 | `send_order` | `order`, `units` | Send units on an order |
 | `attack` | `target` (an empire id), `type`, `units` (none for an attack type without a battle) | Attack; answers the `battle` report, or null while the army is on its way |
 | `leave_protection` | none | Give up the empire's new-empire protection early, where the game allows it |
+| `turns_reminder` | `on` (1 or 0) | Turn on or off the inbox reminder when stored turns are nearly full |
+| `target_filters` | `hide` (a list of `protected`, `range`, `friends`, `idle`), `sort` (`rank`, `score` or `land`) | Keep the player's filters for the War page's target list; answers the `filters` kept |
+| `raid` | `camp`, `type` (an attack type with `target: raiders`), `units` | Raid a raider camp; answers the `battle` report, with the `gains` (loot) and `land` taken |
+| `scout` | `op` (an op with `target: raiders`), `camp` | Scout a raider camp; answers the op's `result`, with the camp's `units`, `loot` and `land` under `camp` |
 | `cast` | `op`, `target` (when the op has one) | Cast a spell or run a covert op; an op with a delay answers `queued` and `due_at` |
 | `op_chance` | `op`, `target` | The chance the op would work on the target now, as a `band` from 0 (hopeless) to 7 (all but sure); nothing is paid |
 | `learn_group` | `group` | Learn an op group (a spell book) for good |
 | `act` | `action`, and as the action reads them: `target`, `item`, `amount` | One of the ruleset's own actions; answers its `result`, or `{"queued": true, "due_at": ...}` for one that waits (`due_at` null: the nightly run) |
 | `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target` | Plan or cancel a calendar day's action |
-| `propose_treaty` | `target`, `type` | Propose a treaty |
+| `propose_treaty` | `target`, `type`, `terms` (optional: term => value, within a type's `custom` bounds) | Propose a treaty |
 | `accept_treaty`, `decline_treaty`, `withdraw_treaty`, `end_treaty` | `treaty` | Answer, withdraw or end a treaty |
 | `declare_war`, `end_war` | `target` | Declare or end a war |
 | `send_aid` | `target`, `resources`, `units` | Send aid to a partner |

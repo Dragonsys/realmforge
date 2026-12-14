@@ -108,11 +108,14 @@ final class CombatService
      * Check an attack type and the units for it.
      * @param array<string,mixed> $units
      * @return array<string,int> the units, without the empty ones
-     * @throws GameError unknown, bad_count, wrong_unit, no_units
+     * @throws GameError unknown, raid_only, not_a_raid, bad_count, wrong_unit, no_units
      */
-    public function checkUnits(string $type, array $units): array
+    public function checkUnits(string $type, array $units, string $target = 'empires'): array
     {
         $def = $this->def($type);
+        if ($def['target'] !== $target) {
+            throw new GameError($target === 'raiders' ? 'not_a_raid' : 'raid_only', ['type' => $type]);
+        }
         if (!$def['battle']) {
             return [];
         }
@@ -156,7 +159,7 @@ final class CombatService
     {
         $def = $this->ruleset->attackTypes()[$type] ?? throw new GameError('unknown', ['item' => $type]);
         return $def + ['battle' => true, 'cost' => [], 'consumes' => [], 'daily' => null, 'allies' => true,
-            'counts' => true, 'in_protection' => false];
+            'counts' => true, 'in_protection' => false, 'target' => 'empires'];
     }
 
     /**
@@ -173,10 +176,10 @@ final class CombatService
         if ($a->roundId !== $d->roundId) {
             throw new GameError('no_target');
         }
-        if (!($def['in_protection'] ?? false) && $this->protection->active($a)) {
+        if (!($def['in_protection'] ?? false) && $this->protection->shields($a, 'attack')) {
             throw new GameError('you_protected');
         }
-        if ($this->protection->active($d)) {
+        if ($this->protection->shields($d, 'attack')) {
             throw new GameError('protected_target', ['name' => $d->name]);
         }
         $war = $this->diplomacy?->checkHostile($a, $d, true) ?? false;
@@ -186,10 +189,24 @@ final class CombatService
             throw new GameError('out_of_range', ['name' => $d->name, 'score' => $d->score, 'min' => $min,
                 'share' => (int)round($combat['min_score_ratio'] * 100)]);
         }
+        $this->checkCaps($a, $d, $type);
+    }
+
+    /**
+     * The daily caps: on the attack type (`daily`), on attacks sent (max_attacks) and, with a target empire, on hits
+     * it receives (max_hits). Raids on raider camps count as attacks sent; an attack type with `counts: false` doesn't.
+     * @throws GameError type_limit, attack_limit, target_limit
+     */
+    public function checkCaps(Empire $a, ?Empire $d, ?string $type): void
+    {
+        $def = $type === null ? null : $this->def($type);
         $since = $this->clock->now() - $this->window();
         if ($def !== null && $def['daily'] !== null) {
             $used = (int)$this->db->fetchValue(
                 'SELECT COUNT(*) FROM attacks WHERE attacker_id = :id AND attack_type = :t AND sent_at > :since',
+                ['id' => $a->id, 't' => $type, 'since' => $since]
+            ) + (int)$this->db->fetchValue(
+                "SELECT COUNT(*) FROM raider_battles WHERE empire_id = :id AND kind = 'raid' AND attack_type = :t AND fought_at > :since",
                 ['id' => $a->id, 't' => $type, 'since' => $since]
             );
             if ($used >= (int)$def['daily']) {
@@ -203,8 +220,9 @@ final class CombatService
         if ($max !== null && $this->count('attacker_id', $a->id, $since) >= $max) {
             throw new GameError('attack_limit', ['max' => $max]);
         }
-        if ($combat['max_hits'] !== null && $this->count('defender_id', $d->id, $since) >= $combat['max_hits']) {
-            throw new GameError('target_limit', ['name' => $d->name, 'max' => $combat['max_hits']]);
+        $hits = $this->ruleset->combat()['max_hits'];
+        if ($d !== null && $hits !== null && $this->count('defender_id', $d->id, $since) >= $hits) {
+            throw new GameError('target_limit', ['name' => $d->name, 'max' => $hits]);
         }
     }
 
@@ -350,15 +368,15 @@ final class CombatService
     /**
      * Change the attacker, the defender and the partners whose treaties lend the defender part of their army, all in
      * one transaction (EmpireService::changeAll locks them lowest id first). An attack type with `allies: false` or
-     * no battle brings no helpers.
-     * @param callable(Empire, Empire, array<int,array{Empire,float}>): mixed $change gets the helpers as id => [empire, share]
+     * no battle brings no helpers, nor does a partner whose treaty with the attacker blocks it (`blocks_defend`).
+     * @param callable(Empire, Empire, array<int,array{Empire,float|array<string,float>}>): mixed $change gets the
+     *     helpers as id => [empire, share: one, or unit => share]
      */
     private function withDefenders(int $attackerId, int $defenderId, string $type, callable $change): void
     {
         $def = $this->ruleset->attackTypes()[$type] ?? [];
         $shares = ($def['allies'] ?? true) && ($def['battle'] ?? true)
-            ? $this->diplomacy?->helpers($defenderId, 'defend') ?? [] : [];
-        unset($shares[$attackerId]);
+            ? $this->diplomacy?->helpers($defenderId, 'defend', $attackerId) ?? [] : [];
         $this->empires->changeAll([$attackerId, $defenderId, ...array_keys($shares)],
             function (array $e) use ($attackerId, $defenderId, $shares, $change): void {
                 $helpers = [];
@@ -372,15 +390,19 @@ final class CombatService
     }
 
     /**
-     * Military units a helper lends: its share of each, rounded down.
+     * Military units a helper lends: its share of each (one share, or unit => share), rounded down; never a unit with
+     * `lends: false`.
+     * @param float|array<string,float> $share
      * @return array<string,int>
      */
-    private function lent(Empire $helper, float $share): array
+    private function lent(Empire $helper, float|array $share): array
     {
         $out = [];
         foreach ($helper->state->units as $unit => $count) {
-            if (($this->ruleset->units()[$unit]['role'] ?? 'military') === 'military' && (int)floor($count * $share) > 0) {
-                $out[$unit] = (int)floor($count * $share);
+            $def = $this->ruleset->units()[$unit] ?? [];
+            $n = (int)floor($count * (is_array($share) ? ($share[$unit] ?? 0.0) : $share));
+            if (($def['role'] ?? 'military') === 'military' && ($def['lends'] ?? true) !== false && $n > 0) {
+                $out[$unit] = $n;
             }
         }
         return $out;
@@ -389,7 +411,7 @@ final class CombatService
     /**
      * Inside a change of the empires: fight a recorded attack, bring the survivors home and apply the result.
      * Helpers' lent units fight beside the defender's and share its losses in proportion.
-     * @param array<int,array{Empire,float}> $helpers
+     * @param array<int,array{Empire,float|array<string,float>}> $helpers
      * @return array<string,mixed>|null the battle report (null when another run fought it already)
      */
     private function fight(Empire $a, Empire $d, int $attackId, array $helpers = []): ?array
@@ -539,7 +561,7 @@ final class CombatService
      * @return array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
      *     defender_losses:array<string,int>, defenders:array<string,int>}
      */
-    private static function checked(array $b, array $sent, array $defending): array
+    public static function checked(array $b, array $sent, array $defending): array
     {
         foreach (['won', 'rounds', 'attack', 'defence', 'attacker_losses', 'defender_losses', 'defenders'] as $k) {
             if (!array_key_exists($k, $b)) {
@@ -583,7 +605,10 @@ final class CombatService
         return $max === null ? null : max(0, $max + (int)round($this->ruleset->bonus($a->state, '+attacks')));
     }
 
-    /** Attacks in the window that count toward the daily caps (attack types with `counts: false` do not). */
+    /**
+     * Attacks in the window that count toward the daily caps (attack types with `counts: false` do not); for the
+     * attacker, its raids on raider camps too.
+     */
     private function count(string $side, int $empireId, int $since): int
     {
         $sql = $side === 'defender_id'
@@ -591,7 +616,12 @@ final class CombatService
             : 'SELECT attack_type, COUNT(*) AS n FROM attacks WHERE attacker_id = :id AND sent_at > :since GROUP BY attack_type';
         $types = $this->ruleset->attackTypes();
         $n = 0;
-        foreach ($this->db->fetchAll($sql, ['id' => $empireId, 'since' => $since]) as $row) {
+        $rows = $this->db->fetchAll($sql, ['id' => $empireId, 'since' => $since]);
+        if ($side === 'attacker_id') {
+            $rows = [...$rows, ...$this->db->fetchAll("SELECT attack_type, COUNT(*) AS n FROM raider_battles
+                WHERE empire_id = :id AND kind = 'raid' AND fought_at > :since GROUP BY attack_type", ['id' => $empireId, 'since' => $since])];
+        }
+        foreach ($rows as $row) {
             $n += ($types[(string)$row['attack_type']]['counts'] ?? true) ? (int)$row['n'] : 0;
         }
         return $n;

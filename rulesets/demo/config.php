@@ -20,6 +20,8 @@ return [
         'gold' => ['start' => 1000, 'role' => 'money'],
         'food' => ['start' => 500, 'role' => 'food', 'decay' => 0.1],
         'ore' => ['start' => 0],
+        // silver in the strongbox: no raid or thief can reach it
+        'deposits' => ['start' => 0, 'safe' => true],
     ],
 
     'population' => [
@@ -61,14 +63,17 @@ return [
         ],
     ],
 
+    // A house stands on an acre of any land and a farm on 2 acres of plains; a pulled-down farm pays back half its cost,
+    // anything else a quarter. Temples take 3 turns to raise and muster halls 2, with at most 4 buildings under way.
     'buildings' => [
-        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0],
-        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2]],
+        'house' => ['cost' => ['gold' => 100], 'housing' => 10, 'start' => 0, 'acres' => 1],
+        'farm' => ['cost' => ['gold' => 200], 'produces' => ['food' => 10], 'upkeep' => ['gold' => 2], 'acres' => 2, 'land' => 'plains',
+            'refund' => 0.5],
         'temple' => ['cost' => ['gold' => 500, 'ore' => 50], 'requires' => ['house'], 'excludes' => ['barracks'],
-            'modifiers' => ['growth' => 1.5]],
+            'modifiers' => ['growth' => 1.5], 'build_turns' => 3],
         // a muster hall makes a soldier a turn, or 25 gold, as its drill shares say
         'barracks' => ['cost' => ['gold' => 500], 'excludes' => ['temple'], 'produces' => ['soldier' => 1, 'gold' => 25], 'mix' => 'drill',
-            'modifiers' => ['attack' => 1.1, '+attacks' => 1]],
+            'modifiers' => ['attack' => 1.1, '+attacks' => 1], 'build_turns' => 2],
         'granary' => ['cost' => ['gold' => 150], 'modifiers' => ['decay.food' => 0.5]],
         'grove' => ['cost' => ['gold' => 300], 'races' => ['elf'], 'max' => 1],
         // each watchtower adds 5% to the defence against raids, and 5% to archers' defence
@@ -76,19 +81,25 @@ return [
             'modifiers' => ['against.raid' => 1.05, 'defence.archer' => 1.05]],
     ],
 
+    'construction' => ['slots' => 4, 'refund' => 0.25],
+
     'units' => [
         // The matrix: archers fight soldiers at 1.2, which makes the two even for their cost (soldier attack against
         // archer defence is 2/50 = 2 x 1.2/60 a gold; archer attack against soldier defence is 1.2/60 = 1/50).
         'soldier' => ['cost' => ['gold' => 50], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 2, 'defence' => 1,
             'sell' => 0.5, 'start' => 10],
+        // archers guard their own woods and are never lent to an ally
         'archer' => ['cost' => ['gold' => 60], 'upkeep' => ['gold' => 1], 'food' => 0.5, 'attack' => 1, 'defence' => 2,
-            'races' => ['elf'], 'vs' => ['soldier' => 1.2]],
-        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent'],
+            'races' => ['elf'], 'vs' => ['soldier' => 1.2], 'lends' => false],
+        // spies may be sold on the players' market and traded in deals
+        'spy' => ['cost' => ['gold' => 30], 'attack' => 0, 'defence' => 0, 'role' => 'agent', 'trade' => true],
         'mage' => ['cost' => ['gold' => 100], 'attack' => 0, 'defence' => 0, 'role' => 'mage', 'max' => 20],
     ],
 
     'jobs' => [
-        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1]],
+        // 5 miners to start with, skilled 3 of 5; a new hire starts at 1, and skill grows by 0.5 a day
+        'miner' => ['produces' => ['ore' => 2], 'wage' => ['gold' => 1], 'start' => 5,
+            'skill' => ['start' => 1, 'first_start' => 3, 'max' => 5, 'rise' => 0.5]],
     ],
 
     'races' => [
@@ -125,6 +136,10 @@ return [
         'alms' => ['params' => ['amount'], 'max_amount' => 20, 'turns' => 0, 'cost' => ['gold' => 20], 'meters' => ['cheer' => 1]],
         'envoy' => ['params' => ['target'], 'turns' => [1, 2], 'cost' => ['gold' => 30], 'meters' => ['cheer' => 5],
             'queue' => 'nightly', 'news' => true],
+        // foraging the woods: 80 food a use, a harvest that a league partner shares in
+        'forage' => ['turns' => 1, 'kind' => 'harvest', 'gives' => ['food' => 80]],
+        // raiding an enemy's outlying farms: 60 food, only against an empire you are at war with
+        'pillage' => ['params' => ['target'], 'turns' => 2, 'requires' => 'war', 'gives' => ['food' => 60], 'news' => true],
     ],
 
     // The nightly run, at 03:00 UTC: queued envoys arrive
@@ -151,7 +166,22 @@ return [
         // fire arrows: no battle, 100 gold and 1 turn, once a day and outside the daily caps; burns 2% of the buildings
         'fire_arrows' => ['battle' => false, 'turns' => 1, 'cost' => ['gold' => 100], 'daily' => 1, 'counts' => false,
             'takes' => 'buildings', 'share' => 0.02],
+        // a foray on a raider camp takes a quarter of its loot and land; allowed under protection and outside the daily
+        // caps, three a day
+        'foray' => ['target' => 'raiders', 'attackers' => 'all', 'defenders' => 'all', 'takes' => 'loot', 'share' => 0.25,
+            'in_protection' => true, 'counts' => false, 'daily' => 3],
     ],
+
+    // One raider camp: 30 spearmen on 2,000 gold, 500 food and 25 acres, gaining 5 spearmen and 250 gold every 12 hours
+    // up to 60 spearmen and 4,000 gold. On a third of its days it strikes with a raid's battle, at whoever raided it last
+    // half the time, taking 5% of the gold and food; it keeps half of that and its band grows by a tenth after a win.
+    'raiders' => ['camps' => ['hollow' => [
+        'units' => ['soldier' => 30], 'loot' => ['gold' => 2000, 'food' => 500], 'land' => ['plains' => 15, 'marsh' => 10],
+        'refill' => ['every' => 12, 'units' => ['soldier' => 5], 'loot' => ['gold' => 250]],
+        'cap' => ['units' => ['soldier' => 60], 'loot' => ['gold' => 4000, 'food' => 500]],
+        'strike' => ['attack' => 'raid', 'chance' => 0.33, 'share' => 0.05, 'takes' => ['resources'], 'grudge' => 0.5,
+            'keep' => 0.5, 'grow' => 0.1],
+    ]]],
 
     // Battles: 3 rounds, dice 0.8-1.2, 5% losses a round at even strength, 2 turns an attack; 5 attacks sent and 3
     // received a day; each repeat on the same target takes half as much; the target needs a quarter of your score.
@@ -169,7 +199,9 @@ return [
     ],
 
     'ops' => [
-        // scouting is allowed while protected
+        // scouting is allowed while protected, and so is tracking a raider camp
+        'track' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'raiders', 'effect' => 'reveal',
+            'in_protection' => true],
         'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
             'in_protection' => true],
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
@@ -185,6 +217,9 @@ return [
             'meters' => ['cheer' => -10], 'daily_per_target' => 1],
         'reckoning' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'reveal',
             'reveals' => 'treaties'],
+        // an appraisal tells what a rival is worth
+        'appraise' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 0.5, 'target' => 'enemy', 'effect' => 'reveal',
+            'reveals' => 'networth'],
         'cleanse' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 50], 'difficulty' => 1, 'target' => 'self',
             'effect' => 'dispel', 'group' => 'hearth'],
         'gloom' => ['family' => 'magic', 'agent' => 'mage', 'difficulty' => 1.5, 'target' => 'enemy', 'effect' => 'unrest',
@@ -198,11 +233,23 @@ return [
     'op_limits' => ['per_day' => 6, 'exempt' => ['scout']],
 
     // peace: up to 3, binding for a day, +5% income for both, allows aid; pact: one, half of each other's army and
-    // agents help defend
+    // agents help defend; fealty: the proposer takes the acceptor under its shield (a third of its army defends the
+    // acceptor), and the acceptor pays a tenth of its gold income as tribute and lends nothing. An empire holds at
+    // most two pacts, fealties and leagues together. A league needs peace first and takes its place: half of each
+    // other's soldiers defend, each gets a quarter of what the other forages, and neither helps a third empire against
+    // the other. A charter's proposer sets its terms: how much of the army defends (up to 40%), a tribute from the
+    // acceptor (up to 15% of all income), and how long it binds (up to 3 days).
     'treaties' => [
         'peace' => ['limit' => 3, 'binding_hours' => 24, 'peace' => true, 'aid' => true, 'modifiers' => ['income' => 1.05]],
-        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5],
+        'pact' => ['limit' => 1, 'peace' => true, 'defend' => 0.5, 'covert' => 0.5, 'group' => 'bond'],
+        'fealty' => ['binding_hours' => 48, 'peace' => true, 'group' => 'bond',
+            'proposer' => ['defend' => 0.33], 'acceptor' => ['tribute' => ['gold' => 0.1]]],
+        'league' => ['binding_hours' => 24, 'peace' => true, 'aid' => true, 'group' => 'bond', 'requires' => 'peace',
+            'defend' => ['soldier' => 0.5], 'shares' => ['harvest' => 0.25], 'blocks_defend' => true],
+        'charter' => ['peace' => true, 'group' => 'bond', 'defend' => 0.2, 'binding_hours' => 24,
+            'custom' => ['defend' => [0, 0.4], 'tribute' => [0, 0.15], 'binding_hours' => [0, 72]]],
     ],
+    'treaty_groups' => ['bond' => 2],
 
     // The world market sells food at 2 gold a unit when full (1000 of 2000 at the start: 3 gold), up to twice that
     // when empty, dearer still for buyers who hold much food; it buys back at half price. Ore: 5 gold, buying only.
@@ -212,34 +259,88 @@ return [
         'ore' => ['price' => 5, 'stock' => 100, 'max_stock' => 100, 'sell_share' => 0],
     ],
 
-    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time
+    // listings: 10% fee, 24 hours, 3 at a time; deals: 12 hours, 2 at a time, only with a treaty partner, carried by
+    // soldiers (25 goods each)
     'trade' => [
         'fee' => 0.1,
         'listing_hours' => 24,
         'max_listings' => 3,
         'deal_hours' => 12,
         'max_deals' => 2,
+        'requires_treaty' => true,
+        'transport' => ['soldier' => 25],
     ],
 
-    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3
+    // aid costs a turn, twice a day, at most half of what you hold of each item; alliances of up to 3; two wars at once
     'diplomacy' => [
         'require_war' => false,
         'aid_turns' => 1,
         'aid_daily' => 2,
         'aid_share' => 0.5,
         'alliance_size' => 3,
+        'max_wars' => 2,
     ],
+
+    // mages are scarce: the whole vale may train only 3 a day
+    'military' => ['market' => ['mage' => 3]],
+
+    // laying a foundation or sealing a treaty takes a turn of the lord's time
+    'management' => ['build' => 1, 'treaty' => 1],
+
+    // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
+    'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
     'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
-    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100]],
+    // The temple fund (a shared round pool) starts at 500 silver, takes a tenth of upkeep and half of alms, and pays the daily prize
+    // and the common purse takes a shared tax of a tenth of income (5-20%, drifting 2 points a day), handing half back daily by land
+    'pools' => [
+        'temple_fund' => ['resource' => 'gold', 'start' => 500, 'collects' => ['upkeep' => 0.1, 'actions' => 0.5]],
+        'common_purse' => ['resource' => 'gold'],
+    ],
+    'shared_tax' => ['pool' => 'common_purse', 'rate' => 0.1, 'min' => 0.05, 'max' => 0.2, 'drift' => 0.02, 'payout' => 0.5,
+        'weight' => 'land'],
+
+    // The bank: a strongbox (5% fee each way) paying 2% a day up to 200, and three-day merchant charters at 15%, a
+    // point less for every 1,000 silver in the common purse (never below 5%)
+    'bank' => [
+        'accounts' => ['strongbox' => ['from' => 'gold', 'to' => 'deposits', 'fee' => 0.05]],
+        'interest' => ['deposits' => ['rate' => 0.02, 'every' => 24, 'cap' => 200]],
+        'holdings' => ['charter' => ['resource' => 'gold', 'term' => 3, 'rate' => 0.15,
+            'floats' => ['pool' => 'common_purse', 'per' => 1000, 'step' => -0.01, 'min' => 0.05]]],
+    ],
+
+    // Three quarters of each turn's upkeep is due; the rest is debt, growing 5% a day
+    'upkeep' => ['due_share' => 0.75, 'interest' => 0.05],
+    'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100], 'pool' => 'temple_fund'],
 
     'score' => [
         'land' => 10,
         'population' => 1,
         'units' => ['soldier' => 2, 'archer' => 2],
         'buildings' => ['house' => 5],
+    ],
+
+    // what a realm is worth: its land (marsh less), people, stores, troops, buildings and miners
+    'networth' => [
+        'land' => 20,
+        'land_types' => ['plains' => 5],
+        'population' => 1,
+        'resources' => ['gold' => 0.1, 'food' => 0.05, 'ore' => 0.2],
+        'units' => ['soldier' => 5, 'archer' => 6, 'spy' => 3, 'mage' => 10],
+        'buildings' => ['house' => 10, 'farm' => 20, 'temple' => 50, 'barracks' => 50, 'granary' => 15, 'grove' => 30,
+            'watchtower' => 25],
+        'workers' => ['miner' => 2],
+    ],
+    // the rankings also show each realm's whole muster and its gold
+    'ranking_columns' => ['muster' => 'units', 'gold' => 'resources.gold'],
+
+    // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
+    'daily_titles' => [
+        'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],
+        'marshal_of_the_vale' => ['category' => 'muster', 'min' => 50, 'points' => 1, 'modifiers' => ['attack' => 1.05]],
+        'master_of_coin' => ['category' => 'networth', 'min' => 1, 'points' => 1],
     ],
 ];

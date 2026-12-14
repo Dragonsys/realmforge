@@ -12,6 +12,7 @@ use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\Limits;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
 use RealmForge\Engine\World;
@@ -22,12 +23,18 @@ use RealmForge\Engine\World;
  *
  * One tick runs these steps in order, each a protected method:
  *
+ *  0. construct   buildings under way move on by the tick's share of a turn; those with no turns left join the
+ *                 empire's buildings
  *  1. explore     the focus action's `explore` acres of its `land_type` (scaled by the `explore` modifier)
  *  2. produce     land (through landOutput()), buildings and workers make resources or units: amount x produces x
- *                 production.<target>; a unit never goes above its `max`
- *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource
+ *                 production.<target>; a unit never goes above its `max`. A job with `skill` makes its output
+ *                 times the workers' average skill / skill.max
+ *  3. collectTax  population x tax_per_person x tax rate / 100 x income modifier, into the money resource; a shared
+ *                 tax of income sends its rate of that to the round pool
  *  4. payUpkeep   land, buildings, units and wages cost resources x upkeep.<resource> (wages x wage too); a
- *                 shortfall empties the resource and counts as unpaid
+ *                 shortfall empties the resource and counts as unpaid. With `upkeep` (debtRules()), only the due
+ *                 share must be paid and the rest becomes debt; auto-pay pays all that is due and the debt too.
+ *                 A shared tax of upkeep takes its rate of the upkeep paid on top
  *  5. feed        population x food_per_person + units' food, x food_consumption; a shortfall empties the food and
  *                 loses starvation_loss of the people in proportion to the shortfall
  *  6. grow        toward housing capacity (base_housing + land and building housing, x housing) at growth x growth
@@ -115,6 +122,77 @@ class ConfigRuleset implements RulesetInterface
         return $this->config['jobs'] ?? [];
     }
 
+    public function feature(string $key): mixed
+    {
+        return $this->config[$key] ?? null;
+    }
+
+    public function raiders(): ?array
+    {
+        $r = $this->config['raiders'] ?? null;
+        if ($r === null) {
+            return null;
+        }
+        $ints = static fn(mixed $m): array => array_map('intval', is_array($m) ? $m : []);
+        $camps = [];
+        foreach ($r['camps'] ?? [] as $k => $c) {
+            $start = ['units' => $ints($c['units'] ?? []), 'loot' => $ints($c['loot'] ?? []), 'land' => $ints($c['land'] ?? [])];
+            $refill = $c['refill'] ?? null;
+            $camps[(string)$k] = $start + [
+                'refill' => $refill === null ? null : ['every' => (int)$refill['every'], 'units' => $ints($refill['units'] ?? []),
+                    'loot' => $ints($refill['loot'] ?? []), 'land' => $ints($refill['land'] ?? [])],
+                'cap' => ['units' => $ints($c['cap']['units'] ?? $start['units']), 'loot' => $ints($c['cap']['loot'] ?? $start['loot']),
+                    'land' => $ints($c['cap']['land'] ?? $start['land'])],
+                'strike' => !isset($c['strike']) ? null : ['attack' => (string)$c['strike']['attack'],
+                    'chance' => (float)$c['strike']['chance'], 'share' => (float)$c['strike']['share'],
+                    'takes' => array_values(array_map('strval', $c['strike']['takes'] ?? ['resources'])),
+                    'grudge' => (float)($c['strike']['grudge'] ?? 0), 'keep' => (float)($c['strike']['keep'] ?? 1),
+                    'grow' => (float)($c['strike']['grow'] ?? 0)],
+            ];
+        }
+        return ['camps' => $camps];
+    }
+
+    public function debtRules(): ?array
+    {
+        $u = $this->config['upkeep'] ?? null;
+        return $u === null ? null : ['due_share' => (float)($u['due_share'] ?? 1), 'interest' => (float)($u['interest'] ?? 0)];
+    }
+
+    public function sharedTax(): ?array
+    {
+        $t = $this->config['shared_tax'] ?? null;
+        if ($t === null) {
+            return null;
+        }
+        $rate = (float)$t['rate'];
+        return ['pool' => (string)$t['pool'], 'of' => (string)($t['of'] ?? 'income'), 'rate' => $rate,
+            'min' => (float)($t['min'] ?? $rate), 'max' => (float)($t['max'] ?? $rate), 'drift' => (float)($t['drift'] ?? 0),
+            'payout' => (float)($t['payout'] ?? 1)];
+    }
+
+    /** `shared_tax.weight`: `equal` (default), `land` or `population`. */
+    public function sharedTaxShare(EmpireState $state): float
+    {
+        return match ($this->config['shared_tax']['weight'] ?? 'equal') {
+            'land' => (float)$state->totalLand(),
+            'population' => (float)$state->population,
+            default => 1.0,
+        };
+    }
+
+    /** This tick's shared tax rate: the round's, drifted by the daily run, or the configured one. */
+    protected function sharedTaxRate(TickContext $c): float
+    {
+        return $c->world->sharedTaxRate ?? ($this->sharedTax()['rate'] ?? 0.0);
+    }
+
+    public function construction(): array
+    {
+        $c = $this->config['construction'] ?? [];
+        return ['slots' => isset($c['slots']) ? (int)$c['slots'] : null, 'refund' => (float)($c['refund'] ?? 0)];
+    }
+
     public function races(): array
     {
         return $this->config['races'] ?? [];
@@ -139,6 +217,8 @@ class ConfigRuleset implements RulesetInterface
                 'in_protection' => (bool)($a['in_protection'] ?? !in_array('target', $a['params'] ?? [], true)),
                 'queue' => $a['queue'] ?? null,
                 'page' => (string)($a['page'] ?? 'actions'),
+                'kind' => isset($a['kind']) ? (string)$a['kind'] : null,
+                'requires' => isset($a['requires']) ? (string)$a['requires'] : null,
                 'gives' => $a['gives'] ?? [],
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),
@@ -220,6 +300,7 @@ class ConfigRuleset implements RulesetInterface
             'aid_daily' => (int)($d['aid_daily'] ?? 3),
             'aid_share' => (float)($d['aid_share'] ?? 0.5),
             'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
+            'max_wars' => isset($d['max_wars']) ? (int)$d['max_wars'] : null,
         ];
     }
 
@@ -252,6 +333,10 @@ class ConfigRuleset implements RulesetInterface
             'max_listings' => (int)($t['max_listings'] ?? 10),
             'deal_hours' => (int)($t['deal_hours'] ?? 24),
             'max_deals' => (int)($t['max_deals'] ?? 5),
+            'requires_treaty' => is_array($t['requires_treaty'] ?? null) ? array_values(array_map('strval', $t['requires_treaty']))
+                : (bool)($t['requires_treaty'] ?? false),
+            'transport' => array_map('floatval', $t['transport'] ?? []),
+            'withdraw' => (bool)($t['withdraw'] ?? true),
         ];
     }
 
@@ -277,6 +362,28 @@ class ConfigRuleset implements RulesetInterface
     public function treaties(): array
     {
         return $this->config['treaties'] ?? [];
+    }
+
+    public function treatyGroups(): array
+    {
+        return array_map('intval', $this->config['treaty_groups'] ?? []);
+    }
+
+    /** None: a class adds its own. */
+    public function treatyModifiers(string $type, string $role, array $me, array $partner, int $hoursHeld): array
+    {
+        return [];
+    }
+
+    public function onTransfer(array $goods, EmpireState $from, EmpireState $to, string $kind): array
+    {
+        return ['goods' => $goods, 'to' => $to];
+    }
+
+    public function protection(): array
+    {
+        $blocks = $this->config['protection']['blocks'] ?? ['attack', 'ops'];
+        return ['blocks' => array_values(array_map('strval', (array)$blocks))];
     }
 
     public function unrestLevels(): array
@@ -325,9 +432,17 @@ class ConfigRuleset implements RulesetInterface
         return ['max' => (int)$g['max'], 'groups' => $groups];
     }
 
+    public function management(): array
+    {
+        $m = $this->config['management'] ?? [];
+        return ['build' => (int)($m['build'] ?? 0), 'train' => (int)($m['train'] ?? 0), 'trade' => (int)($m['trade'] ?? 0),
+            'treaty' => (int)($m['treaty'] ?? 0)];
+    }
+
     public function military(): array
     {
-        return ['buy' => (bool)($this->config['military']['buy'] ?? true)];
+        $m = $this->config['military'] ?? [];
+        return ['buy' => (bool)($m['buy'] ?? true), 'market' => array_map('intval', $m['market'] ?? [])];
     }
 
     public function landMarket(): ?array
@@ -362,16 +477,27 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $pop = $this->population();
+        // starting workers, at the job's first_start skill (or its start)
+        $workers = array_filter(array_map(static fn(array $j): int => $j['start'] ?? 0, $this->jobs()));
+        $skills = [];
+        foreach ($workers as $k => $n) {
+            $skill = $this->jobs()[$k]['skill'] ?? null;
+            if ($skill !== null) {
+                $skills[$k] = (float)($skill['first_start'] ?? $skill['start']);
+            }
+        }
         return new EmpireState(
             resources: array_map(static fn(array $r): int => $r['start'], $this->resources()),
             population: $pop['start'] ?? 0,
             land: array_map(static fn(array $t): int => $t['start'], $this->landTypes()),
             buildings: array_filter(array_map(static fn(array $b): int => $b['start'] ?? 0, $this->buildings())),
             units: array_filter(array_map(static fn(array $u): int => $u['start'] ?? 0, $this->units())),
+            workers: $workers,
             race: $race,
             unrest: $this->unrestLevels()[0] ?? '',
             taxRate: $pop['tax_rate']['default'] ?? 0,
             meters: array_map(static fn(array $m): float => $m['start'], $this->meters()),
+            skills: $skills,
         );
     }
 
@@ -401,6 +527,12 @@ class ConfigRuleset implements RulesetInterface
             return 'max';
         }
         return null;
+    }
+
+    /** New workers start at the job's skill.start (0 for a job without skill). */
+    public function onHire(EmpireState $state, string $job, int $count): float
+    {
+        return (float)($this->jobs()[$job]['skill']['start'] ?? 0);
     }
 
     /** True when this empire's race may train the unit (units with no `races` list are open to all). */
@@ -562,8 +694,17 @@ class ConfigRuleset implements RulesetInterface
         $from = $defender->{$takes};
         $to = $attacker->{$takes};
         $moved = [];
+        // acres under buildings can't be taken: each land type gives at most its free acres, and all at most the free total
+        $free = $takes === 'land' && Limits::usesAcres($this) ? Limits::free($this, $defender) : null;
         foreach ($from as $key => $amount) {
+            if ($takes === 'resources' && ($this->resources()[$key]['safe'] ?? false) === true) {
+                continue; // a resource marked safe can't be taken
+            }
             $n = (int)floor($amount * $share);
+            if ($free !== null) {
+                $n = min($n, $free['types'][$key] ?? 0, $free['total']);
+                $free['total'] -= max(0, $n);
+            }
             if ($n < 1) {
                 continue;
             }
@@ -630,6 +771,36 @@ class ConfigRuleset implements RulesetInterface
         return $b + ($state->effects[$name] ?? 0.0);
     }
 
+    public function modifierSources(EmpireState $state): array
+    {
+        $out = [];
+        $race = $state->race === null ? [] : ($this->races()[$state->race]['modifiers'] ?? []);
+        if ($race !== []) {
+            $out[] = ['kind' => 'race', 'key' => (string)$state->race, 'count' => 1, 'modifiers' => array_map('floatval', $race)];
+        }
+        foreach ($this->buildings() as $k => $b) {
+            $owned = $state->buildings[$k] ?? 0;
+            if ($owned < 1 || ($b['modifiers'] ?? []) === []) {
+                continue;
+            }
+            $mods = [];
+            foreach ($b['modifiers'] as $name => $value) {
+                $name = (string)$name;
+                $mods[$name] = !($b['per_building'] ?? false) ? (float)$value
+                    : (str_starts_with($name, '+') ? $value * $owned : 1 + ($value - 1) * $owned);
+            }
+            $out[] = ['kind' => 'building', 'key' => (string)$k, 'count' => $owned, 'modifiers' => $mods];
+        }
+        foreach ($state->settings as $key => $value) {
+            $def = $this->config['empire_settings'][$key] ?? null;
+            $mods = $def !== null && $def['kind'] === 'choice' && is_string($value) ? ($def['options'][$value]['modifiers'] ?? []) : [];
+            if ($mods !== []) {
+                $out[] = ['kind' => 'setting', 'key' => $key . ':' . $value, 'count' => 1, 'modifiers' => array_map('floatval', $mods)];
+            }
+        }
+        return $out;
+    }
+
     /**
      * The modifiers of the options the empire has chosen in its choice settings.
      * @return list<array<string,float>>
@@ -656,6 +827,7 @@ class ConfigRuleset implements RulesetInterface
         $report = new TickReport($state);
         $flags = ['hungry' => false, 'unpaid' => false];
         $people = $this->population() !== [];
+        $report->state = $this->construct($report->state, $context, $report);
         $report->state = $this->explore($report->state, $context, $report);
         $report->state = $this->produce($report->state, $context, $report);
         if ($people) {
@@ -672,6 +844,25 @@ class ConfigRuleset implements RulesetInterface
             $report->state = $this->unrest($report->state, $context, $report, $flags);
         }
         return $report;
+    }
+
+    protected function construct(EmpireState $s, TickContext $c, TickReport $r): EmpireState
+    {
+        if ($s->queue === []) {
+            return $s;
+        }
+        $queue = [];
+        $buildings = $s->buildings;
+        foreach ($s->queue as $q) {
+            $q['left'] = round($q['left'] - $c->scale, 6);
+            if ($q['left'] > 1e-6) {
+                $queue[] = $q;
+                continue;
+            }
+            $buildings[$q['building']] = ($buildings[$q['building']] ?? 0) + $q['count'];
+            $r->add('constructed', ['building' => $q['building'], 'count' => $q['count']]);
+        }
+        return $s->with(['queue' => $queue, 'buildings' => $buildings]);
     }
 
     protected function explore(EmpireState $s, TickContext $c, TickReport $r): EmpireState
@@ -732,10 +923,11 @@ class ConfigRuleset implements RulesetInterface
             [$this->buildings(), $s->buildings],
             [$this->jobs(), $s->workers],
         ];
-        foreach ($sources as [$defs, $owned]) {
+        foreach ($sources as $i => [$defs, $owned]) {
             foreach ($owned as $k => $n) {
+                $skill = $i === 1 ? $this->skillShare($s, (string)$k) : 1.0;
                 foreach ($this->mixed($s, $defs[$k] ?? [], $defs[$k]['produces'] ?? []) as $target => $amount) {
-                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount;
+                    $gain[$target] = ($gain[$target] ?? 0) + $n * $amount * $skill;
                 }
             }
         }
@@ -761,6 +953,13 @@ class ConfigRuleset implements RulesetInterface
         return $s->with(['resources' => $resources, 'units' => $units]);
     }
 
+    /** A job's workers' average skill over the job's skill.max (1 for a job without skill). */
+    protected function skillShare(EmpireState $s, string $job): float
+    {
+        $skill = $this->jobs()[$job]['skill'] ?? null;
+        return $skill === null ? 1.0 : ($s->skills[$job] ?? (float)$skill['start']) / $skill['max'];
+    }
+
     protected function collectTax(EmpireState $s, TickContext $c, TickReport $r): EmpireState
     {
         $pop = $this->config['population'];
@@ -771,7 +970,16 @@ class ConfigRuleset implements RulesetInterface
         }
         $money = (string)$this->resourceWithRole('money');
         $r->add('taxes', ['amount' => $tax]);
-        return $s->with(['resources' => [$money => $s->resource($money) + $tax] + $s->resources]);
+        $shared = $this->sharedTax();
+        $cut = 0;
+        if ($shared !== null && $shared['of'] === 'income') {
+            $cut = (int)floor($tax * $this->sharedTaxRate($c) + 1e-9);
+            if ($cut > 0) {
+                $r->pool($shared['pool'], $cut);
+                $r->add('shared_tax', ['amount' => $cut, 'resource' => $money]);
+            }
+        }
+        return $s->with(['resources' => [$money => $s->resource($money) + $tax - $cut] + $s->resources]);
     }
 
     /** @param array{hungry:bool,unpaid:bool} $flags */
@@ -799,24 +1007,68 @@ class ConfigRuleset implements RulesetInterface
             }
         }
         $wage = $this->modifier($s, 'wage', $c->action);
-        foreach ($cost as $res => $amount) {
+        $rules = $this->debtRules();
+        $debt = $s->debt;
+        $shared = $this->sharedTax();
+        $owing = $rules === null ? [] : array_fill_keys(array_keys(array_filter($debt)), 0);
+        foreach ($cost + $owing as $res => $amount) {
             $amount += ($wages[$res] ?? 0) * ($wage - 1);
-            $due = (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action));
-            if ($due <= 0) {
+            $due = max(0, (int)round($amount * $c->scale * $this->modifier($s, "upkeep.$res", $c->action)));
+            $owed = $debt[$res] ?? 0;
+            if ($due <= 0 && ($owed <= 0 || !$s->autoPayDebt)) {
                 continue;
             }
             $have = $resources[$res] ?? 0;
-            if ($have >= $due) {
-                $resources[$res] = $have - $due;
-                $r->add('upkeep', ['resource' => $res, 'amount' => $due]);
-            } else {
-                $resources[$res] = 0;
+            // without debt everything is due; with it, the due share must be paid and the rest may wait
+            $must = $rules === null ? $due : (int)ceil($due * $rules['due_share'] - 1e-9);
+            $paid = min($have, $rules !== null && $s->autoPayDebt ? $due + $owed : $must);
+            $towardDue = min($paid, $due);
+            $resources[$res] = $have - $paid;
+            if ($due > 0) {
+                $r->add('upkeep', ['resource' => $res, 'amount' => $towardDue]);
+            }
+            if ($towardDue < $must) {
                 $flags['unpaid'] = true;
-                $r->add('upkeep', ['resource' => $res, 'amount' => $have]);
-                $r->add('unpaid', ['resource' => $res, 'short' => $due - $have]);
+                $r->add('unpaid', ['resource' => $res, 'short' => $must - $towardDue]);
+            }
+            if ($rules !== null) {
+                $cleared = $paid - $towardDue;
+                $added = $due - $towardDue;
+                if ($added > 0) {
+                    $r->add('debt', ['resource' => $res, 'amount' => $added]);
+                }
+                if ($cleared > 0) {
+                    $r->add('debt_paid', ['resource' => $res, 'amount' => $cleared]);
+                }
+                $debt[$res] = $owed - $cleared + $added;
+                if ($debt[$res] <= 0) {
+                    unset($debt[$res]);
+                }
+            }
+            $this->collect($r, 'upkeep', $res, $towardDue);
+            if ($shared !== null && $shared['of'] === 'upkeep' && $this->feature('pools')[$shared['pool']]['resource'] === $res) {
+                $cut = min($resources[$res], (int)floor($towardDue * $this->sharedTaxRate($c) + 1e-9));
+                if ($cut > 0) {
+                    $resources[$res] -= $cut;
+                    $r->pool($shared['pool'], $cut);
+                    $r->add('shared_tax', ['amount' => $cut, 'resource' => $res]);
+                }
             }
         }
-        return $s->with(['resources' => $resources]);
+        return $s->with(['resources' => $resources, 'debt' => $debt]);
+    }
+
+    /**
+     * Pay the share of $paid that round pools collect from a source (`upkeep`) into each pool holding that resource.
+     */
+    protected function collect(TickReport $r, string $source, string $resource, int $paid): void
+    {
+        foreach ($this->feature('pools') ?? [] as $pool => $p) {
+            $n = (int)floor($paid * ($p['collects'][$source] ?? 0) + 1e-9);
+            if ($p['resource'] === $resource && $n > 0) {
+                $r->pool((string)$pool, $n);
+            }
+        }
     }
 
     /** @param array{hungry:bool,unpaid:bool} $flags */
@@ -963,6 +1215,63 @@ class ConfigRuleset implements RulesetInterface
     }
 
     /**
+     * The optional `networth` weights: per acre (`land`), plus per acre of a type (`land_types`), per person
+     * (`population`), and per resource, unit, building and worker (`resources`, `units`, `buildings`, `workers`).
+     * Without the section, net worth is 0.
+     */
+    public function networth(EmpireState $state): int
+    {
+        $w = $this->config['networth'] ?? null;
+        if (!is_array($w)) {
+            return 0;
+        }
+        $worth = $state->totalLand() * ($w['land'] ?? 0) + $state->population * ($w['population'] ?? 0);
+        foreach (['land_types' => $state->land, 'resources' => $state->resources, 'units' => $state->units,
+            'buildings' => $state->buildings, 'workers' => $state->workers] as $field => $owned) {
+            foreach ($w[$field] ?? [] as $k => $weight) {
+                $worth += ($owned[$k] ?? 0) * $weight;
+            }
+        }
+        return (int)round($worth);
+    }
+
+    /**
+     * The optional `ranking_columns`: column key => what it shows. `land`, `population`, `networth`, a whole field
+     * (`units`, `buildings`, `workers`: their total), or one item as `<field>.<key>` (`resources.gold`,
+     * `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`).
+     */
+    public function rankingColumns(EmpireState $state): array
+    {
+        $out = [];
+        foreach ($this->config['ranking_columns'] ?? [] as $key => $source) {
+            $out[(string)$key] = self::column($state, (string)$source, $this);
+        }
+        return $out;
+    }
+
+    /** One ranking column's number. */
+    private static function column(EmpireState $s, string $source, self $r): int|float
+    {
+        if ($source === 'population') {
+            return $s->population;
+        }
+        if ($source === 'networth') {
+            return $r->networth($s);
+        }
+        [$field, $item] = array_pad(explode('.', $source, 2), 2, null);
+        $owned = match ($field) {
+            'resources' => $s->resources,
+            'land' => $s->land,
+            'units' => $s->units,
+            'buildings' => $s->buildings,
+            'workers' => $s->workers,
+            'meters' => $s->meters,
+            default => [],
+        };
+        return $item === null ? array_sum($owned) : $owned[$item] ?? 0;
+    }
+
+    /**
      * The optional daily_prize: the top empires by score (ties to the older empire) each get its resources.
      */
     public function daily(World $world, array $empires, Random $random): array
@@ -975,8 +1284,16 @@ class ConfigRuleset implements RulesetInterface
         uksort($scores, static fn(int $a, int $b): int => [$scores[$b], $a] <=> [$scores[$a], $b]);
         $out = [];
         foreach (array_slice(array_keys($scores), 0, (int)($prize['top'] ?? 1)) as $i => $empire) {
+            $resources = array_map('intval', $prize['resources']);
+            $pools = [];
+            if (isset($prize['pool'])) {
+                // the pool's resource is paid out of the pool, as far as it holds
+                $res = $this->feature('pools')[$prize['pool']]['resource'];
+                $pools[(string)$prize['pool']] = -($resources[$res] ?? 0);
+                unset($resources[$res]);
+            }
             $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
-                'resources' => array_map('intval', $prize['resources'])];
+                'resources' => $resources, 'pools' => array_filter($pools)];
         }
         return $out;
     }

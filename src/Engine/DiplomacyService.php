@@ -18,11 +18,21 @@ use RealmForge\Rulesets\TurnModel;
  *   or declines, and the proposer may withdraw a pending one. Two empires hold at most one treaty, pending or active,
  *   at a time. An active treaty can't be ended until binding_hours have passed since it started. Signing ends any war
  *   between the two; signing and breaking post public news.
- * - **War**: an empire declares war on one with which it has no treaty. With diplomacy.require_war, attacks need a
+ * - **War**: an empire declares war on one with which it has no treaty, up to diplomacy.max_wars at once. With diplomacy.require_war, attacks need a
  *   war between the two (either side's declaration); a war also lifts the score range. The declarer ends it.
  * - **Peace**: a treaty with peace (the default) or a shared alliance rules out attacks and hostile ops.
  * - **Help**: a partner whose treaty has defend lends that share of its army to a defence; covert lends that share
  *   of its agents (or mages) against hostile ops. Treaty modifiers act on both while active (EmpireStore).
+ * - **Sides**: the proposer and the acceptor may have their own terms (`proposer`, `acceptor`; Treaties::term()): a
+ *   partner lends by its own side's defend and covert, and a side with `tribute` pays that share of its income each
+ *   tick to the other (TurnService).
+ * - **Precedence**: a type that `requires` another is offered only while that one is in force between the two, and
+ *   replaces it when signed (an upgrade). A partner whose treaty with the aggressor has `blocks_defend` lends no help
+ *   against it.
+ * - **Custom terms**: a type with `custom` bounds lets the proposer set defend, covert, tribute (paid by the acceptor)
+ *   and binding_hours within them (Treaties::terms()); they are stored with the treaty and read wherever its type is.
+ * - **Limits**: a type's `limit` counts its own treaties; a type in a `group` also counts against the group's limit
+ *   (treatyGroups()), with every type in the group.
  * - **Aid**: resources or units sent to a partner whose treaty has aid, for diplomacy.aid_turns, at most
  *   diplomacy.aid_daily times a day, each item at most diplomacy.aid_share of what the sender holds.
  */
@@ -37,6 +47,8 @@ final class DiplomacyService
         private AllianceService $alliances,
         private NewsService $news,
         private Clock $clock,
+        private ?Protection $protection = null,
+        private ?Management $management = null,
     ) {}
 
     public function enabled(): bool
@@ -45,23 +57,50 @@ final class DiplomacyService
     }
 
     /**
-     * Offer a treaty of a type to another empire.
+     * Offer a treaty of a type to another empire, with terms within the type's `custom` bounds when it has them, paying
+     * the turns `management.treaty` costs (in WorldCalendar, a proposal that costs turns is planned instead).
+     * @param array<string,mixed> $terms
      * @return int the treaty's id
-     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit
+     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit, bad_terms, treaty_requires, no_turns,
+     *     plan_it
      */
-    public function propose(int $empireId, int $targetId, string $type): int
+    public function propose(int $empireId, int $targetId, string $type, array $terms = []): int
+    {
+        if (($this->management?->cost('treaty') ?? 0) < 1) {
+            return $this->proposeNow($empireId, $targetId, $type, $terms);
+        }
+        $id = 0;
+        $this->empires->change($empireId, function (Empire $e) use ($targetId, $type, $terms, &$id): void {
+            $this->management?->charge($e, 'treaty');
+            $id = $this->proposeNow($e->id, $targetId, $type, $terms);
+        });
+        return $id;
+    }
+
+    /**
+     * propose() without the turns `management.treaty` costs (a planned proposal in WorldCalendar).
+     * @param array<string,mixed> $terms
+     * @throws GameError unknown, self_target, no_target, treaty_exists, treaty_limit, bad_terms, treaty_requires
+     */
+    public function proposeNow(int $empireId, int $targetId, string $type, array $terms = []): int
     {
         $def = $this->def($type);
-        return $this->db->transaction(function (Database $db) use ($empireId, $targetId, $type, $def): int {
+        $terms = Treaties::terms($def, $terms);
+        return $this->db->transaction(function (Database $db) use ($empireId, $targetId, $type, $def, $terms): int {
             [$a, $b] = $this->pair($empireId, $targetId);
-            if ($this->current($a->id, $b->id) !== null) {
+            $replaces = $this->replaced($a->id, $b->id, $def);
+            if (($replaces === null && $this->current($a->id, $b->id) !== null) || $this->pending($a->id, $b->id)) {
                 throw new GameError('treaty_exists', ['name' => $b->name]);
             }
-            $this->checkLimit($a, $type, $def);
+            if ($replaces === null && isset($def['requires'])) {
+                throw new GameError('treaty_requires', ['name' => $b->name, 'type' => $type, 'needs' => (string)$def['requires']]);
+            }
+            $this->checkLimit($a, $type, $def, $replaces ?? 0);
             $db->execute(
-                "INSERT INTO treaties (round_id, treaty_type, empire_a, empire_b, status, proposed_at)
-                 VALUES (:r, :t, :a, :b, 'pending', :now)",
-                ['r' => $a->roundId, 't' => $type, 'a' => $a->id, 'b' => $b->id, 'now' => $this->clock->now()]
+                "INSERT INTO treaties (round_id, treaty_type, empire_a, empire_b, status, terms, proposed_at)
+                 VALUES (:r, :t, :a, :b, 'pending', :terms, :now)",
+                ['r' => $a->roundId, 't' => $type, 'a' => $a->id, 'b' => $b->id, 'now' => $this->clock->now(),
+                    'terms' => $terms === null ? null : (string)json_encode($terms, JSON_THROW_ON_ERROR)]
             );
             $id = $db->lastInsertId();
             $this->news->post($b->roundId, $b->id, 'treaty_offered', ['empire' => $a->name, 'type' => $type], false, $b->name);
@@ -69,8 +108,28 @@ final class DiplomacyService
         });
     }
 
-    /** The offered empire signs. Ends any war between the two. @throws GameError no_treaty, treaty_limit */
+    /**
+     * The offered empire signs, paying the turns `management.treaty` costs. Ends any war between the two.
+     * @throws GameError no_treaty, treaty_limit, no_turns
+     */
     public function accept(int $empireId, int $treatyId): void
+    {
+        if (($this->management?->cost('treaty') ?? 0) < 1) {
+            $this->acceptNow($empireId, $treatyId);
+            return;
+        }
+        $proposer = (int)$this->db->fetchValue('SELECT empire_a FROM treaties WHERE treaty_id = :id', ['id' => $treatyId]);
+        if ($proposer === 0 || $proposer === $empireId) {
+            throw new GameError('no_treaty');
+        }
+        $this->empires->changeBoth($proposer, $empireId, function (Empire $a, Empire $b) use ($treatyId): void {
+            $this->management?->charge($b, 'treaty', false);
+            $this->acceptNow($b->id, $treatyId);
+        });
+    }
+
+    /** accept() without the turns. @throws GameError no_treaty, treaty_limit */
+    private function acceptNow(int $empireId, int $treatyId): void
     {
         $this->db->transaction(function (Database $db) use ($empireId, $treatyId): void {
             $t = $this->lockTreaty($treatyId);
@@ -84,9 +143,17 @@ final class DiplomacyService
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_treaty');
             }
             [$a, $b] = [$locked[$t['empire_a']], $locked[$t['empire_b']]];
-            $this->checkLimit($a, $t['treaty_type'], $def, $treatyId);
-            $this->checkLimit($b, $t['treaty_type'], $def, $treatyId);
+            $replaces = $this->replaced($a->id, $b->id, $def);
+            if (isset($def['requires']) && $replaces === null) {
+                throw new GameError('treaty_requires', ['name' => $a->name, 'type' => $t['treaty_type'], 'needs' => (string)$def['requires']]);
+            }
+            $this->checkLimit($a, $t['treaty_type'], $def, $replaces ?? $treatyId);
+            $this->checkLimit($b, $t['treaty_type'], $def, $replaces ?? $treatyId);
             $now = $this->clock->now();
+            if ($replaces !== null) {
+                $db->execute("UPDATE treaties SET status = 'ended', ended_at = :now, ended_by = :e WHERE treaty_id = :id",
+                    ['now' => $now, 'e' => $empireId, 'id' => $replaces]);
+            }
             $db->execute("UPDATE treaties SET status = 'active', started_at = :now WHERE treaty_id = :id",
                 ['now' => $now, 'id' => $treatyId]);
             $db->execute(
@@ -122,7 +189,7 @@ final class DiplomacyService
                 throw new GameError('no_treaty');
             }
             $now = $this->clock->now();
-            $until = (int)$t['started_at'] + (int)($this->ruleset->treaties()[$t['treaty_type']]['binding_hours'] ?? 0) * 3600;
+            $until = (int)$t['started_at'] + (int)(Treaties::apply($this->ruleset->treaties()[$t['treaty_type']] ?? [], $t['terms'])['binding_hours'] ?? 0) * 3600;
             if ($now < $until) {
                 throw new GameError('treaty_binding', ['until' => $until]);
             }
@@ -140,9 +207,11 @@ final class DiplomacyService
     }
 
     /**
-     * The empire's pending and active treaties, newest first.
+     * The empire's pending and active treaties, newest first, with its role (proposer or acceptor) and the tribute it
+     * has paid and received under each.
      * @return list<array{treaty_id:int, type:string, other_id:int, other:string, proposed_by_me:bool, status:string,
-     *     proposed_at:int, started_at:?int, binding_until:?int}>
+     *     proposed_at:int, started_at:?int, binding_until:?int, role:string, paid:array<string,int>, received:array<string,int>,
+     *     terms:array<string,int|float>|null}>
      */
     public function treaties(int $empireId): array
     {
@@ -153,14 +222,25 @@ final class DiplomacyService
              ORDER BY t.treaty_id DESC",
             ['me' => $empireId, 'me2' => $empireId, 'me3' => $empireId]
         );
-        return array_map(function (array $r) use ($empireId): array {
+        $tribute = [];
+        if (Treaties::hasTribute($this->ruleset->treaties()) && $rows !== []) {
+            foreach ($this->db->fetchAll('SELECT treaty_id, payer_id, resource, amount FROM treaty_tribute WHERE treaty_id IN ('
+                . implode(',', array_map(static fn(array $r): int => (int)$r['treaty_id'], $rows)) . ') ORDER BY resource') as $x) {
+                $tribute[(int)$x['treaty_id']][(int)$x['payer_id'] === $empireId ? 'paid' : 'received'][(string)$x['resource']] = (int)$x['amount'];
+            }
+        }
+        return array_map(function (array $r) use ($empireId, $tribute): array {
             $started = $r['started_at'] === null ? null : (int)$r['started_at'];
-            $hours = (int)($this->ruleset->treaties()[$r['treaty_type']]['binding_hours'] ?? 0);
+            $terms = Treaties::decode($r['terms']);
+            $hours = (int)(Treaties::apply($this->ruleset->treaties()[$r['treaty_type']] ?? [], $terms)['binding_hours'] ?? 0);
             return ['treaty_id' => (int)$r['treaty_id'], 'type' => (string)$r['treaty_type'],
                 'other_id' => (int)$r['empire_a'] === $empireId ? (int)$r['empire_b'] : (int)$r['empire_a'],
                 'other' => (string)$r['other'], 'proposed_by_me' => (int)$r['empire_a'] === $empireId,
                 'status' => (string)$r['status'], 'proposed_at' => (int)$r['proposed_at'], 'started_at' => $started,
-                'binding_until' => $started === null ? null : $started + $hours * 3600];
+                'binding_until' => $started === null ? null : $started + $hours * 3600,
+                'role' => (int)$r['empire_a'] === $empireId ? 'proposer' : 'acceptor',
+                'paid' => $tribute[(int)$r['treaty_id']]['paid'] ?? [], 'received' => $tribute[(int)$r['treaty_id']]['received'] ?? [],
+                'terms' => $terms];
         }, $rows);
     }
 
@@ -187,7 +267,7 @@ final class DiplomacyService
     /**
      * Declare war on an empire.
      * @return int the war's id
-     * @throws GameError self_target, no_target, treaty_in_force, allied, at_war
+     * @throws GameError self_target, no_target, treaty_in_force, allied, at_war, war_limit
      */
     public function declareWar(int $empireId, int $targetId): int
     {
@@ -202,6 +282,11 @@ final class DiplomacyService
             if ($db->fetchValue('SELECT 1 FROM wars WHERE declarer_id = :a AND target_id = :b AND ended_at IS NULL',
                 ['a' => $a->id, 'b' => $b->id]) !== null) {
                 throw new GameError('at_war', ['name' => $b->name]);
+            }
+            $max = $this->ruleset->diplomacy()['max_wars'];
+            if ($max !== null && (int)$db->fetchValue('SELECT COUNT(*) FROM wars WHERE declarer_id = :a AND ended_at IS NULL',
+                ['a' => $a->id]) >= $max) {
+                throw new GameError('war_limit', ['max' => $max]);
             }
             $db->execute('INSERT INTO wars (round_id, declarer_id, target_id, declared_at) VALUES (:r, :a, :b, :now)',
                 ['r' => $a->roundId, 'a' => $a->id, 'b' => $b->id, 'now' => $this->clock->now()]);
@@ -280,33 +365,53 @@ final class DiplomacyService
     }
 
     /**
-     * Partners whose active treaties lend help of a kind (defend or covert) to the empire, lowest id first.
-     * @return array<int,float> empire id => share
+     * Partners whose active treaties lend help of a kind (defend or covert) to the empire, lowest id first. Each lends
+     * by its own side's terms: one share, or (defend) military unit => share. With $against, the aggressor, a partner
+     * whose own treaty with it has `blocks_defend` lends nothing, and the aggressor never helps against itself.
+     * @return array<int,float|array<string,float>> empire id => share
      */
-    public function helpers(int $empireId, string $kind): array
+    public function helpers(int $empireId, string $kind, ?int $against = null): array
     {
-        $shares = [];
-        foreach ($this->ruleset->treaties() as $type => $def) {
-            if ((float)($def[$kind] ?? 0) > 0) {
-                $shares[$type] = (float)$def[$kind];
+        $treaties = $this->ruleset->treaties();
+        $any = false;
+        foreach ($treaties as $def) {
+            foreach (Treaties::ROLES as $role) {
+                $any = $any || self::lends(Treaties::term($def, $role, $kind)) || isset($def['custom'][$kind]);
             }
         }
-        if ($shares === []) {
+        if (!$any) {
             return [];
         }
         $out = [];
         $rows = $this->db->fetchAll(
-            "SELECT treaty_type, IF(empire_a = :me, empire_b, empire_a) AS ally FROM treaties
+            "SELECT treaty_type, empire_a, terms, IF(empire_a = :me, empire_b, empire_a) AS ally FROM treaties
              WHERE status = 'active' AND (empire_a = :me2 OR empire_b = :me3)",
             ['me' => $empireId, 'me2' => $empireId, 'me3' => $empireId]
         );
         foreach ($rows as $r) {
-            if (isset($shares[$r['treaty_type']])) {
-                $out[(int)$r['ally']] = $shares[$r['treaty_type']];
+            $role = (int)$r['empire_a'] === (int)$r['ally'] ? 'proposer' : 'acceptor';
+            $share = Treaties::term(Treaties::apply($treaties[$r['treaty_type']] ?? [], Treaties::decode($r['terms'])), $role, $kind);
+            if (self::lends($share)) {
+                $out[(int)$r['ally']] = is_array($share) ? array_map('floatval', $share) : (float)$share;
+            }
+        }
+        if ($against !== null) {
+            unset($out[$against]);
+            foreach (array_keys($out) as $ally) {
+                $type = $this->treatyBetween($ally, $against);
+                if ($type !== null && ($treaties[$type]['blocks_defend'] ?? false) === true) {
+                    unset($out[$ally]);
+                }
             }
         }
         ksort($out);
         return $out;
+    }
+
+    /** Does a defend or covert term lend anything? */
+    private static function lends(mixed $share): bool
+    {
+        return is_array($share) ? array_filter($share, static fn(mixed $s): bool => (float)$s > 0) !== [] : (float)($share ?? 0) > 0;
     }
 
     /**
@@ -331,6 +436,7 @@ final class DiplomacyService
                 if ($s->roundId !== $r->roundId) {
                     throw new GameError('no_target');
                 }
+                $this->protection?->check('aid', $s, $r);
                 $this->checkAid($s, $r);
                 $now = $this->clock->now();
                 $sent = (int)$this->db->fetchValue('SELECT COUNT(*) FROM aid_log WHERE sender_id = :s AND sent_at > :since',
@@ -340,21 +446,17 @@ final class DiplomacyService
                 }
                 $this->turns->pay($s, $settings['aid_turns']);
                 $mine = $s->state->resources;
-                $theirs = $r->state->resources;
                 foreach ($resources as $key => $count) {
                     $this->checkShare($key, $count, $mine[$key] ?? 0, $settings['aid_share']);
                     $mine[$key] -= $count;
-                    $theirs[$key] = ($theirs[$key] ?? 0) + $count;
                 }
                 $myUnits = $s->state->units;
-                $theirUnits = $r->state->units;
                 foreach ($units as $key => $count) {
                     $this->checkShare($key, $count, $myUnits[$key] ?? 0, $settings['aid_share']);
                     $myUnits[$key] -= $count;
-                    $theirUnits[$key] = ($theirUnits[$key] ?? 0) + $count;
                 }
                 $s->state = $s->state->with(['resources' => $mine, 'units' => $myUnits]);
-                $r->state = $r->state->with(['resources' => $theirs, 'units' => $theirUnits]);
+                $r->state = Costs::arrive($this->ruleset, $resources + $units, $s->state, $r->state, 'aid');
                 $this->db->execute('INSERT INTO aid_log (sender_id, recipient_id, goods, sent_at) VALUES (:s, :r, :g, :now)',
                     ['s' => $s->id, 'r' => $r->id, 'now' => $now,
                         'g' => (string)json_encode(['resources' => $resources, 'units' => $units], JSON_THROW_ON_ERROR)]);
@@ -424,6 +526,33 @@ final class DiplomacyService
         return [$a, $b];
     }
 
+    /**
+     * The active treaty a type with `requires` would replace: the one of the required type in force between the two.
+     * @param array<string,mixed> $def
+     */
+    private function replaced(int $a, int $b, array $def): ?int
+    {
+        if (!isset($def['requires'])) {
+            return null;
+        }
+        $id = $this->db->fetchValue(
+            "SELECT treaty_id FROM treaties WHERE status = 'active' AND treaty_type = :t
+               AND ((empire_a = :a AND empire_b = :b) OR (empire_a = :b2 AND empire_b = :a2))",
+            ['t' => (string)$def['requires'], 'a' => $a, 'b' => $b, 'a2' => $a, 'b2' => $b]
+        );
+        return $id === null ? null : (int)$id;
+    }
+
+    /** Is a treaty offered between the two, either way, and not yet answered? */
+    private function pending(int $a, int $b): bool
+    {
+        return $this->db->fetchValue(
+            "SELECT 1 FROM treaties WHERE status = 'pending'
+               AND ((empire_a = :a AND empire_b = :b) OR (empire_a = :b2 AND empire_b = :a2))",
+            ['a' => $a, 'b' => $b, 'a2' => $a, 'b2' => $b]
+        ) !== null;
+    }
+
     /** The status of the pending or active treaty between two empires, or null. */
     private function current(int $a, int $b): ?string
     {
@@ -442,6 +571,24 @@ final class DiplomacyService
      */
     private function checkLimit(Empire $e, string $type, array $def, int $except = 0): void
     {
+        $group = $def['group'] ?? null;
+        $groupLimit = $group === null ? null : ($this->ruleset->treatyGroups()[$group] ?? null);
+        if ($groupLimit !== null) {
+            $params = ['e' => $e->id, 'e2' => $e->id, 'x' => $except];
+            $in = [];
+            foreach (array_keys(array_filter($this->ruleset->treaties(), static fn(array $t): bool => ($t['group'] ?? null) === $group)) as $i => $t) {
+                $in[] = ":t$i";
+                $params["t$i"] = (string)$t;
+            }
+            $held = (int)$this->db->fetchValue(
+                'SELECT COUNT(*) FROM treaties WHERE treaty_type IN (' . implode(',', $in) . ")
+                   AND status = 'active' AND (empire_a = :e OR empire_b = :e2) AND treaty_id <> :x",
+                $params
+            );
+            if ($held >= $groupLimit) {
+                throw new GameError('treaty_group_limit', ['name' => $e->name, 'group' => (string)$group, 'max' => $groupLimit]);
+            }
+        }
         if (($def['limit'] ?? null) === null) {
             return;
         }
@@ -456,7 +603,8 @@ final class DiplomacyService
     }
 
     /**
-     * @return array{treaty_id:int, treaty_type:string, empire_a:int, empire_b:int, status:string, started_at:?int}
+     * @return array{treaty_id:int, treaty_type:string, empire_a:int, empire_b:int, status:string, started_at:?int,
+     *     terms:array<string,int|float>|null}
      * @throws GameError no_treaty
      */
     private function lockTreaty(int $treatyId): array
@@ -465,7 +613,7 @@ final class DiplomacyService
             ?? throw new GameError('no_treaty');
         return ['treaty_id' => (int)$row['treaty_id'], 'treaty_type' => (string)$row['treaty_type'],
             'empire_a' => (int)$row['empire_a'], 'empire_b' => (int)$row['empire_b'], 'status' => (string)$row['status'],
-            'started_at' => $row['started_at'] === null ? null : (int)$row['started_at']];
+            'started_at' => $row['started_at'] === null ? null : (int)$row['started_at'], 'terms' => Treaties::decode($row['terms'])];
     }
 
     /** @throws GameError no_treaty */

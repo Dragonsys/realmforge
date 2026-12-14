@@ -104,6 +104,7 @@ final class App
         ], $family->viewDir($ruleset['key']));
         $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
             ['player' => $playerAuth->player()])));
+        $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
         $home = new HomeController($view, $game);
@@ -171,10 +172,25 @@ final class App
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);
         $router->post('/admin/ruleset', [$rulesetPage, 'switch']);
 
-        $router->dispatch($method, $uri, fn(int $status): string => $view->render('error', [
-            'title' => $status === 405 ? 'Not allowed' : 'Not found',
-            'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
-        ]));
+        // every form runs once, however often it is sent (OnceForms)
+        (new OnceForms($session, $lang))->handle($method, static fn() => $router->dispatch($method, $uri,
+            fn(int $status): string => $view->render('error', [
+                'title' => $status === 405 ? 'Not allowed' : 'Not found',
+                'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
+            ])));
+    }
+
+    /**
+     * The family's notes for the signed-in player; none when the game's tables are not ready yet (before migrations).
+     * @return list<string>
+     */
+    private static function notes(FamilyGame $game, int $userId): array
+    {
+        try {
+            return $game->notes($userId);
+        } catch (\PDOException) {
+            return [];
+        }
     }
 
     /**
@@ -201,7 +217,8 @@ final class App
             echo json_encode(['error' => 'no_game', 'message' => 'This server has no game running yet.']);
             return;
         }
-        $api = new ApiController($game, new ApiTokens($db, $clock), new RateLimiter($db), new Lang($ruleset), $this->config);
+        $api = new ApiController($game, new ApiTokens($db, $clock), new RateLimiter($db), new Lang($ruleset), $this->config,
+            new ApiIdempotency($db, $clock));
         $router = new Router();
         $api->routes($router);
         $router->dispatch($method, $uri, [$api, 'notFound']);

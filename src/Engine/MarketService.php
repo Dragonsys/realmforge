@@ -39,6 +39,8 @@ final class MarketService
         private EmpireService $empires,
         private NewsService $news,
         private Clock $clock,
+        private ?Protection $protection = null,
+        private ?Management $management = null,
     ) {}
 
     public function enabled(): bool
@@ -113,6 +115,7 @@ final class MarketService
         EmpireService::checkCount($n);
         $cost = 0;
         $this->empires->change($empireId, function (Empire $e) use ($resource, $n, $g, &$cost): void {
+            $this->protection?->check('market', $e);
             $stock = $this->lockStock($e->roundId, $resource);
             if ($n > $stock) {
                 throw new GameError('stock_short', ['item' => $resource, 'have' => $stock]);
@@ -185,7 +188,8 @@ final class MarketService
     public function list(int $sellerId, string $resource, int $amount, int $price): int
     {
         $trade = $this->trade();
-        if (!isset($this->ruleset->resources()[$resource]) || $resource === $this->money()) {
+        $tradable = ($this->ruleset->units()[$resource]['trade'] ?? false) === true;
+        if ((!isset($this->ruleset->resources()[$resource]) && !$tradable) || $resource === $this->money()) {
             throw new GameError('not_for_sale', ['item' => $resource]);
         }
         EmpireService::checkCount($amount);
@@ -199,7 +203,9 @@ final class MarketService
             if ($open >= $trade['max_listings']) {
                 throw new GameError('listing_limit', ['max' => $trade['max_listings']]);
             }
-            $e->state = Costs::pay($e->state, [$resource => $amount]);
+            $this->protection?->check('market', $e);
+            $this->management?->charge($e, 'trade', false);
+            $e->state = Costs::payGoods($e->state, [$resource => $amount], $this->ruleset->units());
             $now = $this->clock->now();
             $this->db->execute(
                 'INSERT INTO market_orders (round_id, seller_id, resource, amount, price, listed_at, expires_at)
@@ -271,7 +277,9 @@ final class MarketService
             $resource = (string)$o['resource'];
             $cost = $amount * (int)$o['price'];
             $money = $this->money();
-            $b->state = Costs::receive(Costs::pay($b->state, [$money => $cost]), [$resource => $amount]);
+            $this->protection?->check('market', $b);
+            $this->management?->charge($b, 'trade', false);
+            $b->state = Costs::receiveGoods(Costs::pay($b->state, [$money => $cost]), [$resource => $amount], $this->ruleset->units());
             $earned = (int)floor($cost * (1 - $fee) + 1e-9);
             $s->state = Costs::receive($s->state, [$money => $earned]);
             $this->db->execute(
@@ -284,9 +292,15 @@ final class MarketService
         return $cost;
     }
 
-    /** Take a listing down; what is left goes back to the seller. @throws GameError no_listing */
+    /**
+     * Take a listing down; what is left goes back to the seller. Not with `trade.withdraw: false`.
+     * @throws GameError no_listing, listing_fixed
+     */
     public function cancel(int $sellerId, int $orderId): void
     {
+        if (!$this->trade()['withdraw']) {
+            throw new GameError('listing_fixed');
+        }
         $this->empires->change($sellerId, function (Empire $s) use ($orderId): void {
             $o = $this->db->fetchOne('SELECT * FROM market_orders WHERE order_id = :id FOR UPDATE', ['id' => $orderId]);
             if ($o === null || $o['closed_at'] !== null || (int)$o['seller_id'] !== $s->id) {
@@ -334,7 +348,7 @@ final class MarketService
     /** @param array<string,mixed> $o a locked open listing of $s */
     private function close(Empire $s, array $o): void
     {
-        $s->state = Costs::receive($s->state, [(string)$o['resource'] => (int)$o['amount']]);
+        $s->state = Costs::receiveGoods($s->state, [(string)$o['resource'] => (int)$o['amount']], $this->ruleset->units());
         $this->db->execute('UPDATE market_orders SET closed_at = :now WHERE order_id = :id',
             ['now' => $this->clock->now(), 'id' => $o['order_id']]);
     }
@@ -366,7 +380,8 @@ final class MarketService
     }
 
     /**
-     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int}
+     * @return array{fee:float, listing_hours:int, max_listings:int, deal_hours:int, max_deals:int,
+     *     requires_treaty:bool|list<string>, transport:array<string,float>, withdraw:bool}
      * @throws GameError no_trade
      */
     private function trade(): array

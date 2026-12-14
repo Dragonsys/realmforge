@@ -14,6 +14,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
     <link rel="stylesheet" href="/assets/css/site.css">
+    <script src="/assets/js/site.js" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -50,6 +51,9 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     </nav>
 </header>
 <main class="page">
+<?php foreach ($playerNotes ?? [] as $n): ?>
+    <p class="notice warn" role="status"><a href="/empire"><?= e($n) ?></a></p>
+<?php endforeach; ?>
 <?php foreach ($announcements as $a): ?>
     <p class="notice announcement" role="note"><?= e($a['message']) ?></p>
 <?php endforeach; ?>

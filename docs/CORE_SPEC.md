@@ -40,6 +40,21 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - A request carries it in the form field `csrf_token`, or else in an `X-CSRF-Token` header.
 - Forms print it as a hidden field, escaped.
 
+### One-time form tokens
+
+- `Csrf::field()` also prints a fresh one-time token (`_once`, 32 hex characters) for every form (`Core\OnceForms`).
+- Every POST goes through one check before its handler: the first POST with a token runs, and when it ends in a
+  redirect, the session keeps the token with the redirect and the values it left for the next page (`_flash`,
+  `_outcome`, `_report`). The last 100 tokens are kept.
+- The same token sent again (a double click, a reload of a POST, the back button) runs nothing: the visitor goes to the
+  same page with the same values, and the message starts with lang `notice.already_done`.
+- PHP's session lock makes two clicks from one browser run one after the other, so the second always sees the first.
+- A POST without a token (tests, scripts) runs as before; a handler that shows a page instead of redirecting (a form
+  with problems) keeps nothing, so the corrected form can be sent.
+- The JSON API takes an `Idempotency-Key` header instead (`Core\ApiIdempotency`, table `api_idempotency`): per API
+  token and key, the first answer is kept for a day and sent again for a repeat (`Idempotent-Replayed: true`); a
+  repeat while the first runs gets 409 `in_progress`, and the key used for another action gets `key_reused`.
+
 ## Database
 
 - One lazy connection to MySQL or MariaDB through PDO: utf8mb4, errors as exceptions, rows as associative arrays,
@@ -64,9 +79,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
   next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
   number) and lasting `rounds.days`. The first round is always started by hand.
 - A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
+  and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends.
 - Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
-  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, and
-  the honours), stored by category; the family clears the round's play data; the round is marked ended and the news
+  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the
+  honours and, with daily titles, each title's longest holders), stored by category; the family clears the round's play data; the round is marked ended and the news
   says who won. The round's row, results, Hall of Fame and news stay.
 
 ## Scheduler
@@ -125,6 +142,17 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Notices from the game have no sender: each player's gather in one thread, which can be read and deleted but not
   answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
 - A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
+
+## Player settings and notes
+
+- A player's own settings for the game's pages (a reminder switched on, the filters chosen for a list) are kept
+  across rounds in `player_settings` (`Core\PlayerSettings`), as JSON under a name the family picks.
+- A family may give a signed-in player notes shown under every page's header (`FamilyGame::notes()`), such as stored
+  turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
+- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list may not
+  take the name of one of the core's reads.
+- A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
+  (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
 
 ## Rate limiter
 

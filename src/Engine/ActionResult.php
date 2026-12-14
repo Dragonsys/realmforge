@@ -14,6 +14,7 @@ namespace RealmForge\Engine;
  * - news: public news about the acting empire.
  * - effects: timed effects for either side, stored like an op's: modifier (or `+` bonus), value and minutes.
  * - result: numbers to show the player and to answer the API with.
+ * - pools: round pool => amount paid in by the acting empire (above 0) or paid out to it (below 0), as TickReport::pool().
  */
 final class ActionResult
 {
@@ -28,6 +29,9 @@ final class ActionResult
 
     /** @var array<string,int|float|string> */
     public array $result = [];
+
+    /** @var array<string,int> */
+    public array $pools = [];
 
     public function __construct(public EmpireState $self, public ?EmpireState $target = null) {}
 
@@ -45,6 +49,13 @@ final class ActionResult
     public function post(string $event, array $params = []): self
     {
         $this->news[] = ['event' => $event, 'params' => $params];
+        return $this;
+    }
+
+    /** Pay into a round pool (above 0) or ask for a payout to the acting empire (below 0). */
+    public function pool(string $pool, int $amount): self
+    {
+        $this->pools[$pool] = ($this->pools[$pool] ?? 0) + $amount;
         return $this;
     }
 

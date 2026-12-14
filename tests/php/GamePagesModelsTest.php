@@ -127,4 +127,87 @@ final class GamePagesModelsTest extends DbTestCase
         $this->assertContains('action="/empire/act/attack"', $this->pages()->war());
         $this->assertSame('', $this->pages()->plans(), 'no day plans page: it sends the player back');
     }
+
+    public function testTheBankHasItsOwnPage(): void
+    {
+        $this->play([]);
+        $this->assertNotContains('/empire/bank', $this->empirePage(), 'no bank, no tab');
+        $this->assertSame('', $this->pages()->bank(), 'no bank page: it sends the player back');
+
+        $this->db()->execute('DELETE FROM rounds');
+        $this->db()->execute('DELETE FROM users');
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['resources' => $c['resources'] + ['deposits' => ['start' => 0, 'safe' => true]],
+            'bank' => ['accounts' => ['savings' => ['from' => 'gold', 'to' => 'deposits']],
+                'interest' => ['deposits' => ['rate' => 0.01, 'every' => 24]],
+                'holdings' => ['bond' => ['resource' => 'gold', 'term' => 2, 'rate' => 0.1]]]]);
+        $empire = $this->empirePage();
+        $this->assertContains('href="/empire/bank"', $empire, 'the bank has a tab');
+        $this->assertNotContains('action="/empire/act/deposit"', $empire, 'and is not on the empire page');
+        $bank = $this->pages()->bank();
+        $this->assertContains('<h1>Bank</h1>', $bank);
+        $this->assertContains('action="/empire/act/deposit"', $bank);
+        $this->assertContains('action="/empire/act/invest"', $bank);
+        $this->assertContains('value="/empire/bank"', $bank, 'forms come back to the bank');
+        $this->assertContains('You hold nothing yet', $bank);
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/bank', 'holding' => 'bond', 'amount' => '10'];
+        $this->pages()->act('invest');
+        $bank = $this->pages()->bank();
+        $this->assertContains('Cash in early (no interest)', $bank);
+    }
+
+    public function testTheWarPageListsRaiderCamps(): void
+    {
+        $this->play(['raiders' => ['camps' => ['ridge' => ['units' => ['soldier' => 2], 'loot' => ['gold' => 100]]]],
+            'attack_types' => ['sack' => ['target' => 'raiders', 'attackers' => 'all', 'defenders' => 'all', 'takes' => 'loot', 'share' => 0.5, 'in_protection' => true]],
+            'ops' => ['spy_camp' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'raiders',
+                'effect' => 'reveal']]]);
+        $war = $this->pages()->war();
+        $this->assertContains('Raider camps', $war);
+        $this->assertContains('Not scouted yet', $war);
+        $this->assertContains('action="/empire/act/raid"', $war);
+        $this->assertContains('action="/empire/act/scout"', $war);
+        $this->assertNotContains('action="/empire/act/attack"', $war, 'sack is the only attack type, and it raids camps');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/war', 'camp' => 'ridge', 'type' => 'sack',
+            'units' => ['soldier' => '10']];
+        $this->pages()->act('raid');
+        $war = $this->pages()->war();
+        $this->assertContains('Raid report', $war);
+        $this->assertContains('(raid)', $war, 'the camp as the raid left it');
+    }
+
+    public function testAPeacePartnerCanBeOfferedTheTreatyThatRequiresPeace(): void
+    {
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['treaties' => $c['treaties'] + ['league' => ['requires' => 'peace', 'defend' => 0.5]]]);
+        [$ann, $bob] = array_map(fn(array $r): int => (int)$r['empire_id'],
+            $this->db()->fetchAll('SELECT empire_id FROM empires ORDER BY empire_id'));
+        $this->game->diplomacy->accept($bob, $this->game->diplomacy->propose($ann, $bob, 'pact'));
+        $page = $this->pages()->diplomacy();
+        $this->assertNotContains('treaty-target', $page, 'a pact is no step towards anything');
+        $this->assertNotContains('Offer a League', $page);
+
+        $this->db()->execute("UPDATE treaties SET treaty_type = 'peace'");
+        $page = $this->pages()->diplomacy();
+        $this->assertContains('Offer a League', $page, 'the peace row offers the upgrade');
+        $this->assertContains('treaty-target', $page, 'and bob stays in the offer form');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/diplomacy', 'target' => (string)$bob, 'type' => 'league'];
+        $this->pages()->act('propose_treaty');
+        $this->assertSame('pending', (string)$this->db()->fetchValue("SELECT status FROM treaties WHERE treaty_type = 'league'"));
+    }
+
+    public function testACustomTreatyIsOfferedWithItsTerms(): void
+    {
+        $c = require __DIR__ . '/../rulesets/test.php';
+        $this->play(['treaties' => $c['treaties'] + ['charter' => ['custom' => ['defend' => [0, 0.5], 'binding_hours' => [0, 72]]]]]);
+        $page = $this->pages()->diplomacy();
+        $this->assertContains('name="terms[defend]"', $page);
+        $this->assertContains('name="terms[binding_hours]"', $page);
+        $bob = (int)$this->db()->fetchValue('SELECT MAX(empire_id) FROM empires');
+        $_POST = ['csrf_token' => $this->csrf->token(), 'back' => '/empire/diplomacy', 'target' => (string)$bob,
+            'type' => 'charter', 'terms' => ['defend' => '0.4', 'binding_hours' => '']];
+        $this->pages()->act('propose_treaty');
+        $this->assertSame('{"defend":0.4,"binding_hours":0}', (string)$this->db()->fetchValue('SELECT terms FROM treaties'));
+        $this->assertContains('40% of the army defends, binding 0 hours', $this->pages()->diplomacy());
+    }
 }

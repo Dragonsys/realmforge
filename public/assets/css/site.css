@@ -8,6 +8,7 @@
     --accent: #d9a441;
     --ok: #6fbf73;
     --bad: #e06c5a;
+    --warn: #e0a83a;
     --radius: 6px;
     color-scheme: dark;
 }
@@ -41,6 +42,7 @@ nav { display: flex; align-items: center; gap: 1rem; }
 .hero h1 { font-size: 2.5rem; margin: 0 0 0.5rem; color: var(--accent); }
 .lead { font-size: 1.2rem; }
 .muted { color: var(--muted); }
+.title-badge { display: inline-block; padding: 0 0.4em; border: 1px solid var(--accent); border-radius: 0.6em; color: var(--accent); font-size: 0.8rem; }
 
 .card {
     background: var(--panel);
@@ -54,6 +56,14 @@ nav { display: flex; align-items: center; gap: 1rem; }
 .notice { padding: 0.6rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--line); }
 .notice.ok { border-color: var(--ok); }
 .notice.error { border-color: var(--bad); }
+.notice.warn { border-color: var(--warn); }
+.warn { color: var(--warn); }
+/* how old a report about another empire is; past reports.stale_minutes the report is greyed out */
+.age { font-size: 0.85em; font-weight: normal; color: var(--muted); }
+.age::before { content: "\00b7 "; }
+.stale { opacity: 0.55; }
+.report-entry { border-top: 1px solid var(--line); padding: 0.4rem 0; }
+.report-entry > summary { cursor: pointer; }
 
 form label { display: block; margin: 0.75rem 0 0.25rem; }
 form label.choice { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.5rem 0; }
@@ -150,3 +160,9 @@ form.stack textarea { width: 100%; min-height: 12rem; box-sizing: border-box; fo
 .waiting li { margin: 0.3rem 0; }
 details.skipped { margin: 0.4rem 0; color: var(--muted); }
 details.skipped ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+
+/* what you can afford (#79) and bonuses in force (#80) */
+.short { color: var(--bad); font-size: 0.85rem; }
+button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--ok); font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.gain { color: var(--ok); }
+.loss { color: var(--bad); }

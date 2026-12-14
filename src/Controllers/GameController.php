@@ -12,6 +12,7 @@ use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\Game;
+use RealmForge\Engine\Limits;
 use RealmForge\Engine\TurnService;
 
 /**
@@ -104,8 +105,10 @@ class GameController
         return $this->act(function (array $round, int $userId, Empire $e): void {
             $building = (string)($_POST['building'] ?? '');
             $count = self::count('count');
-            $this->game->empires->build($e->id, $building, $count);
-            $this->session->flash('Built ' . $this->lang->number($count) . ' ' . $this->lang->name($building, 'building') . '.');
+            $after = $this->game->empires->build($e->id, $building, $count);
+            $started = count($after->state->queue) > count($e->state->queue);
+            $this->session->flash(($started ? 'Started building ' : 'Built ') . $this->lang->number($count) . ' '
+                . $this->lang->name($building, 'building') . '.');
         });
     }
 
@@ -166,9 +169,13 @@ class GameController
         return [
             'empire' => $e,
             'rules' => $r,
+            'turnsCap' => $this->game->turnsWarning->status($e->turns),
+            'reminder' => $this->game->turnsWarning->reminderOn($e->userId),
             'protected' => $this->game->protection->remaining($e),
             'buildable' => $buildable,
             'trainable' => $trainable,
+            'supply' => array_filter(array_map(fn(string $k): ?int => $this->game->military->supplyLeft($e->roundId, $k),
+                array_combine(array_keys($r->units()), array_keys($r->units()))), static fn(?int $v): bool => $v !== null),
             'turnCosts' => array_map(fn(string $a): int => $this->game->turns->cost($a), array_combine(array_keys($r->actions()), array_keys($r->actions()))),
             'releasable' => array_keys(array_filter($r->landTypes(), static fn(array $t): bool => (bool)($t['release'] ?? false))),
             'maxAtOnce' => TurnService::MAX_AT_ONCE,
@@ -176,10 +183,18 @@ class GameController
                 'price' => $land->price($e),
                 'stock' => $land->stock($e->roundId),
                 'allowance' => $land->allowance($e),
+                'resets' => $land->resetsAt(),
                 'starter' => $land->starterLeft($e),
             ] : null,
             'news' => $this->game->news->forSubject($e->roundId, $e->id, 15),
             'money' => $r->resourceWithRole('money'),
+            'freeLand' => Limits::usesAcres($r) ? Limits::free($r, $e->state) : null,
+            'pools' => $this->game->pools?->amounts($e->roundId),
+            'poolDefs' => $this->game->pools?->pools() ?? [],
+            'afford' => ['buildings' => $this->game->afford->buildings($e), 'units' => $this->game->afford->units($e),
+                'land' => $this->game->afford->land($e)],
+            'bonuses' => $this->game->bonuses->of($e),
+            'now' => $this->game->clock->now(),
         ];
     }
 

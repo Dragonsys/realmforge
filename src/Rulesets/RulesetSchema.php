@@ -6,6 +6,7 @@ namespace RealmForge\Rulesets;
 
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\EmpireFamily;
+use RealmForge\Shared\Features;
 
 /**
  * The shape of a ruleset's config (rulesets/<key>/config.php), and the checks that catch a bad file before a game runs on it.
@@ -67,6 +68,9 @@ final class RulesetSchema
 
     /** @var list<string> attack type keys, for against.<type> */
     private array $attackTypeKeys = [];
+
+    /** @var list<string> resources marked `safe`, which no op may steal */
+    private array $safeKeys = [];
 
     /** @var list<string> op group keys, for covert.<group> and magic.<group> */
     private array $opGroupKeys = [];
@@ -152,7 +156,14 @@ final class RulesetSchema
             $this->amounts($b['upkeep'] ?? [], "$p.upkeep", $resKeys);
             $this->bool($b, 'per_building', $p);
             $this->mix($b, $p, $settings);
+            $this->int($b, 'build_turns', $p, 0, false);
+            $this->int($b, 'acres', $p, 0, false);
+            $this->number($b, 'refund', $p, 0, 1, false);
+            if (array_key_exists('land', $b) && !in_array($b['land'], $landKeys, true)) {
+                $this->error("$p.land", 'must be one of the land types');
+            }
         }
+        $this->checkConstruction($c['construction'] ?? null);
 
         foreach ($units as $k => $u) {
             $p = "units.$k";
@@ -164,6 +175,8 @@ final class RulesetSchema
             $this->number($u, 'sell', $p, 0, 1, false);
             $this->int($u, 'start', $p, 0, false);
             $this->bool($u, 'buyable', $p);
+            $this->bool($u, 'lends', $p);
+            $this->bool($u, 'trade', $p);
             $this->int($u, 'max', $p, 1, false);
             if (isset($u['role']) && !in_array($u['role'], self::UNIT_ROLES, true)) {
                 $this->error("$p.role", 'must be one of ' . implode(', ', self::UNIT_ROLES));
@@ -186,6 +199,10 @@ final class RulesetSchema
             $this->amounts($j['produces'] ?? null, "jobs.$k.produces", $producible);
             $this->amounts($j['wage'] ?? [], "jobs.$k.wage", $resKeys);
             $this->mix($j, "jobs.$k", $settings);
+            $this->int($j, 'start', "jobs.$k", 0, false);
+            if (array_key_exists('skill', $j)) {
+                $this->checkSkill($j['skill'], "jobs.$k.skill");
+            }
         }
 
         foreach ($races as $k => $r) {
@@ -255,8 +272,13 @@ final class RulesetSchema
             }
             $this->number($a, 'retreat', $p, 0.01, 1, false);
             $this->number($a, 'bonus', $p, 0, null, false);
-            if (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
+            if (($a['target'] ?? 'empires') === 'raiders') {
+                $this->checkRaidType($a, $p, $c, $model);
+            } elseif (!in_array($a['takes'] ?? null, self::ATTACK_TAKES, true)) {
                 $this->error("$p.takes", 'must be one of ' . implode(', ', self::ATTACK_TAKES));
+            }
+            if (!in_array($a['target'] ?? 'empires', ['empires', 'raiders'], true)) {
+                $this->error("$p.target", 'must be empires or raiders');
             }
             $this->number($a, 'share', $p, 0, 1);
             $this->int($a, 'turns', $p, 0, false);
@@ -280,8 +302,21 @@ final class RulesetSchema
                 $this->error("$p.group", 'must name a group in op_groups.groups');
             }
             $this->number($o, 'difficulty', $p, 0.01);
-            if (!in_array($o['target'] ?? null, ['self', 'enemy'], true)) {
-                $this->error("$p.target", 'must be self or enemy');
+            if (!in_array($o['target'] ?? null, ['self', 'enemy', 'raiders'], true)) {
+                $this->error("$p.target", 'must be self, enemy or raiders');
+            } elseif ($o['target'] === 'raiders') {
+                if (!isset($c['raiders'])) {
+                    $this->error("$p.target", 'can be raiders only in a game with a raiders section');
+                }
+                if (($o['effect'] ?? null) !== 'reveal' || ($o['reveals'] ?? 'empire') !== 'empire') {
+                    $this->error("$p.effect", 'must be reveal (of the camp) on an op that targets raiders');
+                }
+                if (isset($o['delay_minutes'])) {
+                    $this->error("$p.delay_minutes", 'is not allowed on an op that targets raiders');
+                }
+                if ($model === TurnModel::WorldCalendar) {
+                    $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
+                }
             }
             $this->int($o, 'turns', $p, 0, false);
             $this->number($o, 'loss', $p, 0, 1, false);
@@ -292,8 +327,23 @@ final class RulesetSchema
                 isset($c['unrest']['levels']));
         }
 
+        $treatyMilitary = array_map('strval', array_keys(array_filter($units,
+            static fn(array $u): bool => ($u['role'] ?? 'military') === 'military')));
+        $kinds = [];
+        foreach (is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [] as $a) {
+            if (is_array($a) && is_string($a['kind'] ?? null)) {
+                $kinds[] = $a['kind'];
+            }
+        }
+        $treatyTypes = array_map('strval', array_keys(is_array($c['treaties'] ?? null) ? $c['treaties'] : []));
         foreach ($this->section($c, 'treaties', false) as $k => $t) {
             $p = "treaties.$k";
+            $this->bool($t, 'blocks_defend', $p);
+            $this->checkCustom($t['custom'] ?? null, "$p.custom");
+            if (isset($t['requires']) && (!in_array($t['requires'], $treatyTypes, true) || $t['requires'] === (string)$k)) {
+                $this->error("$p.requires", 'must be another treaty type');
+            }
+            $this->checkShares($t['shares'] ?? null, "$p.shares", $kinds);
             if (($t['limit'] ?? null) !== null) {
                 $this->int($t, 'limit', $p, 0);
             }
@@ -304,14 +354,55 @@ final class RulesetSchema
                 }
             }
             $this->modifiers($t['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
-            $this->number($t, 'defend', $p, 0, 1, false);
+            $this->checkDefend($t, $p, $treatyMilitary);
             $this->number($t, 'covert', $p, 0, 1, false);
+            if (isset($t['tribute'])) {
+                $this->error("$p.tribute", 'belongs under proposer or acceptor');
+            }
+            if (isset($t['group']) && !isset($c['treaty_groups'][$t['group']])) {
+                $this->error("$p.group", 'must be a group in treaty_groups');
+            }
+            foreach (['proposer', 'acceptor'] as $role) {
+                if (isset($t[$role])) {
+                    $this->checkTreatySide($t[$role], "$p.$role", $producible, $resKeys, $treatyMilitary, $kinds);
+                }
+            }
+        }
+        foreach (is_array($c['treaty_groups'] ?? null) ? $c['treaty_groups'] : [] as $g => $limit) {
+            if (!is_int($limit) || $limit < 0) {
+                $this->error("treaty_groups.$g", 'must be a whole number from 0');
+            }
+        }
+        if (isset($c['treaty_groups']) && !is_array($c['treaty_groups'])) {
+            $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkProtection($c['protection'] ?? null);
+        $this->checkManagement($c['management'] ?? null);
+        foreach (['actions', 'attack_types', 'ops'] as $section) {
+            foreach (is_array($c[$section] ?? null) ? $c[$section] : [] as $k => $def) {
+                if (is_array($def) && array_key_exists('days', $def)) {
+                    $this->int($def, 'days', "$section.$k", 1, true, 30);
+                }
+            }
+        }
+        $this->checkTradeRules($c['trade'] ?? null, $treatyTypes, array_map('strval', $unitKeys));
         $this->checkMarket($c['market'] ?? null, $resKeys, $c['resources'] ?? []);
         $this->checkTrade($c['trade'] ?? null);
         $this->checkHonours($c['honours'] ?? null, $resKeys, $unitKeys, $buildingKeys);
-        $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys);
+        // shared features (docs/REALMFORGE_PLAN.md#shared-features): each checks its own section
+        foreach (Features::check(EmpireFamily::KEY, $c, array_map('strval', $resKeys)) as $problem) {
+            [$path, $message] = explode(' ', $problem, 2) + [1 => ''];
+            $this->error($path, $message);
+        }
+        $this->checkTitles($c['daily_titles'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [],
+            $producible, $resKeys);
+        $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
+        $this->checkUpkeep($c['upkeep'] ?? null);
+        $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
+        $this->checkRaiders($c['raiders'] ?? null, $military, $resKeys, $landKeys,
+            is_array($c['attack_types'] ?? null) ? $c['attack_types'] : []);
+        $this->checkSharedTax($c['shared_tax'] ?? null, is_array($c['pools'] ?? null) ? $c['pools'] : [], $c);
 
         if (array_key_exists('unrest', $c)) {
             $this->checkUnrest($c['unrest'], $meterKeys);
@@ -325,6 +416,10 @@ final class RulesetSchema
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
         $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        $jobKeys = array_keys($jobs);
+        $this->checkNetworth($c['networth'] ?? null, $landKeys, $resKeys, $unitKeys, $buildingKeys, $jobKeys);
+        $this->checkRankingColumns($c['ranking_columns'] ?? null, ['resources' => $resKeys, 'land' => $landKeys,
+            'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'meters' => $meterKeys]);
         return $this->errors;
     }
 
@@ -370,9 +465,15 @@ final class RulesetSchema
     private function checkResources(array $resources): void
     {
         $roles = [];
+        $this->safeKeys = [];
         foreach ($resources as $k => $r) {
             $this->int($r, 'start', "resources.$k", 0);
             $this->number($r, 'decay', "resources.$k", 0, 1, false);
+            if (array_key_exists('safe', $r) && !is_bool($r['safe'])) {
+                $this->error("resources.$k.safe", 'must be true or false');
+            } elseif (($r['safe'] ?? false) === true) {
+                $this->safeKeys[] = (string)$k;
+            }
             if (isset($r['role'])) {
                 if (!in_array($r['role'], ['money', 'food'], true)) {
                     $this->error("resources.$k.role", 'must be money or food');
@@ -417,7 +518,7 @@ final class RulesetSchema
     /**
      * The shared land market (optional): `stock` acres at round start, refilled by `refill_per_day` up to `max_stock`;
      * an acre costs `price` money plus `price_per_acre` for each acre the buyer already owns; at most `max_per_turn`
-     * acres per turn; a protected newcomer may always buy `starter_acres` in all, even when the stock is empty.
+     * acres per turn, or per window of `window_minutes`; a protected newcomer may always buy `starter_acres` in all, even when the stock is empty.
      */
     private function checkLandMarket(mixed $m): void
     {
@@ -430,6 +531,9 @@ final class RulesetSchema
         }
         $this->number($m, 'price', 'land.market', 0.01);
         $this->number($m, 'price_per_acre', 'land.market', 0);
+        if (($m['window_minutes'] ?? null) !== null) {
+            $this->int($m, 'window_minutes', 'land.market', 1, true, 10080);
+        }
         if (is_int($m['stock'] ?? null) && is_int($m['max_stock'] ?? null) && $m['stock'] > $m['max_stock']) {
             $this->error('land.market.stock', 'must not be above max_stock');
         }
@@ -444,13 +548,15 @@ final class RulesetSchema
             return;
         }
         if ($effect === 'reveal') {
-            if (!in_array($o['reveals'] ?? 'empire', ['empire', 'treaties'], true)) {
-                $this->error("$p.reveals", 'must be empire or treaties');
+            if (!in_array($o['reveals'] ?? 'empire', ['empire', 'treaties', 'networth'], true)) {
+                $this->error("$p.reveals", 'must be empire, treaties or networth');
             }
         } elseif ($effect === 'steal') {
             $what = $o['resource'] ?? null;
             if (!in_array($what, array_merge($resKeys, ['population', 'workers']), true)) {
                 $this->error("$p.resource", 'must name the resource taken, or population or workers');
+            } elseif (in_array($what, $this->safeKeys, true)) {
+                $this->error("$p.resource", 'is safe from theft');
             } elseif ($what === 'workers' && array_key_exists('keys', $o)) {
                 $this->keyList($o['keys'], "$p.keys", $jobKeys);
             }
@@ -600,7 +706,8 @@ final class RulesetSchema
      * The daily prize (optional): the top empires by score each get the resources.
      * @param list<string> $resKeys
      */
-    private function checkDailyPrize(mixed $p, array $resKeys): void
+    /** @param array<string,mixed> $pools the ruleset's round pools */
+    private function checkDailyPrize(mixed $p, array $resKeys, array $pools = []): void
     {
         if ($p === null) {
             return;
@@ -611,6 +718,9 @@ final class RulesetSchema
         }
         $this->int($p, 'top', 'daily_prize', 1, false, 100);
         $this->amounts($p['resources'] ?? null, 'daily_prize.resources', $resKeys);
+        if (array_key_exists('pool', $p) && !isset($pools[$p['pool']])) {
+            $this->error('daily_prize.pool', 'must be one of the round pools');
+        }
     }
 
     /** Player listings and trade deals (optional): fee, listing_hours, max_listings, deal_hours, max_deals. */
@@ -628,11 +738,74 @@ final class RulesetSchema
         $this->int($t, 'max_listings', 'trade', 1, false, 100);
         $this->int($t, 'deal_hours', 'trade', 1, false, 720);
         $this->int($t, 'max_deals', 'trade', 1, false, 100);
+        $this->bool($t, 'withdraw', 'trade');
+    }
+
+    /** `management`: turns a build, training, trade or treaty step costs (each 0 to 10; default 0). */
+    private function checkManagement(mixed $m): void
+    {
+        if ($m === null) {
+            return;
+        }
+        if (!is_array($m)) {
+            $this->error('management', 'must be a list of build, train, trade and treaty => turns');
+            return;
+        }
+        foreach ($m as $kind => $turns) {
+            if (!in_array($kind, ['build', 'train', 'trade', 'treaty'], true)) {
+                $this->error("management.$kind", 'is not build, train, trade or treaty');
+                continue;
+            }
+            $this->int($m, (string)$kind, 'management', 0, true, 10);
+        }
+    }
+
+    /** `protection`: `blocks`, a list of attack, ops, trade, aid and market (default attack and ops). */
+    private function checkProtection(mixed $p): void
+    {
+        if ($p === null) {
+            return;
+        }
+        $blocks = is_array($p) ? ($p['blocks'] ?? []) : null;
+        if (!is_array($blocks) || !array_is_list($blocks)
+            || array_diff($blocks, ['attack', 'ops', 'trade', 'aid', 'market']) !== []) {
+            $this->error('protection.blocks', 'must be a list of attack, ops, trade, aid and market');
+        }
+    }
+
+    /**
+     * Trade between partners: `requires_treaty` (true: any treaty in force; or a list of treaty types), and `transport`
+     * (unit => how much one carries: the goods each side sends must fit in its own units).
+     * @param list<string> $treatyTypes @param list<string> $unitKeys
+     */
+    private function checkTradeRules(mixed $t, array $treatyTypes, array $unitKeys): void
+    {
+        if (!is_array($t)) {
+            return;
+        }
+        $r = $t['requires_treaty'] ?? null;
+        if ($r !== null && !is_bool($r) && (!is_array($r) || $r === [] || !array_is_list($r) || array_diff($r, $treatyTypes) !== [])) {
+            $this->error('trade.requires_treaty', 'must be true or false, or a list of treaty types');
+        }
+        $transport = $t['transport'] ?? null;
+        if ($transport === null) {
+            return;
+        }
+        if (!is_array($transport) || $transport === []) {
+            $this->error('trade.transport', 'must be a list of unit => how much one carries');
+            return;
+        }
+        foreach ($transport as $unit => $carries) {
+            if (!in_array((string)$unit, $unitKeys, true)) {
+                $this->error("trade.transport.$unit", 'is not a unit');
+            }
+            $this->number($transport, (string)$unit, 'trade.transport', 0);
+        }
     }
 
     /**
      * Diplomacy settings (optional; defaults in ConfigRuleset::diplomacy()): require_war, aid_turns, aid_daily,
-     * aid_share, alliance_size.
+     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit).
      */
     private function checkDiplomacy(mixed $d): void
     {
@@ -649,6 +822,9 @@ final class RulesetSchema
         $this->int($d, 'aid_turns', 'diplomacy', 0, false);
         $this->int($d, 'aid_daily', 'diplomacy', 1, false);
         $this->number($d, 'aid_share', 'diplomacy', 0, 1, false);
+        if (($d['max_wars'] ?? null) !== null) {
+            $this->int($d, 'max_wars', 'diplomacy', 1);
+        }
         if (($d['alliance_size'] ?? null) !== null) {
             $this->int($d, 'alliance_size', 'diplomacy', 2);
         }
@@ -782,6 +958,12 @@ final class RulesetSchema
      */
     private function checkRulesetAction(array $a, string $p, array $resKeys, array $meterKeys, array $producible, bool $nightly): void
     {
+        if (array_key_exists('kind', $a) && (!is_string($a['kind']) || preg_match(self::ITEM_KEY, $a['kind']) !== 1)) {
+            $this->error("$p.kind", 'must be a key, such as research');
+        }
+        if (array_key_exists('requires', $a) && $a['requires'] !== 'war') {
+            $this->error("$p.requires", 'must be war');
+        }
         $params = $a['params'] ?? [];
         if (!is_array($params) || !array_is_list($params) || array_diff($params, self::ACTION_PARAMS) !== []
             || count(array_unique($params)) !== count($params)) {
@@ -970,7 +1152,10 @@ final class RulesetSchema
         $this->bool($n, 'tick', 'nightly');
     }
 
-    /** Military settings (optional): buy (false: units come only from production, never from training). */
+    /**
+     * Military settings (optional): buy (false: units come only from production, never from training), and market:
+     * unit => how many the whole round may train a day.
+     */
     private function checkMilitary(mixed $m): void
     {
         if ($m === null) {
@@ -981,6 +1166,20 @@ final class RulesetSchema
             return;
         }
         $this->bool($m, 'buy', 'military');
+        $market = $m['market'] ?? null;
+        if ($market === null) {
+            return;
+        }
+        if (!is_array($market) || $market === []) {
+            $this->error('military.market', 'must be a list of unit => how many the round may train a day');
+            return;
+        }
+        foreach ($market as $unit => $supply) {
+            if (!in_array((string)$unit, $this->unitKeys, true)) {
+                $this->error("military.market.$unit", 'is not a unit');
+            }
+            $this->int($market, (string)$unit, 'military.market', 0);
+        }
     }
 
     /**
@@ -1045,6 +1244,387 @@ final class RulesetSchema
         $this->amounts($s['buildings'] ?? [], 'score.buildings', $buildingKeys);
     }
 
+    /** A job's skill: start, max (above 0), first_start and rise, with start and first_start no more than max. */
+    private function checkSkill(mixed $s, string $p): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        $this->number($s, 'start', $p, 0);
+        $this->number($s, 'max', $p, 0.0001);
+        $this->number($s, 'first_start', $p, 0, null, false);
+        $this->number($s, 'rise', $p, 0, null, false);
+        $max = $s['max'] ?? null;
+        foreach (['start', 'first_start'] as $k) {
+            if ((is_int($max) || is_float($max)) && (is_int($s[$k] ?? null) || is_float($s[$k] ?? null)) && $s[$k] > $max) {
+                $this->error("$p.$k", 'must be no more than max');
+            }
+        }
+        foreach (array_keys($s) as $k) {
+            if (!in_array($k, ['start', 'max', 'first_start', 'rise'], true)) {
+                $this->error("$p.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    private function checkConstruction(mixed $c): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c)) {
+            $this->error('construction', 'must be a list of settings');
+            return;
+        }
+        $this->int($c, 'slots', 'construction', 1, false);
+        $this->number($c, 'refund', 'construction', 0, 1, false);
+        foreach (array_keys($c) as $k) {
+            if (!in_array($k, ['slots', 'refund'], true)) {
+                $this->error("construction.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /** Upkeep debt (optional): `due_share` (above 0, up to 1; default 1) and `interest` (0 to 1 a day; default 0). */
+    /** An attack type with `target: raiders`: it takes loot, is fought at once, and needs camps to raid. */
+    private function checkRaidType(array $a, string $p, array $c, ?TurnModel $model): void
+    {
+        if (($a['takes'] ?? null) !== 'loot') {
+            $this->error("$p.takes", 'must be loot on an attack type that targets raiders');
+        }
+        if (!isset($c['raiders'])) {
+            $this->error("$p.target", 'can be raiders only in a game with a raiders section');
+        }
+        foreach (['travel_minutes', 'captured'] as $k) {
+            if (isset($a[$k])) {
+                $this->error("$p.$k", 'is not allowed on an attack type that targets raiders');
+            }
+        }
+        if ($model === TurnModel::WorldCalendar) {
+            $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
+        }
+    }
+
+    /**
+     * The `raiders` section: camps with military units, loot (resources) and land, an optional refill every so many
+     * hours and an optional cap on each.
+     * @param list<int|string> $military the military unit keys @param list<int|string> $resKeys @param list<int|string> $landKeys
+     * @param array<string,mixed> $attackTypes the attack types, for a strike's battle
+     */
+    private function checkRaiders(mixed $r, array $military, array $resKeys, array $landKeys, array $attackTypes = []): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r) || !is_array($r['camps'] ?? null) || $r['camps'] === []) {
+            $this->error('raiders', 'must list its camps');
+            return;
+        }
+        foreach (array_diff(array_keys($r), ['camps']) as $k) {
+            $this->error("raiders.$k", 'is not a known setting');
+        }
+        foreach ($r['camps'] as $k => $camp) {
+            $p = "raiders.camps.$k";
+            if (!is_array($camp)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($camp), ['units', 'loot', 'land', 'refill', 'cap', 'strike']) as $x) {
+                $this->error("$p.$x", 'is not a known setting');
+            }
+            if (!is_array($camp['units'] ?? null) || $camp['units'] === []) {
+                $this->error("$p.units", 'must list the military units the camp starts with');
+            }
+            $this->campAmounts($camp, $p, $military, $resKeys, $landKeys);
+            if (isset($camp['refill'])) {
+                if (!is_array($camp['refill'])) {
+                    $this->error("$p.refill", 'must be a list of settings');
+                } else {
+                    $this->int($camp['refill'], 'every', "$p.refill", 1, true, 720);
+                    $this->campAmounts($camp['refill'], "$p.refill", $military, $resKeys, $landKeys, ['every']);
+                }
+            }
+            if (isset($camp['strike'])) {
+                $this->checkStrike($camp['strike'], "$p.strike", $attackTypes);
+            }
+            if (isset($camp['cap'])) {
+                if (!is_array($camp['cap'])) {
+                    $this->error("$p.cap", 'must be a list of settings');
+                } else {
+                    $this->campAmounts($camp['cap'], "$p.cap", $military, $resKeys, $landKeys, []);
+                }
+            }
+        }
+    }
+
+    /**
+     * One side's own treaty terms: `modifiers` (added to the shared ones), `defend`, `covert` and `shares` (in place of
+     * the shared ones), and `tribute`, a share of its income paid to the other side each tick (a number, or resource =>
+     * share).
+     * @param list<int|string> $producible @param list<int|string> $resKeys @param list<string> $military
+     * @param list<string> $kinds the ruleset actions' kinds
+     */
+    private function checkTreatySide(mixed $s, string $p, array $producible, array $resKeys, array $military, array $kinds): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($s), ['modifiers', 'defend', 'covert', 'tribute', 'shares']) as $x) {
+            $this->error("$p.$x", 'is not a known setting');
+        }
+        $this->modifiers($s['modifiers'] ?? [], "$p.modifiers", $producible, $resKeys);
+        $this->checkDefend($s, $p, $military);
+        $this->checkShares($s['shares'] ?? null, "$p.shares", $kinds);
+        $this->number($s, 'covert', $p, 0, 1, false);
+        $tribute = $s['tribute'] ?? null;
+        if (is_array($tribute)) {
+            foreach ($tribute as $res => $share) {
+                if (!in_array($res, $resKeys, true)) {
+                    $this->error("$p.tribute.$res", 'is not a resource');
+                }
+                $this->number($tribute, (string)$res, "$p.tribute", 0, 1);
+            }
+        } elseif ($tribute !== null) {
+            $this->number($s, 'tribute', $p, 0, 1);
+        }
+    }
+
+    /**
+     * A treaty type's `custom` bounds: term (defend, covert, tribute, binding_hours) => [lowest, highest], within which
+     * the proposer sets each.
+     */
+    private function checkCustom(mixed $c, string $p): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c) || $c === []) {
+            $this->error($p, 'must be a list of term => [lowest, highest]');
+            return;
+        }
+        foreach ($c as $term => $range) {
+            $max = $term === 'binding_hours' ? 720 : 1;
+            if (!in_array($term, ['defend', 'covert', 'tribute', 'binding_hours'], true)) {
+                $this->error("$p.$term", 'is not a term a proposer may set (defend, covert, tribute, binding_hours)');
+            } elseif (!is_array($range) || !array_is_list($range) || count($range) !== 2
+                || array_filter($range, static fn(mixed $v): bool => !is_int($v) && !is_float($v)) !== []
+                || $range[0] < 0 || $range[0] > $range[1] || $range[1] > $max) {
+                $this->error("$p.$term", "must be [lowest, highest] from 0 to $max");
+            }
+        }
+    }
+
+    /**
+     * A treaty's (or one side's) `defend`: one share of every military unit, or military unit => share.
+     * @param array<string,mixed> $t @param list<string> $military
+     */
+    private function checkDefend(array $t, string $p, array $military): void
+    {
+        if (!is_array($t['defend'] ?? null)) {
+            $this->number($t, 'defend', $p, 0, 1, false);
+            return;
+        }
+        foreach ($t['defend'] as $unit => $share) {
+            if (!in_array((string)$unit, $military, true)) {
+                $this->error("$p.defend.$unit", 'is not a military unit');
+            }
+            $this->number($t['defend'], (string)$unit, "$p.defend", 0, 1);
+        }
+    }
+
+    /**
+     * A treaty's (or one side's) `shares`: ruleset action kind => the share of what a partner gains from such an action
+     * that is added to this side.
+     * @param list<string> $kinds
+     */
+    private function checkShares(mixed $s, string $p, array $kinds): void
+    {
+        if ($s === null) {
+            return;
+        }
+        if (!is_array($s) || $s === []) {
+            $this->error($p, 'must be a list of action kind => share');
+            return;
+        }
+        foreach ($s as $kind => $share) {
+            if (!in_array((string)$kind, $kinds, true)) {
+                $this->error("$p.$kind", 'is not the kind of any ruleset action');
+            }
+            $this->number($s, (string)$kind, $p, 0, 1);
+        }
+    }
+
+    /**
+     * A camp's `strike`: the attack type whose battle it fights (one on empires, with a battle), a daily `chance`, the
+     * `share` it takes of what `takes` names (resources and/or land), and the optional `grudge`, `keep` and `grow`.
+     * @param array<string,mixed> $attackTypes
+     */
+    private function checkStrike(mixed $s, string $p, array $attackTypes): void
+    {
+        if (!is_array($s)) {
+            $this->error($p, 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($s), ['attack', 'chance', 'share', 'takes', 'grudge', 'keep', 'grow']) as $x) {
+            $this->error("$p.$x", 'is not a known setting');
+        }
+        $type = $attackTypes[$s['attack'] ?? ''] ?? null;
+        if (!is_array($type) || ($type['target'] ?? 'empires') !== 'empires' || ($type['battle'] ?? true) === false) {
+            $this->error("$p.attack", 'must name an attack type on empires, with a battle');
+        }
+        $this->number($s, 'chance', $p, 0, 1);
+        $this->number($s, 'share', $p, 0, 1);
+        $this->number($s, 'grudge', $p, 0, 1, false);
+        $this->number($s, 'keep', $p, 0, 1, false);
+        $this->number($s, 'grow', $p, 0, 10, false);
+        $takes = $s['takes'] ?? ['resources'];
+        if (!is_array($takes) || $takes === [] || array_diff($takes, ['resources', 'land']) !== []) {
+            $this->error("$p.takes", 'must list resources, land or both');
+        }
+    }
+
+    /**
+     * A camp's (or its refill's or cap's) units, loot and land, each a map of whole numbers of 0 or more.
+     * @param list<int|string> $units @param list<int|string> $resKeys @param list<int|string> $landKeys
+     * @param ?list<string> $others the other keys allowed beside units, loot and land (null: not checked here)
+     */
+    private function campAmounts(array $a, string $p, array $units, array $resKeys, array $landKeys, ?array $others = null): void
+    {
+        if ($others !== null) {
+            foreach (array_diff(array_keys($a), ['units', 'loot', 'land', ...$others]) as $x) {
+                $this->error("$p.$x", 'is not a known setting');
+            }
+        }
+        foreach (['units' => $units, 'loot' => $resKeys, 'land' => $landKeys] as $k => $allowed) {
+            if (!array_key_exists($k, $a)) {
+                continue;
+            }
+            $this->amounts($a[$k], "$p.$k", $allowed);
+            foreach (is_array($a[$k]) ? $a[$k] : [] as $item => $n) {
+                if (!is_int($n)) {
+                    $this->error("$p.$k.$item", 'must be a whole number');
+                }
+            }
+        }
+    }
+
+    private function checkUpkeep(mixed $u): void
+    {
+        if ($u === null) {
+            return;
+        }
+        if (!is_array($u)) {
+            $this->error('upkeep', 'must be a list of settings');
+            return;
+        }
+        $this->number($u, 'due_share', 'upkeep', 0.0001, 1, false);
+        $this->number($u, 'interest', 'upkeep', 0, 1, false);
+        foreach (array_keys($u) as $k) {
+            if (!in_array($k, ['due_share', 'interest'], true)) {
+                $this->error("upkeep.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /**
+     * The shared tax (optional), paid into a round pool: `pool`, `of` (`income`, the default, or `upkeep`), `rate`,
+     * `min` and `max` (0 to 1, around the rate), `drift`, `payout` (0 to 1; default 1) and `weight`.
+     * @param array<string,mixed> $pools @param array<string,mixed> $c the whole config
+     */
+    private function checkSharedTax(mixed $t, array $pools, array $c): void
+    {
+        if ($t === null) {
+            return;
+        }
+        if (!is_array($t)) {
+            $this->error('shared_tax', 'must be a list of settings');
+            return;
+        }
+        $pool = $pools[$t['pool'] ?? ''] ?? null;
+        if (!is_array($pool)) {
+            $this->error('shared_tax.pool', 'must be one of the round pools');
+        }
+        $of = $t['of'] ?? 'income';
+        if (!in_array($of, ['income', 'upkeep'], true)) {
+            $this->error('shared_tax.of', 'must be income or upkeep');
+        } elseif ($of === 'income' && is_array($pool)) {
+            $money = null;
+            foreach ($c['resources'] ?? [] as $k => $r) {
+                if (($r['role'] ?? null) === 'money') {
+                    $money = $k;
+                }
+            }
+            if ($money === null || ($pool['resource'] ?? null) !== $money || !isset($c['population'])) {
+                $this->error('shared_tax.pool', 'must hold the money resource for a tax of income (and the game needs people)');
+            }
+        }
+        $this->number($t, 'rate', 'shared_tax', 0, 1);
+        $this->number($t, 'min', 'shared_tax', 0, 1, false);
+        $this->number($t, 'max', 'shared_tax', 0, 1, false);
+        $this->number($t, 'drift', 'shared_tax', 0, 1, false);
+        $this->number($t, 'payout', 'shared_tax', 0, 1, false);
+        $rate = is_int($t['rate'] ?? null) || is_float($t['rate'] ?? null) ? $t['rate'] : 0;
+        if (is_numeric($t['min'] ?? null) && $t['min'] > $rate || is_numeric($t['max'] ?? null) && $t['max'] < $rate) {
+            $this->error('shared_tax.rate', 'must lie between min and max');
+        }
+        if (!in_array($t['weight'] ?? 'equal', ['equal', 'land', 'population'], true)) {
+            $this->error('shared_tax.weight', 'must be equal, land or population');
+        }
+        foreach (array_keys($t) as $k) {
+            if (!in_array($k, ['pool', 'of', 'rate', 'min', 'max', 'drift', 'payout', 'weight'], true)) {
+                $this->error("shared_tax.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    private function checkNetworth(mixed $n, array $landKeys, array $resKeys, array $unitKeys, array $buildingKeys, array $jobKeys): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n)) {
+            $this->error('networth', 'must be a list of weights');
+            return;
+        }
+        $this->number($n, 'land', 'networth', 0, null, false);
+        $this->number($n, 'population', 'networth', 0, null, false);
+        foreach (['land_types' => $landKeys, 'resources' => $resKeys, 'units' => $unitKeys, 'buildings' => $buildingKeys,
+            'workers' => $jobKeys] as $field => $keys) {
+            $this->amounts($n[$field] ?? [], "networth.$field", $keys);
+        }
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, ['land', 'population', 'land_types', 'resources', 'units', 'buildings', 'workers'], true)) {
+                $this->error("networth.$k", 'is not a known setting');
+            }
+        }
+    }
+
+    /** @param array<string,list<int|string>> $fields field => its item keys */
+    private function checkRankingColumns(mixed $cols, array $fields): void
+    {
+        if ($cols === null) {
+            return;
+        }
+        if (!is_array($cols)) {
+            $this->error('ranking_columns', 'must be a list of columns');
+            return;
+        }
+        foreach ($cols as $key => $source) {
+            $p = "ranking_columns.$key";
+            if (!is_string($key) || preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1 || in_array($key, ['rank', 'name', 'score'], true)) {
+                $this->error($p, 'needs a key of lower-case letters, digits and _, other than rank, name and score');
+            }
+            [$field, $item] = array_pad(explode('.', is_string($source) ? $source : '', 2), 2, null);
+            $ok = is_string($source) && (in_array($source, ['land', 'population', 'networth', 'units', 'buildings', 'workers'], true)
+                || ($item !== null && in_array($item, array_map('strval', $fields[$field] ?? []), true)));
+            if (!$ok) {
+                $this->error($p, 'must be land, population, networth, units, buildings, workers, or <field>.<key> for a known item');
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- building blocks
 
     /** @return array<string,array<string,mixed>> the section's entries (empty when missing and optional) */
@@ -1087,6 +1667,30 @@ final class RulesetSchema
             }
             if (!is_int($v) && !is_float($v) || $v < 0) {
                 $this->error("$path.$k", 'must be a number of 0 or more');
+            }
+        }
+    }
+
+    /**
+     * The empire family's side of `daily_titles` (the feature checks the rest): each category is score, land,
+     * population, networth or a ranking column, and the modifiers are the family's own.
+     * @param list<int|string> $columns @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkTitles(mixed $titles, array $columns, array $producible, array $resKeys): void
+    {
+        if (!is_array($titles)) {
+            return;
+        }
+        $categories = ['score', 'land', 'population', 'networth', ...array_map('strval', $columns)];
+        foreach ($titles as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            if (is_string($def['category'] ?? null) && !in_array($def['category'], $categories, true)) {
+                $this->error("daily_titles.$key.category", 'must be one of ' . implode(', ', $categories));
+            }
+            if (is_array($def['modifiers'] ?? null)) {
+                $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
             }
         }
     }

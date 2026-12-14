@@ -28,9 +28,10 @@ final class Rulesets
      * Keys a ruleset may not take: the first word of an engine table (and mod_ for modules, schema_ for the migration
      * records), because a ruleset's tables are named <key>_... and the switch drops them all.
      */
-    public const RESERVED = ['aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup',
-        'empire', 'empires', 'hall', 'land', 'market', 'messages', 'mod', 'module', 'modules', 'news', 'rate',
-        'round', 'rounds', 'scheduler', 'schema', 'settings', 'spy', 'trade', 'treaties', 'users', 'wars', 'world'];
+    public const RESERVED = ['aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup', 'bank',
+        'empire', 'empires', 'hall', 'land', 'market', 'messages', 'military', 'mod', 'module', 'modules', 'news',
+        'player', 'raider', 'rate', 'round', 'rounds', 'scheduler', 'schema', 'settings', 'spy', 'title',
+        'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
 
     /** The ruleset only tests and test servers run. */
     public const TEST = 'test';

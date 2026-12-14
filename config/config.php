@@ -73,6 +73,10 @@ return [
         'name' => 'Round {n}',
         // Places kept in the Hall of Fame for empires and for alliances.
         'hall_of_fame' => 10,
+        // With daily titles: 'points' ranks a round's end by title points instead of score, and hide_points keeps
+        // title days and points out of sight until the round ends.
+        'rank_by' => 'score',
+        'hide_points' => false,
     ],
 
     'backups' => [
@@ -105,5 +109,20 @@ return [
     'messages' => [
         // Messages one player may send to others in any hour.
         'per_hour' => 20,
+    ],
+
+    'turns' => [
+        // Warn players when their stored turns reach this share of the cap (percent), with the time until full.
+        'warn_percent' => 90,
+    ],
+
+    'targets' => [
+        // The War page may hide empires whose player has spent no turn for this many hours.
+        'idle_hours' => 72,
+    ],
+
+    'reports' => [
+        // Reports about other empires older than this (minutes) are greyed out, so old figures never look live.
+        'stale_minutes' => 360,
     ],
 ];

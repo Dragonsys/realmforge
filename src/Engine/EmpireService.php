@@ -13,8 +13,9 @@ use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
 /**
- * Founding an empire, and the actions on it that are not turns: building and the tax rate. Every change runs in one
- * transaction with the empire's row locked, and saves the new score.
+ * Founding an empire, and the actions on it that are not turns: building, demolishing, hiring and the tax rate. Every
+ * change runs in one transaction with the empire's row locked, fits the empire to its people and land (Limits), and
+ * saves the new score.
  */
 final class EmpireService
 {
@@ -29,6 +30,8 @@ final class EmpireService
         private Clock $clock,
         private ?Hooks $hooks = null,
     ) {}
+
+    private ?Management $management = null;
 
     /**
      * Found the player's empire in the round.
@@ -67,7 +70,7 @@ final class EmpireService
             $worldDay = $model === TurnModel::WorldCalendar
                 ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null;
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
-                $tickedAt, $worldDay);
+                $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
             $this->hooks?->fire('empire.founded', ['round_id' => $roundId, 'empire_id' => $empire->id, 'user_id' => $userId,
                 'name' => $name]);
@@ -75,13 +78,55 @@ final class EmpireService
         });
     }
 
+    /** Fit the empire to its people and land, then work out its score, net worth and ranking columns, before saving. */
+    private function rescore(Empire $e): void
+    {
+        $e->state = Limits::fit($this->ruleset, $e->state);
+        $e->score = $this->ruleset->score($e->state);
+        $e->networth = $this->ruleset->networth($e->state);
+        $e->columns = $this->ruleset->rankingColumns($e->state);
+    }
+
+    /**
+     * The empire's partners in active treaties (EmpireStore::partners()).
+     * @return list<array{treaty_id:int, type:string, role:string, empire_id:int, land:int, score:int, networth:int, hours:int,
+     *     terms:array<string,int|float>|null}>
+     */
+    public function partners(int $empireId): array
+    {
+        return $this->store->partners($empireId);
+    }
+
+    /**
+     * With the empire locked: the treaty tribute and shares of their work partners have sent it since its last change. Read without a lock and
+     * deleted by id, so a partner paying more at the same time never waits; what it adds now comes next time.
+     */
+    private function collectTribute(Empire $e): void
+    {
+        if (!Treaties::delivers($this->ruleset->treaties())) {
+            return;
+        }
+        $got = [];
+        foreach ($this->db->fetchAll('SELECT due_id, resource, amount FROM tribute_due WHERE empire_id = :id ORDER BY due_id',
+            ['id' => $e->id]) as $r) {
+            if ($this->db->execute('DELETE FROM tribute_due WHERE due_id = :id', ['id' => $r['due_id']]) === 1
+                && isset($this->ruleset->resources()[$r['resource']])) {
+                $got[(string)$r['resource']] = ($got[(string)$r['resource']] ?? 0) + (int)$r['amount'];
+            }
+        }
+        if ($got !== []) {
+            $e->state = Costs::receive($e->state, $got);
+        }
+    }
+
     /** Run $change on the locked empire and save it with its new score. */
     public function change(int $empireId, callable $change): Empire
     {
         return $this->db->transaction(function () use ($empireId, $change): Empire {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
+            $this->collectTribute($e);
             $change($e);
-            $e->score = $this->ruleset->score($e->state);
+            $this->rescore($e);
             $this->store->save($e);
             return $e;
         });
@@ -117,10 +162,11 @@ final class EmpireService
             $locked = [];
             foreach ($ids as $id) {
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
+                $this->collectTribute($locked[$id]);
             }
             $change($locked);
             foreach ($locked as $e) {
-                $e->score = $this->ruleset->score($e->state);
+                $this->rescore($e);
                 $this->store->save($e);
             }
             return $locked;
@@ -128,26 +174,210 @@ final class EmpireService
     }
 
     /**
-     * Build $count of a building, paying its cost times the build_cost modifier.
-     * @throws GameError unknown, bad_count, cannot_build (reason), not_enough
+     * Build $count of a building, paying its cost times the build_cost modifier. A building with `build_turns` goes
+     * into the queue and joins the buildings when its turns have passed; buildings under way count toward `max`,
+     * `excludes` and `requires`, and their number is capped by construction.slots. A building with `acres` needs that
+     * much free land (of its `land` type, when it names one). The order costs `management.build` turns.
+     * @throws GameError unknown, bad_count, cannot_build (reason), slots_full, no_room, not_enough, no_turns, plan_it
      */
     public function build(int $empireId, string $building, int $count): Empire
     {
+        isset($this->ruleset->buildings()[$building]) || throw new GameError('unknown', ['item' => $building]);
+        self::checkCount($count);
+        return $this->change($empireId, function (Empire $e) use ($building, $count): void {
+            $this->management?->charge($e, 'build');
+            $this->buildIn($e, $building, $count);
+        });
+    }
+
+    /**
+     * build() on an empire already locked for change, without the turns (a planned build in WorldCalendar).
+     * @throws GameError unknown, bad_count, cannot_build (reason), slots_full, no_room, not_enough
+     */
+    public function buildIn(Empire $e, string $building, int $count): void
+    {
         $def = $this->ruleset->buildings()[$building] ?? throw new GameError('unknown', ['item' => $building]);
         self::checkCount($count);
-        return $this->change($empireId, function (Empire $e) use ($def, $building, $count): void {
-            $s = $e->state;
-            for ($i = 0; $i < $count; $i++) {
-                $reason = $this->ruleset->cannotBuild($s, $building);
-                if ($reason !== null) {
-                    throw new GameError('cannot_build', ['building' => $building, 'reason' => $reason]);
-                }
-                $s = $s->with(['buildings' => [$building => ($s->buildings[$building] ?? 0) + 1] + $s->buildings]);
+        $s = $e->state;
+        // the checks see buildings under way as built
+        $check = $s->with(['buildings' => self::plus($s->buildings, $s->queued())]);
+        for ($i = 0; $i < $count; $i++) {
+            $reason = $this->ruleset->cannotBuild($check, $building);
+            if ($reason !== null) {
+                throw new GameError('cannot_build', ['building' => $building, 'reason' => $reason]);
             }
-            $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($e->state, 'build_cost'));
-            $e->state = Costs::pay($s, $price);
+            $check = $check->with(['buildings' => [$building => ($check->buildings[$building] ?? 0) + 1] + $check->buildings]);
+        }
+        $acres = (int)($def['acres'] ?? 0) * $count;
+        if ($acres > 0) {
+            $free = Limits::free($this->ruleset, $s);
+            $room = isset($def['land']) ? ($free['types'][$def['land']] ?? 0) : $free['total'];
+            if ($acres > $room) {
+                throw new GameError('no_room', ['building' => $building, 'acres' => $acres, 'free' => $room]);
+            }
+        }
+        $price = Costs::times($def['cost'], $count, $this->ruleset->modifier($s, 'build_cost'));
+        $s = Costs::pay($s, $price);
+        $turns = (int)($def['build_turns'] ?? 0);
+        if ($turns < 1) {
+            $e->state = $s->with(['buildings' => [$building => ($s->buildings[$building] ?? 0) + $count] + $s->buildings]);
             $this->news->post($e->roundId, $e->id, 'built', ['building' => $building, 'count' => $count], false, $e->name);
+            return;
+        }
+        $slots = $this->ruleset->construction()['slots'];
+        if ($slots !== null && array_sum($s->queued()) + $count > $slots) {
+            throw new GameError('slots_full', ['slots' => $slots, 'busy' => array_sum($s->queued())]);
+        }
+        $id = max([0, ...array_column($s->queue, 'id')]) + 1;
+        $queue = [...$s->queue, ['id' => $id, 'building' => $building, 'count' => $count, 'left' => (float)$turns, 'cost' => $price]];
+        $e->state = $s->with(['queue' => $queue]);
+        $this->news->post($e->roundId, $e->id, 'build_queued', ['building' => $building, 'count' => $count, 'turns' => $turns],
+            false, $e->name);
+    }
+
+    /** The turn costs of management steps; set by Game once the turn service exists. */
+    public function useManagement(Management $management): void
+    {
+        $this->management = $management;
+    }
+
+    /**
+     * Stop a building under way and get back all it cost.
+     * @throws GameError not_queued
+     */
+    public function cancelBuild(int $empireId, int $queueId): Empire
+    {
+        return $this->change($empireId, function (Empire $e) use ($queueId): void {
+            $s = $e->state;
+            foreach ($s->queue as $i => $q) {
+                if ($q['id'] === $queueId) {
+                    $queue = $s->queue;
+                    unset($queue[$i]);
+                    $e->state = Costs::receive($s->with(['queue' => array_values($queue)]), $q['cost']);
+                    return;
+                }
+            }
+            throw new GameError('not_queued');
         });
+    }
+
+    /**
+     * Pull down $count finished buildings, freeing their acres and paying back the building's `refund` share of its
+     * cost (or construction.refund; 0 by default), rounded down.
+     * @throws GameError unknown, bad_count, too_few_buildings
+     */
+    /**
+     * Pay up to $amount of the empire's $resource debt from its stores.
+     * @throws GameError unknown, bad_count, no_debt, not_enough
+     */
+    public function payDebt(int $empireId, string $resource, int $amount): Empire
+    {
+        isset($this->ruleset->resources()[$resource]) || throw new GameError('unknown', ['item' => $resource]);
+        self::checkCount($amount);
+        return $this->change($empireId, function (Empire $e) use ($resource, $amount): void {
+            $s = $e->state;
+            $owed = $s->debt[$resource] ?? 0;
+            if ($owed <= 0) {
+                throw new GameError('no_debt', ['resource' => $resource]);
+            }
+            $pay = min($amount, $owed);
+            $have = $s->resource($resource);
+            if ($have < $pay) {
+                throw new GameError('not_enough', ['resource' => $resource, 'need' => $pay, 'have' => $have]);
+            }
+            $debt = $s->debt;
+            $debt[$resource] = $owed - $pay;
+            $e->state = $s->with(['resources' => [$resource => $have - $pay] + $s->resources,
+                'debt' => array_filter($debt)]);
+        });
+    }
+
+    /** Turn auto-pay of debt on or off: each tick then pays all upkeep due and as much debt as it can. */
+    public function setAutoPay(int $empireId, bool $on): Empire
+    {
+        $this->ruleset->debtRules() !== null || throw new GameError('no_debt_rules');
+        return $this->change($empireId, function (Empire $e) use ($on): void {
+            $e->state = $e->state->with(['autoPayDebt' => $on]);
+        });
+    }
+
+    public function demolish(int $empireId, string $building, int $count): Empire
+    {
+        $def = $this->ruleset->buildings()[$building] ?? throw new GameError('unknown', ['item' => $building]);
+        self::checkCount($count);
+        $share = (float)($def['refund'] ?? $this->ruleset->construction()['refund']);
+        return $this->change($empireId, function (Empire $e) use ($def, $building, $count, $share): void {
+            $have = $e->state->buildings[$building] ?? 0;
+            if ($have < $count) {
+                throw new GameError('too_few_buildings', ['building' => $building, 'have' => $have]);
+            }
+            $refund = [];
+            foreach ($def['cost'] as $resource => $amount) {
+                $back = (int)floor($amount * $count * $share + 1e-9);
+                if ($back > 0) {
+                    $refund[$resource] = $back;
+                }
+            }
+            $buildings = $e->state->buildings;
+            $buildings[$building] = $have - $count;
+            $e->state = Costs::receive($e->state->with(['buildings' => array_filter($buildings)]), $refund);
+        });
+    }
+
+    /**
+     * Put $count idle people to work in a job: no more than the people not working yet. In a job with `skill`, the
+     * new workers start at onHire()'s skill and pull the job's average toward it.
+     * @throws GameError unknown, bad_count, no_idle
+     */
+    public function hire(int $empireId, string $job, int $count): Empire
+    {
+        $def = $this->ruleset->jobs()[$job] ?? throw new GameError('unknown', ['item' => $job]);
+        self::checkCount($count);
+        return $this->change($empireId, function (Empire $e) use ($def, $job, $count): void {
+            $s = $e->state;
+            $idle = max(0, $s->population - $s->totalWorkers());
+            if ($count > $idle) {
+                throw new GameError('no_idle', ['idle' => $idle]);
+            }
+            $had = $s->workers[$job] ?? 0;
+            $skills = $s->skills;
+            if (isset($def['skill'])) {
+                $old = $skills[$job] ?? (float)$def['skill']['start'];
+                $new = min((float)$def['skill']['max'], $this->ruleset->onHire($s, $job, $count));
+                $skills[$job] = round(($old * $had + $new * $count) / ($had + $count), 4);
+            }
+            $e->state = $s->with(['workers' => [$job => $had + $count] + $s->workers, 'skills' => $skills]);
+        });
+    }
+
+    /**
+     * Send $count workers in a job back to the idle people; the rest keep their skill.
+     * @throws GameError unknown, bad_count, too_few_workers
+     */
+    public function fire(int $empireId, string $job, int $count): Empire
+    {
+        isset($this->ruleset->jobs()[$job]) || throw new GameError('unknown', ['item' => $job]);
+        self::checkCount($count);
+        return $this->change($empireId, function (Empire $e) use ($job, $count): void {
+            $s = $e->state;
+            $have = $s->workers[$job] ?? 0;
+            if ($have < $count) {
+                throw new GameError('too_few_workers', ['job' => $job, 'have' => $have]);
+            }
+            $workers = $s->workers;
+            $workers[$job] = $have - $count;
+            $workers = array_filter($workers);
+            $e->state = $s->with(['workers' => $workers, 'skills' => array_intersect_key($s->skills, $workers)]);
+        });
+    }
+
+    /** @param array<string,int> $a @param array<string,int> $b @return array<string,int> */
+    private static function plus(array $a, array $b): array
+    {
+        foreach ($b as $k => $n) {
+            $a[$k] = ($a[$k] ?? 0) + $n;
+        }
+        return $a;
     }
 
     /** @throws GameError no_tax, bad_tax_rate */

@@ -18,6 +18,12 @@ use RealmForge\Rulesets\TurnModel;
  * one tick per action slot, with the planned action or, when nothing was planned, the ruleset's auto-play choice.
  * A planned order, attack or op is sent (or cast) at the end of its day instead of a tick. world_day records the last day applied, so a day is never applied twice
  * and missed days are caught up.
+ *
+ * Management steps are planned too (part 6 batch 3): `build:<building>` and `train:<unit>` with a count, `deal` with a
+ * target, gives and wants, and `treaty:<type>` with a target and terms. They run at the end of their day like orders.
+ * A plan may fill several slots in a row: an action, attack type or op with `days`, or a management step that costs
+ * turns (`management`: that many slots). It runs in its last slot; the slots before it are busy, with a plain tick
+ * and no auto-play. Slots run on from one day into the next.
  */
 final class CalendarService
 {
@@ -37,6 +43,10 @@ final class CalendarService
         private TurnService $turns,
         private NewsService $news,
         private Clock $clock,
+        private ?MilitaryService $military = null,
+        private ?TradeService $trade = null,
+        private ?DiplomacyService $diplomacy = null,
+        private ?Management $management = null,
     ) {}
 
     public function enabled(): bool
@@ -74,86 +84,155 @@ final class CalendarService
      * its target. A day that has already been applied moves to the next open day. Returns the day the plan went to.
      * Whether the attack or op may go ahead (caps, protection, agents, cost) is checked when it is sent.
      *
+     * A plan that fills several slots starts at the slot given; any plan in its way is removed.
+     *
      * @param array<string,mixed> $units an order's or attack's units; empty otherwise
-     * @throws GameError not_calendar, bad_slot, unknown, bad_count, wrong_unit, no_target, too_far
+     * @param array<string,mixed> $extra a management step's settings: count (build, train), gives and wants (deal),
+     *     terms (treaty)
+     * @throws GameError not_calendar, bad_slot, unknown, bad_count, wrong_unit, no_target, too_far, no_trade, bad_deal
      */
-    public function plan(int $empireId, int $day, int $slot, string $action, array $units = [], ?int $target = null): int
+    public function plan(int $empireId, int $day, int $slot, string $action, array $units = [], ?int $target = null,
+        array $extra = []): int
     {
         if (!$this->enabled()) {
             throw new GameError('not_calendar');
         }
         $pace = $this->ruleset->pace();
-        if ($slot < 0 || $slot >= $pace['actions_per_day']) {
+        $slots = (int)$pace['actions_per_day'];
+        if ($slot < 0 || $slot >= $slots) {
             throw new GameError('bad_slot');
         }
-        if (isset($this->ruleset->orders()[$action])) {
-            $units = $this->orders->checkUnits($action, $units);
-            $target = null;
-        } elseif (isset($this->ruleset->attackTypes()[$action])) {
-            $units = $this->combat->checkUnits($action, $units);
-            if ($target === null) {
-                throw new GameError('no_target');
-            }
-        } elseif (isset($this->ruleset->ops()[$action])) {
-            $units = [];
-            if ($this->ruleset->ops()[$action]['target'] === 'self') {
-                $target = null;
-            } elseif ($target === null) {
-                throw new GameError('no_target');
-            }
-        } elseif (isset($this->ruleset->actions()[$action])) {
-            $units = [];
-            $target = null;
-        } else {
-            throw new GameError('unknown', ['item' => $action]);
-        }
-        if ($target === $empireId) {
+        [$span, $params] = $this->checkPlan($action, $units, $target, $extra);
+        if (($params['target'] ?? null) === $empireId) {
             throw new GameError('self_target');
         }
         $planned = $day;
-        $this->empires->change($empireId, function (Empire $e) use (&$planned, $slot, $action, $units, $target, $pace): void {
+        $this->empires->change($empireId, function (Empire $e) use (&$planned, $slot, $slots, $span, $action, $params, $pace): void {
             $open = (int)$e->worldDay + 1;
             $planned = max($planned, $open);
             $ahead = max(1, (int)$pace['queue_days']);
-            if ($planned > $open + $ahead - 1) {
+            $first = $planned * $slots + $slot;
+            $last = $first + $span - 1;
+            if (intdiv($last, $slots) > $open + $ahead - 1) {
                 throw new GameError('too_far', ['days' => $ahead]);
             }
-            $params = (string)json_encode(['units' => $units === [] ? new \stdClass() : $units, 'target' => $target],
-                JSON_THROW_ON_ERROR);
+            for ($i = $first; $i <= $last; $i++) {
+                $this->clear($e->id, intdiv($i, $slots), $i % $slots);
+            }
+            [$mainDay, $mainSlot] = [intdiv($last, $slots), $last % $slots];
             $this->db->execute(
-                'INSERT INTO empire_plans (empire_id, day, slot, action_key, params) VALUES (:e, :d, :s, :a, :p)
-                 ON DUPLICATE KEY UPDATE action_key = :a2, params = :p2',
-                ['e' => $e->id, 'd' => $planned, 's' => $slot, 'a' => $action, 'p' => $params, 'a2' => $action, 'p2' => $params]
+                'INSERT INTO empire_plans (empire_id, day, slot, action_key, params) VALUES (:e, :d, :s, :a, :p)',
+                ['e' => $e->id, 'd' => $mainDay, 's' => $mainSlot, 'a' => $action,
+                    'p' => (string)json_encode($params, JSON_THROW_ON_ERROR)]
             );
+            for ($i = $first; $i < $last; $i++) {
+                $this->db->execute(
+                    "INSERT INTO empire_plans (empire_id, day, slot, action_key, params, main_day, main_slot)
+                     VALUES (:e, :d, :s, :a, '{}', :md, :ms)",
+                    ['e' => $e->id, 'd' => intdiv($i, $slots), 's' => $i % $slots, 'a' => $action, 'md' => $mainDay, 'ms' => $mainSlot]
+                );
+            }
         });
         return $planned;
     }
 
-    /** Remove a plan; the slot is auto-played again. */
+    /**
+     * What a plan holds, and how many slots it fills.
+     * @param array<string,mixed> $units @param array<string,mixed> $extra
+     * @return array{0:int, 1:array<string,mixed>}
+     * @throws GameError unknown, bad_count, wrong_unit, no_target, no_trade, bad_deal
+     */
+    private function checkPlan(string $action, array $units, ?int $target, array $extra): array
+    {
+        [$kind, $item] = str_contains($action, ':') ? explode(':', $action, 2) : [$action, ''];
+        $days = static fn(array $def): int => max(1, (int)($def['days'] ?? 1));
+        $needsTarget = static fn(?int $t): int => $t ?? throw new GameError('no_target');
+        $count = static function (array $x): int {
+            $n = (int)($x['count'] ?? 0);
+            EmpireService::checkCount($n);
+            return $n;
+        };
+        return match (true) {
+            isset($this->ruleset->orders()[$action]) => [1, ['units' => $this->orders->checkUnits($action, $units), 'target' => null]],
+            isset($this->ruleset->attackTypes()[$action]) => [$days($this->ruleset->attackTypes()[$action]),
+                ['units' => $this->combat->checkUnits($action, $units), 'target' => $needsTarget($target)]],
+            isset($this->ruleset->ops()[$action]) => [$days($this->ruleset->ops()[$action]), ['units' => [],
+                'target' => $this->ruleset->ops()[$action]['target'] === 'self' ? null : $needsTarget($target)]],
+            isset($this->ruleset->actions()[$action]) => [$days($this->ruleset->actions()[$action]), ['units' => [], 'target' => null]],
+            $kind === 'build' && isset($this->ruleset->buildings()[$item]) => [$this->span('build'), ['count' => $count($extra)]],
+            $kind === 'train' && isset($this->ruleset->units()[$item]) => [$this->span('train'), ['count' => $count($extra)]],
+            $action === 'deal' => [$this->span('trade'), $this->checkDeal($needsTarget($target), $extra)],
+            $kind === 'treaty' && isset($this->ruleset->treaties()[$item]) => [$this->span('treaty'),
+                ['target' => $needsTarget($target), 'terms' => is_array($extra['terms'] ?? null) ? $extra['terms'] : []]],
+            default => throw new GameError('unknown', ['item' => $action]),
+        };
+    }
+
+    /**
+     * @param array<string,mixed> $extra
+     * @return array<string,mixed>
+     * @throws GameError no_trade, bad_deal
+     */
+    private function checkDeal(int $target, array $extra): array
+    {
+        if ($this->ruleset->trade() === null) {
+            throw new GameError('no_trade');
+        }
+        $gives = is_array($extra['gives'] ?? null) ? array_map('intval', $extra['gives']) : [];
+        $wants = is_array($extra['wants'] ?? null) ? array_map('intval', $extra['wants']) : [];
+        if (array_filter($gives) === [] || array_filter($wants) === []) {
+            throw new GameError('bad_deal');
+        }
+        return ['target' => $target, 'gives' => array_filter($gives), 'wants' => array_filter($wants)];
+    }
+
+    private function span(string $kind): int
+    {
+        return $this->management?->slots($kind) ?? 1;
+    }
+
+    /** Remove a plan, and every slot of it when it fills several; its slots are auto-played again. */
     public function cancel(int $empireId, int $day, int $slot): void
     {
+        $this->clear($empireId, $day, $slot);
+    }
+
+    /** Remove the plan that holds or fills a slot, with all its slots. */
+    private function clear(int $empireId, int $day, int $slot): void
+    {
+        $row = $this->db->fetchOne('SELECT main_day, main_slot FROM empire_plans WHERE empire_id = :e AND day = :d AND slot = :s',
+            ['e' => $empireId, 'd' => $day, 's' => $slot]);
+        if ($row === null) {
+            return;
+        }
+        [$md, $ms] = $row['main_day'] === null ? [$day, $slot] : [(int)$row['main_day'], (int)$row['main_slot']];
         $this->db->execute(
-            'DELETE FROM empire_plans WHERE empire_id = :e AND day = :d AND slot = :s',
-            ['e' => $empireId, 'd' => $day, 's' => $slot]
+            'DELETE FROM empire_plans WHERE empire_id = :e AND ((day = :d AND slot = :s) OR (main_day = :d2 AND main_slot = :s2))',
+            ['e' => $empireId, 'd' => $md, 's' => $ms, 'd2' => $md, 's2' => $ms]
         );
     }
 
     /**
      * The empire's plans, soonest first.
-     * @return list<array{day:int, slot:int, action:string, units:array<string,int>, target:?int}>
+     * The empire's plans, soonest first. A slot that a longer plan fills has `part_of` [day, slot] of that plan.
+     * @return list<array{day:int, slot:int, action:string, units:array<string,int>, target:?int, count:int,
+     *     gives:array<string,int>, wants:array<string,int>, terms:array<string,mixed>, part_of:?array{0:int, 1:int}}>
      */
     public function plans(int $empireId): array
     {
         $out = [];
         foreach ($this->db->fetchAll(
-            'SELECT day, slot, action_key, params FROM empire_plans WHERE empire_id = :e ORDER BY day, slot',
+            'SELECT day, slot, action_key, params, main_day, main_slot FROM empire_plans WHERE empire_id = :e ORDER BY day, slot',
             ['e' => $empireId]
         ) as $row) {
             $params = json_decode((string)$row['params'], true);
-            $units = is_array($params['units'] ?? null) ? $params['units'] : [];
+            $params = is_array($params) ? $params : [];
+            $map = static fn(string $k): array => is_array($params[$k] ?? null) ? array_map('intval', $params[$k]) : [];
             $out[] = ['day' => (int)$row['day'], 'slot' => (int)$row['slot'], 'action' => (string)$row['action_key'],
-                'units' => array_map('intval', $units),
-                'target' => isset($params['target']) ? (int)$params['target'] : null];
+                'units' => $map('units'), 'target' => isset($params['target']) ? (int)$params['target'] : null,
+                'count' => (int)($params['count'] ?? 0), 'gives' => $map('gives'), 'wants' => $map('wants'),
+                'terms' => is_array($params['terms'] ?? null) ? $params['terms'] : [],
+                'part_of' => $row['main_day'] === null ? null : [(int)$row['main_day'], (int)$row['main_slot']]];
         }
         return $out;
     }
@@ -197,13 +276,23 @@ final class CalendarService
 
     /**
      * Send a planned order or attack, or cast a planned op, at the end of its day.
-     * @param array{action:string, units:array<string,int>, target:?int} $plan
+     * @param array{action:string, units:array<string,int>, target:?int, count:int, gives:array<string,int>,
+     *     wants:array<string,int>, terms:array<string,mixed>} $plan
      * @throws GameError when it can't go
      */
     private function send(Empire $e, array $plan, int $at): void
     {
         $key = $plan['action'];
-        if (isset($this->ruleset->orders()[$key])) {
+        [$kind, $item] = str_contains($key, ':') ? explode(':', $key, 2) : [$key, ''];
+        if ($kind === 'build') {
+            $this->empires->buildIn($e, $item, $plan['count']);
+        } elseif ($kind === 'train' && $this->military !== null) {
+            $this->military->trainIn($e, $item, $plan['count']);
+        } elseif ($key === 'deal' && $this->trade !== null) {
+            $this->trade->offerFrom($e, (int)$plan['target'], $plan['gives'], $plan['wants']);
+        } elseif ($kind === 'treaty' && $this->diplomacy !== null) {
+            $this->diplomacy->proposeNow($e->id, (int)$plan['target'], $item, $plan['terms']);
+        } elseif (isset($this->ruleset->orders()[$key])) {
             $this->orders->dispatch($e, $key, $plan['units'], $at);
         } elseif (isset($this->ruleset->attackTypes()[$key])) {
             $this->combat->sendPlanned($e, $key, $plan['units'], (int)$plan['target'], $at);
@@ -212,6 +301,19 @@ final class CalendarService
         } else {
             throw new GameError('unknown', ['item' => $key]);
         }
+    }
+
+    /**
+     * One slot's tick, with its action (paid for) or none.
+     * @param list<mixed> $events the day's events so far, added to
+     */
+    private function tickSlot(Empire $e, ?string $action, float $scale, int $end, array &$events): void
+    {
+        $this->turns->payAction($e, $action);
+        $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
+        $this->turns->apply($e, $report);
+        $this->turns->actionEffects($e, $action, $end);
+        array_push($events, ...$report->events());
     }
 
     /** Inside the empire's change: apply its days up to $finished (at most MAX_DAYS of them). */
@@ -234,6 +336,11 @@ final class CalendarService
             $end = $roundStart + ($day + 1) * $this->dayLength();
             for ($slot = 0; $slot < $slots; $slot++) {
                 $plan = $plans[$day][$slot] ?? null;
+                if ($plan !== null && $plan['part_of'] !== null) {
+                    // a slot that a longer plan fills: a plain tick, and nothing plays itself
+                    $this->tickSlot($e, null, $scale, $end, $events);
+                    continue;
+                }
                 if ($plan !== null && !isset($this->ruleset->actions()[$plan['action']])) {
                     try {
                         $this->send($e, $plan, $end);
@@ -257,11 +364,7 @@ final class CalendarService
                     $action = null; // an auto-played action the empire can't pay for: a plain tick
                 }
                 $auto += $plan === null ? 1 : 0;
-                $this->turns->payAction($e, $action);
-                $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
-                $e->state = $report->state;
-                $this->turns->actionEffects($e, $action, $end);
-                array_push($events, ...$report->events());
+                $this->tickSlot($e, $action, $scale, $end, $events);
             }
         }
         $this->db->execute('DELETE FROM empire_plans WHERE empire_id = :e AND day <= :d', ['e' => $e->id, 'd' => $last]);
