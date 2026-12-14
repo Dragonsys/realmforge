@@ -64,9 +64,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
   next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
   number) and lasting `rounds.days`. The first round is always started by hand.
 - A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
+  and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends.
 - Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
-  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, and
-  the honours), stored by category; the family clears the round's play data; the round is marked ended and the news
+  results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the
+  honours and, with daily titles, each title's longest holders), stored by category; the family clears the round's play data; the round is marked ended and the news
   says who won. The round's row, results, Hall of Fame and news stay.
 
 ## Scheduler

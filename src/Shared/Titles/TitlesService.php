@@ -87,6 +87,21 @@ final class TitlesService
         return $out;
     }
 
+    /**
+     * Everyone who held a title this round, most days first (then most points, then the owner key), up to $limit.
+     * @return list<array{owner:string, name:string, id:int, days:int, points:int}>
+     */
+    public function tally(int $roundId, string $title, int $limit = 10): array
+    {
+        return array_map(static fn(array $r): array => ['owner' => (string)$r['owner_key'], 'name' => (string)$r['owner_name'],
+            'id' => (int)explode(':', (string)$r['owner_key'])[1], 'days' => (int)$r['days'], 'points' => (int)$r['points']],
+            $this->db->fetchAll(
+                'SELECT owner_key, owner_name, days, points FROM title_tally WHERE round_id = :r AND title_key = :t
+                 ORDER BY days DESC, points DESC, owner_key LIMIT ' . max(1, min(1000, $limit)),
+                ['r' => $roundId, 't' => $title]
+            ));
+    }
+
     /** @return array<string,int> owner key => title points this round, most first */
     public function points(int $roundId): array
     {

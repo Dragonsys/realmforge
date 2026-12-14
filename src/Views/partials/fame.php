@@ -4,6 +4,9 @@
  * @var \RealmForge\Core\Lang $lang
  */
 $label = static function (string $category) use ($lang): string {
+    if (str_starts_with($category, 'title.')) {
+        return $lang->name(substr($category, 6), 'title');
+    }
     $text = $lang->t('hall.' . $category);
     return $text !== 'hall.' . $category ? $text : ucfirst(str_replace('_', ' ', (string)preg_replace('/^honour\./', '', $category)));
 };
@@ -17,7 +20,12 @@ $order = array_unique(array_merge(array_intersect(['empire', 'alliance'], array_
     <section>
         <h3><?= e($label($category)) ?></h3>
         <table>
-            <thead><tr><th>#</th><th>Name</th><th class="num"><?= str_starts_with($category, 'honour.') ? 'Amount' : 'Score' ?></th></tr></thead>
+            <thead><tr><th>#</th><th>Name</th><th class="num"><?= match (true) {
+                str_starts_with($category, 'honour.') => 'Amount',
+                str_starts_with($category, 'title.') => 'Days held',
+                ($fame[$category][0]['details']['ranked_by'] ?? '') === 'points' => 'Title points',
+                default => 'Score',
+            } ?></th></tr></thead>
             <tbody>
             <?php foreach ($fame[$category] as $f): ?>
                 <tr>

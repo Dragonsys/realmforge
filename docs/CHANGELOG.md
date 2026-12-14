@@ -148,6 +148,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The front page and the rankings show the titles of the day; ranking rows carry `titles` and `title_points`, and
     `GET /api/v1/me` has `titles`. Migration `shared/0003_daily_titles.sql` adds `title_holders`, `title_tally` and
     `title_runs`, and `title` joins the reserved ruleset keys.
+- The Hall of Fame and rounds ranked by points, 0.3.0 part 7 batch 2
+  ([#116](https://github.com/Dragonsys/realmforge/issues/116)):
+  - The Hall of Fame keeps each title's longest holders with their days held, and final standings keep every
+    empire's title points.
+  - `rounds.rank_by: points` (site settings) ranks a round by title points: its final standings, the Hall of Fame's
+    top empires and the rankings by default. Rankings sort by `points` too; an empty sort means the round's own.
+  - `rounds.hide_points` keeps title days and points hidden until the round ends; who holds each title still shows.
 
 ### Changed
 

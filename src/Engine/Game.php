@@ -85,6 +85,12 @@ final class Game implements FamilyGame, RoundHooks
     public readonly array $features;
     private int $hallOfFameSize;
 
+    /** rounds.rank_by is `points` and the ruleset has daily titles: a round ends ranked by title points. */
+    private bool $byPoints = false;
+
+    /** rounds.hide_points: title days and points stay hidden until the round ends. */
+    private bool $hidePoints = false;
+
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
         public readonly Database $db,
@@ -147,11 +153,26 @@ final class Game implements FamilyGame, RoundHooks
             ? new BankService($db, (array)$ruleset->feature(BankFeature::KEY), $purse, $clock, $this->pools) : null;
         $this->titles = isset($this->features[TitlesFeature::KEY])
             ? new TitlesService($db, (array)$ruleset->feature(TitlesFeature::KEY), $ranked, $boons, $this->news, $clock) : null;
+        $this->byPoints = $this->titles !== null && ($config['rounds']['rank_by'] ?? 'score') === 'points';
+        $this->hidePoints = $this->titles !== null && (bool)($config['rounds']['hide_points'] ?? false);
     }
 
     public function titles(int $roundId): array
     {
-        return $this->titles?->holders($roundId) ?? [];
+        $holders = $this->titles?->holders($roundId) ?? [];
+        return $this->hidePoints ? array_map(static fn(array $h): array => ['days' => null, 'points' => null] + $h, $holders) : $holders;
+    }
+
+    /** Whether the round's title days and points are hidden until it ends (rounds.hide_points). */
+    public function pointsHidden(): bool
+    {
+        return $this->hidePoints;
+    }
+
+    /** Whether a round ends ranked by title points (rounds.rank_by: points). */
+    public function rankedByPoints(): bool
+    {
+        return $this->byPoints;
     }
 
     /** The bank, or a refusal when the ruleset has none. @throws GameError no_bank */
@@ -199,11 +220,26 @@ final class Game implements FamilyGame, RoundHooks
         return $this->news;
     }
 
+    /**
+     * The round's leaders. $sort `points` orders them by title points (when they are not hidden), and an empty one
+     * by what the round is ranked by: points with rounds.rank_by `points`, otherwise score.
+     */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
-        $rows = $this->store->rankings($roundId, $limit, $sort);
+        if ($sort === '') {
+            $sort = $this->byPoints && !$this->hidePoints ? 'points' : 'score';
+        }
         if ($this->titles === null) {
-            return $rows;
+            return $this->store->rankings($roundId, $limit, $sort);
+        }
+        if ($sort === 'points' && !$this->hidePoints) {
+            $rows = self::byPoints($this->store->rankings($roundId, 1000), $this->titles->points($roundId));
+            $rows = array_slice($rows, 0, max(1, min(1000, $limit)));
+            foreach ($rows as $i => $r) {
+                $rows[$i]['rank'] = $i + 1;
+            }
+        } else {
+            $rows = $this->store->rankings($roundId, $limit, $sort === 'points' ? 'score' : $sort);
         }
         $held = [];
         foreach ($this->titles->holders($roundId) as $h) {
@@ -211,12 +247,31 @@ final class Game implements FamilyGame, RoundHooks
                 $held[$h['id']][] = $h['title'];
             }
         }
+        if ($this->hidePoints) {
+            return array_map(static fn(array $r): array => $r + ['titles' => $held[$r['empire_id']] ?? []], $rows);
+        }
         $points = $this->titles->points($roundId);
         return array_map(static fn(array $r): array => $r + ['titles' => $held[$r['empire_id']] ?? [],
             'title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0], $rows);
     }
 
-    /** Every empire's final place, with its player, land, population, net worth, race and alliance tag. */
+    /**
+     * Rows that carry empire_id (by score already), ordered by title points, keeping their order among equals.
+     * @template T of array{empire_id:int}
+     * @param list<T> $rows @param array<string,int> $points owner key => points
+     * @return list<T>
+     */
+    private static function byPoints(array $rows, array $points): array
+    {
+        $of = static fn(array $r): int => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0;
+        usort($rows, static fn(array $a, array $b): int => $of($b) <=> $of($a));
+        return $rows;
+    }
+
+    /**
+     * Every empire's final place, with its player, land, population, net worth, race and alliance tag, and its title
+     * points when the ruleset has daily titles; ranked by title points with rounds.rank_by `points`.
+     */
     public function finalStandings(Database $db, int $roundId): array
     {
         $rows = $db->fetchAll(
@@ -227,10 +282,15 @@ final class Game implements FamilyGame, RoundHooks
              WHERE e.round_id = :r ORDER BY e.score DESC, e.empire_id',
             ['r' => $roundId]
         );
+        $points = $this->titles?->points($roundId);
+        if ($points !== null && $this->byPoints) {
+            $rows = self::byPoints(array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id']] + $r, $rows), $points);
+        }
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
             'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race'],
-                'alliance' => $r['tag']]], $rows);
+                'alliance' => $r['tag']] + ($points === null ? [] : ['title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0])],
+            $rows);
     }
 
     /**
@@ -242,8 +302,17 @@ final class Game implements FamilyGame, RoundHooks
         $out = [];
         $standings = $this->finalStandings($db, $roundId);
         foreach (array_slice($standings, 0, $this->hallOfFameSize) as $s) {
-            $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'], 'value' => $s['score'],
-                'details' => $s['details']];
+            $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'],
+                'value' => $this->byPoints ? (int)($s['details']['title_points'] ?? 0) : $s['score'],
+                'details' => $s['details'] + ($this->byPoints ? ['ranked_by' => 'points'] : [])];
+        }
+        // each title: the empires that held it longest
+        $players = array_column($standings, 'player', 'subject_id');
+        foreach (array_keys($this->titles?->titles() ?? []) as $title) {
+            foreach ($this->titles?->tally($roundId, (string)$title, $this->hallOfFameSize) ?? [] as $t) {
+                $out[] = ['category' => "title.$title", 'name' => $t['name'], 'player' => $players[$t['id']] ?? null,
+                    'value' => $t['days'], 'details' => ['points' => $t['points']]];
+            }
         }
         foreach ($this->alliances->rankings($roundId, $this->hallOfFameSize) as $a) {
             $out[] = ['category' => 'alliance', 'name' => $a['name'], 'player' => null, 'value' => $a['score'],

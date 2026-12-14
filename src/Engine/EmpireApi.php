@@ -45,8 +45,8 @@ final class EmpireApi
         $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),
             'rates' => array_map(static fn(string $k): float => $g->bank->holdingRate($empire->roundId, $k),
                 array_combine(array_keys($g->bank->holdingTypes()), array_keys($g->bank->holdingTypes())))];
-        $out['titles'] = $g->titles === null ? null : ['holders' => $g->titles->holders($empire->roundId),
-            'points' => $g->titles->points($empire->roundId)[EmpirePurse::KIND . ':' . $empire->id] ?? 0];
+        $out['titles'] = $g->titles === null ? null : ['holders' => $g->titles($empire->roundId),
+            'points' => $g->pointsHidden() ? null : $g->titles->points($empire->roundId)[EmpirePurse::KIND . ':' . $empire->id] ?? 0];
         $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
             ?? $g->ruleset->sharedTax()['rate'];
         $out['alliance'] = $g->alliances->of($empire->id);

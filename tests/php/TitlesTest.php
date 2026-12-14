@@ -94,9 +94,12 @@ final class TitlesTest extends DbTestCase
         return $c;
     }
 
-    private function play(): void
+    /** @param array<string,mixed> $rounds site settings for rounds (rank_by, hide_points) */
+    private function play(array $rounds = []): void
     {
-        $this->game = new Game($this->db(), new ConfigRuleset(self::config()), static::$config, $this->clock);
+        $config = static::$config;
+        $config['rounds'] = $rounds + (array)($config['rounds'] ?? []);
+        $this->game = new Game($this->db(), new ConfigRuleset(self::config()), $config, $this->clock);
         $this->round = $this->game->rounds->start('Round 1', 30);
     }
 
@@ -197,6 +200,71 @@ final class TitlesTest extends DbTestCase
 
         $this->game->roundPurge($this->db(), $this->round);
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM title_tally'));
+    }
+
+    /** Give an empire title points as if it had held a title ($days days at 1 point). */
+    private function tally(Empire $e, string $title, int $days): void
+    {
+        $this->db()->execute(
+            'INSERT INTO title_tally (round_id, title_key, owner_key, owner_name, days, points) VALUES (:r, :t, :o, :n, :d, :p)',
+            ['r' => $this->round, 't' => $title, 'o' => 'empire:' . $e->id, 'n' => $e->name, 'd' => $days, 'p' => $days]
+        );
+    }
+
+    public function testTheHallOfFameRecordsDaysHeld(): void
+    {
+        $this->play();
+        $ann = $this->newEmpire('ann');
+        $bob = $this->newEmpire('bob');
+        $this->tally($ann, 'landlord', 3);
+        $this->tally($bob, 'landlord', 5);
+        $this->tally($ann, 'magnate', 1);
+        $this->game->rounds->end($this->round);
+        $fame = $this->game->rounds->hallOfFame($this->round);
+        $this->assertSame([['Bobria', 'bob', 5], ['Annria', 'ann', 3]], array_map(static fn(array $f): array =>
+            [$f['name'], $f['player'], $f['value']], $fame['title.landlord']));
+        $this->assertSame(1, $fame['title.magnate'][0]['value']);
+        $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM title_tally'), 'the tallies go with the round');
+        $points = array_combine(array_column($this->game->rounds->results($this->round), 'name'),
+            array_map(static fn(array $r): mixed => $r['details']['title_points'] ?? null, $this->game->rounds->results($this->round)));
+        $this->assertSame(['Annria' => 4, 'Bobria' => 5], $points, 'the final standings keep each empire\'s title points');
+    }
+
+    public function testARoundCanBeRankedByTitlePoints(): void
+    {
+        $this->play(['rank_by' => 'points']);
+        $ann = $this->newEmpire('ann');
+        $bob = $this->newEmpire('bob');
+        $this->addLand($ann, 50); // ann leads on score
+        $this->tally($bob, 'landlord', 4);
+        $this->assertSame(['Bobria', 'Annria'], array_column($this->game->rankings($this->round, 10, ''), 'name'),
+            'ranked by points by default');
+        $this->assertSame(['Annria', 'Bobria'], array_column($this->game->rankings($this->round, 10, 'score'), 'name'));
+        $this->game->rounds->end($this->round);
+        $results = $this->game->rounds->results($this->round);
+        $this->assertSame(['Bobria', 'Annria'], array_column($results, 'name'), 'the round ends ranked by points');
+        $top = $this->game->rounds->hallOfFame($this->round)['empire'];
+        $this->assertSame([4, 'points'], [$top[0]['value'], $top[0]['details']['ranked_by'] ?? null]);
+    }
+
+    public function testTitlePointsCanStayHiddenUntilTheEnd(): void
+    {
+        $this->play(['rank_by' => 'points', 'hide_points' => true]);
+        $ann = $this->newEmpire('ann');
+        $bob = $this->newEmpire('bob');
+        $this->addLand($ann, 50);
+        $this->game->titles?->run($this->round);
+        $this->tally($bob, 'magnate', 4);
+        $rows = $this->game->rankings($this->round, 10, '');
+        $this->assertSame(['Annria', 'Bobria'], array_column($rows, 'name'), 'by score while the points are hidden');
+        $this->assertSame([['landlord'], false], [$rows[0]['titles'], array_key_exists('title_points', $rows[0])],
+            'who holds a title still shows; the points do not');
+        $this->assertSame(['Annria', null, null], [$this->game->titles($this->round)[0]['name'],
+            $this->game->titles($this->round)[0]['days'], $this->game->titles($this->round)[0]['points']]);
+        $this->assertSame(null, (new EmpireApi($this->game))->state($bob->userId)['titles']['points']);
+        $this->game->rounds->end($this->round);
+        $this->assertSame(['Bobria', 'Annria'], array_column($this->game->rounds->results($this->round), 'name'),
+            'the end shows the ranking by points');
     }
 
     public function testTheSchemaChecksTitles(): void
