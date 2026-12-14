@@ -50,6 +50,9 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     </nav>
 </header>
 <main class="page">
+<?php foreach ($playerNotes ?? [] as $n): ?>
+    <p class="notice warn" role="status"><a href="/empire"><?= e($n) ?></a></p>
+<?php endforeach; ?>
 <?php foreach ($announcements as $a): ?>
     <p class="notice announcement" role="note"><?= e($a['message']) ?></p>
 <?php endforeach; ?>

@@ -165,6 +165,9 @@ every family shares:
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
+| `TurnsWarning` | Stored turns against the cap: the warning mark, the time until full, the header note and the inbox reminder some players switch on |
+| `Targets` | The War page's target list: hiding empires in protection, out of range, allies and treaty partners and idle ones, sorting, and each player's kept filters |
+| `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
 
 Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks

@@ -94,7 +94,8 @@ last run and the latest results.
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
-changes the round, message, scheduler, backup and API settings in the database; those override both files.
+changes the round, message, turns warning, report, target list, scheduler, backup and API settings in the database;
+those override both files.
 Environment variables override the files:
 
 | Variable | Setting |

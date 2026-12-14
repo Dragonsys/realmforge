@@ -33,6 +33,13 @@ interface FamilyGame
      */
     public function titles(int $roundId): array;
 
+    /**
+     * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
+     * are none.
+     * @return list<string>
+     */
+    public function notes(int $userId): array;
+
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;
 
@@ -51,6 +58,13 @@ interface FamilyGame
      * @return array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}>
      */
     public function apiActions(): array;
+
+    /**
+     * The family's own lists in the JSON API (GET /api/v1/{name}): name => what answers it for the player, given the
+     * query string. It throws GameError when the game refuses.
+     * @return array<string,callable(int,array<string,mixed>):array<string,mixed>>
+     */
+    public function apiLists(): array;
 
     /** Register the family's own pages. */
     public function routes(Router $router, Web $web): void;
