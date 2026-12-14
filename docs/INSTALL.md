@@ -36,8 +36,9 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
-   The installer offers every ruleset package in `rulesets/` that can run on this engine (a fresh copy has the
-   `demo` ruleset); the admin panel can switch to another later.
+   The installer offers every ruleset package in `rulesets/` that can run on this engine and whose files match a
+   tested version in `config/rulesets.php` (a fresh copy has the `demo` ruleset); the admin panel can switch to
+   another later.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
 5. It signs you in to **`/admin`** and deletes the `public/setup/` folder. If the web server may not delete it, the
@@ -57,14 +58,24 @@ Point the document root at `public/`. Requests for anything that is not a real f
 
   ```nginx
   root /path/to/realmforge/public;
+  index index.php;
   location / { try_files $uri /index.php$is_args$args; }
-  location ~ \.php$ { include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name; fastcgi_pass unix:/run/php/php-fpm.sock; }
+  location ~ \.php$ {
+      try_files $uri /index.php$is_args$args;
+      include fastcgi_params;
+      fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+      fastcgi_pass unix:/run/php/php-fpm.sock;
+  }
   ```
+
+  `index index.php` serves the installer at `/setup/`; the `try_files` in the PHP block sends `/webcron.php`, which
+  is a route and not a file, to `index.php`.
 
 - **Development:** `php -S localhost:8000 -t public public/router.php`.
 
-Behind Cloudflare or another proxy, set `security.client_ip_header` (see [Settings](#settings)) so the admin sign-in
-limit counts real visitor addresses.
+Behind Cloudflare or another proxy, set `'security' => ['client_ip_header' => 'HTTP_CF_CONNECTING_IP']` (the
+`$_SERVER` key of the proxy's real-address header) in `config/local.php`, so the sign-in and sign-up limits count
+real visitor addresses. Leave it empty without a proxy: anyone can send that header.
 
 ## Timed tasks
 
@@ -83,9 +94,10 @@ The game runs timed tasks (turn accrual, the daily and nightly runs, battles, op
 
 - **From cron with a shell:** `* * * * * php /path/to/realmforge/bin/scheduler.php`
 
-Until one of them runs, page loads run due tasks themselves, after the page has been sent (on PHP-FPM) so visitors
-do not wait for them. Once cron is set up, turn that off with
-`'scheduler' => ['run_on_page_load' => false]` in `config/local.php`.
+Unless it is turned off, page loads also run due tasks themselves, after the page has been sent (on PHP-FPM) so
+visitors do not wait for them. Once cron is set up, turn that off: **Run due tasks during page loads** on the admin
+panel's Settings page, or `'scheduler' => ['run_on_page_load' => false]` in `config/local.php` (see
+[Settings](#settings) for which one wins).
 
 A task that fails is rolled back completely and tried again on the next run. Admin -> Scheduler shows each task's
 last run and the latest results.
@@ -94,8 +106,9 @@ last run and the latest results.
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
-changes the round, message, turns warning, report, target list, scheduler, backup and API settings in the database;
-those override both files.
+changes the round, message, turns warning, report, target list, scheduler, backup, tested-version (modules and
+rulesets) and API settings in the database. Saving that page stores all of them, and from then on they override both
+files: change those settings there, or use **Go back to the config files** to forget the stored values.
 Environment variables override the files:
 
 | Variable | Setting |
@@ -118,7 +131,7 @@ drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Neve
 ## Backups
 
 The `backup` timed task writes a gzip SQL dump of the whole database to `storage/backups/` (or `backups.dir`) every
-`backups.interval_hours` hours, a batch of rows (`backups.rows_per_run`) each minute, so a big database never holds up
+`backups.interval_hours` hours while `backups.enabled` is on, a batch of rows (`backups.rows_per_run`) each minute, so a big database never holds up
 a request. The admin panel's **Backups** page lists a backup once it is finished, downloads it, and can start one now;
 the newest `backups.keep` are kept. Keep `storage/` outside the web root (it is, when the root is `public/`).
 
@@ -139,7 +152,8 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. The game rulesets are released in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules); to add one, copy its package into `rulesets/`. The
 admin panel's **Ruleset** page lists it, and switches the server to it between rounds: the game world is recreated,
-while accounts, messages and past rounds' Hall of Fame stay. Make a backup first. Only versions listed in
+while accounts, messages and past rounds' Hall of Fame stay, and modules that do not support the new ruleset are
+switched off. Make a backup first. Only versions listed in
 `config/rulesets.php` as tested are accepted, unless `rulesets.verify` is off. Rulesets are trusted PHP: install only
 rulesets you trust.
 
@@ -154,6 +168,8 @@ modules you trust.
 
 1. Back up the database (Admin, **Backups**, **Start a backup now**, then download it).
 2. Replace the code, keeping `config/local.php` and any rulesets and modules you added to `rulesets/` and `modules/`.
+   Replacing the code also replaces `config/modules.php` and `config/rulesets.php`: add back any entries you added
+   to them for add-ons, or those add-ons fail the tested-version check.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 
 ## Command-line tools

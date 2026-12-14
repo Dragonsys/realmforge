@@ -2,7 +2,7 @@
 
 Status: planned. Written 2026-12-10. Saga is RealmForge's second engine family: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
-"Game families"). It starts once phase 4b (core separation) is done.
+"Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time.
 
 - [Goals](#goals)
 - [The games](#the-games)
@@ -28,8 +28,10 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
    not in services.
 4. Shared core: accounts, rounds, news, messages, scheduler, admin and Hall of Fame come from `src/Core`, unchanged.
    Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools and daily titles come from
-   `src/Shared`: Saga adds itself to `config/features.php` and writes the adapters (a character as `Owner`, its gold
-   and bank as `Purse`) instead of building its own.
+   `src/Shared` instead of being built again. Saga registers its family in `config/families.php` (a `GameFamily`
+   whose game implements `FamilyGame`), adds itself to `config/features.php` for the features it uses, and writes
+   their adapters: `Purse` for the pools and the bank (a character's gold and bank as resources), `Ranked` and `Boons`
+   for daily titles. Its owners are `Owner` values of kind `character`.
 5. Same stack and rules as the empire family: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework, no third-party
    runtime dependencies, the project's license (CC BY-NC-SA 4.0 or later, see
    [CLEAN_ROOM.md](CLEAN_ROOM.md)), transactions around every action, tests for every formula.
@@ -65,7 +67,7 @@ forest and village flow, daily new-day logic); no code is copied from it.
 ## Architecture
 
 ```
-src/Core/            shared with the empire family (after phase 4b)
+src/Core/            shared with the empire family
 src/Shared/          shared features allowed per family (REALMFORGE_PLAN, "Shared features"): bank, pools, titles
 src/Saga/            the Saga engine (ruleset-agnostic)
   CharacterService   create, stats, levels, death and revival, daily reset
@@ -75,18 +77,20 @@ src/Saga/            the Saga engine (ruleset-agnostic)
   MapService         grid maps: tiles, movement, fog of war, map-bound encounters
   EncounterService   random and scripted encounters (data-driven)
   QuestService       quests, steps, rewards, quest points
-  EconomyService     shops, bank, loans, lottery, prices
+  EconomyService     shops, loans, lottery, prices (the bank is the shared `bank` feature)
   GroupService       teams, gangs, clans; group bonuses and group fights
   RelationService    attitude between characters (players and NPCs); used by usurper
   NpcService         NPC characters that act on scheduler ticks (optional per ruleset)
   ScriptRunner       runs event and quest scripts (see below)
 src/Saga/Rulesets/
   SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
-  FoodFight/, NetRunner/, Honor/, Wastes/, Clans/, Usurper/   each: Ruleset class + its own services
-config/saga/<name>.php        stats, formulas, items, monsters, places, turn budgets
-content/saga/<name>/          maps, events, quests (JSON), loaded and checked at install and on admin upload
-database/migrations/saga/     Saga tables, then ruleset tables (prefixed: ff_, nr_, honor_, wastes_, clans_, us_)
-rulesets/<key>/lang/en.php    all player-facing text (each Saga ruleset is a package, docs/RULESETS.md)
+database/migrations/saga/     the Saga family's tables
+rulesets/<key>/               each Saga ruleset is a package (docs/RULESETS.md):
+  config.php                  stats, formulas, items, monsters, places, turn budgets
+  src/                        its Ruleset class and its own services
+  migrations/                 its own tables, prefixed with its key
+  content/                    maps, events, quests (JSON), loaded and checked at install and on admin upload
+  lang/en.php                 all player-facing text
 ```
 
 The engine never names a game. Anything one game needs that no other does lives in that ruleset's folder.
@@ -101,7 +105,7 @@ interface SagaRulesetInterface
     public function key(): string;
     public function name(): string;
     public function family(): string;                  // 'saga'
-    public function turnModel(): TurnModel;            // DailyTurns in version 1
+    public function turnModel(): TurnModel;            // daily budgets in version 1
     public function budgets(): array;                  // daily budgets: fights, moves, searches, throws...
     public function stats(): array;                    // stat keys, ranges, derived stats
     public function classes(): array;                  // classes or roles (may be empty)
@@ -116,7 +120,7 @@ interface SagaRulesetInterface
     // hooks; pure calculations on plain state, run inside the engine's transaction
     public function newCharacterChoices(): array;
     public function newCharacter(array $choices): CharacterState;
-    public function attack(CombatState $c, CombatAction $a, Rng $rng): CombatResult;
+    public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
     public function daily(CharacterState $s, DayContext $ctx): DayReport;
     public function score(CharacterState $s): int;
     public function roundEnd(array $characters): ?RoundOutcome;   // a winner (Food Fight score, The Clans' throne)
@@ -124,7 +128,7 @@ interface SagaRulesetInterface
 ```
 
 `ConfigSagaRuleset` implements it from config, checked by `SagaRulesetSchema`; a game overrides only what differs.
-Randomness goes through an injected `Rng` so tests are repeatable.
+Randomness goes through an injected `Random` (the core's `src/Core/Random.php`) so tests are repeatable.
 
 ## Shared data model
 
@@ -140,7 +144,7 @@ Randomness goes through an injected `Rng` so tests are repeatable.
 | `saga_events_seen`, `saga_quests` | per-character event and quest progress |
 | `saga_groups`, `saga_group_members` | teams, gangs, clans |
 | `saga_relations` | pairs of characters with an attitude score |
-| `saga_loans`, `saga_bank` | loans and accounts, when a ruleset uses them |
+| `saga_loans` | loans, when a ruleset uses them (bank accounts are the shared bank's tables) |
 
 Core tables (`users`, `rounds`, `news`, `messages`) are shared with the empire family.
 
@@ -208,9 +212,10 @@ Admins can upload content packs; each upload is validated and versioned.
 
 ## Turns and time
 
-Version 1 uses the core's DailyTurns: each ruleset defines named budgets (fights, moves, searches, throws, runs) that
-reset at the daily tick. The scheduler also runs ruleset ticks (bank interest, loan collectors, money regeneration in
-NetRunner systems, NPC actions in Usurper). Rounds and seasons come from the core.
+Version 1 uses daily budgets: each ruleset defines named budgets (fights, moves, searches, throws, runs) that reset at
+the daily tick (the Saga counterpart of the empire family's DailyTurns model). The scheduler also runs the shared
+features' tasks (bank interest, daily titles) and ruleset ticks (loan collectors, money regeneration in NetRunner
+systems, NPC actions in Usurper). Rounds come from the core.
 
 ## Per-game fit
 
@@ -238,15 +243,16 @@ Each phase ends with passing tests and, from phase 3 on, a playable state.
 4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
 5. **Maps and encounters.** Grid maps, node graphs, fog of war, encounter tables; the JSON event format.
 6. **`deckrunner` ruleset.**
-7. **Quests, groups, economy extras.** Quests and quest points, teams/gangs/clans, bank and loans.
+7. **Quests, groups, economy extras.** Quests and quest points, teams/gangs/clans, loans (the bank is
+   the shared feature).
 8. **`wastes` ruleset**, then **`halvenreach`**, then **`clanhold`**.
 9. **Relations and NPC ticks**, then the **`durunghin`** decision.
 
 ## Testing
 
 Same rules as the empire family: PHPUnit-style tests in `tests/php/`, every formula tested, every action tested inside
-a transaction, a seeded `Rng` for repeatable fights, and a bot round per ruleset (bots play a simulated month) to catch
-runaway economies before a real round.
+a transaction, a seeded `Random` for repeatable fights, and a bot round per ruleset (bots play a simulated month) to
+catch runaway economies before a real round.
 
 ## Open questions
 
@@ -254,7 +260,8 @@ runaway economies before a real round.
 - `clanhold`: build on Saga (character-first) or as an empire ruleset (village-first)? Saga is the current choice.
 - `durunghin`: Saga (PHP) or the live-world engine (TypeScript + Node.js)?
 - Content packs: JSON only, or also a small script language later?
-- Mobile client: the JSON API from the empire family covers Saga too?
+- Mobile client: the core JSON API (docs/API.md) covers Saga through the family's `apiState()`, `apiActions()` and
+  `apiLists()`; which reads and actions Saga offers is still open.
 
 ## References
 

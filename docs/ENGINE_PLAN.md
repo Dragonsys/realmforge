@@ -1,7 +1,8 @@
 # RealmForge engine: plan for the releases after 0.1.0
 
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
-(parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14. 0.4.0 is next. RealmForge 0.1.0 ships a complete
+(parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
+fixes) the same day. 0.4.0 is next. RealmForge 0.1.0 ships a complete
 empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -38,7 +39,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | Release | Theme | Items | Unblocks |
 |---------|-------|-------|----------|
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
-| **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete |
+| **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 25, 26, 27, 29; issues #58-#61, #71, #74, #75, #81, #84, #85, #92 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
@@ -86,7 +87,7 @@ Done in [#54](https://github.com/Dragonsys/realmforge/issues/54). Where it diffe
   `empire/actions-<page>` replaces the engine's form for that page.
 - Actions from config alone (`gives`, `meters`, `effects`, `news`) need no class.
 - `daily()` also gets the dice, and the engine runs each of its items in its own transaction. Its world is the same
-  `World` as the tick's. Total net worth comes with 0.3.0's pools, and the round end with 0.4.0.
+  `World` as the tick's. Total net worth came with 0.3.0 part 1 and the round pools with part 3; the round end comes with 0.4.0.
 - Pages and timed tasks come through an optional interface, `RulesetPages`. Timed tasks are new for modules as well
   as rulesets, so the module system has none to share yet.
 
@@ -191,9 +192,9 @@ three-front invasions and superweapons. The release notes list what each changed
 
 ## 0.3.0: economy, diplomacy and management
 
-Eight parts, in this order: later parts use what earlier ones add. Net worth comes first because titles, pools and
+Eight parts, in this order: later parts use what earlier ones add. Net worth comes first because titles and
 treaty partner summaries read it. Workers and the building queue come before management costs, which charge for them.
-Pools come before raiders and treaties, which pay into them. The last part brings player-page improvements from the
+Pools come before the shared tax and the bank, which are built on them. The last part brings player-page improvements from the
 engine's own issue list, so every 0.3.0 feature is easy to use from the start.
 
 Round pools, the bank pieces and daily titles are the first **shared features**
@@ -210,7 +211,7 @@ can use them later without rewriting them. Part 3 builds the shared-feature fram
   the language file as `ranking.<key>`), stored with the empire when it is saved so the rankings page needs no
   hydration. The rankings page and the API show them, and the page can sort by score, net worth or any column.
 - **Round-wide numbers.** `World` gains total and average net worth.
-- **Reports.** Spy and scout reports may include net worth (an op effect `reveal: networth`).
+- **Reports.** Spy and scout reports may include net worth (an op with `effect: reveal` and `reveals: networth`).
 
 Done in [#89](https://github.com/Dragonsys/realmforge/issues/89). Besides the plan: net worth also has a `land_types`
 weight on top of `land`; ranking columns come from a `ranking_columns` section of sources (`land`, `population`,
@@ -272,7 +273,7 @@ first interest run in a round only starts its clock; and a safe resource also ca
 - **Bank pieces** (shared: a `bank` feature working through `Purse`).
   - **Moving resources:** the bank's actions `deposit` and `withdraw` between resources a ruleset pairs in
     `bank.accounts` (`from`, `to`, an optional `rate` and fee), such as gold into savings and back.
-  - **Interest:** `bank.interest` per resource (`rate`, `every` hours or days, an optional cap), paid by the bank's
+  - **Interest:** `bank.interest` per resource (`rate`, `every` so many hours, an optional `cap`), paid by the bank's
     own timed task, so it needs no family's tick.
   - **Timed holdings:** `bank.holdings` (resource, `term` in days, `rate`, and a `floats` setting that moves the rate
     with a pool's size) stored per owner, with the actions `invest` and `cash_in` (early cash-in pays no interest).
@@ -364,7 +365,8 @@ Hall of Fame and rounds ranked by points. Both batches are done.
 Besides the plan: moving the modifiers takes a second contract, `Boons` (timed modifiers by source), next to `Ranked`;
 the categories include population; the run is the feature's own hourly task that hands out titles once a UTC day per
 round; a holder's modifiers last two days and are renewed each run, so they lapse if the runs stop. In batch 2:
-`rank_by` and `hide_points` are site settings under `rounds`, as planned; hiding keeps who holds each title in view and
+`rank_by` and `hide_points` are server settings under `rounds` in the config (set in `config/local.php`, not in the
+admin panel); hiding keeps who holds each title in view and
 hides only days and points; the Hall of Fame keeps each title's longest holders (by days), and a round ranked by points
 shows title points for its top empires; final standings keep every empire's title points.
 
@@ -381,8 +383,8 @@ shows title points for its top empires; final standings keep every empire's titl
 
 ### Part 8: player pages (issues #76-#80, #86)
 
-- **What you can afford** ([#79](https://github.com/Dragonsys/realmforge/issues/79)) on the build, train, land and
-  market pages.
+- **What you can afford** ([#79](https://github.com/Dragonsys/realmforge/issues/79)) on the empire page (build, train,
+  land) and the market page.
 - **Active bonuses at a glance** ([#80](https://github.com/Dragonsys/realmforge/issues/80)) on the empire page.
 - **A warning before stored turns are full**
   ([#76](https://github.com/Dragonsys/realmforge/issues/76)).
@@ -395,7 +397,8 @@ In [#119](https://github.com/Dragonsys/realmforge/issues/119), in three batches:
 target filters; then one-time tokens; then what you can afford and active bonuses. All three batches are done.
 Besides the plan: the warning mark (`turns.warn_percent`), the age after which a report is greyed out
 (`reports.stale_minutes`) and when an empire counts as idle (`targets.idle_hours`, no turn spent) are server settings
-the admin panel can change; the reminder and the filters are kept per player across rounds (`player_settings`); the
+the admin panel can change; the reminder and the filters are kept per player across rounds (`player_settings`, keys
+`turns.reminder` and `war.targets`); the
 War page gains a list of the empire's latest battle and op reports, so a delayed op's report can be read; the
 filters also narrow the attack choice (and, all but the range, the op choice); the API gets the list as
 `GET /api/v1/targets`, the first family list (`FamilyGame::apiLists()`). In batch 2: the one-time token comes with
@@ -407,7 +410,7 @@ empire can buy and what it lacks, for buildings, units, land and world-market go
 modifier's total (`modifier()` and `bonus()` themselves, so they always agree with the game) and its parts, from the
 ruleset's `modifierSources()` and the store's `effectSources()`.
 
-**When 0.3.0 is done**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
+**With 0.3.0**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
 everything on their lists except what 0.4.0 brings (a daily clock, rounds players end, defeat and events).
 
 ## 0.4.0: pace, round shapes and module reach

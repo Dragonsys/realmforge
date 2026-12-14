@@ -1,12 +1,12 @@
 # Modules
 
-A module adds a feature to a RealmForge game without changing the engine: a new page, an event, a rule tweak, an
-admin page. Every game family shares the module system. The design is in
+A module adds a feature to a RealmForge game without changing the engine: a new page, something that happens on an
+event, a link in the menus. Every game family shares the module system. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#modules); this page is for admins who install modules and for people who
 write them.
 
 The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
-every part described below.
+most parts described below (not forms or the admin menu).
 
 ## Contents
 
@@ -27,17 +27,21 @@ Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if
 folder there. The admin panel's **Modules** page then lists it:
 
 - **Install** checks the module, creates its tables and records it. A module starts switched off.
-- **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays.
+- **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
+  whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
   (`mod_<name>_...`) are kept, so that installing it again finds its data, or dropped, which cannot be undone.
 - To **upgrade**, replace the folder with the new version's files. The page then offers "Upgrade to x.y.z", which
   runs the new version's migrations. Until then the module is not loaded, so old data never meets new code.
 
-A module is installed and switched on only when every file in its folder matches a version listed in
-`config/modules.php` (see [Tested versions](#tested-versions)). An edited or added file stops it. To try a module
-you are writing, turn off **Install only modules whose files match a tested version** in the admin panel's
-Settings, or set `modules.verify` to `false` in `config/local.php`. Turn it back on afterwards.
+A module is installed, upgraded and switched on only when every file in its folder matches a version listed in
+`config/modules.php` (see [Tested versions](#tested-versions)). An edited or added file stops that; a module
+already switched on keeps running until it is switched off. To try a module you are writing, turn off **Install
+only modules whose files match a tested version** in the admin panel's Settings (or set `modules.verify` to `false`
+in `config/local.php`, while the Settings page has never been saved). Turn it back on afterwards.
+
+Switching the server to another ruleset switches off the modules that do not support it.
 
 Players set a switched-on module's preferences on their **Preferences** page.
 
@@ -64,7 +68,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 {
     "name": "chronicle",
     "title": "War chronicle",
-    "description": "A public page of the round's latest battles, with a link in the menu.",
+    "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
     "version": "1.0.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
@@ -77,10 +81,12 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
         {"hook": "nav.links", "method": "menuLink", "priority": 20}
     ],
     "settings": {
-        "shown": {"type": "int", "label": "Battles shown on the page", "min": 5, "max": 200, "default": 25}
+        "title": {"type": "string", "label": "The page's title and menu link", "min": 1, "max": 40, "default": "War chronicle"},
+        "shown": {"type": "int", "label": "Battles shown on the page", "min": 5, "max": 200, "default": 25},
+        "in_menu": {"type": "bool", "label": "Link to the page from the menu", "default": true}
     },
     "preferences": {
-        "mine_only": {"type": "bool", "label": "Show only battles my empire fought", "default": false}
+        "mine_only": {"type": "bool", "label": "On the war chronicle, show only battles my empire fought", "default": false}
     }
 }
 ```
@@ -130,7 +136,9 @@ A hook point either lets handlers **listen** or **filter**:
 
 Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
 throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
-Listeners run inside the action's database transaction, so what they write is kept or rolled back with the action.
+Listeners of game events (the family's points, `news.posted` and `round.ended`) run inside the action's database
+transaction, so what they write is kept or rolled back with the action; `player.signup` and `player.login` run after
+the account change is saved.
 
 ## Hook points
 
@@ -167,7 +175,7 @@ Preferences page. Both are declared in the manifest as fields:
 |-----|------------|
 | `type` | `bool`, `int` or `string`. |
 | `label` | The form's label. |
-| `min`, `max` | For `int`, the range; for `string`, the length (default 0 to 255). |
+| `min`, `max` | For `int`, the range (default 0 up to the form's limit, 999,999,999; set `min` to allow negative values); for `string`, the length (default 0 to 255). |
 | `default` | Used until a value is saved. It must fit the type and range. |
 | `help` | Optional text shown after the field. |
 
@@ -177,10 +185,10 @@ Values are checked against the type on save; nothing is saved while any value is
 ## Tables
 
 A module's migrations in `migrations/*.sql` run on install and on upgrade, in name order, once each. They are
-recorded in `schema_migrations` as `module/<name>/<file>`. Each statement may only create, change, fill or drop the
+recorded in `schema_migrations` as `module/<name>/<file name without .sql>`. Each statement may only create, change, fill or drop the
 module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
 `CREATE INDEX`, `INSERT`, `UPDATE` and `DELETE` are allowed; anything else stops the install before any statement
-runs. A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
+of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
 own.
 
 ## Pages
@@ -197,7 +205,8 @@ public function routes(ModuleRoutes $routes, Web $web): void
 
 `$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
 session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
-`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
+`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`. The module API has no admin
+sign-in check: a page meant only for admins must do its own check.
 The field also carries a one-time token, so a module's form runs once however often it is sent (a double click, a
 reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
 redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
@@ -217,7 +226,7 @@ publish the entry with each release, so admins can add it after reviewing the mo
 ## Trust
 
 Modules are trusted PHP, not sandboxed: a module can do anything the game can. The tested-version check makes sure
-the files are the ones that were reviewed, and the migration check keeps a module's tables apart, but neither makes
+the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a module's tables apart, but neither makes
 untrusted code safe. Install only modules you have read or whose author you trust.
 
 Modules shipped with RealmForge are written new under its license, CC BY-NC-SA 4.0 or later. A third-party module

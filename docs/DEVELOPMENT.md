@@ -28,10 +28,13 @@ realmforge/
 │   ├── local.php          # this server's settings, written by the installer; not in git
 │   └── rulesets.php       # the tested ruleset versions: every file's SHA-256
 ├── database/migrations/
-│   ├── core/              # every family's tables, applied first: scheduler, rate limits, users, rounds, news
-│   ├── empire/            # the empire family's tables: empires and what they own, the land market
+│   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
+│   │                      #   messages, admin settings, modules, player settings, API keys
+│   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
+│   │                      #   other (combat, ops, diplomacy, markets, raiders)
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles
-├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install and development guides, changelog
+├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install, development, ruleset, module
+│                          #   and API guides, changelog
 ├── lang/
 │   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
@@ -41,25 +44,30 @@ realmforge/
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
+│   ├── helpers.php        # e(), the HTML escape every view uses
+│   ├── Version.php        # the engine's version (-dev until released)
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
 │   │                      #   Modules, Module, ModuleContext, ModuleRoutes, Random and SystemRandom, Messages,
 │   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens, ApiIdempotency,
-│   │                      #   OnceForms, PlayerSettings
+│   │                      #   OnceForms, PlayerSettings, Field (typed form values), LocalConfig (config/local.php),
+│   │                      #   RoundHooks, Web (what a family's pages get), ModuleError
 │   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
 │   │                      #   EmpirePages (war, day plans, diplomacy, market, messages, actions), Admin and
-│   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token
+│   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token; AdminPage (the admin pages' base)
+│   │                      #   and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
-│   │                      #   Pools, Bank and Titles; each family gives adapters (Engine/Adapters/)
+│   │                      #   Feature and Features (config/features.php), Pools, Bank and Titles, and the contracts in
+│   │                      #   Contracts/ (Owner, Purse, Wallet, Ranked, Boons); each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
-│   │                      #   RulesetTasks; a ruleset's own classes and views live in its package
+│   │                      #   RulesetTasks, InvalidRulesetException; a ruleset's own classes and views live in its package
 │   └── Views/             # PHP templates
 ├── tests/
 │   ├── run.php            # the test runner
@@ -76,20 +84,24 @@ specs and the plans, never with an original open. The core's own behaviour is wr
 
 ## How a request is handled
 
-`public/index.php` loads the settings (`Config::load()`) and hands the request to `Core\App`, which:
+`public/index.php` loads the settings (`Config::load()`), sets the timezone and hands the request to `Core\App`,
+which:
 
 1. sends a server with no database settings, or an empty database, to the installer at `/setup/`;
-2. answers `/webcron.php` before anything else;
-3. runs due timed tasks, if page loads are allowed to;
-4. builds the controllers, registers the routes and dispatches.
+2. lays the settings stored from the admin panel over the config, starts the game and boots the modules;
+3. answers `/webcron.php` (or `/cron`);
+4. runs due timed tasks after the page is sent, if page loads are allowed to;
+5. answers the JSON API under `/api/`, with no session;
+6. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
-The server's ruleset names its **engine family** (`family` in its config; `empire` today). `config/families.php`
+The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the default). `config/families.php`
 maps each family to a `Core\GameFamily` class. The family builds the running game (`Core\FamilyGame`), which adds its
 own timed tasks and pages; the core pages (front page, rankings, news, accounts, admin) reach the game only through
 that interface. `src/Core` never names a family's code, and `tests/php/CoreSeparationTest.php` fails if it does.
 
 Controllers check input, call a service and render a view. Game rules live in services, so the web pages, the
-JSON API and the scheduler share them. The game pages' forms post to `/empire/act/{action}`, which runs the JSON API's
+JSON API and the scheduler share them. The empire page's turns, build, train, release, land and tax forms have their
+own routes; the other game pages' forms post to `/empire/act/{action}`, which runs the JSON API's
 action of that name (`Game::apiActions()`) with the form's fields as its parameters; a new API action gets a form
 without a new controller method.
 
@@ -127,11 +139,13 @@ that changed after it was applied).
 
 ## Timed tasks
 
-`Core\GameSchedule::build()` registers `housekeeping` (hourly), `backup` and `rounds` for every server, then asks the
-running game for its own (`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns`
-(DailyTurns rulesets: one turn every day / `turns_per_day`), `economy`, `world_day`, `orders`, `attacks`, `ops`,
+`Core\GameSchedule::build()` registers `housekeeping` (hourly) for every server, `backup` (every minute) while backups
+are on and `rounds` (every minute) while the ruleset is a whole game, then asks the running game for its own
+(`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns` (DailyTurns: a turn every
+day / `turns_per_day`; ContinuousWithActions: an action turn every day / `action_turns_per_day`; it also sends the
+turns reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
 `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest` and `daily_titles`, each only
-where the ruleset uses it, plus a ruleset's own
+where the ruleset uses it (`daily` always), plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
@@ -143,7 +157,9 @@ $scheduler->register('pirates', function (int $cycles) use ($db): string {
 ```
 
 A task runs inside one transaction with its clock update, holding its row lock, so two runners never run it at
-once and a failure leaves no half-done work.
+once and a failure leaves no half-done work. A task registered with `$ownTransactions = true` (the batched game
+tasks, such as `economy`, `attacks` or `daily`) instead claims and moves its clock in a short transaction, then runs
+outside it, each item in its own transaction; it keeps its own progress, so a failure is picked up on the next run.
 
 ## The engine core
 
@@ -157,8 +173,8 @@ every family shares:
 | `Settings`, `Announcements`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, background backups, and players' API tokens |
 | `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up or early, past rounds, final standings and the Hall of Fame. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
-| `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building, the tax rate, the empire settings, and settling unsettled land |
-| `MilitaryService` | Training units, and releasing them for their `sell` share of the cost |
+| `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |
+| `MilitaryService` | Training units, and releasing them for their `sell` share of the cost; the round's daily supply of `military.market` units |
 | `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill; giving up land |
 | `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
 | `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
@@ -183,13 +199,17 @@ every family shares:
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
 | `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
+| `Costs` | Prices: a cost map times a count and a modifier, paying it, and goods moving between empires |
+| `Notices` | Mailbox notices for news that concerns a player (attacks, aid, war, deals, invitations, treaties) |
+| `EmpireApi` | The family's side of the JSON API: what `/api/v1/me` shows and every action |
 
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in) and `TitlesService` (daily titles). They reach an empire only through the
 family's adapters in `Engine/Adapters`: `EmpirePurse` (resources, changed in one transaction), `EmpireRanked`
 (leaders by category) and `EmpireBoons` (timed modifiers).
 
-Every action that changes an empire goes through `EmpireService::change()`, which runs in one transaction. It locks
+Every action that changes an empire goes through `EmpireService::change()` (or `changeBoth()` and `changeAll()` when
+it changes more than one empire), which runs in one transaction. It locks
 the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new score and commits, so two requests at
 once never spend the same turns or gold. A refusal is a `GameError` carrying a language key (`error.not_enough`) and
 its numbers. It rolls the transaction back, and the page shows it through `Core\Lang`.
@@ -199,7 +219,9 @@ its numbers. It rolls the transaction back, and the page shows it through `Core\
 'Grasslands'`). Without a name, an item shows as its key, capitalised.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
-`config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. The installer never offers it. A
+`config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A
+ruleset chosen in Admin → Ruleset takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The
+installer never offers it. A
 server whose ruleset is not a whole game yet shows "being forged", with no game pages.
 
 ## Writing a ruleset
@@ -227,7 +249,8 @@ GRANT ALL ON `rf\_test\_%`.* TO 'rftest'@'127.0.0.1';
 RF_TEST_DB_HOST=127.0.0.1 RF_TEST_DB_PORT=3306 RF_TEST_DB_USER=rftest RF_TEST_DB_PASS=rftest php tests/run.php
 ```
 
-Without `RF_TEST_DB_USER` those classes are skipped. Each class gets its own throw-away database, built by the
+Without `RF_TEST_DB_USER`, or when the server can't be reached, those classes are skipped (CI treats that as
+a failure). Each class gets its own throw-away database, built by the
 migrator exactly as the installer builds a new server, and drops it afterwards.
 
 ## Continuous integration
@@ -237,19 +260,25 @@ migrator exactly as the installer builds a new server, and drops it afterwards.
 - **Lint:** `php -l` on every PHP file under every maintained PHP (8.4, 8.5, 8.6), and JSON syntax.
 - **PHPStan** at level 5 on PHP 8.4 (`phpstan.neon.dist`; a local `phpstan.neon` may override it).
 - **Tests** on the oldest supported versions (PHP 8.4 with MariaDB 10.11 and with MySQL 8.4) and the newest (PHP 8.6
-  with MariaDB 12.3 and with MySQL 9.7). A skipped database test fails the job.
+  with MariaDB 12.3 and with MySQL 9.7). A database test skipped because the server could not be reached fails the
+  job.
 - **SonarQube Cloud** (project `Dragonsys_realmforge`), using the `SONAR_TOKEN` repository secret. Automatic analysis
-  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`).
+  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`). While the
+  secret is missing, the scan is skipped with a notice.
 
 ### Supported versions
 
 Only versions still maintained upstream are supported; https://endoflife.date tracks them. When one reaches end of
 life, raise the minimum in the same change in all of these places: `src/autoload.php` (PHP),
-`Database::MIN_MARIADB` and `Database::MIN_MYSQL`, the test matrix in `check.yml`, README and `docs/INSTALL.md`.
+`Database::MIN_MARIADB` and `Database::MIN_MYSQL`, the test matrix and header comment in `check.yml`,
+`tests/php/CoreUnitTest.php`, README, `docs/INSTALL.md`, `docs/CORE_SPEC.md`, and the stack lines in SAGA_PLAN and
+TRADERS_PLAN.
 
 ## Branches and versions
 
 Work happens on `dev`, in short `feature/`, `fix/`, `docs/` or `chore/` branches merged by pull request. Only releases
 go to `main`. Versions follow Semantic Versioning 2.0.0: `src/Version.php` holds the next version with a `-dev`
-suffix until it is released. A release merges `dev` into `main`, is tagged `v<version>` with notes on GitHub, and
-starts `dev` again from `main` at the next `-dev` version.
+suffix until it is released. A release starts with a release-prep change into `dev` that sets the version, dates the
+changelog and reviews every living doc in full (README, everything in `docs/`, the module and ruleset READMEs, the
+changelog) against the code at the new version, fixing everything stale. Then it merges `dev` into `main`, is tagged
+`v<version>` with notes on GitHub, and starts `dev` again from `main` at the next `-dev` version.

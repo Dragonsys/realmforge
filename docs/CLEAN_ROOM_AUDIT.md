@@ -23,7 +23,7 @@ was found and what was done.
 4. The originals and my private notes moved out of the repository folder to `../realmforge-reference/` beforehand,
    so build work can't open them by accident.
 
-The full test suite passed after the rewrites: 103 tests, 765 assertions.
+The full test suite passed after the rewrites (2026-12-10): 103 tests, 765 assertions.
 
 ## Rewritten from the spec
 
@@ -53,7 +53,7 @@ Compared using [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md) only. Nothing needed r
 |-------|---------|
 | `src/Engine/Empire.php`, `EmpireState.php`, `EmpireStore.php` | An empire is a value object of keyed maps (resources, land, units, buildings), stored as one row plus item tables. Promisance keeps one wide row behind a lazy entity base class (notes section 1); section 20 asks for this split |
 | `src/Engine/TurnService.php`, `TickContext.php`, `TickReport.php` | Turns accrue with one set-based statement. A tick returns events with named parameters, not numbered slots (section 20) |
-| `src/Rulesets/ConfigRuleset.php` | The tick is eight small, overridable steps driven by the ruleset's config, not one long routine. Its order (explore, produce, tax, upkeep, food, growth, decay, unrest) is the usual economy order and differs from section 5: production comes before income, and there's no bank, loan or health step |
+| `src/Rulesets/ConfigRuleset.php` | The tick is eight small, overridable steps driven by the ruleset's config, not one long routine. Its order (explore, produce, tax, upkeep, food, growth, decay, unrest) is the usual economy order and differs from section 5: production comes before income, and there's no bank, loan or health step (at the audit; later phases added construction and meter steps) |
 | `src/Engine/EmpireService.php`, `MilitaryService.php`, `LandService.php`, `Costs.php`, `Protection.php` | Building, training and land buying follow RealmForge's own rules: building costs no turns, units are trained, and land comes from a shared round-wide stock. None of these exist in that form in Promisance (sections 7, 8). Protection by turns spent is a mechanic (section 3) |
 | `src/Engine/Game.php`, `EmpireFamily.php` | RealmForge's own wiring; Promisance uses one page per file with globals (section 19) |
 | `src/Rulesets/RulesetInterface.php`, `RulesetSchema.php`, `TurnModel.php`, `InvalidRulesetException.php` | Rules as checked data; Promisance uses constants plus race and era classes (sections 1, 19) |
@@ -93,3 +93,5 @@ No quirk from section 18 is reproduced. The migrations share only plain words wi
 Nothing left in the repository was copied or translated from QM Promisance, bnt-enhanced or any original game. The
 mechanics and formulas the rulesets use are reimplemented as rules, which the policy allows. With the audit done, the
 license changed to Creative Commons BY-NC-SA 4.0 or later ([LICENSE](../LICENSE)).
+
+Files added after phase 8b are written under the same policy ([CLEAN_ROOM.md](CLEAN_ROOM.md)) and are not listed here.

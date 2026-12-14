@@ -3,6 +3,22 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-14
+
+Every doc read in full against the code, about 120 fixes, and one API fix.
+
+### Fixed
+
+- The API's `turns_reminder` action takes `on` as a JSON number too (`1` or `0`), as the API's rule for numbers
+  says; it took only the string `"1"` (#129).
+
+### Changed
+
+- Every doc was read in full against the code after the 0.3.0 release, and about 120 stale or wrong statements were
+  fixed: API, CORE_SPEC, RULESETS, INSTALL, MODULES, DEVELOPMENT, the plans, the clean-room notes and the demo and
+  chronicle READMEs (#129). The release steps in DEVELOPMENT now start with that full review.
+- The demo ruleset is version 1.6.1 and runs on engines `^0.3 || ^0.4`, so it also loads on the coming 0.4 engine.
+
 ## [0.3.0] - 2026-12-14
 
 Economy, diplomacy and management, from the add-ons' list ([ENGINE_PLAN.md](ENGINE_PLAN.md)): net worth and ranking
