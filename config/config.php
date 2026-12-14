@@ -110,4 +110,19 @@ return [
         // Messages one player may send to others in any hour.
         'per_hour' => 20,
     ],
+
+    'turns' => [
+        // Warn players when their stored turns reach this share of the cap (percent), with the time until full.
+        'warn_percent' => 90,
+    ],
+
+    'targets' => [
+        // The War page may hide empires whose player has spent no turn for this many hours.
+        'idle_hours' => 72,
+    ],
+
+    'reports' => [
+        // Reports about other empires older than this (minutes) are greyed out, so old figures never look live.
+        'stale_minutes' => 360,
+    ],
 ];

@@ -110,7 +110,8 @@ final class AdminFlowTest extends TestCase
             $fields = ['csrf_token' => $form, 'rounds__auto_start' => '1', 'rounds__pause_hours' => '6', 'rounds__days' => '20',
                 'rounds__name' => 'Season {n}', 'rounds__hall_of_fame' => '10', 'messages__per_hour' => '20',
                 'scheduler__run_on_page_load' => '', 'backups__enabled' => '1', 'backups__interval_hours' => '24',
-                'backups__keep' => '3', 'api__enabled' => '1', 'api__per_minute' => '8'];
+                'backups__keep' => '3', 'api__enabled' => '1', 'api__per_minute' => '8',
+                'turns__warn_percent' => '90', 'reports__stale_minutes' => '360', 'targets__idle_hours' => '72'];
             $bad = $http->request('POST', '/admin/settings', ['rounds__days' => '999'] + $fields);
             $this->assertSame(422, $bad['status']);
             $this->assertContains('must be a whole number from 1 to 365', $bad['body']);

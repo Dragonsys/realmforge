@@ -128,6 +128,15 @@ does, not how; class and method names are RealmForge's own public interface, whi
   answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
 - A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
 
+## Player settings and notes
+
+- A player's own settings for the game's pages (a reminder switched on, the filters chosen for a list) are kept
+  across rounds in `player_settings` (`Core\PlayerSettings`), as JSON under a name the family picks.
+- A family may give a signed-in player notes shown under every page's header (`FamilyGame::notes()`), such as stored
+  turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
+- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list may not
+  take the name of one of the core's reads.
+
 ## Rate limiter
 
 - Counts hits per key in fixed windows (window start = now rounded down to a multiple of the window length). Keys are

@@ -169,6 +169,8 @@ class GameController
         return [
             'empire' => $e,
             'rules' => $r,
+            'turnsCap' => $this->game->turnsWarning->status($e->turns),
+            'reminder' => $this->game->turnsWarning->reminderOn($e->userId),
             'protected' => $this->game->protection->remaining($e),
             'buildable' => $buildable,
             'trainable' => $trainable,

@@ -60,6 +60,28 @@ final class Lang
         return $this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key));
     }
 
+    /**
+     * A length of time, roughly: "under a minute", "14 min", "3 h 20 min" (under ten hours), "5 h", "2 d"
+     * (lang time.*).
+     */
+    public function span(int $seconds): string
+    {
+        $s = max(0, $seconds);
+        return match (true) {
+            $s < 60 => $this->t('time.moment'),
+            $s < 3600 => $this->t('time.minutes', ['n' => intdiv($s, 60)]),
+            $s < 36000 && $s % 3600 >= 60 => $this->t('time.hours_minutes', ['n' => intdiv($s, 3600), 'm' => intdiv($s % 3600, 60)]),
+            $s < 86400 => $this->t('time.hours', ['n' => intdiv($s, 3600)]),
+            default => $this->t('time.days', ['n' => intdiv($s, 86400)]),
+        };
+    }
+
+    /** How long ago something was: "just now" under a minute, else "14 min ago" (lang time.ago). */
+    public function ago(int $seconds): string
+    {
+        return $seconds < 60 ? $this->t('time.just_now') : strtr($this->t('time.ago'), ['{time}' => $this->span($seconds)]);
+    }
+
     public function number(int|float $n): string
     {
         return is_int($n) || floor($n) === $n ? number_format((float)$n) : number_format($n, 2);

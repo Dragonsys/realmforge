@@ -90,6 +90,20 @@ return [
 
     'word.none' => 'nothing',
 
+    // ---------------------------------------------------------------- lengths of time (Lang::span(), Lang::ago())
+    'time.moment' => 'under a minute',
+    'time.minutes' => '{n} min',
+    'time.hours' => '{n} h',
+    'time.hours_minutes' => '{n} h {m} min',
+    'time.days' => '{n} d',
+    'time.ago' => '{time} ago',
+    'time.just_now' => 'just now',
+
+    // ---------------------------------------------------------------- stored turns near the cap (TurnsWarning)
+    'turns.near' => 'Your stored turns are nearly full: {turns} of {max}.',
+    'turns.full_in' => 'Full in {time}.',
+    'turns.full' => 'Your turns are full ({max}): new turns are being lost. Spend some to keep them.',
+
     // ---------------------------------------------------------------- refusals (error.<key>)
     'error.bad_username' => 'A player name is 3 to 24 letters, digits, spaces, dots, dashes or underscores, starting and ending with a letter or digit.',
     'error.bad_email' => 'That is not an email address.',
@@ -272,6 +286,8 @@ return [
     'op_band.6' => 'good',
     'op_band.7' => 'all but sure',
     'done.act' => 'Done: {action}.',
+    'done.turns_reminder' => 'Saved your turns reminder.',
+    'done.target_filters' => 'Saved your target filters.',
     'done.leave_protection' => 'Your empire has left its protection: it may attack, and be attacked.',
     'done.send_order' => 'Your {order} has set out.',
     'done.plan' => 'Planned for day {day}.',

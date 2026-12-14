@@ -8,6 +8,7 @@
     --accent: #d9a441;
     --ok: #6fbf73;
     --bad: #e06c5a;
+    --warn: #e0a83a;
     --radius: 6px;
     color-scheme: dark;
 }
@@ -55,6 +56,14 @@ nav { display: flex; align-items: center; gap: 1rem; }
 .notice { padding: 0.6rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--line); }
 .notice.ok { border-color: var(--ok); }
 .notice.error { border-color: var(--bad); }
+.notice.warn { border-color: var(--warn); }
+.warn { color: var(--warn); }
+/* how old a report about another empire is; past reports.stale_minutes the report is greyed out */
+.age { font-size: 0.85em; font-weight: normal; color: var(--muted); }
+.age::before { content: "\00b7 "; }
+.stale { opacity: 0.55; }
+.report-entry { border-top: 1px solid var(--line); padding: 0.4rem 0; }
+.report-entry > summary { cursor: pointer; }
 
 form label { display: block; margin: 0.75rem 0 0.25rem; }
 form label.choice { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.5rem 0; }

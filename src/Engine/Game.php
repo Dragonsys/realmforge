@@ -15,6 +15,7 @@ use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\PlayerSettings;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
 use RealmForge\Core\RoundHooks;
@@ -71,6 +72,11 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Hooks $hooks;
+    public readonly PlayerSettings $playerSettings;
+    public readonly TurnsWarning $turnsWarning;
+    public readonly Targets $targets;
+    /** Seconds after which a report about another empire is greyed out (reports.stale_minutes). */
+    public readonly int $reportsStale;
 
     /** The round pools, or null when the ruleset has none (shared feature `pools`). */
     public readonly ?PoolsService $pools;
@@ -139,6 +145,11 @@ final class Game implements FamilyGame, RoundHooks
             $this->hooks);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
+        $this->playerSettings = new PlayerSettings($db);
+        $this->turnsWarning = new TurnsWarning($db, $this->turns, $this->playerSettings, $this->messages, $lang,
+            $ruleset->key(), (int)($config['turns']['warn_percent'] ?? 90));
+        $this->reportsStale = max(1, (int)($config['reports']['stale_minutes'] ?? 360)) * 60;
+        $this->targets = new Targets($this, max(1, (int)($config['targets']['idle_hours'] ?? 72)) * 3600);
         // shared features: the family's adapters, checked against what each switched-on feature needs
         $purse = new EmpirePurse($this->empires, $ruleset, $db);
         $ranked = new EmpireRanked($this->store, $ruleset);
@@ -161,6 +172,59 @@ final class Game implements FamilyGame, RoundHooks
     {
         $holders = $this->titles?->holders($roundId) ?? [];
         return $this->hidePoints ? array_map(static fn(array $h): array => ['days' => null, 'points' => null] + $h, $holders) : $holders;
+    }
+
+    /**
+     * The empire's latest reports about other empires, newest first: the battles it fought as the attacker and the
+     * ops it cast on others, once resolved (a delayed op's report comes in later). Each has its `kind` (battle or
+     * op), `id`, the time it was made (`at`), its `age` in seconds, whether it is `stale` (older than
+     * reports.stale_minutes), the `target`'s name and the `report` as the War page shows it.
+     * @return list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array<string,mixed>}>
+     */
+    public function reports(Empire $e, int $limit = 10): array
+    {
+        $limit = max(1, min(100, $limit));
+        $rows = $this->db->fetchAll(
+            "(SELECT 'battle' AS kind, a.attack_id AS id, a.resolved_at AS at, t.name AS target, a.result
+              FROM attacks a JOIN empires t ON t.empire_id = a.defender_id
+              WHERE a.attacker_id = :e1 AND a.resolved_at IS NOT NULL AND a.result IS NOT NULL
+              ORDER BY a.resolved_at DESC LIMIT $limit)
+             UNION ALL
+             (SELECT 'op' AS kind, o.op_id AS id, o.resolved_at AS at, t.name AS target, o.result
+              FROM spy_ops o JOIN empires t ON t.empire_id = o.target_id
+              WHERE o.caster_id = :e2 AND o.target_id <> o.caster_id AND o.resolved_at IS NOT NULL AND o.result IS NOT NULL
+              ORDER BY o.resolved_at DESC LIMIT $limit)
+             ORDER BY at DESC, id DESC LIMIT $limit",
+            ['e1' => $e->id, 'e2' => $e->id]
+        );
+        $now = $this->clock->now();
+        return array_map(fn(array $r): array => ['kind' => (string)$r['kind'], 'id' => (int)$r['id'], 'at' => (int)$r['at'],
+            'age' => max(0, $now - (int)$r['at']), 'stale' => $now - (int)$r['at'] >= $this->reportsStale,
+            'target' => (string)$r['target'], 'report' => (array)json_decode((string)$r['result'], true)], $rows);
+    }
+
+    /** The War page's target list for the player's empire (GET /api/v1/targets). */
+    public function apiLists(): array
+    {
+        return ['targets' => function (int $userId, array $query): array {
+            $round = $this->rounds->current();
+            $e = $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+            if ($e === null) {
+                throw new GameError('no_empire');
+            }
+            $filters = isset($query['hide']) || isset($query['sort'])
+                ? Targets::filters($query['hide'] ?? '', $query['sort'] ?? 'rank') : $this->targets->saved($userId);
+            return ['filters' => $filters, 'targets' => $this->targets->list($e, $filters)];
+        }];
+    }
+
+    /** The header note about the player's stored turns in the running round, if they are near or at the cap. */
+    public function notes(int $userId): array
+    {
+        $round = $this->rounds->current();
+        $empire = $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+        $note = $empire === null ? null : $this->turnsWarning->note($empire->turns);
+        return $note === null ? [] : [$note];
     }
 
     /** Whether the round's title days and points are hidden until it ends (rounds.hide_points). */
@@ -527,7 +591,8 @@ final class Game implements FamilyGame, RoundHooks
     {
         if ($this->turns->accrues()) {
             $scheduler->register('turns', fn(int $cycles): string =>
-                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s)', $this->turns->accrualMinutes());
+                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s), reminded '
+                . $this->turnsWarning->remind() . ' player(s)', $this->turns->accrualMinutes());
         }
         if ($this->ruleset->turnModel() === TurnModel::ContinuousWithActions) {
             $scheduler->register('economy', fn(): string => 'ticked ' . $this->turns->economy() . ' empire(s)', 1, true);

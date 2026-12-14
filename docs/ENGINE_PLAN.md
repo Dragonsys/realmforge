@@ -391,6 +391,15 @@ shows title points for its top empires; final standings keep every empire's titl
 - **One-time tokens**, so a double click never runs an action twice
   ([#78](https://github.com/Dragonsys/realmforge/issues/78)).
 
+In [#119](https://github.com/Dragonsys/realmforge/issues/119), in three batches: the turns warning, report ages and
+target filters; then one-time tokens; then what you can afford and active bonuses. Batch 1 is done.
+Besides the plan: the warning mark (`turns.warn_percent`), the age after which a report is greyed out
+(`reports.stale_minutes`) and when an empire counts as idle (`targets.idle_hours`, no turn spent) are server settings
+the admin panel can change; the reminder and the filters are kept per player across rounds (`player_settings`); the
+War page gains a list of the empire's latest battle and op reports, so a delayed op's report can be read; the
+filters also narrow the attack choice (and, all but the range, the op choice); the API gets the list as
+`GET /api/v1/targets`, the first family list (`FamilyGame::apiLists()`).
+
 **When 0.3.0 is done**, `glassfalcon` and `shires` can be built in full, and `sovereign` and `baronies` have
 everything on their lists except what 0.4.0 brings (a daily clock, rounds players end, defeat and events).
 

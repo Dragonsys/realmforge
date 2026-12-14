@@ -12,6 +12,11 @@
  * @var int $maxGroups @var list<string> $learned
  * @var list<string> $camps the round's raider camps @var array<string,array> $known what the empire last saw of each
  * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
+ * @var list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array}> $reports the
+ *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
+ * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}> $targets
+ *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
+ *     how many the filters leave out
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
@@ -30,28 +35,13 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($outcome !== null && $outcome['action'] === 'attack' && is_array($outcome['result']['battle'] ?? null)): ?>
     <?php $b = $outcome['result']['battle']; ?>
     <section class="card report">
-        <h2>Battle report</h2>
-        <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
-            Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> struck with <?= e($lang->number((float)$b['attack'])) ?>
-            against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
-        <dl class="facts">
-            <dt>You sent</dt><dd><?= e($items($b['sent'], 'unit')) ?></dd>
-            <dt>You lost</dt><dd><?= e($items($b['attacker_losses'], 'unit')) ?></dd>
-            <dt>They lost</dt><dd><?= e($items($b['defender_losses'], 'unit')) ?></dd>
-            <?php if ($b['gains'] !== []): ?><dt>You took</dt><dd><?= e($items($b['gains'], 'land_type')) ?></dd><?php endif; ?>
-            <?php if (($b['destroyed'] ?? []) !== []): ?><dt>You destroyed</dt><dd><?= e($items($b['destroyed'], 'building')) ?></dd><?php endif; ?>
-            <?php foreach ($b['effects'] ?? [] as $fx): ?>
-                <dt><?= $fx['side'] === 'attacker' ? 'On you' : 'On them' ?></dt>
-                <dd><?= e($lang->name((string)$fx['modifier'], 'modifier')) ?> &times;<?= e($lang->number((float)$fx['value'])) ?>
-                    until <?= e($when((int)$fx['until'])) ?></dd>
-            <?php endforeach; ?>
-            <?php if ($b['helpers'] !== []): ?><dt>Their allies</dt><dd>helped defend</dd><?php endif; ?>
-        </dl>
+        <h2>Battle report <span class="age">just now</span></h2>
+        <?php include dirname(__DIR__) . '/partials/battle_report.php'; ?>
     </section>
 <?php elseif ($outcome !== null && $outcome['action'] === 'raid' && is_array($outcome['result']['battle'] ?? null)): ?>
     <?php $b = $outcome['result']['battle']; ?>
     <section class="card report">
-        <h2>Raid report</h2>
+        <h2>Raid report <span class="age">just now</span></h2>
         <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
             Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
             <?= e($lang->number((float)$b['attack'])) ?> against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
@@ -66,7 +56,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php elseif ($outcome !== null && $outcome['action'] === 'scout' && is_array($outcome['result']['result']['camp'] ?? null)): ?>
     <?php $c = $outcome['result']['result']['camp']; ?>
     <section class="card report">
-        <h2><?= e($lang->name((string)$c['camp'], 'camp')) ?></h2>
+        <h2><?= e($lang->name((string)$c['camp'], 'camp')) ?> <span class="age">just now</span></h2>
         <dl class="facts">
             <dt>Forces</dt><dd><?= e($items($c['units'], 'unit')) ?></dd>
             <dt>Loot</dt><dd><?= e($items($c['loot'], 'resource')) ?></dd>
@@ -86,44 +76,70 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
     </section>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
-    <?php $r = $outcome['result']['result'];
-    $kinds = ['units' => 'unit', 'buildings' => 'building', 'workers' => 'job', 'resources' => 'resource']; ?>
+    <?php $r = $outcome['result']['result']; ?>
     <section class="card report">
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
-        <p><strong><?= $r['success'] ? 'It worked.' : 'It failed.' ?></strong>
-            <?php if ($r['lost'] > 0): ?>You lost <?= e($lang->number((int)$r['lost'])) ?> agents.<?php endif; ?>
-            <?php if ($r['exposed']): ?>Your agents were seen.<?php endif; ?></p>
-        <?php if (isset($r['report'])): $t = $r['report']; ?>
-            <dl class="facts">
-                <dt>Empire</dt><dd><?= e($t['name']) ?>, score <?= e($lang->number((int)$t['score'])) ?></dd>
-                <?php if ((int)($t['networth'] ?? 0) > 0): ?><dt>Net worth</dt><dd><?= e($lang->number((int)$t['networth'])) ?></dd><?php endif; ?>
-                <dt>Population</dt><dd><?= e($lang->number((int)$t['population'])) ?></dd>
-                <dt>Stores</dt><dd><?= e($items($t['resources'], 'resource')) ?></dd>
-                <dt>Land</dt><dd><?= e($items($t['land'], 'land_type')) ?></dd>
-                <dt>Buildings</dt><dd><?= e($items($t['buildings'], 'building')) ?></dd>
-                <dt>Forces</dt><dd><?= e($items($t['units'], 'unit')) ?></dd>
-            </dl>
-        <?php elseif (isset($r['worth'])): ?>
-            <p><?= e((string)$r['worth']['name']) ?> is worth <?= e($lang->number((int)$r['worth']['networth'])) ?> (score <?= e($lang->number((int)$r['worth']['score'])) ?>).</p>
-        <?php elseif (isset($r['treaties'])): ?>
-            <?php if ($r['treaties'] === []): ?><p><?= e((string)$r['of']) ?> has no treaties.</p>
-            <?php else: ?><p><?= e((string)$r['of']) ?> has treaties with:</p><ul>
-                <?php foreach ($r['treaties'] as $x): ?><li><?= e((string)$x['with']) ?> (<?= e($lang->name((string)$x['type'], 'treaty')) ?>)</li><?php endforeach; ?>
-            </ul><?php endif; ?>
-        <?php elseif (isset($r['stolen'])): ?><p>You took <?= ($r['what'] ?? '') === 'population'
-            ? e($lang->number((int)$r['stolen']['population'])) . ' people' : e($items($r['stolen'], $kinds[$r['what'] ?? 'resources'] ?? 'resource')) ?>.</p>
-        <?php elseif (isset($r['destroyed'])): ?><p>It destroyed <?= ($r['what'] ?? '') === 'population'
-            ? e($lang->number((int)$r['destroyed']['population'])) . ' people' : e($items($r['destroyed'], $kinds[$r['what'] ?? 'resources'] ?? 'resource')) ?>.</p>
-        <?php elseif (isset($r['granted'])): ?><p>You gained <?= e($items($r['granted'], 'resource')) ?>.</p>
-        <?php elseif (isset($r['dispelled'])): ?><p>It ended <?= e($lang->number((int)$r['dispelled'])) ?> effects set by enemies.</p>
-        <?php elseif (isset($r['unrest'])): ?><p>Their unrest is now <?= e($lang->name((string)$r['unrest'], 'unrest')) ?>.</p>
-        <?php elseif (isset($r['meters'])): ?><p>It moved <?= e(implode(', ', array_map(fn($k, $v) => $lang->name((string)$k, 'meter') . ' ' . ($v > 0 ? '+' : '') . $lang->number((float)$v), array_keys($r['meters']), $r['meters']))) ?>.</p>
-        <?php elseif (isset($r['until'])): ?><p>It lasts until <?= e($when((int)$r['until'])) ?>.</p>
-        <?php endif; ?>
+        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
+        <?php include dirname(__DIR__) . '/partials/op_report.php'; ?>
     </section>
 <?php endif; ?>
 
 <?php include dirname(__DIR__) . '/partials/recent.php'; ?>
+
+<?php if ($reports !== []): ?>
+<section class="card">
+    <h2>Your reports</h2>
+    <p class="muted">What your attacks and ops found out, newest first. Each shows how old it is; reports older than
+        <?= e($lang->span($staleAfter)) ?> are greyed out, as the figures may have changed since.</p>
+    <?php foreach ($reports as $rep): ?>
+        <details class="report-entry<?= $rep['stale'] ? ' stale' : '' ?>">
+            <summary><?= $rep['kind'] === 'battle'
+                ? e($lang->name((string)($rep['report']['type'] ?? ''), 'attack_type')) . ' on ' . e($rep['target'])
+                : e($lang->name((string)($rep['report']['op'] ?? ''), 'op')) . ' on ' . e($rep['target']) ?>
+                <span class="age"><?= e($lang->ago($rep['age'])) ?></span></summary>
+            <?php if ($rep['kind'] === 'battle') { $b = $rep['report']; include dirname(__DIR__) . '/partials/battle_report.php'; }
+            else { $r = $rep['report']; include dirname(__DIR__) . '/partials/op_report.php'; } ?>
+        </details>
+    <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
+<?php if (($combat || $ops !== []) && $others !== []): ?>
+<section class="card">
+    <h2>Targets</h2>
+    <form method="post" action="/empire/act/target_filters" class="row filters">
+        <?= $csrf->field() ?>
+        <input type="hidden" name="back" value="/empire/war">
+        <span>Hide:</span>
+        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'friends' => 'allies and treaty partners', 'idle' => 'idle'] as $k => $label):
+            if ($k === 'range' && !$combat) { continue; } ?>
+            <label class="inline"><input type="checkbox" name="hide[]" value="<?= e($k) ?>"<?= in_array($k, $filters['hide'], true) ? ' checked' : '' ?>> <?= e($label) ?></label>
+        <?php endforeach; ?>
+        <label for="targets-sort">Sort by</label>
+        <select id="targets-sort" name="sort">
+            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => 'Land'] as $k => $label): ?>
+                <option value="<?= e($k) ?>"<?= $filters['sort'] === $k ? ' selected' : '' ?>><?= e($label) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit" class="small">Apply</button>
+    </form>
+    <?php if ($targets === []): ?>
+        <p class="muted">Your filters hide every empire.</p>
+    <?php else: ?>
+    <table>
+        <thead><tr><th>Rank</th><th>Empire</th><th>Score</th><th>Land</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($targets as $t): ?>
+            <tr><td><?= e($lang->number($t['rank'])) ?></td><td><?= e($t['name']) ?></td>
+                <td><?= e($lang->number($t['score'])) ?></td><td><?= e($lang->number($t['land'])) ?></td>
+                <td class="muted"><?= e(implode(', ', array_keys(array_filter(['in protection' => $t['protected'],
+                    'out of range' => $t['range'], 'ally or treaty partner' => $t['friend']])))) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    <?php endif; ?>
+    <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 empire is' : e($hidden) . ' empires are' ?> hidden by your filters.</p><?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if ($calendar): ?>
     <p class="card">In this game, attacks, covert ops, spells and expeditions are planned as one of your day's actions on
@@ -190,11 +206,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th>Land</th><th>Seen</th></tr></thead>
         <tbody>
         <?php foreach ($camps as $k): $seen = $known[$k] ?? null; ?>
-            <tr><td><?= e($lang->name($k, 'camp')) ?></td>
+            <tr<?= $seen !== null && $now - $seen['seen_at'] >= $staleAfter ? ' class="stale"' : '' ?>><td><?= e($lang->name($k, 'camp')) ?></td>
                 <?php if ($seen === null): ?><td colspan="4" class="muted">Not scouted yet</td>
                 <?php else: ?><td><?= e($items($seen['units'], 'unit')) ?></td><td><?= e($items($seen['loot'], 'resource')) ?></td>
                     <td><?= e($items($seen['land'], 'land_type')) ?></td>
-                    <td><?= e($when($seen['seen_at'])) ?> (<?= $seen['source'] === 'raid' ? 'raid' : 'scouts' ?>)</td><?php endif; ?></tr>
+                    <td><span class="age"><?= e($lang->ago($now - $seen['seen_at'])) ?></span> (<?= $seen['source'] === 'raid' ? 'raid' : 'scouts' ?>)</td><?php endif; ?></tr>
         <?php endforeach; ?>
         </tbody>
     </table>

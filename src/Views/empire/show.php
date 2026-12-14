@@ -8,6 +8,8 @@
  * @var ?array<string,int> $pools the round pools' amounts (rulesets with pools) @var array<string,array> $poolDefs
  * @var array $news @var ?string $money @var ?array $flash @var array $report @var array $round
  * @var list<string> $night what the nightly runs did since the last visit
+ * @var ?array{max:int, warn_at:int, near:bool, full:bool, full_in:int} $turnsCap stored turns against the cap (null when
+ *     the turn model banks none) @var bool $reminder whether the player gets the turns reminder in their inbox
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 $s = $empire->state;
@@ -44,7 +46,17 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <section class="card">
     <h2>Overview</h2>
     <dl class="facts">
-        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)</dd>
+        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($turnsCap['max'] ?? $rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)
+            <?php if ($turnsCap !== null): ?>
+                <br><span class="<?= $turnsCap['full'] ? 'warn' : ($turnsCap['near'] ? 'warn' : 'muted') ?>"><?= $turnsCap['full']
+                    ? 'Full: new turns are being lost.' : 'Full in ' . e($lang->span($turnsCap['full_in'])) . '.' ?></span>
+                <form method="post" action="/empire/act/turns_reminder" class="inline">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="back" value="/empire">
+                    <input type="hidden" name="on" value="<?= $reminder ? '0' : '1' ?>">
+                    <button type="submit" class="link"><?= $reminder ? 'Stop the inbox reminder' : 'Remind me in my inbox when nearly full' ?></button>
+                </form>
+            <?php endif; ?></dd>
         <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?>
             <?php if ($protected > 0 && $rules->combat()['leave_protection']): ?>
                 <form method="post" action="/empire/act/leave_protection" class="inline">

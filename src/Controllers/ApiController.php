@@ -20,6 +20,9 @@ final class ApiController
 {
     public const VERSION = 'v1';
 
+    /** The core's own reads; a family's list may not take one of their names. */
+    private const CORE_READS = ['me', 'round', 'rounds', 'rankings', 'news', 'actions'];
+
     /** @var array{user_id:int, username:string, token_id:int}|null */
     private ?array $caller = null;
 
@@ -52,6 +55,11 @@ final class ApiController
         $router->get("$base/actions", $this->guarded(fn(): array => ['actions' => array_map(
             static fn(array $a): array => $a['params'], $this->game->apiActions())]));
         $router->post("$base/actions/{name}", $this->guarded(fn(string $name): array => $this->act($name)));
+        foreach ($this->game->apiLists() as $name => $list) {
+            if (preg_match('/^[a-z][a-z0-9_-]{0,31}$/', $name) === 1 && !in_array($name, self::CORE_READS, true)) {
+                $router->get("$base/$name", $this->guarded(fn(): array => $list($this->caller['user_id'] ?? 0, $_GET)));
+            }
+        }
     }
 
     /** GET /api/v1: what the API is; needs no token. */

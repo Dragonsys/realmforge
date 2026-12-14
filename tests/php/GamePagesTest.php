@@ -127,6 +127,10 @@ final class GamePagesTest extends TestCase
             }
             $this->assertNotContains('/empire/plans', $empire, 'no day plans outside a calendar game');
             $this->assertContains('Spend turns', $empire);
+            $this->assertContains('Full in ', $empire, 'the time until the stored turns are full');
+            $page = $this->submit($ann, '/empire', '/empire/act/turns_reminder', ['back' => '/empire', 'on' => '1']);
+            $this->assertContains('Saved your turns reminder.', $page['body']);
+            $this->assertContains('Stop the inbox reminder', $page['body']);
 
             // War: an attack, with its battle report.
             $war = $ann->request('GET', '/empire/war');
@@ -137,7 +141,7 @@ final class GamePagesTest extends TestCase
             $page = $this->submit($ann, '/empire/war', '/empire/act/attack',
                 ['back' => '/empire/war', 'target' => $bobId, 'type' => 'raid', 'units' => ['soldier' => '4', 'spy' => '']]);
             $this->assertContains('The battle with Bobshire is over', $page['body']);
-            $this->assertContains('Battle report', $page['body']);
+            $this->assertContains('Battle report <span class="age">just now</span>', $page['body']);
             $this->assertNotContains('Battle report', $ann->request('GET', '/empire/war')['body'], 'the report shows once');
             $page = $this->submit($ann, '/empire/war', '/empire/act/attack',
                 ['back' => '/empire/war', 'target' => $bobId, 'type' => 'raid', 'units' => ['soldier' => '999']]);
@@ -149,6 +153,11 @@ final class GamePagesTest extends TestCase
             $page = $this->submit($ann, '/empire/war', '/empire/act/cast', ['back' => '/empire/war', 'op' => 'scout', 'target' => $bobId]);
             $this->assertContains('You used Scout', $page['body']);
             $this->assertContains('Bobshire', $page['body']);
+            // ... and both reports stay on the page, with their age
+            $this->assertContains('<h2>Your reports</h2>', $page['body']);
+            $this->assertContains('Scout on Bobshire', $page['body']);
+            $this->assertContains('Raid on Bobshire', $page['body']);
+            $this->assertContains('<span class="age">just now</span></summary>', $page['body']);
             $page = $this->submit($ann, '/empire/war', '/empire/act/cast', ['back' => '/empire/war', 'op' => 'bless', 'target' => '']);
             $this->assertContains('class="notice error"', $page['body'], 'no mages, so the spell is refused');
 
@@ -188,6 +197,14 @@ final class GamePagesTest extends TestCase
             // ... an ally is no longer a target, and the page says why.
             $war = $ann->request('GET', '/empire/war')['body'];
             $this->assertContains('No empire can be attacked right now.', $war);
+            $this->assertContains('ally or treaty partner', $war, 'the target list marks the ally');
+            $page = $this->submit($ann, '/empire/war', '/empire/act/target_filters',
+                ['back' => '/empire/war', 'hide' => ['friends'], 'sort' => 'land']);
+            $this->assertContains('Saved your target filters.', $page['body']);
+            $this->assertContains('Your filters hide every empire.', $page['body']);
+            $this->assertContains('1 empire is hidden by your filters.', $page['body']);
+            $this->assertContains('value="friends" checked', $page['body'], 'the page remembers the filters');
+            $this->submit($ann, '/empire/war', '/empire/act/target_filters', ['back' => '/empire/war', 'sort' => 'rank']);
             $this->assertContains('Bobshire is in your alliance, and allies cannot act against each other.', $war);
             $diplomacy = $ann->request('GET', '/empire/diplomacy')['body'];
             $this->assertNotContains('id="war-target"', $diplomacy, 'no war on an ally');

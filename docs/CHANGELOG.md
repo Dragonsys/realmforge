@@ -155,6 +155,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `rounds.rank_by: points` (site settings) ranks a round by title points: its final standings, the Hall of Fame's
     top empires and the rankings by default. Rankings sort by `points` too; an empty sort means the round's own.
   - `rounds.hide_points` keeps title days and points hidden until the round ends; who holds each title still shows.
+- The turns warning, report ages and target filters, 0.3.0 part 8 batch 1
+  ([#119](https://github.com/Dragonsys/realmforge/issues/119); [#76](https://github.com/Dragonsys/realmforge/issues/76),
+  [#77](https://github.com/Dragonsys/realmforge/issues/77), [#86](https://github.com/Dragonsys/realmforge/issues/86)):
+  - From `turns.warn_percent` of the cap (90%), a note under every page's header and on the empire page says the
+    stored turns are nearly full and when they will be; at the cap it says new turns are being lost. A player may
+    switch on an inbox reminder (`turns_reminder`), sent once each time their turns pass the mark. The API state gives
+    `turns_cap` and `turns_reminder`. Only for turn models that bank turns.
+  - Reports about other empires show their age ("14 min ago"), and past `reports.stale_minutes` (6 hours) are greyed
+    out: the report after an action, the raider camps' last sightings, and a new list of the empire's latest battle
+    and op reports on the War page. The API state gives the `reports` with the time each was made.
+  - The War page lists the other empires with filters (hide empires in protection, out of attack range, allies and
+    treaty partners, and those idle for `targets.idle_hours`) and a sort (rank, score or land). The attack and op
+    choices follow them, each player's filters are kept (`target_filters`), and `GET /api/v1/targets` takes the same.
+  - Core: `player_settings` and `Core\PlayerSettings`; `FamilyGame::notes()` and `FamilyGame::apiLists()`;
+    `Lang::span()` and `Lang::ago()`. Migrations core/0008 and empire/0019.
 
 ### Changed
 

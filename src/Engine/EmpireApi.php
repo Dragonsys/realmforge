@@ -30,6 +30,7 @@ final class EmpireApi
         $out['empire'] = [
             'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score,
             'networth' => $empire->networth, 'ranking_columns' => $empire->columns, 'turns' => $empire->turns,
+            'turns_cap' => $g->turnsWarning->status($empire->turns), 'turns_reminder' => $g->turnsWarning->reminderOn($userId),
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
             'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'skills' => $s->skills,
@@ -55,6 +56,7 @@ final class EmpireApi
         $out['listings'] = $g->market->myListings($empire->id);
         $out['market'] = $g->market->enabled() ? $g->market->prices($empire) : null;
         $out['outgoing'] = $g->combat->enabled() ? $g->combat->outgoing($empire->id) : [];
+        $out['reports'] = $g->combat->enabled() || $g->ops->enabled() ? $g->reports($empire) : [];
         $out['raiders'] = !$g->raiders->enabled() ? null : ['camps' => array_column($g->raiders->camps($empire->roundId), 'key'),
             'known' => $g->raiders->known($empire->id)];
         $out['plans'] = $g->calendar->enabled() ? $g->calendar->plans($empire->id) : [];
@@ -129,6 +131,14 @@ final class EmpireApi
             'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
                     isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
+            'turns_reminder' => self::done(['on'], static function (int $u, array $p) use ($g): void {
+                $g->turnsWarning->setReminder($u, self::text($p, 'on') === '1');
+            }),
+            'target_filters' => ['params' => ['hide', 'sort'], 'run' => static function (int $u, array $p) use ($g): array {
+                $filters = Targets::filters($p['hide'] ?? [], $p['sort'] ?? 'rank');
+                $g->targets->save($u, $filters);
+                return ['filters' => $filters];
+            }],
             'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
                 $id($g->combat->leaveProtection($e($u)->id))],
             'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>

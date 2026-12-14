@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+/**
+ * The War page's list of other empires to aim at, with the player's filters: hide empires in protection, out of
+ * attack range, allies and treaty partners, and empires idle for a long time (no turn spent for targets.idle_hours);
+ * and sort by rank, score or land. Each player's filters are kept (player setting war.targets). The list shows only
+ * what the game already shows: name, rank, score and land, as in the rankings, and why an empire can't be attacked.
+ */
+final class Targets
+{
+    /** What may be hidden. */
+    public const HIDE = ['protected', 'range', 'friends', 'idle'];
+    /** What the list may be sorted by; rank is the rankings' order. */
+    public const SORTS = ['rank', 'score', 'land'];
+    /** The player setting that keeps the filters. */
+    public const SETTING = 'war.targets';
+
+    public function __construct(private Game $game, private int $idleSeconds) {}
+
+    /**
+     * Filters from a request or a stored value: `hide`, a list or a comma-separated string of HIDE keys (others are
+     * dropped), and `sort`, one of SORTS (rank otherwise).
+     * @return array{hide:list<string>, sort:string}
+     */
+    public static function filters(mixed $hide, mixed $sort): array
+    {
+        $given = is_string($hide) ? explode(',', $hide) : (is_array($hide) ? array_map('strval', $hide) : []);
+        return ['hide' => array_values(array_intersect(self::HIDE, $given)),
+            'sort' => is_string($sort) && in_array($sort, self::SORTS, true) ? $sort : 'rank'];
+    }
+
+    /** The player's kept filters (none hidden, by rank, until they choose). @return array{hide:list<string>, sort:string} */
+    public function saved(int $userId): array
+    {
+        $v = $this->game->playerSettings->get($userId, self::SETTING, []);
+        return is_array($v) ? self::filters($v['hide'] ?? [], $v['sort'] ?? 'rank') : self::filters([], 'rank');
+    }
+
+    /** @param array{hide:list<string>, sort:string} $filters */
+    public function save(int $userId, array $filters): void
+    {
+        $this->game->playerSettings->set($userId, self::SETTING, self::filters($filters['hide'], $filters['sort']));
+    }
+
+    /**
+     * The other empires in the round that the filters keep, in the chosen order, each with its rank, score and land
+     * and whether it is `protected`, out of attack `range` and a `friend` (an ally or a treaty partner). Idle empires
+     * are only left out, never marked.
+     * @param array{hide:list<string>, sort:string} $filters
+     * @return list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}>
+     */
+    public function list(Empire $e, array $filters): array
+    {
+        $g = $this->game;
+        $hide = array_flip($filters['hide']);
+        $friends = array_flip(array_column($g->store->partners($e->id), 'empire_id'));
+        $alliance = $g->alliances->of($e->id);
+        foreach ($alliance === null ? [] : $g->alliances->members($alliance['alliance_id']) as $m) {
+            $friends[$m['empire_id']] = true;
+        }
+        $active = array_column($g->db->fetchAll(
+            'SELECT empire_id, COALESCE(last_turn_at, created_at) AS active FROM empires WHERE round_id = :r',
+            ['r' => $e->roundId]), 'active', 'empire_id');
+        $combat = $g->combat->enabled();
+        $min = $combat ? (int)ceil($e->score * (float)$g->ruleset->combat()['min_score_ratio']) : 0;
+        $now = $g->clock->now();
+        $out = [];
+        foreach ($g->rankings($e->roundId, 1000, '') as $row) {
+            $id = (int)$row['empire_id'];
+            $other = $id === $e->id ? null : $g->store->load($id);
+            if ($other === null) {
+                continue;
+            }
+            $t = ['empire_id' => $id, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],
+                'land' => (int)$row['land'], 'protected' => $g->protection->shields($other, 'attack'),
+                'range' => $combat && $other->score < $min && !$g->diplomacy->atWar($e->id, $id),
+                'friend' => isset($friends[$id])];
+            $idle = $now - (int)($active[$id] ?? $now) >= $this->idleSeconds;
+            if (($t['protected'] && isset($hide['protected'])) || ($t['range'] && isset($hide['range']))
+                || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle']))) {
+                continue;
+            }
+            $out[] = $t;
+        }
+        if ($filters['sort'] !== 'rank') {
+            $key = $filters['sort'];
+            usort($out, static fn(array $a, array $b): int => [$b[$key], $a['rank']] <=> [$a[$key], $b['rank']]);
+        }
+        return $out;
+    }
+}

@@ -56,7 +56,7 @@ final class AdminToolsTest extends DbTestCase
         $config = ['rounds' => ['auto_start' => false, 'days' => 42, 'name' => 'Round {n}'], 'database' => ['host' => 'x']];
         $form = ['rounds__auto_start' => '1', 'rounds__pause_hours' => '12', 'rounds__days' => '30', 'rounds__name' => 'Season {n}',
             'rounds__hall_of_fame' => '5', 'messages__per_hour' => '20', 'backups__interval_hours' => '6', 'backups__keep' => '3',
-            'api__per_minute' => '120'];
+            'api__per_minute' => '120', 'turns__warn_percent' => '90', 'reports__stale_minutes' => '360', 'targets__idle_hours' => '72'];
 
         $this->assertSame(['rounds.days' => 'must be a whole number from 1 to 365'], $s->save(['rounds__days' => '0'] + $form));
         $this->assertSame([], $s->stored(), 'nothing is stored when one value is bad');

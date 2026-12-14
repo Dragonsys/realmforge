@@ -70,6 +70,13 @@ final class EmpirePagesController
                 ? $this->eligible($e, fn(Empire $d) => $g->combat->check($e, $d)) : [[], []];
             $op = $g->ops->enabled() && !$calendar
                 ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t, $g->ops->inProtection())) : [[], []];
+            // the player's filters: the target list and the attack choice follow them all; the op choice all but range
+            $filters = $g->targets->saved($e->userId);
+            $wide = $g->combat->enabled() || $g->ops->enabled()
+                ? $g->targets->list($e, ['hide' => array_values(array_diff($filters['hide'], ['range'])), 'sort' => $filters['sort']]) : [];
+            $shown = in_array('range', $filters['hide'], true) ? array_values(array_filter($wide, static fn(array $t): bool => !$t['range'])) : $wide;
+            $attack[0] = self::keep($attack[0], $shown);
+            $op[0] = self::keep($op[0], $wide);
             return [
                 'combat' => $g->combat->enabled(),
                 'ops' => $g->ops->enabled() ? array_filter($g->ruleset->ops(), static fn(array $d): bool => $d['target'] !== 'raiders') : [],
@@ -90,6 +97,9 @@ final class EmpirePagesController
                 'calendar' => $calendar,
                 'attackTargets' => $attack[0], 'attackSkipped' => $attack[1],
                 'opTargets' => $op[0], 'opSkipped' => $op[1],
+                'targets' => $shown, 'filters' => $filters, 'hidden' => count($this->directory()) - 1 - count($shown),
+                'reports' => $g->combat->enabled() || $g->ops->enabled() ? $g->reports($e) : [],
+                'now' => $g->clock->now(), 'staleAfter' => $g->reportsStale,
                 'recent' => $this->recent($e, ['attacked', 'attack_held', 'attack_result', 'op_hit', 'op_caught', 'order_back', 'raid_result', 'camp_struck', 'camp_held']),
             ];
         });
@@ -425,6 +435,23 @@ final class EmpirePagesController
             }
         }
         return [$ok, $skipped];
+    }
+
+    /**
+     * The choices that the player's target list keeps, in its order.
+     * @param list<array{empire_id:int, name:string}> $choices @param list<array{empire_id:int}> $list
+     * @return list<array{empire_id:int, name:string}>
+     */
+    private static function keep(array $choices, array $list): array
+    {
+        $byId = array_column($choices, null, 'empire_id');
+        $out = [];
+        foreach ($list as $t) {
+            if (isset($byId[$t['empire_id']])) {
+                $out[] = $byId[$t['empire_id']];
+            }
+        }
+        return $out;
     }
 
     /**
