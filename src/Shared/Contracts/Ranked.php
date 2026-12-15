@@ -19,4 +19,12 @@ interface Ranked
      * @return ?array{owner:Owner, value:int|float}
      */
     public function leader(int $roundId, string $category): ?array;
+
+    /**
+     * The round's owners from the top of a category (or from the bottom), as many as asked for, in that order: the
+     * leader first, or the last one first. Ties go the way the family's own rankings break them. A family that cannot
+     * list more than a number of owners lists that many.
+     * @return list<Owner>
+     */
+    public function standings(int $roundId, string $category, int $count, bool $lowest = false): array;
 }

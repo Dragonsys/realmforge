@@ -409,6 +409,7 @@ final class RulesetSchema
         $this->checkTitles($c['daily_titles'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [],
             $producible, $resKeys);
         $this->checkOffers($c['offers'] ?? null, $c, $producible, $resKeys);
+        $this->checkEvents($c['events'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [], $producible, $resKeys);
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -1963,6 +1964,30 @@ final class RulesetSchema
             }
             if (is_array($def['modifiers'] ?? null)) {
                 $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
+            }
+        }
+    }
+
+    /**
+     * The empire family's side of `events` (the feature checks the rest): a scope's `by` is score, land, population,
+     * networth or a ranking column, and the timed effect's modifiers are the family's own.
+     * @param list<int|string> $columns @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkEvents(mixed $events, array $columns, array $producible, array $resKeys): void
+    {
+        $list = is_array($events) && is_array($events['list'] ?? null) ? $events['list'] : [];
+        $categories = ['score', 'land', 'population', 'networth', ...array_map('strval', $columns)];
+        foreach ($list as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            $by = is_array($def['scope'] ?? null) ? ($def['scope']['by'] ?? null) : null;
+            if (is_string($by) && !in_array($by, $categories, true)) {
+                $this->error("events.list.$key.scope.by", 'must be one of ' . implode(', ', $categories));
+            }
+            $effects = $def['effects'] ?? null;
+            if (is_array($effects) && is_array($effects['modifiers'] ?? null)) {
+                $this->modifiers($effects['modifiers'], "events.list.$key.effects.modifiers", $producible, $resKeys);
             }
         }
     }

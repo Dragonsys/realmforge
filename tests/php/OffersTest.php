@@ -40,6 +40,7 @@ final class MemoryRoster implements Roster
 {
     /** @var array<string,string> owner key => state */
     public array $states = [];
+    public int $day = 1;
 
     public function inPlay(int $roundId): array
     {
@@ -60,7 +61,7 @@ final class MemoryRoster implements Roster
 
     public function day(int $roundId): int
     {
-        return 1;
+        return $this->day;
     }
 }
 

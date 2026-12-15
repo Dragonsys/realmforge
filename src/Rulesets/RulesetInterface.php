@@ -665,6 +665,21 @@ interface RulesetInterface
      */
     public function offersFor(World $world, array $empires, Random $random): array;
 
+    /**
+     * An event of the `events` section that says `hook: true` has struck (shared feature `events`): it returns what the
+     * event does, in the shape of daily()'s items (news to post, and for an empire the resources, meters, timed effects
+     * and `change` to apply, each empire in its own transaction; an item may end the round). $empires holds only the
+     * empires in the event's scope, with the numbers daily() gets; an item for any other empire is left out. The same
+     * event, with the same $random, is never asked twice for a round's year. The default returns nothing.
+     *
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state
+     * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
+     *     resources?:array<string,int>, meters?:array<string,int|float>,
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState,
+     *     end_round?:array<mixed>}>
+     */
+    public function worldEvent(string $key, World $world, array $empires, Random $random): array;
+
     /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
     public function nightlyHour(): ?int;
 

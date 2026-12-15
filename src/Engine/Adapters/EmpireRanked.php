@@ -33,4 +33,13 @@ final class EmpireRanked implements Ranked
         $value = in_array($category, ['score', 'land', 'population', 'networth'], true) ? $top[$category] : ($top['columns'][$category] ?? 0);
         return ['owner' => new Owner(EmpirePurse::KIND, $top['empire_id'], $roundId, $top['name']), 'value' => $value];
     }
+
+    /** The empires in play from the top of the rankings, or from the bottom (of the first thousand). */
+    public function standings(int $roundId, string $category, int $count, bool $lowest = false): array
+    {
+        $count = max(1, $count);
+        $rows = $this->store->rankings($roundId, $lowest ? 1000 : $count, $category);
+        $rows = $lowest ? array_reverse(array_slice($rows, -$count)) : $rows;
+        return array_map(static fn(array $r): Owner => new Owner(EmpirePurse::KIND, $r['empire_id'], $roundId, $r['name']), $rows);
+    }
 }

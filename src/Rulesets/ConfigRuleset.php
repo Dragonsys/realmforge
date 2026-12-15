@@ -1515,6 +1515,12 @@ class ConfigRuleset implements RulesetInterface
         return [];
     }
 
+    /** A config ruleset has no events of its own that need code; a ruleset class overrides this for its `hook: true` events. */
+    public function worldEvent(string $key, World $world, array $empires, Random $random): array
+    {
+        return [];
+    }
+
     public function nightlyHour(): ?int
     {
         return isset($this->config['nightly']['hour']) ? (int)$this->config['nightly']['hour'] : null;

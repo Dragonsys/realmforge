@@ -382,6 +382,17 @@ return [
             'effects' => ['modifiers' => ['growth' => 1.1], 'hours' => 12]], 'hours' => 20, 'max_open' => 1, 'chance' => 1],
     ],
 
+    // a game year is a week in the vale, and each year a harvest festival falls on one of its days: every realm gets
+    // 400 grain and its people multiply a tenth faster for a day
+    'events' => [
+        'year_days' => 7,
+        'per_year' => 1,
+        'list' => [
+            'harvest_festival' => ['scope' => 'all', 'resources' => ['food' => 400],
+                'effects' => ['modifiers' => ['growth' => 1.1], 'hours' => 24]],
+        ],
+    ],
+
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [
         'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],

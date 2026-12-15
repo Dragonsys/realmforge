@@ -32,7 +32,7 @@ realmforge/
 │   │                      #   messages, admin settings, modules, player settings, API keys
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders)
-│   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers
+│   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install, development, ruleset, module
 │                          #   and API guides, changelog
 ├── lang/
@@ -64,8 +64,8 @@ realmforge/
 │   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
-│   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles and Offers (with Grant), and the contracts in
-│   │                      #   Contracts/ (Owner, Purse, Wallet, Roster, Ranked, Boons); each family gives adapters (Engine/Adapters/)
+│   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant) and Events, and the contracts in
+│   │                      #   Contracts/ (Owner, Purse, Wallet, Roster, Ranked, Boons, Strike); each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
 │   │                      #   RulesetTasks, RoundModifiers, InvalidRulesetException; a ruleset's own classes and
 │   │                      #   views live in its package
@@ -152,7 +152,7 @@ turns reminders), `clock` (a DailyTurns game with `pace.clock`, every minute, in
 hour each empire's day of turns arrives at once, guarded by `empires.clock_day`; it plays the turns an empire would
 lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
 `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest`, `daily_titles`, `offers` (the daily
-run) and `offers_expire`, each only
+run), `offers_expire` and `events` (draws the game year's events and strikes the ones due), each only
 where the ruleset uses it (`daily` always), plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
@@ -212,15 +212,17 @@ every family shares:
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
 | `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
 | `Costs` | Prices: a cost map times a count and a modifier, paying it, and goods moving between empires |
-| `Notices` | Mailbox notices for news that concerns a player (attacks, aid, war, deals, invitations, treaties) |
+| `Notices` | Mailbox notices for news that concerns a player (attacks, aid, war, deals, invitations, treaties, offers, events) |
 | `EmpireApi` | The family's side of the JSON API: what `/api/v1/me` shows and every action |
 
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles) and
-`OffersService` (offers a player may take or decline; `Grant` gives what an offer promises, and is meant for round
-events to reuse). They reach an empire only through the
+`OffersService` (offers a player may take or decline; `Grant` gives what an offer promises) and `EventsService`
+(round-wide random events: the year's draw into `round_events` and the strikes, which reuse `Grant`). They reach an
+empire only through the
 family's adapters in `Engine/Adapters`: `EmpirePurse` (resources, changed in one transaction), `EmpireRanked`
-(leaders by category), `EmpireBoons` (timed modifiers) and `EmpireRoster` (who is in play).
+(leaders and standings by category), `EmpireBoons` (timed modifiers), `EmpireRoster` (who is in play) and `EmpireStrike`
+(hands a `hook: true` event to the ruleset's `worldEvent()` and applies what it returns).
 
 Every action that changes an empire goes through `EmpireService::change()` (or `changeBoth()` and `changeAll()` when
 it changes more than one empire), which runs in one transaction. It locks

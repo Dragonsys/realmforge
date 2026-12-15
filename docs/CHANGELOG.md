@@ -134,6 +134,23 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shared `Grant` helper, new `ActionService::performFree()`, and `offer` and `owner` join the keys a ruleset may not
   take (`Rulesets::RESERVED`). Demo ruleset 1.12.0 adds the `merchant` offer. Migration: `shared/0004_offers.sql`
   (tables `owner_offers` and `offer_runs`).
+- Round-wide random events, a shared feature for the empire family (part 4 batch 2 of [ENGINE_PLAN.md](ENGINE_PLAN.md),
+  part of [#137](https://github.com/Dragonsys/realmforge/issues/137); this finishes part 4). A ruleset's `events`
+  section sets the game year (`year_days`, default 30: UTC days, or in-game days in a calendar game), `per_year`
+  (default 1) and a `list` of events, each with a `weight`, a `scope` (`all`, a `share` of the empires drawn at random,
+  or the `top` or `bottom` N through the new `Ranked::standings()` by score or another ranking), `resources` given or
+  taken (a number or a `percent` of what the empire holds, never below none), a timed `effects`, an `offer` kind to
+  post to each empire hit, and `hook: true` to hand the event to the ruleset. The first run in a game year draws its
+  events by weight with the engine's dice and gives each a due day; the new task `events` (hourly, or every day-length
+  in a calendar game with a shorter day) strikes the ones due, once. Each empire is changed in its own transaction
+  through `Purse`, `Boons` and `Grant` (the source is `event:<key>`), gets a private news item `round_event_hit` (a
+  notice) and the round a public `round_event`; the lang keys `event.<key>`, `headline.<key>` and `outcome.<key>` word
+  them. The Round page and the API's `round` have an Events section (the year, events a year and the events that
+  struck, newest first) and Features shows Events on or off. New contracts `Strike` (the empire family's
+  `EmpireStrike` supplies it) and `Ranked::standings()`, and new `RulesetInterface::worldEvent(string $key, World
+  $world, array $empires, Random $random)` (`ConfigRuleset` returns none, so a class that extends it needs no change;
+  the items are applied by the same code as `daily()`'s). Demo ruleset 1.13.0 adds a harvest festival each seven-day
+  year. Migration: `shared/0005_events.sql` (table `round_events`).
 
 ### Changed
 
