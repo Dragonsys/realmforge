@@ -304,6 +304,16 @@ return [
     // seventh, never below three quarters of the start (day 8 keeps 98%)
     'round' => ['join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]]],
 
+    // Round modifiers the admin may start a round with (the engine adds fast, slow, peaceful and no_trade): a harvest
+    // round gives every realm half again as much food, and lean times halve the silver a new realm starts with and the
+    // acres the land market opens with
+    'round_modifiers' => [
+        'harvest' => ['name' => 'A bountiful harvest', 'description' => 'Every farm and field yields half again as much food.',
+            'modifiers' => ['production.food' => 1.5]],
+        'lean' => ['name' => 'Lean times', 'description' => 'A new realm starts with half the silver, and only half the acres are for sale at first.',
+            'scale' => ['resources.gold.start' => 0.5, 'land.market.stock' => 0.5]],
+    ],
+
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires

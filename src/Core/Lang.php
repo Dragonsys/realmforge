@@ -17,7 +17,7 @@ final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by'];
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
     private const NESTING = 2;
@@ -101,6 +101,28 @@ final class Lang
             $s < 86400 => $this->t('time.hours', ['n' => intdiv($s, 3600)]),
             default => $this->t('time.days', ['n' => intdiv($s, 86400)]),
         };
+    }
+
+    /**
+     * A length of time in words, for a sentence: "1 day", "6 hours", "90 minutes", "2 days" (lang duration.*). An exact
+     * number of days or of hours is given in that unit ("24 hours" is "1 day"); otherwise a length under two hours is
+     * in minutes, one of two days or more in whole days, and the rest in whole hours. Under a minute it is "under a
+     * minute". The tables and short values keep the brief span().
+     */
+    public function duration(int $seconds): string
+    {
+        $s = max(0, $seconds);
+        if ($s < 60) {
+            return $this->t('time.moment');
+        }
+        [$n, $unit] = match (true) {
+            $s % 86400 === 0 => [intdiv($s, 86400), 'day'],
+            $s % 3600 === 0 => [intdiv($s, 3600), 'hour'],
+            $s < 7200 => [intdiv($s, 60), 'minute'],
+            $s >= 172800 => [intdiv($s, 86400), 'day'],
+            default => [intdiv($s, 3600), 'hour'],
+        };
+        return $this->t($n === 1 ? "duration.$unit" : "duration.{$unit}s", ['n' => $n]);
     }
 
     /** How long ago something was: "just now" under a minute, else "14 min ago" (lang time.ago). */

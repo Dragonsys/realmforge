@@ -100,13 +100,20 @@ return [
 
     'word.none' => 'nothing',
 
-    // ---------------------------------------------------------------- lengths of time (Lang::span(), Lang::ago())
+    // ---------------------------------------------------------------- lengths of time (Lang::span(), Lang::ago(), Lang::duration())
     'time.moment' => 'under a minute',
     'time.minutes' => '{n} min',
     'time.hours' => '{n} h',
     'time.hours_minutes' => '{n} h {m} min',
     'time.days' => '{n} d',
     'time.ago' => '{time} ago',
+    // a length of time inside a sentence (Lang::duration())
+    'duration.minute' => '{n} minute',
+    'duration.minutes' => '{n} minutes',
+    'duration.hour' => '{n} hour',
+    'duration.hours' => '{n} hours',
+    'duration.day' => '{n} day',
+    'duration.days' => '{n} days',
     'afford.short' => '{list} short',
     'afford.max' => 'up to {n}',
     'bonus.daily' => 'The day\'s gift',
@@ -144,6 +151,7 @@ return [
     'error.round_closed' => 'This round is over.',
     'error.round_active' => 'A round is already running.',
     'error.bad_round_name' => 'A round name is 1 to 64 characters.',
+    'error.bad_round_modifiers' => 'Those round modifiers cannot be used: {detail}.',
     'error.bad_round_length' => 'A round lasts 1 to 365 days.',
     'error.unknown' => 'There is no {item} in this game.',
     'error.bad_count' => 'Enter a number of at least 1.',
@@ -405,6 +413,8 @@ return [
     'round.empty' => 'This game has no settings to show.',
     'round.section.round' => 'The round',
     'round.section.pace' => 'Pace',
+    'round.section.modifiers' => 'Round modifiers',
+    'round.note.modifiers' => 'These were chosen for this round. They change the numbers shown on this page and last until the round ends.',
     'round.section.limits' => 'Limits',
     'round.section.features' => 'What is switched on',
     'round.section.join' => 'Joining',
@@ -513,6 +523,23 @@ return [
     'round.fmt.abdicate' => 'A player may give an empire up; it then becomes {state}.',
     'round.fmt.idle_out' => 'Taken out of play after {n} days unplayed.',
     'round.fmt.idle_delete' => 'Removed after {n} days unplayed.',
+
+    // ---------------------------------------------------------------- round modifiers the engine offers every game
+    // round_modifier.<key> is the name and round_modifier_desc.<key> the description (for fast and slow, followed by the
+    // turn model first: round_modifier_desc.fast.DailyTurns). A ruleset words any of them in its own lang file, or
+    // defines a modifier of that key itself (RULESETS.md, "Round modifiers"); one of its own carries its words in its config.
+    'round_modifier.fast' => 'Fast round',
+    'round_modifier.slow' => 'Slow round',
+    'round_modifier.peaceful' => 'Peaceful round',
+    'round_modifier.no_trade' => 'No trade',
+    'round_modifier_desc.fast.DailyTurns' => 'Turns come twice as often, and twice as many can be kept.',
+    'round_modifier_desc.slow.DailyTurns' => 'Turns come half as often, and half as many can be kept.',
+    'round_modifier_desc.fast.ContinuousWithActions' => 'The economy ticks twice as often and a turn of production takes half the time; action turns come twice as often, and twice as many can be kept.',
+    'round_modifier_desc.slow.ContinuousWithActions' => 'The economy ticks half as often and a turn of production takes twice the time; action turns come half as often, and half as many can be kept.',
+    'round_modifier_desc.fast.WorldCalendar' => 'A game day lasts half as long, so twice as many days pass in the same time.',
+    'round_modifier_desc.slow.WorldCalendar' => 'A game day lasts twice as long, so half as many days pass in the same time.',
+    'round_modifier_desc.peaceful' => 'There are no attacks, ops or spells, and no raiders.',
+    'round_modifier_desc.no_trade' => 'There is no trade between players, and no market.',
 
     // ---------------------------------------------------------------- while the server applies an update
     'updating.title' => 'Being updated',

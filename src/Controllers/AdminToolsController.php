@@ -8,8 +8,10 @@ use RealmForge\Core\AdminAuth;
 use RealmForge\Core\Announcements;
 use RealmForge\Core\BackupService;
 use RealmForge\Core\Csrf;
+use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Players;
+use RealmForge\Core\RoundService;
 use RealmForge\Core\Session;
 use RealmForge\Core\Settings;
 use RealmForge\Core\View;
@@ -30,6 +32,7 @@ final class AdminToolsController extends AdminPage
         private BackupService $backups,
         private array $config,
         private ?Players $players = null,
+        private ?FamilyGame $game = null,
     ) {
         parent::__construct($view, $auth, $csrf, $session);
     }
@@ -142,7 +145,8 @@ final class AdminToolsController extends AdminPage
             $this->session->flash('The stored settings are cleared; the config files apply again.');
             return $this->redirect('/admin/settings');
         }
-        $problems = $this->settings->save($_POST);
+        $problems = $this->modifierProblems();
+        $problems = $problems !== [] ? $problems : $this->settings->save($_POST);
         if ($problems === []) {
             $this->session->flash('Settings saved.');
             return $this->redirect('/admin/settings');
@@ -153,6 +157,25 @@ final class AdminToolsController extends AdminPage
         }
         http_response_code(422);
         return $this->renderSettings($values, $problems);
+    }
+
+    /**
+     * The problem with rounds.modifiers, when the game cannot start a round with the keys typed: the choice is checked
+     * as a whole now, so a round that starts on its own is not refused later.
+     * @return array<string,string>
+     */
+    private function modifierProblems(): array
+    {
+        $keys = RoundService::keys($_POST['rounds__modifiers'] ?? '');
+        if ($keys === [] || $this->game === null) {
+            return [];
+        }
+        try {
+            $this->game->rounds()->checkModifiers($keys);
+        } catch (GameError $e) {
+            return ['rounds.modifiers' => 'cannot be used here: ' . (string)($e->params['detail'] ?? '')];
+        }
+        return [];
     }
 
     /** @param array<string,mixed> $values @param array<string,string> $problems */

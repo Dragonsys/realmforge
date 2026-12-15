@@ -118,7 +118,7 @@ final class App
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
         $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
             new Announcements($db, $clock), new BackupService($db, $clock, (array)($this->config['backups'] ?? [])),
-            $this->config, $game?->players());
+            $this->config, $game?->players(), $game);
 
         $router = new Router();
         $router->get('/', [$home, 'index']);

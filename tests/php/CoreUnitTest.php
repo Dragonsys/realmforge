@@ -285,4 +285,11 @@ final class CoreUnitTest extends TestCase
         unlink($dir . '/home.php');
         rmdir($dir);
     }
+
+    public function testAssetUrlsCarryTheFileVersion(): void
+    {
+        $time = filemtime(dirname(__DIR__, 2) . '/public/assets/css/site.css');
+        $this->assertSame('/assets/css/site.css?v=' . $time, asset('/assets/css/site.css'), 'versioned by its change time');
+        $this->assertSame('/assets/none.css', asset('/assets/none.css'), 'a missing file keeps its plain path');
+    }
 }

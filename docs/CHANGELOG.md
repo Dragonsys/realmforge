@@ -82,9 +82,34 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with room for the round modifiers, goal and season of the next batches. New `RoundService::details()` and
   `settings()` (reads `rounds.settings`, an empty list when it is empty or broken). All wording is `round.*` in
   `lang/engine/en.php`, which a ruleset may override.
+- Round modifiers, the third batch of part 3 ([#136](https://github.com/Dragonsys/realmforge/issues/136),
+  [#84](https://github.com/Dragonsys/realmforge/issues/84)): a ruleset's `round_modifiers` section (key => `name`,
+  `description` and any of `set`, `scale`, `off` and `modifiers`) lists changes the admin may start a round with. The
+  start form has a checkbox for each; `rounds.modifiers` (an admin setting, keys split by commas) is the choice for
+  rounds that start on their own. The choice is stored in `rounds.settings` and fixed for the round. The engine applies
+  it to the ruleset's config before the ruleset is built (`RoundModifiers::apply()`), checks the result with the
+  ruleset schema, and refuses a modifier that adds or removes an item key; each modifier is checked alone when the
+  ruleset loads and the chosen set together when the round starts, so a broken choice is refused before the round
+  begins (`bad_round_modifiers`). Every game gets `fast` and `slow` (the pace twice as quick or half as quick by turn
+  model), `peaceful` (attacks, ops and raiders off) and `no_trade` (trade and markets off), where they make sense; a
+  ruleset hides one with `false` or replaces it with a modifier of the same key. A modifier's round-wide `modifiers`
+  show on the bonuses list as the source `round:<key>` (kind `round`). The Round page and the API's `/round` gain a
+  `modifiers` section after `pace`, and the admin dashboard lists them for the running round. New `RulesetInterface`
+  methods `roundModifiers()`, `chooseRoundModifiers()`, `withRoundModifiers()` and `activeRoundModifiers()` (all
+  implemented by `ConfigRuleset`), `RoundHooks::chooseModifiers()` and `FamilyGame::roundModifiers()` and
+  `roundModifiersOf()`; a ruleset that extends `ConfigRuleset` needs no change. Demo ruleset 1.10.0 offers `harvest`
+  (half again as much food) and `lean` (half the starting silver and the opening land market). Migration: none.
+
+### Changed
+
+- A span of time inside a sentence on the Round page is worded in full ("in 30 days", "every 10 minutes", "6 hours
+  after it fell") by the new `Lang::duration()`; the brief form ("30 d", "6 h") stays in tables and short values.
 
 ### Fixed
 
+- The style sheet and script links carry the file's change time (`asset()`), so a cache in front of the site, such as
+  a CDN or a browser, fetches them again after an upgrade instead of showing the new pages with the old style for hours.
+  The Round page's cards are wider and split each row evenly, so long labels no longer squeeze the values.
 - Unused daily turns were lost for nothing: a DailyTurns game with an auto action now plays the turns an empire would
   lose first, one tick each as the calendar does, and tells the player ("N of your unused turns were played for you").
   It plays the turns over `max_turns` when they accrue and, with a clock, the ones over the cap at the refill or, when

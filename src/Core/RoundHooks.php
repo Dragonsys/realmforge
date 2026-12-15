@@ -10,6 +10,15 @@ namespace RealmForge\Core;
  */
 interface RoundHooks
 {
+    /**
+     * The choice of round modifiers a round is about to start with, checked as a whole: the keys, each once, in the
+     * order they apply in. Called inside the start's transaction before the round exists.
+     * @param list<string> $keys
+     * @return list<string>
+     * @throws GameError bad_round_modifiers (params `why`)
+     */
+    public function chooseModifiers(array $keys): array;
+
     /** Set up a new round's own tables. */
     public function roundStarted(Database $db, int $roundId, int $now): void;
 

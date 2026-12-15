@@ -9,6 +9,7 @@ use RealmForge\Core\Csrf;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
+use RealmForge\Core\RoundService;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Session;
@@ -72,6 +73,7 @@ class AdminController extends AdminPage
             return $guard;
         }
         $dbVersion = $this->migrator->serverVersion();
+        $round = $this->game?->rounds()->current();
         return $this->view->render('admin/dashboard', [
             'title' => 'Admin',
             'flash' => $this->session->takeFlash(),
@@ -84,8 +86,11 @@ class AdminController extends AdminPage
             'dbVersion' => $dbVersion,
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
             'playable' => $this->game !== null,
-            'round' => $this->game?->rounds()->current(),
+            'round' => $round,
             'plannedEnd' => $this->game?->rounds()->plannedEnd(),
+            // the round modifiers to pick from while no round runs, and the ones the running round was started with
+            'modifiers' => $this->game !== null && $round === null ? $this->game->roundModifiers() : [],
+            'roundModifiers' => $this->game !== null && $round !== null ? $this->game->roundModifiersOf($round['round_id']) : [],
             'past' => array_map(static fn(array $r): array => $r + ['ruleset_name' => Rulesets::name($r['ruleset'])],
                 $this->game?->rounds()->past(5) ?? []),
         ]);
@@ -107,7 +112,10 @@ class AdminController extends AdminPage
         return $this->redirect('/admin');
     }
 
-    /** Start a round now: name and length in days (the end date, when the ruleset names a set end day). */
+    /**
+     * Start a round now: name, length in days (the end date, when the ruleset names a set end day) and the round
+     * modifiers ticked, which the game checks as a whole before the round begins.
+     */
     public function startRound(): string
     {
         if (($guard = $this->guardPost()) !== null) {
@@ -118,12 +126,14 @@ class AdminController extends AdminPage
             return $this->redirect('/admin');
         }
         try {
-            $this->game->rounds()->start((string)($_POST['name'] ?? ''), isset($_POST['days']) ? (int)$_POST['days'] : null);
+            $this->game->rounds()->start((string)($_POST['name'] ?? ''), isset($_POST['days']) ? (int)$_POST['days'] : null,
+                RoundService::keys(is_array($_POST['modifiers'] ?? null) ? $_POST['modifiers'] : []));
             $this->session->flash('The round has started.');
         } catch (GameError $e) {
             $this->session->flash(match ($e->key) {
                 'round_active' => 'A round is already running.',
                 'bad_round_name' => 'A round name is 1 to 64 characters.',
+                'bad_round_modifiers' => 'The round was not started: those round modifiers do not work here (' . (string)($e->params['detail'] ?? '') . ').',
                 default => 'A round lasts 1 to 365 days.',
             }, 'error');
         }

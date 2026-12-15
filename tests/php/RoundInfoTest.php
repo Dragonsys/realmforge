@@ -97,7 +97,7 @@ final class RoundInfoTest extends DbTestCase
         $this->assertSame(['Round 1', 'Running'], [$info['round']['name']['value'], $info['round']['status']['value']]);
         $this->assertSame('15 Jan 2027 08:00 UTC', $info['round']['starts']['value']);
         $this->assertSame(self::T0 + 30 * self::DAY, $info['round']['ends']['data']);
-        $this->assertSame('14 Feb 2027 08:00 UTC (in 30 d)', $info['round']['ends']['value']);
+        $this->assertSame('14 Feb 2027 08:00 UTC (in 30 days)', $info['round']['ends']['value']);
         $this->assertSame(['24 a day', '100', '50', 'Your first 20 turns'],
             [$info['pace']['turns_per_day']['value'], $info['pace']['max_turns']['value'], $info['pace']['start_turns']['value'],
                 $info['pace']['protection']['value']]);
@@ -122,8 +122,8 @@ final class RoundInfoTest extends DbTestCase
     {
         $this->play(EmpireFamily::ruleset('demo'));
         $round = $this->info()['round'];
-        $this->assertSame('Hearthvale 1.9.0', $round['ruleset']['value']);
-        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.9.0'], $round['ruleset']['data']);
+        $this->assertSame('Hearthvale 1.10.0', $round['ruleset']['value']);
+        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.10.0'], $round['ruleset']['data']);
         $this->assertSame('RealmForge ' . \RealmForge\Version::VERSION, $round['engine']['value']);
         $this->play(self::config());
         $this->assertSame('Test Realm', $this->info()['round']['ruleset']['value'], 'a ruleset without a package has no version');
@@ -174,7 +174,7 @@ final class RoundInfoTest extends DbTestCase
         $this->play(self::config(['turn_model' => 'ContinuousWithActions', 'pace' => ['tick_minutes' => 10, 'turn_minutes' => 60,
             'action_turns_per_day' => 24, 'max_action_turns' => 10, 'start_action_turns' => 5, 'protection_hours' => 6]]));
         $pace = $this->info()['pace'];
-        $this->assertSame(['every 10 min', '1 h', '24 a day', '10', '5', '6 h'],
+        $this->assertSame(['every 10 minutes', '1 h', '24 a day', '10', '5', '6 h'],
             [$pace['tick']['value'], $pace['turn_length']['value'], $pace['action_turns_per_day']['value'],
                 $pace['max_action_turns']['value'], $pace['start_action_turns']['value'], $pace['protection']['value']]);
         $this->play(self::config(['turn_model' => 'ContinuousWithActions', 'pace' => ['tick_minutes' => 60, 'turn_minutes' => 60,
@@ -262,8 +262,18 @@ final class RoundInfoTest extends DbTestCase
             'restart' => ['allowed' => true, 'max' => 2, 'cooldown_hours' => 6]]]));
         $d = $this->info()['defeat'];
         $this->assertSame('It runs out of land (Fallen). Gold drops to 5 or below (Out of the game).', $d['falls']['value'], 'each condition');
-        $this->assertSame('May start again up to 2 times a round, 6 h after it fell.', $d['restart']['value']);
+        $this->assertSame('May start again up to 2 times a round, 6 hours after it fell.', $d['restart']['value']);
         $this->assertSame('A player may give an empire up; it then becomes Fallen.', $d['abdicate']['value']);
+        // a wait is worded in full inside a sentence, at any size
+        foreach ([[1, 'May start again once a round, 1 hour after it fell.'], [24, 'May start again once a round, 1 day after it fell.'],
+            [48, 'May start again once a round, 2 days after it fell.'], [90, 'May start again once a round, 90 hours after it fell.']] as [$hours, $text]) {
+            $this->play(self::config(['defeat' => ['when' => [['measure' => 'land', 'at_most' => 0]],
+                'restart' => ['allowed' => true, 'max' => 1, 'cooldown_hours' => $hours]]]));
+            $this->assertSame($text, $this->info()['defeat']['restart']['value'], "$hours hours");
+        }
+        $this->play(self::config(['defeat' => ['when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'dead', 'reason' => 'no_land'],
+            ['measure' => 'resource.gold', 'at_most' => 5, 'state' => 'out']], 'abdicate' => 'dead', 'idle_days' => 9,
+            'restart' => ['allowed' => true, 'max' => 2, 'cooldown_hours' => 6]]]));
         $this->assertSame('Taken out of play after 9 days unplayed.', $d['idle']['value']);
         $this->play(self::config(['defeat' => ['idle_days' => 3, 'idle_action' => 'delete']]));
         $d = $this->info()['defeat'];

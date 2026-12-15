@@ -9,6 +9,7 @@ use RealmForge\Core\Database;
 use RealmForge\Core\Lang;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Rulesets;
+use RealmForge\Rulesets\InvalidRoundModifiers;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 use RealmForge\Shared\Contracts\Roster;
@@ -24,9 +25,12 @@ use RealmForge\Version;
  * `round.row.<key>` (a row's label), `round.fmt.<key>` and the like (its value), and an optional note under the title
  * in `round.note.<key>`; a ruleset words any of them in its own lang file.
  *
- * Later batches add sections here without changing the others: `season` (before `round`), `modifiers` (after `pace`)
- * and `goal` (with `end`). Each reads what the round chose from RoundService::settings(), the decoded `rounds.settings`
- * (`modifiers`, `goal`, `season`), which nothing writes yet.
+ * The `modifiers` section (after `pace`) lists the round modifiers the round was started with, by name and description;
+ * the other sections already show the modified numbers, since the game runs on the modified ruleset. Batch 4 adds
+ * `season` (before `round`) and `goal` (with `end`). Each reads what the round chose from RoundService::settings(), the
+ * decoded `rounds.settings` (`modifiers`, `goal`, `season`).
+ *
+ * The same class words the round modifiers for the admin (offered(), chosen()).
  */
 final class RoundInfo
 {
@@ -50,10 +54,11 @@ final class RoundInfo
         if ($round === null) {
             return [];
         }
-        // the order of the page; batch 3 adds `modifiers` after `pace` and batch 4 `season` first and `goal` after `end`
+        // the order of the page; batch 4 adds `season` first and `goal` after `end`
         $builders = [
             'round' => fn(): array => $this->round($round),
             'pace' => fn(): array => $this->pace(),
+            'modifiers' => fn(): array => $this->modifiers((int)$round['round_id']),
             'limits' => fn(): array => $this->limits(),
             'features' => fn(): array => $this->features(),
             'join' => fn(): array => $this->join($round),
@@ -99,7 +104,7 @@ final class RoundInfo
             }
         } else {
             $rows[] = $this->row('ends', $this->say('round.fmt.ends', ['when' => $this->when($round['ends_at']),
-                'left' => $this->lang->span($round['ends_at'] - $now)]), $round['ends_at']);
+                'left' => $this->lang->duration($round['ends_at'] - $now)]), $round['ends_at']);
         }
         $version = self::rulesetVersion($this->ruleset->key());
         $rows[] = $this->row('ruleset', $this->ruleset->name() . ($version === null ? '' : ' ' . $version),
@@ -165,7 +170,7 @@ final class RoundInfo
                 }
                 break;
             case TurnModel::ContinuousWithActions:
-                $rows[] = $this->row('tick', $this->say('round.fmt.every', ['span' => $this->lang->span($int('tick_minutes') * 60)]), $int('tick_minutes'));
+                $rows[] = $this->row('tick', $this->say('round.fmt.every', ['span' => $this->lang->duration($int('tick_minutes') * 60)]), $int('tick_minutes'));
                 if ($int('turn_minutes') !== $int('tick_minutes')) {
                     $rows[] = $this->row('turn_length', $this->lang->span($int('turn_minutes') * 60), $int('turn_minutes'));
                 }
@@ -198,6 +203,69 @@ final class RoundInfo
             $rows[] = $this->row('nightly', $this->say('round.fmt.nightly', ['hour' => sprintf('%02d:00', $nightly)]), $nightly);
         }
         return $rows;
+    }
+
+    // ------------------------------------------------------------------ modifiers
+
+    /**
+     * The round modifiers the round was started with, a row each: the key, the name as the label and the description as
+     * the value. Shown only when it has any.
+     * @return list<array{key:string, label:string, value:string, data:mixed}>
+     */
+    private function modifiers(int $roundId): array
+    {
+        return array_map(static fn(array $m): array => ['key' => $m['key'], 'label' => $m['name'], 'value' => $m['description'],
+            'data' => $m['key']], $this->chosen($roundId));
+    }
+
+    /**
+     * The round modifiers an admin may start a round with: the ruleset's own and the engine's that work with it, worded.
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function offered(): array
+    {
+        $out = [];
+        foreach ($this->ruleset->roundModifiers() as $key => $def) {
+            if ($def['builtin']) {
+                try {
+                    $this->ruleset->chooseRoundModifiers([$key]);
+                } catch (InvalidRoundModifiers) {
+                    continue;
+                }
+            }
+            $out[] = $this->worded((string)$key, $def);
+        }
+        return $out;
+    }
+
+    /**
+     * The round modifiers a round was started with, worded (a key the ruleset no longer has keeps its name alone).
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function chosen(int $roundId): array
+    {
+        $known = $this->ruleset->roundModifiers();
+        return array_map(fn(string $key): array => $this->worded($key, $known[$key] ?? null), $this->rounds->modifiers($roundId));
+    }
+
+    /**
+     * A modifier's name and description: the ruleset's own words, or the engine's lang `round_modifier.<key>` and
+     * `round_modifier_desc.<key>` (for the pace modifiers, `round_modifier_desc.<key>.<turn model>` first), which a
+     * ruleset words in its own lang file.
+     * @param ?array{name:?string, description:?string} $def
+     * @return array{key:string, name:string, description:string}
+     */
+    private function worded(string $key, ?array $def): array
+    {
+        $model = $this->ruleset->turnModel()->value;
+        $desc = match (true) {
+            is_string($def['description'] ?? null) => $def['description'],
+            $this->lang->has("round_modifier_desc.$key.$model") => $this->lang->t("round_modifier_desc.$key.$model"),
+            $this->lang->has("round_modifier_desc.$key") => $this->lang->t("round_modifier_desc.$key"),
+            default => '',
+        };
+        return ['key' => $key, 'name' => is_string($def['name'] ?? null) ? $def['name'] : $this->lang->name($key, 'round_modifier'),
+            'description' => $desc];
     }
 
     // ------------------------------------------------------------------ limits
@@ -379,7 +447,7 @@ final class RoundInfo
         $rows[] = $this->row('restart', $restart['allowed']
             ? $this->say($restart['cooldown_hours'] > 0 ? 'round.fmt.restart_wait' : 'round.fmt.restart', [
                 'times' => $this->say((int)$restart['max'] === 1 ? 'round.fmt.once' : 'round.fmt.times', ['n' => $restart['max']]),
-                'span' => $this->lang->span($restart['cooldown_hours'] * 3600)])
+                'span' => $this->lang->duration($restart['cooldown_hours'] * 3600)])
             : $this->say('round.fmt.restart_never'), $restart);
         if ($d['abdicate'] !== null) {
             $rows[] = $this->row('abdicate', $this->say('round.fmt.abdicate', ['state' => $this->lang->name($d['abdicate'], 'status')]), $d['abdicate']);

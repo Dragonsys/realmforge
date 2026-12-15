@@ -431,6 +431,7 @@ final class RulesetSchema
         $this->checkNetworth($c['networth'] ?? null, $landKeys, $resKeys, $unitKeys, $buildingKeys, $jobKeys);
         $this->checkRankingColumns($c['ranking_columns'] ?? null, ['resources' => $resKeys, 'land' => $landKeys,
             'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'meters' => $meterKeys]);
+        $this->checkRoundModifiers($c['round_modifiers'] ?? null, $c, $producible, $resKeys);
         return $this->errors;
     }
 
@@ -1953,6 +1954,92 @@ final class RulesetSchema
             if (is_array($def['modifiers'] ?? null)) {
                 $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
             }
+        }
+    }
+
+    /**
+     * The ruleset's own round modifiers (RoundModifiers): each a `name` and `description` and any of `set`, `scale`,
+     * `off` and `modifiers`; a built-in's key may be false to hide it. When the rest of the file is good, each modifier
+     * is also tried alone: applied to the config, the result must be a good ruleset too. (A config that a round's
+     * modifiers were applied to, `round_active`, was tried when the round started.)
+     * @param array<string,mixed> $c @param list<int|string> $producible @param list<int|string> $resKeys
+     */
+    private function checkRoundModifiers(mixed $section, array $c, array $producible, array $resKeys): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('round_modifiers', 'must be a list of key => modifier');
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $p = "round_modifiers.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+            } elseif ($def === false) {
+                if (!in_array($k, RoundModifiers::BUILT_IN, true)) {
+                    $this->error($p, 'can be false (hidden) only for a built-in: ' . implode(', ', RoundModifiers::BUILT_IN));
+                }
+            } elseif (!is_array($def)) {
+                $this->error($p, 'must be a list of settings, or false to hide a built-in');
+            } else {
+                $this->checkRoundModifier($def, $p, $producible, $resKeys);
+            }
+        }
+        if ($this->errors !== [] || isset($c['round_active'])) {
+            return;
+        }
+        foreach ($section as $k => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            try {
+                RoundModifiers::apply($c, [$k]);
+            } catch (InvalidRoundModifiers $e) {
+                $this->error("round_modifiers.$k", 'does not work on its own: ' . $e->problems[0]);
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $def @param list<int|string> $producible @param list<int|string> $resKeys */
+    private function checkRoundModifier(array $def, string $p, array $producible, array $resKeys): void
+    {
+        foreach (array_diff(array_keys($def), RoundModifiers::KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundModifiers::KEYS));
+        }
+        foreach (['name' => RoundModifiers::NAME_MAX, 'description' => RoundModifiers::DESCRIPTION_MAX] as $field => $max) {
+            if (!is_string($def[$field] ?? null) || trim($def[$field]) === '' || mb_strlen($def[$field]) > $max) {
+                $this->error("$p.$field", "must be text of 1 to $max characters");
+            }
+        }
+        if (array_intersect(RoundModifiers::PARTS, array_keys($def)) === []) {
+            $this->error($p, 'must change something: set, scale, off or modifiers');
+        }
+        $path = static fn(mixed $v): bool => is_string($v) && preg_match(RoundModifiers::PATH, $v) === 1
+            && !in_array(explode('.', $v, 2)[0], RoundModifiers::LOCKED, true);
+        foreach (['set', 'scale'] as $part) {
+            if (!array_key_exists($part, $def)) {
+                continue;
+            }
+            if (!is_array($def[$part]) || ($def[$part] !== [] && array_is_list($def[$part]))) {
+                $this->error("$p.$part", 'must map config paths to ' . ($part === 'set' ? 'values' : 'factors'));
+                continue;
+            }
+            foreach ($def[$part] as $at => $value) {
+                if (!$path((string)$at)) {
+                    $this->error("$p.$part.$at", 'is not a config path a modifier may change');
+                } elseif ($part === 'scale' && ((!is_int($value) && !is_float($value)) || $value <= 0)) {
+                    $this->error("$p.$part.$at", 'must be a factor above 0');
+                }
+            }
+        }
+        if (array_key_exists('off', $def)
+            && (!is_array($def['off']) || !array_is_list($def['off']) || count(array_filter($def['off'], $path)) !== count($def['off']))) {
+            $this->error("$p.off", 'must be a list of config paths a modifier may remove');
+        }
+        if (array_key_exists('modifiers', $def)) {
+            $this->modifiers($def['modifiers'], "$p.modifiers", $producible, $resKeys);
         }
     }
 

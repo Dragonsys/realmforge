@@ -10,7 +10,7 @@
 <?php elseif ($sections === []): ?>
     <p class="muted"><?= e($lang->t('round.empty')) ?></p>
 <?php else: ?>
-    <div class="grid">
+    <div class="grid round">
     <?php foreach ($sections as $section): ?>
         <section class="card" id="round-<?= e($section['key']) ?>">
             <h2><?= e($section['title']) ?></h2>

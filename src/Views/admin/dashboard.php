@@ -3,6 +3,8 @@
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
  * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
+ * @var list<array{key:string, name:string, description:string}> $modifiers the round modifiers to pick from
+ * @var list<array{key:string, name:string, description:string}> $roundModifiers the running round's
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -32,6 +34,14 @@ include __DIR__ . '/nav.php';
     <?php elseif ($round !== null): ?>
         <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
             <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <?php if ($roundModifiers !== []): ?>
+            <p>Round modifiers, fixed until it ends:</p>
+            <ul>
+                <?php foreach ($roundModifiers as $m): ?>
+                    <li><strong><?= e($m['name']) ?></strong><?= $m['description'] === '' ? '' : ': ' . e($m['description']) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
         <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
             <?= $csrf->field() ?>
             <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to end it now</label>
@@ -51,6 +61,17 @@ include __DIR__ . '/nav.php';
             <?php else: ?>
                 <label for="round-days">Length in days</label>
                 <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php endif; ?>
+            <?php if ($modifiers !== []): ?>
+                <fieldset>
+                    <legend>Round modifiers (optional, fixed until the round ends)</legend>
+                    <?php foreach ($modifiers as $m): ?>
+                        <label class="choice" for="round-mod-<?= e($m['key']) ?>">
+                            <input id="round-mod-<?= e($m['key']) ?>" type="checkbox" name="modifiers[]" value="<?= e($m['key']) ?>">
+                            <?= e($m['name']) ?><?= $m['description'] === '' ? '' : ': ' . e($m['description']) ?>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
             <?php endif; ?>
             <button type="submit">Start the round now</button>
         </form>
