@@ -22,6 +22,8 @@ $from = static function (array $src) use ($lang): string {
         'race' => $lang->name($key, 'race'),
         'building' => $lang->number((int)$src['count']) . ' ' . $lang->name($key, 'building'),
         'setting' => $lang->name(explode(':', $key, 2)[1] ?? $key, 'option'),
+        // a round modifier's round-wide part: `round:<key>`, named by the ruleset's own words or lang round_modifier.<key>
+        'round' => is_string($src['name'] ?? null) ? $src['name'] : $lang->name(explode(':', $key, 2)[1] ?? $key, 'round_modifier'),
         // a ruleset's own rule: lang rule.<key>, else rule.<first part> with the rest named after it
         'rule' => $lang->has("rule.$key") || !str_contains($key, ':') ? $lang->name($key, 'rule')
             : $lang->name(explode(':', $key, 2)[0], 'rule') . ' (' . $lang->name(explode(':', $key, 2)[1]) . ')',

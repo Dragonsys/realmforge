@@ -51,6 +51,20 @@ interface FamilyGame
     public function roundInfo(int $roundId): array;
 
     /**
+     * The round modifiers an admin may start a round with, worded in the ruleset's language: the ruleset's own and the
+     * engine's that fit it, each only when it works with the ruleset's config. Empty when the game has none.
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function roundModifiers(): array;
+
+    /**
+     * The round modifiers a round was started with, worded: what the Round page's `modifiers` section and the admin
+     * dashboard list. Empty for a round without any or one that does not exist.
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function roundModifiersOf(int $roundId): array;
+
+    /**
      * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
      * are none.
      * @return list<string>

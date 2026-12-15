@@ -24,6 +24,7 @@ use RealmForge\Core\Router;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Core\Web;
+use RealmForge\Rulesets\InvalidRoundModifiers;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
@@ -109,6 +110,11 @@ final class Game implements FamilyGame, RoundHooks
     /** rounds.hide_points: title days and points stay hidden until the round ends. */
     private bool $hidePoints = false;
 
+    /** @var array<string,mixed> the server settings, kept to build the same game on a modified ruleset (roundStarted()) */
+    private array $settings;
+
+    private Random $random;
+
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
         public readonly Database $db,
@@ -117,6 +123,7 @@ final class Game implements FamilyGame, RoundHooks
         public readonly Clock $clock = new Clock(),
         ?Random $random = null,
     ) {
+        $this->settings = $config;
         $this->hooks = new Hooks();
         $this->hooks->declare(self::HOOKS);
         $this->store = new EmpireStore($db, $clock, $ruleset);
@@ -127,6 +134,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->empires = new EmpireService($db, $ruleset, $this->store, $this->news, $clock, $this->hooks);
         $this->land = new LandService($db, $ruleset, $this->empires, $this->protection, $clock);
         $random ??= new SystemRandom();
+        $this->random = $random;
         $this->world = new WorldService($db);
         $this->turns = new TurnService($db, $ruleset, $this->empires, $this->news, $this->protection, $clock, $this->hooks,
             $random, $this->world);
@@ -276,8 +284,42 @@ final class Game implements FamilyGame, RoundHooks
         return $this->bank ?? throw new GameError('no_bank');
     }
 
-    /** A new round: the land market's and the world market's opening stock, and the raider camps. */
+    public function roundModifiers(): array
+    {
+        return $this->info->offered();
+    }
+
+    public function roundModifiersOf(int $roundId): array
+    {
+        return $this->info->chosen($roundId);
+    }
+
+    public function chooseModifiers(array $keys): array
+    {
+        try {
+            return $this->ruleset->chooseRoundModifiers($keys);
+        } catch (InvalidRoundModifiers $e) {
+            throw new GameError('bad_round_modifiers', ['detail' => implode('; ', $e->problems)]);
+        }
+    }
+
+    /**
+     * A new round: the land market's and the world market's opening stock, and the raider camps. A round with modifiers
+     * is set up by the same game built on the modified ruleset (this one was built with no round running), so what the
+     * modifiers change in the markets and camps is what the round starts with.
+     */
     public function roundStarted(Database $db, int $roundId, int $now): void
+    {
+        $keys = $this->rounds->modifiers($roundId);
+        if ($keys !== [] && $this->ruleset->activeRoundModifiers() !== $keys) {
+            (new self($this->db, $this->ruleset->withRoundModifiers($keys), $this->settings, $this->clock, $this->random))
+                ->setUpRound($db, $roundId, $now);
+            return;
+        }
+        $this->setUpRound($db, $roundId, $now);
+    }
+
+    private function setUpRound(Database $db, int $roundId, int $now): void
     {
         $this->land->roundStarted($db, $roundId, $now);
         $this->market->roundStarted($db, $roundId, $now);

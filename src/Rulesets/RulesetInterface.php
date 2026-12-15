@@ -346,10 +346,46 @@ interface RulesetInterface
      * setting. A ruleset whose modifier() or bonus() adds modifiers of its own lists each of its rules as kind `rule`,
      * keyed by the rule's name (`tech`, `region:ridge`), so the player sees them and their totals. Timed effects and
      * treaties are the store's (EmpireStore::effectSources()); a turn's action boost, and modifiers that hold only
-     * during an action, are not here.
-     * @return list<array{kind:'race'|'building'|'setting'|'rule', key:string, count:int, modifiers:array<string,float>}>
+     * during an action, are not here. A round modifier's own modifiers (every empire gets them) are kind `round`, keyed
+     * `round:<key>`, with its `name` when the ruleset gives one.
+     * @return list<array{kind:'race'|'building'|'setting'|'rule'|'round', key:string, count:int,
+     *     modifiers:array<string,float>, name?:?string}>
      */
     public function modifierSources(EmpireState $state): array;
+
+    /**
+     * The round modifiers a round may be started with (Rulesets\RoundModifiers::catalogue()): key => `name` and
+     * `description` (null for a built-in, which the engine words in lang), whether it is `builtin`, and its `set`,
+     * `scale`, `off` and `modifiers`. A look at the config; whether a built-in works with it is known by trying it
+     * (chooseRoundModifiers()).
+     * @return array<string,array{name:?string, description:?string, builtin:bool, set:array<string,mixed>,
+     *     scale:array<string,int|float>, off:list<string>, modifiers:array<string,int|float>}>
+     */
+    public function roundModifiers(): array;
+
+    /**
+     * A choice of round modifiers checked as a whole against this ruleset as its package gives it, whether or not a
+     * choice is applied to it now (docs/RULESETS.md#round-modifiers): the keys, each once, in the order they apply in.
+     * @param array<int|string,mixed> $keys
+     * @return list<string>
+     * @throws InvalidRoundModifiers an unknown key, or a result that is not a good ruleset
+     */
+    public function chooseRoundModifiers(array $keys): array;
+
+    /**
+     * This ruleset with a choice of round modifiers applied (the same class, built from the changed config). The
+     * choice replaces any already applied: it is made on the ruleset as its package gives it.
+     * @param array<int|string,mixed> $keys
+     * @throws InvalidRoundModifiers
+     */
+    public function withRoundModifiers(array $keys): RulesetInterface;
+
+    /**
+     * The round modifiers already applied to this ruleset, in the order they applied in (none for the ruleset as its
+     * package gives it).
+     * @return list<string>
+     */
+    public function activeRoundModifiers(): array;
 
     /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the

@@ -67,7 +67,8 @@ realmforge/
 │   │                      #   Feature and Features (config/features.php), Pools, Bank and Titles, and the contracts in
 │   │                      #   Contracts/ (Owner, Purse, Wallet, Ranked, Boons); each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
-│   │                      #   RulesetTasks, InvalidRulesetException; a ruleset's own classes and views live in its package
+│   │                      #   RulesetTasks, RoundModifiers, InvalidRulesetException; a ruleset's own classes and
+│   │                      #   views live in its package
 │   └── Views/             # PHP templates
 ├── tests/
 │   ├── run.php            # the test runner
@@ -206,7 +207,7 @@ every family shares:
 | `RoundEnd` | What ends a round from inside the game and who may still join (the ruleset's `round` section): an end an action, a battle or op outcome or a daily item asks for, "N or fewer remain" after a fall and in the daily run, ending the round after the commit, `joinClosed()` and the set end day's date |
 | `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
-| `RoundInfo` | The rows of the Round settings page and `GET /api/v1/round` (`FamilyGame::roundInfo()`): one method per section (round, pace, limits, features, join, end, defeat), each returning no rows when the ruleset does not use the feature |
+| `RoundInfo` | The rows of the Round settings page and `GET /api/v1/round` (`FamilyGame::roundInfo()`): one method per section (round, pace, modifiers, limits, features, join, end, defeat), each returning no rows when the ruleset does not use the feature |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
 | `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
 | `Costs` | Prices: a cost map times a count and a modifier, paying it, and goods moving between empires |

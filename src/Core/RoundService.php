@@ -20,6 +20,9 @@ namespace RealmForge\Core;
  *   family turns into a notice for every player (the news.posted hook, while the round's players still exist).
  * - **A set end day:** a ruleset's round.ends_on_day gives the round's end as a date instead of a number of days
  *   (plannedEnd()).
+ * - **Modifiers:** a round starts with a choice of the ruleset's round modifiers, from the admin or from the
+ *   rounds.modifiers setting for rounds that start on their own; they are stored in `rounds.settings` and fixed for the
+ *   round's length. The family reads them (activeSettings()) before it builds the game.
  */
 final class RoundService
 {
@@ -29,7 +32,8 @@ final class RoundService
 
     /**
      * @param array<string,mixed> $settings the server's rounds section: auto_start, pause_hours, days, name ({n} is the
-     *     round's number)
+     *     round's number), modifiers (the round modifiers of rounds that start on their own: keys, in a list or split by
+     *     commas)
      * @param ?\Closure $endsAt the ruleset's set end day: a start time in, the end time out (null: the length is given)
      */
     public function __construct(
@@ -78,15 +82,61 @@ final class RoundService
     }
 
     /**
-     * The round's own choices (`rounds.settings`, JSON: later `modifiers`, `goal` and `season`), or an empty list when
-     * there is no such round, the column is empty or what it holds is not a JSON object. Nothing writes it yet.
+     * The round's own choices (`rounds.settings`, JSON: `modifiers`, a list of keys, and later `goal` and `season`),
+     * or an empty list when there is no such round, the column is empty or what it holds is not a JSON object.
      * @return array<string,mixed>
      */
     public function settings(int $roundId): array
     {
-        $json = $this->db->fetchValue('SELECT settings FROM rounds WHERE round_id = :id', ['id' => $roundId]);
+        return self::decode($this->db->fetchValue('SELECT settings FROM rounds WHERE round_id = :id', ['id' => $roundId]));
+    }
+
+    /** The keys of the round modifiers a round was started with (settings `modifiers`), in the order they apply in. @return list<string> */
+    public function modifiers(int $roundId): array
+    {
+        return self::keys($this->settings($roundId)['modifiers'] ?? []);
+    }
+
+    /**
+     * Whether a round could start with these modifiers, without starting one.
+     * @param list<string> $keys
+     * @return list<string> the keys in the order they apply in
+     * @throws GameError bad_round_modifiers
+     */
+    public function checkModifiers(array $keys): array
+    {
+        return $keys === [] ? [] : ($this->hooks?->chooseModifiers($keys) ?? $keys);
+    }
+
+    /**
+     * The choices of the active round of a ruleset (settings(), without a round object): what a family reads before it
+     * builds the game, since a round's modifiers change the ruleset itself. Empty without an active round.
+     * @return array<string,mixed>
+     */
+    public static function activeSettings(Database $db, string $ruleset): array
+    {
+        return self::decode($db->fetchValue(
+            "SELECT settings FROM rounds WHERE status = 'active' AND ruleset = :ruleset ORDER BY round_id DESC LIMIT 1",
+            ['ruleset' => $ruleset]
+        ));
+    }
+
+    /** @return array<string,mixed> */
+    private static function decode(mixed $json): array
+    {
         $data = is_string($json) && $json !== '' ? json_decode($json, true) : null;
         return is_array($data) && !array_is_list($data) ? $data : [];
+    }
+
+    /**
+     * A list of modifier keys from a stored list, or from the text of the rounds.modifiers setting (keys split by commas
+     * or spaces).
+     * @return list<string>
+     */
+    public static function keys(mixed $value): array
+    {
+        $items = is_string($value) ? (preg_split('/[\s,]+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: []) : (is_array($value) ? $value : []);
+        return array_values(array_unique(array_map('strval', array_filter($items, 'is_string'))));
     }
 
     /** True while the round is open for play: started and not yet over. */
@@ -107,10 +157,13 @@ final class RoundService
 
     /**
      * Start a round now and let the family set it up. It lasts $days days, unless the ruleset names a set end day
-     * (plannedEnd()), which decides the length and leaves $days unused.
-     * @throws GameError round_active, bad_round_name, bad_round_length
+     * (plannedEnd()), which decides the length and leaves $days unused. $modifiers are the round modifiers it plays
+     * with: the family checks them as a whole (RoundHooks::chooseModifiers()) before the round exists, and they are
+     * stored in the round's settings and hold until it ends.
+     * @param list<string> $modifiers
+     * @throws GameError round_active, bad_round_name, bad_round_length, bad_round_modifiers
      */
-    public function start(string $name, ?int $days = null): int
+    public function start(string $name, ?int $days = null, array $modifiers = []): int
     {
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 64) {
@@ -119,15 +172,17 @@ final class RoundService
         if ($this->plannedEnd() === null && ($days === null || $days < 1 || $days > 365)) {
             throw new GameError('bad_round_length');
         }
-        return $this->db->transaction(function (Database $db) use ($name, $days): int {
+        return $this->db->transaction(function (Database $db) use ($name, $days, $modifiers): int {
             if ($db->fetchValue("SELECT round_id FROM rounds WHERE status = 'active' FOR UPDATE") !== null) {
                 throw new GameError('round_active');
             }
+            $modifiers = $this->checkModifiers($modifiers);
             $now = $this->clock->now();
             $db->execute(
-                "INSERT INTO rounds (name, ruleset, status, starts_at, ends_at, settings) VALUES (:name, :ruleset, 'active', :now, :ends, '{}')",
+                "INSERT INTO rounds (name, ruleset, status, starts_at, ends_at, settings) VALUES (:name, :ruleset, 'active', :now, :ends, :settings)",
                 ['name' => $name, 'ruleset' => $this->ruleset, 'now' => $now,
-                    'ends' => $this->plannedEnd($now) ?? $now + (int)$days * 86400]
+                    'ends' => $this->plannedEnd($now) ?? $now + (int)$days * 86400,
+                    'settings' => self::json($modifiers === [] ? [] : ['modifiers' => $modifiers])]
             );
             $id = $db->lastInsertId();
             $this->hooks?->roundStarted($db, $id, $now);
@@ -238,7 +293,9 @@ final class RoundService
 
     /**
      * With rounds.auto_start, start the next round once rounds.pause_hours have passed since the last one of this
-     * ruleset ended. The first round is always started by hand.
+     * ruleset ended, with the round modifiers of rounds.modifiers (a choice the family refuses, say after a ruleset
+     * update, stops the round from starting and shows as an error of the scheduler's `rounds` task). The first round is
+     * always started by hand.
      * @return int|null the new round's id
      */
     public function startDue(): ?int
@@ -256,7 +313,7 @@ final class RoundService
             return null;
         }
         $name = str_replace('{n}', (string)((int)$last['played'] + 1), (string)($this->settings['name'] ?? 'Round {n}'));
-        return $this->start($name, (int)($this->settings['days'] ?? 42));
+        return $this->start($name, (int)($this->settings['days'] ?? 42), self::keys($this->settings['modifiers'] ?? []));
     }
 
     /** The ruleset this server's rounds are started with. */

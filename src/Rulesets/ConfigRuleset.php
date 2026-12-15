@@ -63,6 +63,12 @@ class ConfigRuleset implements RulesetInterface
     /** @var array<string,mixed> */
     protected readonly array $config;
 
+    /**
+     * The round modifiers in force that carry modifiers of their own, which every empire gets (RoundModifiers).
+     * @var list<array{key:string, name:?string, modifiers:array<string,float>}>
+     */
+    private array $roundWide = [];
+
     public function __construct(array $config)
     {
         $problems = (new RulesetSchema())->validate($config);
@@ -70,6 +76,15 @@ class ConfigRuleset implements RulesetInterface
             throw new InvalidRulesetException((string)($config['key'] ?? '?'), $problems);
         }
         $this->config = $config;
+        if (is_array($config['round_active'] ?? null)) {
+            $catalogue = RoundModifiers::catalogue($this->unmodified());
+            foreach ($config['round_active'] as $key) {
+                if (($catalogue[$key]['modifiers'] ?? []) !== []) {
+                    $this->roundWide[] = ['key' => (string)$key, 'name' => $catalogue[$key]['name'],
+                        'modifiers' => array_map('floatval', $catalogue[$key]['modifiers'])];
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- identity and lists
@@ -850,6 +865,9 @@ class ConfigRuleset implements RulesetInterface
         foreach ($this->chosen($state) as $mods) {
             $m *= $mods[$name] ?? 1.0;
         }
+        foreach ($this->roundWide as $wide) {
+            $m *= $wide['modifiers'][$name] ?? 1.0;
+        }
         return $m * ($state->effects[$name] ?? 1.0);
     }
 
@@ -871,6 +889,9 @@ class ConfigRuleset implements RulesetInterface
         }
         foreach ($this->chosen($state) as $mods) {
             $b += $mods[$name] ?? 0.0;
+        }
+        foreach ($this->roundWide as $wide) {
+            $b += $wide['modifiers'][$name] ?? 0.0;
         }
         return $b + ($state->effects[$name] ?? 0.0);
     }
@@ -902,7 +923,39 @@ class ConfigRuleset implements RulesetInterface
                 $out[] = ['kind' => 'setting', 'key' => $key . ':' . $value, 'count' => 1, 'modifiers' => array_map('floatval', $mods)];
             }
         }
+        foreach ($this->roundWide as $wide) {
+            $out[] = ['kind' => 'round', 'key' => 'round:' . $wide['key'], 'count' => 1, 'modifiers' => $wide['modifiers'],
+                'name' => $wide['name']];
+        }
         return $out;
+    }
+
+    /** The config as the package gives it: what the round modifiers were applied to, when there are any. @return array<string,mixed> */
+    private function unmodified(): array
+    {
+        return is_array($this->config['round_base'] ?? null) ? $this->config['round_base'] : $this->config;
+    }
+
+    public function roundModifiers(): array
+    {
+        return RoundModifiers::catalogue($this->unmodified());
+    }
+
+    public function chooseRoundModifiers(array $keys): array
+    {
+        return RoundModifiers::choose($this->unmodified(), $keys);
+    }
+
+    public function activeRoundModifiers(): array
+    {
+        $active = $this->config['round_active'] ?? [];
+        return is_array($active) ? array_values(array_map('strval', $active)) : [];
+    }
+
+    public function withRoundModifiers(array $keys): RulesetInterface
+    {
+        $class = static::class;
+        return new $class(RoundModifiers::apply($this->unmodified(), $keys));
     }
 
     /**

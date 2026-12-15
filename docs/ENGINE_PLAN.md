@@ -610,6 +610,21 @@ modifiers; goals, seasons and tournaments.
   game: `fast` and `slow` (the pace numbers of the turn model made twice as quick or half as quick), `peaceful`
   (attacks, ops and raiders off) and `no_trade` (trade and markets off); part 6 adds the three switches that use its
   keys.
+  Built in batch 3 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): the choice is stored as
+  `{"modifiers": [...]}` in `rounds.settings`, in the order it applies in; `RoundService::start()` takes the keys and
+  asks the family (`RoundHooks::chooseModifiers()`) before the round exists. The server setting `rounds.modifiers`
+  (a string of keys; the admin Settings page checks it) is the choice for rounds that start on their own. Parts of one
+  modifier apply as `set`, `scale`, `off`; modifiers apply in catalogue order (the ruleset's own, then `fast`, `slow`,
+  `peaceful`, `no_trade`); a path must exist, and a keyed path with a dot in it is found as written. `fast` and `slow`
+  per turn model: DailyTurns `turns_per_day` and `max_turns`; ContinuousWithActions `tick_minutes` and `turn_minutes`
+  (the same production, twice as many ticks) and `action_turns_per_day` and `max_action_turns`; WorldCalendar
+  `day_minutes`; the start and protection are not scaled. `peaceful` also drops the `against.*`, `covert.*` and
+  `magic.*` modifiers that named a removed type or group. A ruleset hides an engine modifier with `false` or replaces it
+  by defining the same key. `Game::roundStarted()` sets the new round up (land market stock, world market, raiders) on a
+  second game built with the choice, since the game that starts the round may be built without it. A round-wide
+  modifier is the bonuses source kind `round`. No news is posted when a round starts, so the page and dashboard are
+  where the choice shows. A modified config keeps the package's as `round_base`, so a running round's ruleset still
+  offers and checks choices against the package. Seasons and goals keep their keys in `rounds.settings` free.
 - **Goals** ([#85](https://github.com/Dragonsys/realmforge/issues/85)). A `round_goals` section: key => `measure`
   (`score`, `networth`, `land`, `population`, a ranking column, or one of the Hall of Fame honours' measures such as
   `resource.<key>`) and `kind`: `first_to` (an empire reaches a target) or `best` (the best at the deadline). The admin

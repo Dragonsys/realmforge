@@ -18,6 +18,7 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 - [A ruleset's package](#a-rulesets-package)
 - [The manifest](#the-manifest)
 - [The config file](#the-config-file)
+- [Round modifiers](#round-modifiers)
 - [Wording](#wording)
 - [Templates](#templates)
 - [Own rules](#own-rules)
@@ -156,6 +157,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
 | `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
+| `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful` and `no_trade` to every game |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
@@ -321,7 +323,60 @@ way to fall. Every line is a language key a ruleset may override: a section's ti
 note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
 `round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks
 `round.block.<key>`. Item names (a resource, an attack type, an op) come from the usual `name.<key>`,
-`attack_type.<key>` and `op.<key>`.
+`attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with (see
+below).
+
+### Round modifiers
+
+A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
+that starts on its own takes the ones named in the server's `rounds.modifiers` setting (keys split by commas, in
+`config/config.php` or on the admin Settings page, which checks them). The choice is stored with the round
+(`rounds.settings`, `{"modifiers": ["harvest", "fast"]}`, in the order they apply) and holds until it ends. A ruleset's
+own are its `round_modifiers` section: key (a short lowercase word) => a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name`, `description` | Required: what the admin and the Round page show (1 to 64 and 1 to 300 characters) |
+| `set` | Config path => the value to put there. The path must exist (a typo is refused, not added), and a number, text or flag stays one, a list stays a list |
+| `scale` | Config path => a factor above 0 for a number there: a whole number stays whole (rounded), any other is rounded to six places |
+| `off` | A list of optional sections or keys to remove (`bank.interest`, `ops`, `autoplay.0`). The path must exist |
+| `modifiers` | Round-wide modifiers every empire gets: multipliers (`production.food` => 1.5) that multiply with the race's and the buildings', and `+` bonuses (`+turns` => 2) that add. They are in `modifier()` and `bonus()` and shown on the bonuses list (the empire page and the API's `modifiers`) as the source `round:<key>`: kind `round`, key `round:<key>`, with the modifier's `name` |
+
+A path is dotted keys from the top of the config (`pace.turns_per_day`, `units.knight.cost.gold`); a key that holds a
+dot, a modifier such as `decay.food`, is found as it is (`races.elf.modifiers.production.food`). A list entry is its
+number (`autoplay.0`). `key`, `name`, `tagline`, `family`, `version`, `class`, `turn_model` and the section itself are
+not paths a modifier may change. One modifier applies its `set` first, then its `scale`, then its `off`; several
+apply in the order they are listed in (the ruleset's own first, then the engine's).
+
+**Checks.** The engine's `RoundModifiers::apply()` puts the choice on the config before the ruleset is built, so a
+ruleset's own classes, which read their config, see it too; the result goes through the same `RulesetSchema` as the
+package's config, and a modifier may not add or remove an item key, a key in `resources`, `land.types`, `units`,
+`buildings`, `jobs`, `meters`, `races` or `empire_settings` (an empire's stored state is keyed by them). Each
+modifier of a ruleset's own is applied to the config alone when the ruleset loads and the ruleset is refused when one
+does not work (`round_modifiers.harvest does not work on its own: ...`); the set the admin chooses is applied
+together when the round starts, so two that fit alone but not together (turns a day scaled past its limit) are
+refused before the round begins, with the reason. The applied config lists the choice as `round_active` and keeps the
+package's config as `round_base`, so a running round's ruleset still knows what a round could start with.
+`ConfigRuleset::withRoundModifiers()` is the same for a ruleset object.
+
+**The engine's own** are in every game, where they make sense and work with the config (one that does not is not
+offered). Their words are lang `round_modifier.<key>` (the name) and `round_modifier_desc.<key>` (for `fast` and
+`slow`, `round_modifier_desc.<key>.<turn model>` first), which a ruleset words in its own lang file.
+
+| Key | Effect |
+|-----|--------|
+| `fast`, `slow` | The pace twice as quick or half as quick; the two together are refused. DailyTurns: `turns_per_day` and `max_turns` x2 (x0.5), so turns come twice as often and twice as many are kept. ContinuousWithActions: `tick_minutes` and `turn_minutes` x0.5 (x2), the same production in each tick and twice as many ticks, and `action_turns_per_day` and `max_action_turns` x2 (x0.5). WorldCalendar: `day_minutes` x0.5 (x2), so a game day passes twice as fast and each empire still plans `actions_per_day` in it. Starting turns and protection are not scaled |
+| `peaceful` | Attacks, ops and raiders off: `attack_types`, `ops`, `op_limits`, `op_groups` and `raiders` are removed, with the `against.<type>`, `covert.<group>` and `magic.<group>` modifiers that named them. Offered where the ruleset has attack types, ops or raiders |
+| `no_trade` | Trade and markets off: `trade` (player listings and deals) and `market` (the world market). The land market stays. Offered where the ruleset has either |
+
+A ruleset takes one away by setting its key to `false` (`'round_modifiers' => ['fast' => false]`), and changes one by
+defining a modifier of the same key (its own words and its own `set`, `scale` and `off`; the engine's is then not
+used): the same way a ruleset's lang and views override the engine's. Add-ons that need a built-in to fit better
+(say `peaceful` leaving ops for a ruleset whose raids are an op) define their own `peaceful`.
+
+**The Round page** lists the round's modifiers in a `modifiers` section after `pace`, each with its name and
+description (`round.section.modifiers` and `round.note.modifiers` word the section); every other section already
+shows the modified numbers. The admin dashboard lists them for the running round.
 
 ## Wording
 
@@ -441,7 +496,11 @@ Battles, ops and settings that the config cannot describe use these hooks:
   option. A ruleset that overrides `modifier()` or `bonus()` with modifiers of its own lists each of its rules here
   too, as kind `rule` keyed by the rule's name (`tech`, `region:ridge`): the panel names it by lang `rule.<key>`, or
   else `rule.<first part>` with the rest named after it ("Region (Ridge)"). The totals shown are always `modifier()` and
-  `bonus()` themselves, for every modifier a source lists; modifiers that hold only during an action stay out.
+  `bonus()` themselves, for every modifier a source lists; modifiers that hold only during an action stay out. The
+  round's own modifiers (`round_modifiers`) list themselves, as kind `round` keyed `round:<key>`.
+- `roundModifiers()`, `chooseRoundModifiers($keys)`, `withRoundModifiers($keys)` and `activeRoundModifiers()` are the
+  round modifiers of the config (see "Round modifiers"): `ConfigRuleset` implements them, and a ruleset class
+  keeps them.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
   an item arrive than was sent) and `to` (the receiver's state, changed if the goods do more than add up). Goods lost

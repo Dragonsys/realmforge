@@ -104,7 +104,9 @@ tr.bad td { color: var(--bad); }
 
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; }
 dl.facts dt { color: var(--muted); }
-dl.facts dd { margin: 0; }
+dl.facts dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
+.grid.round { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.grid.round dl.facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
 pre.code { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 

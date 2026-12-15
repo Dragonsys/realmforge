@@ -71,6 +71,10 @@ return [
         // Length in days and name of rounds started on their own; {n} is the round's number.
         'days' => 42,
         'name' => 'Round {n}',
+        // Round modifiers of rounds started on their own: the keys of the ruleset's round_modifiers (or the engine's fast,
+        // slow, peaceful, no_trade), split by commas, e.g. 'fast, no_trade'. Empty: none. A round started by hand in the
+        // admin panel picks its own.
+        'modifiers' => '',
         // Places kept in the Hall of Fame for empires and for alliances.
         'hall_of_fame' => 10,
         // With daily titles: 'points' ranks a round's end by title points instead of score, and hide_points keeps

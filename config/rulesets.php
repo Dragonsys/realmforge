@@ -9,6 +9,12 @@ declare(strict_types=1);
  */
 return [
     'demo' => [
+        '1.10.0' => [
+            'README.md' => '35b863e92d9621421cd939fd436a85d579a1d072457a06edd4a80776470473a1',
+            'config.php' => '75b1135420dfb7bb2a75a86c4191a6aae7e8f8acf598df68b8e687c2a4744f30',
+            'lang/en.php' => '0cdf751a9a388be9a4eff5ecb3b1984f01f872d743605fa44fd9d9a2b3273419',
+            'ruleset.json' => '078b36555c4a2738eca352b190bf574b3fca9be4cd9de26ef9938b57ef4ed9c8',
+        ],
         '1.9.0' => [
             'README.md' => 'd0affe75d9fbb70551035fd312bfc1028aefb891abb4fcd8d4f3930c35d31524',
             'config.php' => '3853fbe21d93d39cbd0fc782357e39da1af2e3d2c984d6b31ed4768ac49d497d',

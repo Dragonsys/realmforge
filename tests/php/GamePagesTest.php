@@ -129,7 +129,7 @@ final class GamePagesTest extends TestCase
             $this->assertContains('Spend turns', $empire);
             $this->assertContains('Bonuses in force', $empire);
             $this->assertContains('data-fill="count"', $empire, 'an up-to button beside the build and train amounts');
-            $this->assertContains('<script src="/assets/js/site.js" defer></script>', $empire);
+            $this->assertTrue(preg_match('~<script src="/assets/js/site\.js\?v=\d+" defer></script>~', $empire) === 1, 'the versioned script');
             // a form sent twice (a double click, a reload) runs once and shows the first result again
             preg_match('/name="_once" value="([0-9a-f]{32})"/', $empire, $once);
             $turns = static fn(string $html): int => preg_match('#<dt>Turns</dt><dd>(\d+) of#', $html, $t) === 1 ? (int)$t[1] : -1;

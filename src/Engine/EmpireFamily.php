@@ -8,9 +8,12 @@ use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameFamily;
+use RealmForge\Core\RoundService;
 use RealmForge\Core\Rulesets;
 use RealmForge\Rulesets\ConfigRuleset;
+use RealmForge\Rulesets\InvalidRoundModifiers;
 use RealmForge\Rulesets\InvalidRulesetException;
+use RealmForge\Rulesets\RoundModifiers;
 use RealmForge\Rulesets\RulesetInterface;
 
 /**
@@ -26,9 +29,22 @@ final class EmpireFamily implements GameFamily
         return self::KEY;
     }
 
+    /**
+     * The running game. While a round runs, its round modifiers (stored in the round's settings) are applied to the
+     * ruleset's config before the ruleset is built (RoundModifiers::apply()), so the ruleset's classes, which read their
+     * config, play the modified game; with no round the ruleset is as its package gives it. A round whose modifiers no
+     * longer apply (the ruleset's files changed under a running round) plays unmodified and the problem is logged.
+     */
     public function start(Database $db, array $ruleset, array $config, ?Clock $clock = null): ?FamilyGame
     {
-        $rules = self::playable((string)$ruleset['key']);
+        $key = (string)$ruleset['key'];
+        $keys = RoundService::keys(RoundService::activeSettings($db, $key)['modifiers'] ?? []);
+        try {
+            $rules = self::playable($key, null, $keys);
+        } catch (InvalidRoundModifiers $e) {
+            error_log("RealmForge: the running round's modifiers do not apply to the $key ruleset: " . $e->getMessage());
+            $rules = self::playable($key);
+        }
         return $rules === null ? null : new Game($db, $rules, $config, $clock ?? new Clock());
     }
 
@@ -42,11 +58,18 @@ final class EmpireFamily implements GameFamily
      * The playable ruleset: the class its manifest names (rulesets/<key>/src/<Class>.php, namespace
      * RealmForge\Rulesets\<Key>) when it has one, otherwise ConfigRuleset straight from its config.
      *
+     * $modifiers are round modifiers applied to the config first (RoundModifiers::apply()).
+     *
+     * @param list<string> $modifiers
      * @throws InvalidRulesetException when the config file is not a whole game yet (only its identity is filled in)
+     * @throws InvalidRoundModifiers when the modifiers do not apply
      */
-    public static function ruleset(string $key, ?string $dir = null): RulesetInterface
+    public static function ruleset(string $key, ?string $dir = null, array $modifiers = []): RulesetInterface
     {
         $config = Rulesets::load($key, $dir);
+        if ($modifiers !== []) {
+            $config = RoundModifiers::apply($config, $modifiers);
+        }
         if (!is_string($config['class'] ?? null)) {
             return new ConfigRuleset($config);
         }
@@ -81,11 +104,15 @@ final class EmpireFamily implements GameFamily
         });
     }
 
-    /** The playable ruleset, or null while its config file is not a whole game yet. */
-    public static function playable(string $key, ?string $dir = null): ?RulesetInterface
+    /**
+     * The playable ruleset, or null while its config file is not a whole game yet.
+     * @param list<string> $modifiers round modifiers to apply (ruleset())
+     * @throws InvalidRoundModifiers
+     */
+    public static function playable(string $key, ?string $dir = null, array $modifiers = []): ?RulesetInterface
     {
         try {
-            return self::ruleset($key, $dir);
+            return self::ruleset($key, $dir, $modifiers);
         } catch (InvalidRulesetException) {
             return null;
         }

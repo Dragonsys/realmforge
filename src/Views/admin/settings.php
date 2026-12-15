@@ -28,7 +28,7 @@ $sections = ['rounds' => 'Rounds', 'messages' => 'Messages', 'scheduler' => 'Sch
                     <label for="<?= e($id) ?>"><?= e($what) ?></label>
                     <input id="<?= e($id) ?>" name="<?= e($field) ?>" type="<?= $type === 'int' ? 'number' : 'text' ?>"
                         <?= $type === 'int' ? 'min="' . e($min) . '" max="' . e($max) . '"' : 'maxlength="' . e($max) . '"' ?>
-                        value="<?= e((string)($values[$name] ?? '')) ?>" required>
+                        value="<?= e((string)($values[$name] ?? '')) ?>"<?= $type === 'string' && $min === 0 ? '' : ' required' ?>>
                 <?php endif; ?>
                 <?php if (isset($problems[$name])): ?>
                     <span class="notice error"><?= e($problems[$name]) ?></span>
