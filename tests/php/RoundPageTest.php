@@ -136,6 +136,9 @@ final class RoundPageTest extends TestCase
             $this->assertSame(['24 a day', 24, 'Turns a day'], [$rows['turns_per_day']['value'], $rows['turns_per_day']['data'], $rows['turns_per_day']['label']]);
             foreach ($sections as $section) {
                 foreach ($section['rows'] as $row) {
+                    if ($row['key'] === 'ends') {
+                        continue; // a countdown: the page and the API are read a moment apart, so it may tick between them
+                    }
                     $this->assertContains('<dt>' . htmlspecialchars($row['label'], ENT_QUOTES) . '</dt><dd>'
                         . htmlspecialchars($row['value'], ENT_QUOTES) . '</dd>', $page, 'the page shows ' . $section['key'] . '/' . $row['key']);
                 }

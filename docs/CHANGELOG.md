@@ -107,6 +107,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A round modifier that the ruleset's own class refuses (a class may check more than the schema, such as a table that
+  names an attack type `peaceful` removes) is no longer offered or accepted when a round starts; before, the round
+  started and then the game stopped loading until it ended. If a running round's modifiers are refused, the game plays
+  the ruleset unmodified and logs it ([#153](https://github.com/Dragonsys/realmforge/issues/153)).
 - The style sheet and script links carry the file's change time (`asset()`), so a cache in front of the site, such as
   a CDN or a browser, fetches them again after an upgrade instead of showing the new pages with the old style for hours.
   The Round page's cards are wider and split each row evenly, so long labels no longer squeeze the values.

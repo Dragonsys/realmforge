@@ -343,4 +343,25 @@ final class RoundModifiersTest extends TestCase
         $other = $fast->withRoundModifiers(['peaceful']);
         $this->assertSame([['peaceful'], 24], [$other->activeRoundModifiers(), $other->pace()['turns_per_day']], 'a new choice replaces the old');
         $this->assertSame([], $fast->withRoundModifiers([])->activeRoundModifiers());    }
+
+    public function testTheRulesetClassMayRefuseAChoice(): void
+    {
+        // a ruleset class that checks more than the schema: it needs attacks, which peaceful removes
+        $strict = new class (self::config()) extends ConfigRuleset {
+            public function __construct(array $config)
+            {
+                if (empty($config['attack_types'])) {
+                    throw new \InvalidArgumentException('this game needs its attack types');
+                }
+                parent::__construct($config);
+            }
+        };
+        $this->assertSame(['fast'], $strict->chooseRoundModifiers(['fast']), 'a choice the class accepts');
+        $problems = self::problems(fn() => $strict->chooseRoundModifiers(['peaceful']));
+        $this->assertSame(['this game needs its attack types'], $problems, 'the class refuses peaceful, so it is never chosen');
+        $this->assertThrows(InvalidRoundModifiers::class, fn() => $strict->withRoundModifiers(['fast', 'peaceful']));
+        $this->assertThrows(InvalidRoundModifiers::class, fn() => ConfigRuleset::build($strict::class,
+            RoundModifiers::apply(self::config(), ['peaceful']), ['peaceful']), 'building the class with the modified config');
+        $this->assertSame(['peaceful'], (new ConfigRuleset(self::config()))->chooseRoundModifiers(['peaceful']), 'plain config allows it');
+    }
 }
