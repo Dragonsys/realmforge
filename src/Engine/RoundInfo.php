@@ -219,19 +219,18 @@ final class RoundInfo
     }
 
     /**
-     * The round modifiers an admin may start a round with: the ruleset's own and the engine's that work with it, worded.
+     * The round modifiers an admin may start a round with, worded: each one the ruleset, its own class included, accepts
+     * alone (chooseRoundModifiers()).
      * @return list<array{key:string, name:string, description:string}>
      */
     public function offered(): array
     {
         $out = [];
         foreach ($this->ruleset->roundModifiers() as $key => $def) {
-            if ($def['builtin']) {
-                try {
-                    $this->ruleset->chooseRoundModifiers([$key]);
-                } catch (InvalidRoundModifiers) {
-                    continue;
-                }
+            try {
+                $this->ruleset->chooseRoundModifiers([(string)$key]);
+            } catch (InvalidRoundModifiers) {
+                continue;
             }
             $out[] = $this->worded((string)$key, $def);
         }

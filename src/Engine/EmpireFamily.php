@@ -79,7 +79,8 @@ final class EmpireFamily implements GameFamily
         if (!class_exists($class)) {
             throw new \LogicException("$class is not in the ruleset's src/{$config['class']}.php");
         }
-        $ruleset = new $class($config);
+        // with modifiers, the class's refusal of the modified config is the modifiers' fault (start() then plays it plain)
+        $ruleset = $modifiers !== [] ? ConfigRuleset::build($class, $config, $modifiers) : new $class($config);
         if (!$ruleset instanceof RulesetInterface) {
             throw new \LogicException("$class must implement RulesetInterface");
         }

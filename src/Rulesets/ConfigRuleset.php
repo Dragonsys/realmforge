@@ -941,9 +941,18 @@ class ConfigRuleset implements RulesetInterface
         return RoundModifiers::catalogue($this->unmodified());
     }
 
+    /**
+     * The choice in the order it applies, checked by RulesetSchema and by this ruleset's own class: a class may refuse
+     * a config the schema allows (a table naming an attack type a modifier removed), and such a choice must be refused
+     * here, before a round starts with it.
+     */
     public function chooseRoundModifiers(array $keys): array
     {
-        return RoundModifiers::choose($this->unmodified(), $keys);
+        $keys = RoundModifiers::choose($this->unmodified(), $keys);
+        if ($keys !== []) {
+            $this->withRoundModifiers($keys);
+        }
+        return $keys;
     }
 
     public function activeRoundModifiers(): array
@@ -954,8 +963,28 @@ class ConfigRuleset implements RulesetInterface
 
     public function withRoundModifiers(array $keys): RulesetInterface
     {
-        $class = static::class;
-        return new $class(RoundModifiers::apply($this->unmodified(), $keys));
+        $config = RoundModifiers::apply($this->unmodified(), $keys);
+        return self::build(static::class, $config, $keys);
+    }
+
+    /**
+     * A ruleset class built with a round-modified config; the class's own refusal of it becomes InvalidRoundModifiers.
+     * @param class-string $class @param array<string,mixed> $config @param list<string> $keys
+     * @throws InvalidRoundModifiers
+     */
+    public static function build(string $class, array $config, array $keys): RulesetInterface
+    {
+        try {
+            $ruleset = new $class($config);
+        } catch (InvalidRoundModifiers $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            throw new InvalidRoundModifiers(array_values(array_map('strval', $keys)), [$e->getMessage()]);
+        }
+        if (!$ruleset instanceof RulesetInterface) {
+            throw new \LogicException("$class must implement RulesetInterface");
+        }
+        return $ruleset;
     }
 
     /**
