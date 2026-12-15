@@ -158,6 +158,8 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
 | `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
 | `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful` and `no_trade` to every game |
+| `round_goals` | Optional goals the admin may start a round with (see "Round goals" below): key => `name`, `description`, `measure`, `kind` (`first_to` or `best`) and, for `first_to`, a default `target`; `false` for an engine goal hides it. The engine adds `first_land`, and with a `networth` section `first_networth` and `best_networth` |
+| `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
@@ -323,8 +325,8 @@ way to fall. Every line is a language key a ruleset may override: a section's ti
 note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
 `round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks
 `round.block.<key>`. Item names (a resource, an attack type, an op) come from the usual `name.<key>`,
-`attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with (see
-below).
+`attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with, the
+`season` section (first on the page) the season, and the `end` section the goal (see below).
 
 ### Round modifiers
 
@@ -377,6 +379,64 @@ used): the same way a ruleset's lang and views override the engine's. Add-ons th
 **The Round page** lists the round's modifiers in a `modifiers` section after `pace`, each with its name and
 description (`round.section.modifiers` and `round.note.modifiers` word the section); every other section already
 shows the modified numbers. The admin dashboard lists them for the running round.
+
+### Round goals
+
+A goal gives a round a way to be won besides the highest score at the date. The admin picks one when starting a round
+(with its number, for a first-to goal); a round that starts on its own takes the server's `rounds.goal` setting
+(`key`, or `key:target` for a first-to goal). The choice is stored with the round (`rounds.settings`,
+`{"goal": {"key": "hoard", "measure": "resource.gold", "kind": "first_to", "target": 5000}}`, a copy, so the round keeps
+its goal if the ruleset changes later). A ruleset's own are its `round_goals` section: key (a short lowercase word) =>
+a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name`, `description` | Required: what the admin and the Round page show (1 to 64 and 1 to 300 characters) |
+| `measure` | What is counted: `score`, `networth` (needs a `networth` section), `land`, `population`, `military`, `resource.<key>`, `unit.<key>`, `building.<key>` (a key of the ruleset) or a key of `ranking_columns` |
+| `kind` | `first_to`: the round ends at once when an empire reaches the target, and that empire wins. `best`: the round runs to its date and the standings are ranked by the measure instead of score |
+| `target` | A first-to goal's default number (the admin may change it; a whole number from 1 to 1000000000000). A `best` goal has none |
+
+A first-to goal takes any measure. A `best` goal takes only what the rankings can sort by: `score`, `networth`, `land`,
+`population` or a ranking column. A first-to goal is checked for the saving empire after each save (one comparison); an
+empire that reaches the target ends the round with the reason `goal` and is its winner, in the news, the Hall of Fame
+(category `winner`, with `details.goal`) and the results. When two empires reach it in one save, the one furthest past
+it wins. A `best` goal also sets the default order of the rankings and the Hall of Fame's `empire` category
+(`ranked_by` names the measure); each standing's `details.goal` has `key`, `kind`, `measure`, `target` and `value`.
+
+**The engine's own** are `first_land` (land, first to a number the admin sets) and, in a ruleset with a `networth`
+section, `first_networth` and `best_networth`. Their words are lang `round_goal.<key>` and `round_goal_desc.<key>`,
+which a ruleset words in its own lang file. A ruleset replaces one by defining a goal of the same key and hides one
+with `false`. The ruleset is checked when it loads (`round_goals.hoard.measure ...`).
+
+### Seasons and tournaments
+
+A season is a ready-made round: its length, its modifiers and its goal, with a name. The admin picks one on the start
+form, or the server's `rounds.season` setting does for rounds that start on their own. A season replaces the length,
+modifiers and goal the admin or `rounds.days`, `rounds.modifiers` and `rounds.goal` would give, and a round started
+without a name takes the season's. The round is labelled with it (`rounds.settings`, `{"season": {"key": "cup",
+"name": "The cup", "tournament": true, "signup_hours": 6}}`). A ruleset's own are its `seasons` section: key =>
+a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name` | Required, 1 to 64 characters; `description` is optional (up to 300) |
+| `days` | The round's length (1 to 365). Required unless the ruleset sets `round.ends_on_day` |
+| `modifiers` | The keys of the round modifiers the season uses (the engine's too). Checked together, so `fast` and `slow` are refused, and the ruleset class may refuse them |
+| `goal` | `key` (a round goal) and `target` (a first-to goal's number; the goal's own default when left out) |
+| `tournament`, `signup_hours` | `tournament` => true makes the round a tournament, with a sign-up window of `signup_hours` (1 to 720). `signup_hours` needs `tournament`, and a tournament needs it |
+
+**A tournament** is created to start `signup_hours` from now, and ends `days` after that start. During the sign-up
+window players found their empires, and nothing else runs: the pages and actions stay closed, no turns, ticks, nightly
+runs or markets run, and no clock or protection starts. An empire's clocks, turns and protection begin at the start, so
+everyone starts equal (a ruleset's `lateStart()` and `round.join.late` are not applied). Nobody joins after the start
+(`join_closed`, the reason `started`), and nobody starts again after a fall (`restart_off`). A tournament ends like any
+round: at its date, by a first-to goal or a declared winner. Brackets and leagues are not built.
+
+**Checks.** The ruleset is checked when it loads (`seasons.cup.goal.target ...`): each season's modifiers, together,
+and its goal. The season is checked again when the round starts, through `chooseRoundModifiers()`, so a ruleset class
+that refuses a set of modifiers (`bad_round_modifiers`) refuses a season that uses them, and a season it refuses is
+not offered on the start form. `chooseRoundGoal($key, $target)` and `chooseSeason($key)` return what the round will
+store, or throw `InvalidArgumentException` (`InvalidRoundSeason` for a season).
 
 ## Wording
 
@@ -501,6 +561,9 @@ Battles, ops and settings that the config cannot describe use these hooks:
 - `roundModifiers()`, `chooseRoundModifiers($keys)`, `withRoundModifiers($keys)` and `activeRoundModifiers()` are the
   round modifiers of the config (see "Round modifiers"): `ConfigRuleset` implements them, and a ruleset class
   keeps them.
+- `roundGoals()`, `chooseRoundGoal($key, $target)`, `seasons()` and `chooseSeason($key)` are the goals and seasons of
+  the config (see "Round goals" and "Seasons and tournaments"): `ConfigRuleset` implements them, and a ruleset class
+  keeps them. A class that refuses a combination does it in its constructor, as for modifiers.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
   an item arrive than was sent) and `to` (the receiver's state, changed if the goods do more than add up). Goods lost

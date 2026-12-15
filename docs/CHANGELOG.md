@@ -99,6 +99,29 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   implemented by `ConfigRuleset`), `RoundHooks::chooseModifiers()` and `FamilyGame::roundModifiers()` and
   `roundModifiersOf()`; a ruleset that extends `ConfigRuleset` needs no change. Demo ruleset 1.10.0 offers `harvest`
   (half again as much food) and `lean` (half the starting silver and the opening land market). Migration: none.
+- Goals, seasons and tournaments, the last batch of part 3 ([#136](https://github.com/Dragonsys/realmforge/issues/136),
+  [#85](https://github.com/Dragonsys/realmforge/issues/85)): a ruleset's `round_goals` section (key => `name`,
+  `description`, `measure`, `kind` and a default `target`) gives a round a way to be won. A `first_to` goal ends the
+  round at once when an empire reaches the target (checked for the saving empire after each save, with the reason
+  `goal` and that empire as the winner in the news, the Hall of Fame and the results as `details.goal`); a `best` goal
+  ranks the standings and the end by its measure instead of score. The admin picks a goal and its number on the start
+  form; `rounds.goal` (`key` or `key:target`) is the choice for rounds that start on their own. Every game gets
+  `first_land`, and with a `networth` section `first_networth` and `best_networth`; a ruleset hides or replaces one. A
+  `seasons` section (key => `name`, `description`, `days`, `modifiers`, `goal`, and `tournament` with `signup_hours`)
+  gives ready-made rounds: choosing a season (the start form, or `rounds.season`) fills the length, modifiers and goal,
+  and labels the round. A tournament is created to start after its sign-up window: players found empires in it, and
+  nothing ticks and no clock, turn or protection starts before the start (the land and world market refills and the economy
+  tick now check the round has started). Nobody joins after the start (`join_closed`, reason `started`),
+  nobody starts again after a fall (`restart_off`), and every empire starts equal, without the late-join scaling. A
+  goal and a season are checked when the ruleset loads and again, through the ruleset class, when the round starts
+  (`bad_round_goal`, `bad_round_season`, `bad_round_modifiers`). The Round page and the API's `/round` gain a `season`
+  section (first) and the goal in `end`; the admin dashboard shows the running round's season and goal, and the home
+  page says when a round that has not started begins. New `RulesetInterface` methods `roundGoals()`,
+  `chooseRoundGoal()`, `seasons()` and `chooseSeason()` (implemented by `ConfigRuleset`), `RoundHooks::chooseGoal()` and
+  `chooseSeason()`, and `FamilyGame::roundGoals()`, `roundGoalOf()`, `roundSeasons()` and `roundSeasonOf()`; a ruleset
+  that extends `ConfigRuleset` needs no change. Demo ruleset 1.11.0 adds the goal `hoard` (first to 5,000 silver) and
+  the season `skirmish` (a three-day tournament on a fast round with a one-hour sign-up). Migration: none. This
+  finishes part 3.
 
 ### Changed
 

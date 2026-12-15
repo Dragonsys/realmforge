@@ -3,8 +3,8 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0 is next, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)). RealmForge 0.1.0 ships a complete empire engine, and
-the `demo` ruleset uses every part of it. The game rulesets in
+([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 3 are built. RealmForge 0.1.0 ships a complete
+empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
 parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
@@ -550,7 +550,7 @@ Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135).
 Tracked in [#136](https://github.com/Dragonsys/realmforge/issues/136), with
 [#60](https://github.com/Dragonsys/realmforge/issues/60), [#84](https://github.com/Dragonsys/realmforge/issues/84) and
 [#85](https://github.com/Dragonsys/realmforge/issues/85). Four batches: the round end; the Round settings page; round
-modifiers; goals, seasons and tournaments.
+modifiers; goals, seasons and tournaments. All four batches are built.
 
 - **Ending a round from play.** `ActionResult::endRound(?int $winner, string $reason)`, also an `end_round` key on a
   `daily()` item and in an outcome array. Ending clears the round's play data, so it must not run inside an action's
@@ -632,12 +632,46 @@ modifiers; goals, seasons and tournaments.
   comparison, and ends the round through the same path as above with the reason `goal`; a `best` goal ranks the end by
   that measure instead of score, as `rounds.rank_by` does for points. The winner is posted in the news and recorded in
   the Hall of Fame and in the round's results (`details.goal`).
+  Built in batch 4 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): the goal is stored as
+  `{"goal": {"key", "measure", "kind", "target"}}` in `rounds.settings` (a snapshot, so a round keeps its goal if the
+  ruleset changes later). `round_goals` entries take `name`, `description`, `measure`, `kind` and, for `first_to`, a
+  default `target`; `RulesetSchema` checks them when the ruleset loads. A `first_to` goal accepts every measure
+  (`score`, `networth`, `land`, `population`, `military`, `resource.<key>`, `unit.<key>`, `building.<key>`, or a ranking
+  column); a `best` goal accepts only what the rankings can sort by (`score`, `networth`, `land`, `population` or a
+  ranking column) and has no target. `RoundEnd::checkGoal()` runs inside `settle()` after each save: it picks the empire
+  furthest past the target (the first on a tie), skips a closed round and ends the round with the reason `goal`. A
+  `best` goal sets the default order of `Game::rankings()` and of the final standings, and the Hall of Fame's `empire`
+  category carries the measure as `ranked_by`. Each standing gets `details.goal` (`key`, `kind`, `measure`, `target`,
+  `value`), copied into the `winner` honour. Built-in goals, offered to every ruleset: `first_land` (land, first to),
+  and with a `networth` section `first_networth` and `best_networth`; a ruleset replaces one by the same key or hides it
+  with `false`. The server setting `rounds.goal` (`key` or `key:target`) is the goal of rounds that start on their own.
+  `RoundService::parseGoal()` lives in the core, since the core may not name the engine's classes.
 - **Seasons and tournaments.** A `seasons` section: key => `name`, `days`, `modifiers`, `goal`, and for a tournament
   `tournament: true` with `signup_hours`. Choosing a season fills the round's choices, and the round is labelled with
   its name. A tournament round is created with `starts_at` in the future: empires may be founded in the sign-up window,
   but nothing ticks and no clock or protection starts before `starts_at` (every scheduled query already requires
   `starts_at <= now`; founding uses `max(now, starts_at)` for clocks). Nobody joins after the start, nobody starts
   again, and everyone starts equal. A declared winner closes it. Brackets and leagues wait.
+  Built in batch 4 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): `RoundService::start()` takes an
+  optional season key. A season's `days`, `modifiers` and `goal` replace the admin's (the season is checked as a whole
+  by `ConfigRuleset::chooseSeason()`, which runs its modifiers through `chooseRoundModifiers()` so the ruleset class
+  may refuse them); a blank name takes the season's. `days` is required unless the ruleset sets `round.ends_on_day`.
+  The round stores `{"season": {"key", "name", "tournament", "signup_hours"}}`. The server setting `rounds.season`,
+  when set, replaces `rounds.days`, `rounds.modifiers` and `rounds.goal` for rounds that start on their own. A
+  tournament is created with `starts_at` = now + `signup_hours` (the end counts from `starts_at`). Where it is
+  enforced: `RoundService::signingUp()` is true from creation until `starts_at`; the new-empire page and the API's
+  `found` accept a founding then (`isOpen()` stays false, so every other page and action is closed);
+  `EmpireService::create()` skips the late-join scaling and uses `starts_at` as the empire's creation time,
+  `ticked_at`, world day and protection start; the turns, nightly, calendar, orders, land market, world market and the
+  daily-style tasks already require `starts_at <= now` (the land and world market refills and the economy tick gained
+  the check here); `RoundEnd::joinClosed()` says `started` once a tournament has begun; `Defeat::restartInfo()` says
+  `restart_off` in one. `Game::roundStarted()` gets `starts_at` so markets and raider clocks begin then. A tournament
+  ends like any round: by its date, by a goal, or by a declared winner. The round page puts a `season` section first
+  (the season, the sign-up window and the tournament rules) and the goal in `end`; the dashboard and the home page say
+  when a pending round starts. Interface additions: `RulesetInterface::roundGoals()`, `chooseRoundGoal()`, `seasons()`
+  and `chooseSeason()`; `RoundHooks::chooseGoal()` and `chooseSeason()`; `FamilyGame::roundGoals()`, `roundGoalOf()`,
+  `roundSeasons()` and `roundSeasonOf()`; all implemented by `ConfigRuleset` and `Game`. Demo ruleset 1.11.0 has the
+  goal `hoard` and the season `skirmish` (a short tournament). Migration: none. This finishes part 3.
 - **News fixes**, since this part touches the round's news: the taxes entry names the resource it is paid in
   ([#140](https://github.com/Dragonsys/realmforge/issues/140)), and the daily prize news names the empire as well as the
   rank ([#143](https://github.com/Dragonsys/realmforge/issues/143)).

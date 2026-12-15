@@ -43,7 +43,9 @@ final class EmpireService
 
     /**
      * Found the player's empire in the round. A round may close joining (`round.join.close_below` and `close_days_left`),
-     * and an empire founded late starts as the ruleset's lateStart() says (`round.join.late`).
+     * and an empire founded late starts as the ruleset's lateStart() says (`round.join.late`). In a tournament round
+     * everyone starts equal (no late start) and an empire founded in the sign-up window has its clocks, protection and
+     * creation time start with the round (`created_at` is then the round's start).
      * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
      * @throws GameError bad_empire_name, bad_choice, has_empire, join_closed, name_taken
      */
@@ -70,10 +72,12 @@ final class EmpireService
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND name = :n', ['r' => $roundId, 'n' => $name]) !== null) {
                 throw new GameError('name_taken');
             }
-            $now = $this->clock->now();
-            // a late joiner starts with less (or more), as the ruleset says; a restart is not a late join
-            $state = $this->ruleset->lateStart($state, $this->roster?->day($roundId) ?? 1);
-            [$tickedAt, $worldDay] = $this->startClocks($roundId, $now);
+            // a late joiner starts with less (or more), as the ruleset says; a restart is not a late join, and a
+            // tournament has no late joiners
+            if (!($this->roundEnd?->tournament($roundId) ?? false)) {
+                $state = $this->ruleset->lateStart($state, $this->roster?->day($roundId) ?? 1);
+            }
+            [$tickedAt, $worldDay, $now] = $this->startClocks($roundId, $this->clock->now());
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
                 $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
@@ -96,8 +100,9 @@ final class EmpireService
 
     /**
      * Where a new empire's clock starts: its first economy tick (ContinuousWithActions), or today as its first in-game
-     * day (WorldCalendar).
-     * @return array{0:?int, 1:?int} tickedAt and worldDay
+     * day (WorldCalendar), and the time its other clocks and its protection count from, which is now, or the round's
+     * start for an empire founded in a tournament's sign-up window.
+     * @return array{0:?int, 1:?int, 2:int} tickedAt, worldDay and the time the empire's clocks start
      */
     private function startClocks(int $roundId, int $now): array
     {
@@ -105,7 +110,8 @@ final class EmpireService
         $model = $this->ruleset->turnModel();
         $start = (int)$this->db->fetchValue('SELECT starts_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
         return [$model === TurnModel::ContinuousWithActions ? max($now, $start) : null,
-            $model === TurnModel::WorldCalendar ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null];
+            $model === TurnModel::WorldCalendar ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null,
+            max($now, $start)];
     }
 
     /**

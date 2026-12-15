@@ -23,7 +23,12 @@ use RealmForge\Rulesets\RulesetInterface;
  *   the ruleset's fewRemain() once the empires in play (RoundHooks::inPlay()) are down to `round.end.remaining`.
  * - **After the commit:** ending clears the round's play data, so it cannot run inside an action's transaction.
  *   flush() runs RoundService::endDue() once no transaction is open; the scheduler's `rounds` task is the backstop.
- * - **Joining:** joinClosed() says whether a new empire may still be founded, and why not.
+ * - **A goal:** a round played for a first-to goal (`rounds.settings.goal`, docs/RULESETS.md#round-goals) is closed by
+ *   settle() the moment a saved empire has reached the target: one comparison per saved empire, the reason `goal` and
+ *   that empire as the winner. A `best` goal only ranks the end (Game::finalStandings()).
+ * - **Joining:** joinClosed() says whether a new empire may still be founded, and why not. A tournament round
+ *   (`rounds.settings.season.tournament`) takes new empires only until it starts, and nobody in it starts again
+ *   (restartAllowed()).
  */
 final class RoundEnd
 {
@@ -32,6 +37,9 @@ final class RoundEnd
 
     /** @var array<int,true> rounds where an empire fell in the change that is running */
     private array $fell = [];
+
+    /** @var array<int,Goal|false> each round's goal as first read (a round's goal never changes), false for none */
+    private array $goals = [];
 
     public function __construct(
         private Database $db,
@@ -95,10 +103,49 @@ final class RoundEnd
                 $this->close($e->roundId, $end['winner'], $end['reason']);
             }
         }
+        $this->checkGoal($empires);
         foreach (array_unique(array_map(static fn(Empire $e): int => $e->roundId, $empires)) as $roundId) {
             if (isset($this->fell[$roundId])) {
                 unset($this->fell[$roundId]);
                 $this->checkRemaining($roundId);
+            }
+        }
+    }
+
+    /**
+     * The round's goal, or null when it is played for none.
+     */
+    public function goal(int $roundId): ?Goal
+    {
+        if (!isset($this->goals[$roundId])) {
+            $goal = $this->rounds->goal($roundId);
+            $this->goals[$roundId] = $goal === null ? false : Goal::of($goal);
+        }
+        return $this->goals[$roundId] ?: null;
+    }
+
+    /**
+     * Inside the transaction of a change, once its empires are saved: close each round whose first-to goal one of its
+     * empires in play has reached, with that empire as the winner (the one furthest past the target when two reach it
+     * together, the first of them on a tie). A round that is closed already, or whose time is up, stays as it is.
+     * @param list<Empire> $empires
+     */
+    private function checkGoal(array $empires): void
+    {
+        $reached = [];
+        foreach ($empires as $e) {
+            $goal = $e->inPlay() ? $this->goal($e->roundId) : null;
+            if ($goal === null || !$goal->firstTo() || !$goal->reached($this->ruleset, $e)) {
+                continue;
+            }
+            $value = $goal->value($this->ruleset, $e);
+            if (!isset($reached[$e->roundId]) || $value > $reached[$e->roundId][0]) {
+                $reached[$e->roundId] = [$value, $e->id];
+            }
+        }
+        foreach ($reached as $roundId => [, $winner]) {
+            if (!$this->rounds->closed($roundId)) {
+                $this->close($roundId, $winner, 'goal');
             }
         }
     }
@@ -170,13 +217,20 @@ final class RoundEnd
     }
 
     /**
-     * Whether a new empire may be founded in the round: null when it may, otherwise why: `few` (`round.join.close_below`:
+     * Whether a new empire may be founded in the round: null when it may, otherwise why: `started` (a tournament has
+     * begun: its sign-up is over), `few` (`round.join.close_below`:
      * the round filled to that many empires and fewer are in play now; `n` is the number) or `days_left`
      * (`round.join.close_days_left`: that many days or fewer are left; `n` is the number).
      * @return ?array{why:string, n:int}
      */
     public function joinClosed(int $roundId): ?array
     {
+        if ($this->rounds->tournament($roundId)) {
+            $starts = $this->db->fetchValue('SELECT starts_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+            if ($starts !== null && (int)$starts <= $this->clock->now()) {
+                return ['why' => 'started', 'n' => 0];
+            }
+        }
         $join = $this->ruleset->roundRules()['join'];
         if ($join['close_below'] !== null) {
             $founded = (int)$this->db->fetchValue('SELECT COUNT(*) FROM empires WHERE round_id = :r', ['r' => $roundId]);
@@ -191,6 +245,18 @@ final class RoundEnd
             }
         }
         return null;
+    }
+
+    /** Whether the round is a tournament (a season with `tournament: true`). */
+    public function tournament(int $roundId): bool
+    {
+        return $this->rounds->tournament($roundId);
+    }
+
+    /** Whether an empire that fell may start again: not in a tournament, where everyone gets one start. */
+    public function restartAllowed(int $roundId): bool
+    {
+        return !$this->rounds->tournament($roundId);
     }
 
     /**

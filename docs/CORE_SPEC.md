@@ -78,13 +78,23 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - At most one round is active. An admin starts one with a name and a length in days (or, when the ruleset names a set
   end day, `round.ends_on_day`, with the date it gives); with `rounds.auto_start`, the next one starts on its own
   `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its number) and lasting `rounds.days`
-  (or until the set end day) and `rounds.modifiers`. The first round is always started by hand.
+  (or until the set end day), `rounds.modifiers` and `rounds.goal`, or, when `rounds.season` is set, that season instead
+  of these. The first round is always started by hand.
 - A round starts with a choice of the ruleset's round modifiers (none by default): the admin ticks them in the start
   form, and `rounds.modifiers` (keys split by commas) names them for rounds that start on their own. The family checks
   the choice as a whole before the round exists (`RoundHooks::chooseModifiers()`, refused with `bad_round_modifiers`
   and the reason) and the core stores it in the round's `settings` (`{"modifiers": [...]}`). It is fixed for the round's
   length. A family reads the active round's choice (`RoundService::activeSettings()`) before it builds the game, since
   the modifiers change the ruleset itself; the empire family applies them to the config (`RoundModifiers::apply()`).
+- A round may also start with a goal and a season. The goal (`RoundHooks::chooseGoal()`, refused with `bad_round_goal`)
+  is a snapshot `{"goal": {"key", "measure", "kind", "target"}}` in the round's `settings`; the family reads it
+  (`RoundService::goal()`):
+  a first-to goal ends the round with the reason `goal` through `close()`, and a best goal changes how the family
+  ranks the end. A season (`RoundHooks::chooseSeason()`, refused with `bad_round_season`) replaces the length, modifiers
+  and goal and is stored as `{"season": {"key", "name", "tournament", "signup_hours"}}`. A tournament season creates the
+  round with `starts_at` in the future (`RoundService::signingUp()` while that is so; `pending()` for any round that has
+  not started): the family lets players found subjects in the window and starts their clocks at `starts_at`, and
+  nothing scheduled runs for the round before it (`rounds.starts_at <= now`).
 - A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early. A round can also end from
   play: `RoundService::close()` moves its end to now in the transaction of what ended it (an action, a fall that leaves
   too few, a goal), with a reason key and an optional declared winner, and the caller runs `endDue()` after the commit,

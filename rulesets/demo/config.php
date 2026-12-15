@@ -314,6 +314,20 @@ return [
             'scale' => ['resources.gold.start' => 0.5, 'land.market.stock' => 0.5]],
     ],
 
+    // Round goals the admin may start a round with (the engine adds first_land, first_networth and best_networth): the
+    // first realm to hold a hoard of silver wins the round at once
+    'round_goals' => [
+        'hoard' => ['name' => 'The silver hoard', 'description' => 'The first realm to hold the silver you set wins the round at once.',
+            'measure' => 'resource.gold', 'kind' => 'first_to', 'target' => 5000],
+    ],
+
+    // Seasons: a tournament of three days with an hour of sign-up before it. Realms are founded in that hour, nothing runs
+    // until it ends, nobody joins or starts again after, and the first to a hoard of 5,000 silver wins. It runs fast.
+    'seasons' => [
+        'skirmish' => ['name' => 'The Hearthvale skirmish', 'description' => 'A short tournament: everyone starts equal, and the first to a hoard of silver wins.',
+            'days' => 3, 'modifiers' => ['fast'], 'goal' => ['key' => 'hoard', 'target' => 5000], 'tournament' => true, 'signup_hours' => 1],
+    ],
+
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires

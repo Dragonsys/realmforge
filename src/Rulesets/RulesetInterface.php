@@ -388,6 +388,42 @@ interface RulesetInterface
     public function activeRoundModifiers(): array;
 
     /**
+     * The round goals a round may be started with (Rulesets\RoundGoals::catalogue()): key => `name` and `description`
+     * (null for a built-in, which the engine words in lang), whether it is `builtin`, its `measure` and `kind`
+     * (`first_to` or `best`) and the default `target` of a first-to goal (null for none).
+     * @return array<string,array{name:?string, description:?string, builtin:bool, measure:string, kind:string, target:?int}>
+     */
+    public function roundGoals(): array;
+
+    /**
+     * A goal and its target checked for a round to start with (docs/RULESETS.md#round-goals): a first-to goal needs a
+     * target, the number given or the goal's default; a `best` goal has none.
+     * @return array{key:string, measure:string, kind:string, target:?int}
+     * @throws \InvalidArgumentException an unknown key, or a first-to goal without a good target
+     */
+    public function chooseRoundGoal(mixed $key, mixed $target): array;
+
+    /**
+     * The ruleset's seasons (Rulesets\RoundSeasons::catalogue()): key => `name`, `description` (or null), the round's
+     * length in `days` (null where the ruleset gives a set end day), its round `modifiers` (keys), its `goal` (a key and
+     * a target) and whether it is a `tournament` (with its `signup_hours`).
+     * @return array<string,array{name:string, description:?string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, target:?int}, tournament:bool, signup_hours:int}>
+     */
+    public function seasons(): array;
+
+    /**
+     * A season checked as a whole for a round to start with: its modifiers go through chooseRoundModifiers() (so the
+     * ruleset class's refusal of the result counts) and its goal through chooseRoundGoal(). Returns what the round gets.
+     * @return array{key:string, name:string, description:?string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, measure:string, kind:string, target:?int}, tournament:bool, signup_hours:int}
+     * @throws InvalidRoundSeason not a season of this ruleset
+     * @throws \InvalidArgumentException a goal that does not fit
+     * @throws InvalidRoundModifiers modifiers that do not work together
+     */
+    public function chooseSeason(mixed $key): array;
+
+    /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
      * dice. Return it unchanged for an ordinary attack; a ruleset can scale it, say by the size of the defender's army.
      * The defender's units include any its allies lent.

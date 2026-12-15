@@ -21,6 +21,8 @@ final class Settings
         'rounds.days' => ['int', 1, 365, 'Length in days of rounds started on their own'],
         'rounds.name' => ['string', 1, 64, 'Name of rounds started on their own ({n} is the number)'],
         'rounds.modifiers' => ['string', 0, 200, 'Round modifiers of rounds started on their own (keys split by commas; empty for none)'],
+        'rounds.goal' => ['string', 0, 64, 'Goal of rounds started on their own (a goal key, or key:target for a first-to goal; empty for none)'],
+        'rounds.season' => ['string', 0, 32, 'Season of rounds started on their own (a season key; it replaces their length, modifiers and goal; empty for none)'],
         'rounds.hall_of_fame' => ['int', 1, 100, 'Places kept in the Hall of Fame'],
         'messages.per_hour' => ['int', 1, 1000, 'Messages one player may send in an hour'],
         'turns.warn_percent' => ['int', 1, 100, 'Warn players when stored turns reach this percent of the cap'],

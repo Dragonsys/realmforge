@@ -239,7 +239,7 @@ final class Defeat
         $left = max(0, $r['max'] - $e->restarts);
         $reason = match (true) {
             $e->inPlay() => 'not_out',
-            !$r['allowed'] => 'restart_off',
+            !$r['allowed'] || !($this->roundEnd?->restartAllowed($e->roundId) ?? true) => 'restart_off', // no restart in a tournament
             $left < 1 => 'restart_limit',
             default => null,
         };

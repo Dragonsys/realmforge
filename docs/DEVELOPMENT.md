@@ -178,7 +178,7 @@ every family shares:
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
 | `Settings`, `Announcements`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, background backups, and players' API tokens |
-| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
+| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost; the round's daily supply of `military.market` units |
@@ -207,7 +207,7 @@ every family shares:
 | `RoundEnd` | What ends a round from inside the game and who may still join (the ruleset's `round` section): an end an action, a battle or op outcome or a daily item asks for, "N or fewer remain" after a fall and in the daily run, ending the round after the commit, `joinClosed()` and the set end day's date |
 | `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
-| `RoundInfo` | The rows of the Round settings page and `GET /api/v1/round` (`FamilyGame::roundInfo()`): one method per section (round, pace, modifiers, limits, features, join, end, defeat), each returning no rows when the ruleset does not use the feature |
+| `RoundInfo` | The rows of the Round settings page and `GET /api/v1/round` (`FamilyGame::roundInfo()`): one method per section (season, round, pace, modifiers, limits, features, join, end with the goal, defeat), each returning no rows when the ruleset does not use the feature |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
 | `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
 | `Costs` | Prices: a cost map times a count and a modifier, paying it, and goods moving between empires |

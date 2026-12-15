@@ -25,12 +25,14 @@ use RealmForge\Version;
  * `round.row.<key>` (a row's label), `round.fmt.<key>` and the like (its value), and an optional note under the title
  * in `round.note.<key>`; a ruleset words any of them in its own lang file.
  *
- * The `modifiers` section (after `pace`) lists the round modifiers the round was started with, by name and description;
- * the other sections already show the modified numbers, since the game runs on the modified ruleset. Batch 4 adds
- * `season` (before `round`) and `goal` (with `end`). Each reads what the round chose from RoundService::settings(), the
+ * The `season` section (first) names the season the round was started with and, for a tournament, its sign-up window
+ * and rules. The `modifiers` section (after `pace`) lists the round modifiers the round was started with, by name and
+ * description; the other sections already show the modified numbers, since the game runs on the modified ruleset. The
+ * round's goal is two rows of the `end` section. Each reads what the round chose from RoundService::settings(), the
  * decoded `rounds.settings` (`modifiers`, `goal`, `season`).
  *
- * The same class words the round modifiers for the admin (offered(), chosen()).
+ * The same class words the round modifiers, goals and seasons for the admin (offered(), chosen(), goalsOffered(),
+ * goalChosen(), seasonsOffered(), seasonChosen()).
  */
 final class RoundInfo
 {
@@ -54,16 +56,17 @@ final class RoundInfo
         if ($round === null) {
             return [];
         }
-        // the order of the page; batch 4 adds `season` first and `goal` after `end`
+        // the order of the page
         $builders = [
+            'season' => fn(): array => $this->season($round),
             'round' => fn(): array => $this->round($round),
             'pace' => fn(): array => $this->pace(),
             'modifiers' => fn(): array => $this->modifiers((int)$round['round_id']),
             'limits' => fn(): array => $this->limits(),
             'features' => fn(): array => $this->features(),
             'join' => fn(): array => $this->join($round),
-            'end' => fn(): array => $this->end(),
-            'defeat' => fn(): array => $this->defeat(),
+            'end' => fn(): array => $this->end((int)$round['round_id']),
+            'defeat' => fn(): array => $this->defeat((int)$round['round_id']),
         ];
         $out = [];
         foreach ($builders as $key => $build) {
@@ -91,7 +94,11 @@ final class RoundInfo
         $rows = [$this->row('name', (string)$round['name'], $round['name'])];
         $state = $over ? 'over' : ($round['starts_at'] > $now ? 'pending' : 'running');
         $rows[] = $this->row('status', $this->say("round.fmt.status_$state"), $state);
-        $rows[] = $this->row('starts', $this->when($round['starts_at']), $round['starts_at']);
+        $starts = $this->row('starts', $this->when($round['starts_at']), $round['starts_at']);
+        if ($state === 'pending') {
+            $starts['label'] = $this->lang->t('round.row.starts_pending');
+        }
+        $rows[] = $starts;
         if ($over) {
             $ended = $round['ended_at'] ?? $round['ends_at'];
             $rows[] = $this->row('ended', $this->when($ended), $ended);
@@ -350,7 +357,8 @@ final class RoundInfo
 
     /**
      * Who may join: whether joining is open now, the end of joining when few remain or the end is near, and how a late
-     * empire starts. Shown only when the ruleset has a `round.join` rule.
+     * empire starts (nobody starts late in a tournament, which takes empires only until it begins). Shown only when the
+     * ruleset has a `round.join` rule or the round is a tournament.
      * @param array<string,mixed> $round RoundService::details()
      * @return list<array{key:string, label:string, value:string, data:mixed}>
      */
@@ -358,8 +366,9 @@ final class RoundInfo
     {
         $join = $this->ruleset->roundRules()['join'];
         $late = $join['late'];
-        $lateOn = $late['after_day'] > 0 && $late['scale'] !== [];
-        if ($join['close_below'] === null && $join['close_days_left'] === null && !$lateOn) {
+        $tournament = $this->roundEnd->tournament((int)$round['round_id']);
+        $lateOn = $late['after_day'] > 0 && $late['scale'] !== [] && !$tournament;
+        if ($join['close_below'] === null && $join['close_days_left'] === null && !$lateOn && !$tournament) {
             return [];
         }
         $rows = [];
@@ -393,11 +402,11 @@ final class RoundInfo
     // ------------------------------------------------------------------ the end
 
     /**
-     * How the round ends besides running out of time: a set end day, and the number of empires left that ends it.
-     * Shown only when the ruleset sets one. (Batch 4 adds the round's goal here.)
+     * How the round ends besides running out of time: a set end day, the number of empires left that ends it, and the
+     * goal the round is played for. Shown only when the ruleset sets one or the round has a goal.
      * @return list<array{key:string, label:string, value:string, data:mixed}>
      */
-    private function end(): array
+    private function end(int $roundId): array
     {
         $rules = $this->ruleset->roundRules();
         $rows = [];
@@ -409,7 +418,140 @@ final class RoundInfo
             $rows[] = $this->row('remaining', $this->say('round.fmt.remaining', ['n' => $rules['end']['remaining'], 'min' => $rules['end']['min_started']]),
                 ['remaining' => $rules['end']['remaining'], 'min_started' => $rules['end']['min_started']]);
         }
+        $goal = $this->goalChosen($roundId);
+        if ($goal !== null) {
+            $data = ['key' => $goal['key'], 'kind' => $goal['kind'], 'measure' => $goal['measure'], 'target' => $goal['target']];
+            $rows[] = $this->row('goal', $goal['description'] === '' ? $goal['name'] : $goal['name'] . ': ' . $goal['description'], $data);
+            $measure = $this->measureName($goal['measure']);
+            $rows[] = $goal['kind'] === 'first_to'
+                ? $this->row('goal_rule', $this->say('round.fmt.goal_first', ['target' => (int)$goal['target'], 'measure' => mb_strtolower($measure)]), $data)
+                : $this->row('goal_rule', $this->say('round.fmt.goal_best', ['measure' => mb_strtolower($measure)]), $data);
+        }
         return $rows;
+    }
+
+    // ------------------------------------------------------------------ the season
+
+    /**
+     * The season the round was started with: its name and, for a tournament, the sign-up window and the rules. Shown only
+     * for a round that has a season.
+     * @param array<string,mixed> $round RoundService::details()
+     * @return list<array{key:string, label:string, value:string, data:mixed}>
+     */
+    private function season(array $round): array
+    {
+        $season = $this->seasonChosen((int)$round['round_id']);
+        if ($season === null) {
+            return [];
+        }
+        $rows = [$this->row('season', $season['description'] === '' ? $season['name'] : $season['name'] . ': ' . $season['description'],
+            ['key' => $season['key'], 'name' => $season['name'], 'tournament' => $season['tournament'], 'signup_hours' => $season['signup_hours']])];
+        if ($season['tournament']) {
+            $now = $this->clock->now();
+            $open = $round['status'] === 'active' && $round['end_reason'] === null && $round['starts_at'] > $now;
+            $rows[] = $this->row('signup', $open
+                ? $this->say('round.fmt.signup_open', ['when' => $this->when($round['starts_at']), 'left' => $this->lang->duration($round['starts_at'] - $now)])
+                : $this->say('round.fmt.signup_over', ['when' => $this->when($round['starts_at'])]), ['open' => $open, 'starts_at' => $round['starts_at']]);
+            $rows[] = $this->row('tournament', $this->say('round.fmt.tournament'), true);
+        }
+        return $rows;
+    }
+
+    /**
+     * The words of a goal measure: score, net worth, land and population, a ranking column's own label, or the item an
+     * honour counts (`resource.gold`: Gold).
+     */
+    private function measureName(string $measure): string
+    {
+        [, $item] = array_pad(explode('.', $measure, 2), 2, null);
+        return match (true) {
+            $item !== null => $this->lang->name($item),
+            $this->lang->has("measure.$measure") => $this->lang->t("measure.$measure"),
+            $this->lang->has("ranking.$measure") => $this->lang->t("ranking.$measure"),
+            default => $this->lang->name($measure, 'measure'),
+        };
+    }
+
+    /**
+     * The round goals an admin may start a round with, worded: the ruleset's own and the engine's that fit it. The
+     * `target` is the default of a first-to goal (null for none).
+     * @return list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}>
+     */
+    public function goalsOffered(): array
+    {
+        $out = [];
+        foreach ($this->ruleset->roundGoals() as $key => $def) {
+            $out[] = $this->goalWorded((string)$key, $def) + ['target' => $def['target']];
+        }
+        return $out;
+    }
+
+    /**
+     * The goal a round was started with, worded, or null for none (a key the ruleset no longer has keeps its name alone).
+     * @return array{key:string, name:string, description:string, kind:string, measure:string, target:?int}|null
+     */
+    public function goalChosen(int $roundId): ?array
+    {
+        $goal = $this->rounds->goal($roundId);
+        if ($goal === null) {
+            return null;
+        }
+        return array_replace($this->goalWorded($goal['key'], $this->ruleset->roundGoals()[$goal['key']] ?? null),
+            ['kind' => $goal['kind'], 'measure' => $goal['measure'], 'target' => $goal['target']]);
+    }
+
+    /**
+     * @param ?array{name:?string, description:?string, measure?:string, kind?:string} $def
+     * @return array{key:string, name:string, description:string, kind:string, measure:string}
+     */
+    private function goalWorded(string $key, ?array $def): array
+    {
+        return ['key' => $key, 'name' => is_string($def['name'] ?? null) ? $def['name'] : $this->lang->name($key, 'round_goal'),
+            'description' => match (true) {
+                is_string($def['description'] ?? null) => $def['description'],
+                $this->lang->has("round_goal_desc.$key") => $this->lang->t("round_goal_desc.$key"),
+                default => '',
+            }, 'kind' => (string)($def['kind'] ?? ''), 'measure' => (string)($def['measure'] ?? '')];
+    }
+
+    /**
+     * The seasons an admin may start a round with: each one the ruleset, its own class included, accepts as a whole
+     * (chooseSeason()), with its length, its modifiers' and goal's names and whether it is a tournament.
+     * @return list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string,
+     *     tournament:bool, signup_hours:int}>
+     */
+    public function seasonsOffered(): array
+    {
+        $out = [];
+        foreach ($this->ruleset->seasons() as $key => $def) {
+            try {
+                $plan = $this->ruleset->chooseSeason((string)$key);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+            $known = $this->ruleset->roundModifiers();
+            $goal = $plan['goal'] === null ? null : $this->goalWorded($plan['goal']['key'], $this->ruleset->roundGoals()[$plan['goal']['key']] ?? null)['name']
+                . ($plan['goal']['target'] === null ? '' : ' (' . $this->lang->number($plan['goal']['target']) . ')');
+            $out[] = ['key' => (string)$key, 'name' => $plan['name'], 'description' => $plan['description'] ?? '', 'days' => $plan['days'],
+                'modifiers' => array_map(fn(string $m): string => $this->worded($m, $known[$m] ?? null)['name'], $plan['modifiers']),
+                'goal' => $goal, 'tournament' => $plan['tournament'], 'signup_hours' => $plan['signup_hours']];
+        }
+        return $out;
+    }
+
+    /**
+     * The season a round was started with, worded from what the round stored (the name as it was then, the description
+     * from the ruleset while it still has the season), or null for none.
+     * @return array{key:string, name:string, description:string, tournament:bool, signup_hours:int}|null
+     */
+    public function seasonChosen(int $roundId): ?array
+    {
+        $season = $this->rounds->season($roundId);
+        if ($season === null) {
+            return null;
+        }
+        return ['key' => $season['key'], 'name' => $season['name'], 'description' => $this->ruleset->seasons()[$season['key']]['description'] ?? '',
+            'tournament' => $season['tournament'], 'signup_hours' => $season['signup_hours']];
     }
 
     // ------------------------------------------------------------------ defeat
@@ -419,9 +561,10 @@ final class RoundInfo
      * way to fall.
      * @return list<array{key:string, label:string, value:string, data:mixed}>
      */
-    private function defeat(): array
+    private function defeat(int $roundId): array
     {
         $d = $this->ruleset->defeat();
+        $d['restart']['allowed'] = $d['restart']['allowed'] && $this->roundEnd->restartAllowed($roundId);
         if ($d['when'] === [] && $d['abdicate'] === null && $d['idle_days'] === null) {
             return [];
         }

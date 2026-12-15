@@ -83,7 +83,7 @@ final class EmpireApi
         $id = static fn(Empire $x): array => ['empire_id' => $x->id, 'turns' => $x->turns, 'score' => $x->score];
         return [
             'found' => ['params' => ['name', 'choices'], 'run' => function (int $u, array $p) use ($g, $id): array {
-                $round = $this->openRound();
+                $round = $this->openRound(true);
                 $choices = array_map('strval', array_filter(self::map($p, 'choices', false), 'is_scalar'));
                 return $id($g->empires->create($round['round_id'], $u, self::text($p, 'name'), $choices));
             }],
@@ -271,11 +271,14 @@ final class EmpireApi
 
     // ------------------------------------------------------------------ helpers
 
-    /** @return array<string,mixed> the active round, when players may act in it */
-    private function openRound(): array
+    /**
+     * @param bool $signup a tournament's sign-up window counts as open too (founding an empire)
+     * @return array<string,mixed> the active round, when players may act in it
+     */
+    private function openRound(bool $signup = false): array
     {
         $round = $this->game->rounds->current() ?? throw new GameError('no_round');
-        if (!$this->game->rounds->isOpen($round)) {
+        if (!$this->game->rounds->isOpen($round) && !($signup && $this->game->rounds->signingUp($round))) {
             throw new GameError('round_closed');
         }
         return $round;

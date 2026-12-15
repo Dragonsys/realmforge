@@ -967,6 +967,31 @@ class ConfigRuleset implements RulesetInterface
         return self::build(static::class, $config, $keys);
     }
 
+    public function roundGoals(): array
+    {
+        return RoundGoals::catalogue($this->unmodified());
+    }
+
+    public function chooseRoundGoal(mixed $key, mixed $target): array
+    {
+        return RoundGoals::choose($this->unmodified(), $key, $target);
+    }
+
+    public function seasons(): array
+    {
+        return RoundSeasons::catalogue($this->unmodified());
+    }
+
+    public function chooseSeason(mixed $key): array
+    {
+        $c = $this->unmodified();
+        $def = RoundSeasons::find($c, $key);
+        return ['key' => (string)$key, 'name' => $def['name'], 'description' => $def['description'], 'days' => $def['days'],
+            'modifiers' => $this->chooseRoundModifiers($def['modifiers']),
+            'goal' => $def['goal'] === null ? null : RoundGoals::choose($c, $def['goal']['key'], $def['goal']['target']),
+            'tournament' => $def['tournament'], 'signup_hours' => $def['signup_hours']];
+    }
+
     /**
      * A ruleset class built with a round-modified config; the class's own refusal of it becomes InvalidRoundModifiers.
      * @param class-string $class @param array<string,mixed> $config @param list<string> $keys

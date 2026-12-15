@@ -145,7 +145,7 @@ final class AdminToolsController extends AdminPage
             $this->session->flash('The stored settings are cleared; the config files apply again.');
             return $this->redirect('/admin/settings');
         }
-        $problems = $this->modifierProblems();
+        $problems = $this->roundChoiceProblems();
         $problems = $problems !== [] ? $problems : $this->settings->save($_POST);
         if ($problems === []) {
             $this->session->flash('Settings saved.');
@@ -160,22 +160,41 @@ final class AdminToolsController extends AdminPage
     }
 
     /**
-     * The problem with rounds.modifiers, when the game cannot start a round with the keys typed: the choice is checked
-     * as a whole now, so a round that starts on its own is not refused later.
+     * The problems with the round choices of rounds that start on their own, when the game cannot start a round with what
+     * was typed: rounds.season (one of the ruleset's seasons, which replaces the modifiers and goal), otherwise
+     * rounds.modifiers and rounds.goal (a key, or `key:target`). They are checked as a whole now, so a round that
+     * starts on its own is not refused later.
      * @return array<string,string>
      */
-    private function modifierProblems(): array
+    private function roundChoiceProblems(): array
     {
-        $keys = RoundService::keys($_POST['rounds__modifiers'] ?? '');
-        if ($keys === [] || $this->game === null) {
+        if ($this->game === null) {
             return [];
         }
-        try {
-            $this->game->rounds()->checkModifiers($keys);
-        } catch (GameError $e) {
-            return ['rounds.modifiers' => 'cannot be used here: ' . (string)($e->params['detail'] ?? '')];
+        $rounds = $this->game->rounds();
+        $problems = [];
+        $season = trim((string)($_POST['rounds__season'] ?? ''));
+        $goal = RoundService::parseGoal($_POST['rounds__goal'] ?? '');
+        $check = static function (callable $run) use (&$problems): void {
+            try {
+                $run();
+            } catch (GameError $e) {
+                $problems[$e->key === 'bad_round_season' ? 'rounds.season' : ($e->key === 'bad_round_goal' ? 'rounds.goal' : 'rounds.modifiers')]
+                    = 'cannot be used here: ' . (string)($e->params['detail'] ?? $e->key);
+            }
+        };
+        if ($season !== '') {
+            $check(static fn() => $rounds->checkSeason($season));
+            return $problems;
         }
-        return [];
+        $keys = RoundService::keys($_POST['rounds__modifiers'] ?? '');
+        if ($keys !== []) {
+            $check(static fn() => $rounds->checkModifiers($keys));
+        }
+        if ($goal !== null) {
+            $check(static fn() => $rounds->checkGoal($goal['key'], $goal['target']));
+        }
+        return $problems;
     }
 
     /** @param array<string,mixed> $values @param array<string,string> $problems */

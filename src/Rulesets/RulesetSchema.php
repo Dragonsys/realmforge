@@ -432,6 +432,11 @@ final class RulesetSchema
         $this->checkRankingColumns($c['ranking_columns'] ?? null, ['resources' => $resKeys, 'land' => $landKeys,
             'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'meters' => $meterKeys]);
         $this->checkRoundModifiers($c['round_modifiers'] ?? null, $c, $producible, $resKeys);
+        if (!isset($c['round_active'])) {
+            // a config a round's modifiers were applied to was checked as the package gave it
+            $this->checkRoundGoals($c['round_goals'] ?? null, $c, $resKeys, $unitKeys, $buildingKeys);
+            $this->checkSeasons($c['seasons'] ?? null, $c);
+        }
         return $this->errors;
     }
 
@@ -2040,6 +2045,190 @@ final class RulesetSchema
         }
         if (array_key_exists('modifiers', $def)) {
             $this->modifiers($def['modifiers'], "$p.modifiers", $producible, $resKeys);
+        }
+    }
+
+    /**
+     * The ruleset's own round goals (RoundGoals): each a `name`, `description`, `measure` and `kind` (`first_to` with an
+     * optional default `target`, or `best`); a built-in's key may be false to hide it. A measure is score, networth (only
+     * with a `networth` section), land, population, a ranking column, or military, resource.<key>, unit.<key> or
+     * building.<key>; a `best` goal takes only what the rankings sort by (score, networth, land, population, a ranking
+     * column).
+     * @param array<string,mixed> $c
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRoundGoals(mixed $section, array $c, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('round_goals', 'must be a list of key => goal');
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $p = "round_goals.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+            } elseif ($def === false) {
+                if (!in_array($k, RoundGoals::BUILT_IN, true)) {
+                    $this->error($p, 'can be false (hidden) only for a built-in: ' . implode(', ', RoundGoals::BUILT_IN));
+                }
+            } elseif (!is_array($def)) {
+                $this->error($p, 'must be a list of settings, or false to hide a built-in');
+            } else {
+                $this->checkRoundGoal($def, $p, $c, $resKeys, $unitKeys, $buildingKeys);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $def @param array<string,mixed> $c
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRoundGoal(array $def, string $p, array $c, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        foreach (array_diff(array_keys($def), RoundGoals::KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundGoals::KEYS));
+        }
+        foreach (['name' => RoundGoals::NAME_MAX, 'description' => RoundGoals::DESCRIPTION_MAX] as $field => $max) {
+            if (!is_string($def[$field] ?? null) || trim($def[$field]) === '' || mb_strlen($def[$field]) > $max) {
+                $this->error("$p.$field", "must be text of 1 to $max characters");
+            }
+        }
+        $kind = $def['kind'] ?? null;
+        if (!in_array($kind, RoundGoals::KINDS, true)) {
+            $this->error("$p.kind", 'must be one of ' . implode(', ', RoundGoals::KINDS));
+        }
+        $columns = is_array($c['ranking_columns'] ?? null) ? array_map('strval', array_keys($c['ranking_columns'])) : [];
+        $measure = $def['measure'] ?? null;
+        [$prefix, $item] = array_pad(explode('.', is_string($measure) ? $measure : '', 2), 2, null);
+        $ok = is_string($measure) && (in_array($measure, $columns, true) || match ($prefix) {
+            'score', 'land', 'population', 'military' => $item === null,
+            'networth' => $item === null && !empty($c['networth']),
+            'resource' => in_array($item, array_map('strval', $resKeys), true),
+            'unit' => in_array($item, array_map('strval', $unitKeys), true),
+            'building' => in_array($item, array_map('strval', $buildingKeys), true),
+            default => false,
+        });
+        if (!$ok) {
+            $this->error("$p.measure", 'must be score, networth (with a networth section), land, population, a ranking column, '
+                . 'military, resource.<key>, unit.<key> or building.<key>');
+        } elseif ($kind === 'best' && !in_array($measure, RoundGoals::SORTABLE, true) && !in_array($measure, $columns, true)) {
+            $this->error("$p.measure", 'of a best goal must be score, networth, land, population or a ranking column (what the rankings sort by)');
+        }
+        if (array_key_exists('target', $def)) {
+            if ($kind !== 'first_to') {
+                $this->error("$p.target", 'belongs to a first_to goal');
+            } else {
+                $this->int($def, 'target', $p, 1, true, RoundGoals::MAX_TARGET);
+            }
+        }
+    }
+
+    /**
+     * The ruleset's seasons (RoundSeasons): each a `name`, optional `description`, `days` (unless the ruleset has a set
+     * end day), `modifiers` (keys of round modifiers), a `goal` (`key` and `target`) and, for a tournament, `tournament:
+     * true` with `signup_hours`. When the rest of the file is good, each season's modifiers are also tried together.
+     * @param array<string,mixed> $c
+     */
+    private function checkSeasons(mixed $section, array $c): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('seasons', 'must be a list of key => season');
+            return;
+        }
+        $modifiers = RoundModifiers::catalogue($c);
+        $goals = RoundGoals::catalogue($c);
+        $setEnd = isset($c['round']['ends_on_day']);
+        foreach ($section as $k => $def) {
+            $p = "seasons.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+                continue;
+            }
+            if (!is_array($def)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($def), RoundSeasons::KEYS) as $x) {
+                $this->error("$p.$x", 'is not one of ' . implode(', ', RoundSeasons::KEYS));
+            }
+            if (!is_string($def['name'] ?? null) || trim($def['name']) === '' || mb_strlen($def['name']) > RoundGoals::NAME_MAX) {
+                $this->error("$p.name", 'must be text of 1 to ' . RoundGoals::NAME_MAX . ' characters');
+            }
+            if (array_key_exists('description', $def)
+                && (!is_string($def['description']) || trim($def['description']) === '' || mb_strlen($def['description']) > RoundGoals::DESCRIPTION_MAX)) {
+                $this->error("$p.description", 'must be text of 1 to ' . RoundGoals::DESCRIPTION_MAX . ' characters');
+            }
+            $this->int($def, 'days', $p, 1, !$setEnd, 365);
+            if (array_key_exists('modifiers', $def)) {
+                if (!is_array($def['modifiers']) || !array_is_list($def['modifiers'])) {
+                    $this->error("$p.modifiers", 'must be a list of round modifier keys');
+                } else {
+                    foreach ($def['modifiers'] as $m) {
+                        if (!is_string($m) || !isset($modifiers[$m])) {
+                            $this->error("$p.modifiers", "names '" . (is_scalar($m) ? (string)$m : '?') . "', which is not a round modifier of this ruleset");
+                        }
+                    }
+                }
+            }
+            if (array_key_exists('goal', $def)) {
+                $this->checkSeasonGoal($def['goal'], "$p.goal", $goals);
+            }
+            $tournament = $def['tournament'] ?? false;
+            if (!is_bool($tournament)) {
+                $this->error("$p.tournament", 'must be true or false');
+            } elseif ($tournament) {
+                $this->int($def, 'signup_hours', $p, 1, true, RoundSeasons::MAX_SIGNUP_HOURS);
+            } elseif (array_key_exists('signup_hours', $def)) {
+                $this->error("$p.signup_hours", 'belongs to a tournament (tournament: true)');
+            }
+        }
+        if ($this->errors !== []) {
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $keys = array_values(array_filter((array)($def['modifiers'] ?? []), 'is_string'));
+            if ($keys === []) {
+                continue;
+            }
+            try {
+                RoundModifiers::choose($c, $keys);
+            } catch (InvalidRoundModifiers $e) {
+                $this->error("seasons.$k.modifiers", 'do not work together: ' . $e->problems[0]);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,array{name:?string, description:?string, builtin:bool, measure:string, kind:string, target:?int}> $goals
+     */
+    private function checkSeasonGoal(mixed $goal, string $p, array $goals): void
+    {
+        if (!is_array($goal) || array_is_list($goal)) {
+            $this->error($p, 'must give the goal key and, for a first_to goal, its target');
+            return;
+        }
+        foreach (array_diff(array_keys($goal), RoundSeasons::GOAL_KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundSeasons::GOAL_KEYS));
+        }
+        $key = $goal['key'] ?? null;
+        if (!is_string($key) || !isset($goals[$key])) {
+            $this->error("$p.key", 'must be one of the ruleset\'s round goals (round_goals or a built-in)');
+            return;
+        }
+        if ($goals[$key]['kind'] === 'best') {
+            if (array_key_exists('target', $goal)) {
+                $this->error("$p.target", 'is not used by a best goal');
+            }
+        } elseif (array_key_exists('target', $goal)) {
+            $this->int($goal, 'target', $p, 1, true, RoundGoals::MAX_TARGET);
+        } elseif ($goals[$key]['target'] === null) {
+            $this->error("$p.target", 'is missing: a first_to goal needs a target');
         }
     }
 
