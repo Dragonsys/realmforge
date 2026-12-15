@@ -7,6 +7,8 @@ declare(strict_types=1);
  * ('name.<key>'); an item without a name here is shown as its key, capitalised.
  */
 return [
+    // why a realm fell (defeat)
+    'reason.no_land' => 'it lost its last acre',
     // resources
     'name.gold' => 'Silver',
     'pool.temple_fund' => 'Temple fund',

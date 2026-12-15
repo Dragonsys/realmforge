@@ -251,7 +251,7 @@ final class CalendarService
         $length = $this->dayLength();
         $behind = $this->db->fetchAll(
             "SELECT e.empire_id, r.starts_at, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
-             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.world_day IS NOT NULL
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.status = 'active' AND e.world_day IS NOT NULL
                AND r.starts_at + (e.world_day + 2) * :len <= LEAST(:now, r.ends_at)
              ORDER BY e.world_day, e.empire_id LIMIT " . max(1, min(1000, $limit)),
             ['ruleset' => $this->ruleset->key(), 'len' => $length, 'now' => $now]

@@ -32,6 +32,24 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ruleset_actions` already could); the cost paid is shown after the report and is `turns` in the API's `attack`,
   `raid`, `scout`, `cast` and `act` answers. The schema refuses a turn cost above `max_turns`, which nobody could pay.
 - The demo ruleset is version 1.7.0: pilfering takes one turn or two, and it needs engine `^0.4`.
+- Defeat, death and starting over ([#135](https://github.com/Dragonsys/realmforge/issues/135), migration
+  `empire/0021`): a ruleset's `defeat` section says when an empire falls (`when`: land, population, score, a resource,
+  unit or building at or below a number), whether the rankings list the fallen, whether and how often it may start
+  again (`restart`: `max`, `cooldown_hours`, `keeps` and `protection`), whether a player may give it up (`abdicate`)
+  and when an idle empire goes (`idle_days`, `idle_action`). An empire is `active`, `dead` or `out`; an attack, op or
+  action may also bring one down (`defeat` in `battleOutcome()` and `opOutcome()`, `ActionResult::defeat()`), and an
+  action with `on_out` may bring an `out` one back (`ActionResult::restore()`). A fall, in the transaction of the change
+  that caused it, ends the empire's alliance, treaties, listings, deals, plans and queued work, brings its attacks
+  home, tells the round (`empire_fell`) and the empire (`you_fell`: who brought it down, why, whether it may start
+  again and from when), and fires the module hook `empire.defeated`. An empire out of play is skipped by every run,
+  left out of the world's counts, the rankings (the fallen are listed below), target lists and directory choices, and
+  refused as a target (`target_out`) and as an actor (`empire_out`). Start again (`POST /empire/restart`, the API's
+  `restart`), give up (`POST /empire/abdicate`, `abdicate`), `fallen` in the rankings answer and `status` in `me`. New
+  `RulesetInterface` methods `defeat()`, `defeated()` and `restartState()`, all with defaults in `ConfigRuleset`;
+  `RoundHooks::inPlay()`, `FamilyGame::fallen()` and the `Roster` contract with the empire family's `EmpireRoster`,
+  for the parts that follow.
+- The demo ruleset is version 1.8.0: a realm with no acre left falls, a lord may give the realm up, and a fallen
+  realm may start again once, keeping a quarter of its silver.
 - `RulesetInterface::hasAutoplay()`, true when the ruleset has an auto action, beside `autoAction()`.
 
 ### Fixed

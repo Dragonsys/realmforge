@@ -125,7 +125,7 @@ final class DiplomacyService
         $this->empires->changeBoth($proposer, $empireId, function (Empire $a, Empire $b) use ($treatyId): void {
             $this->management?->charge($b, 'treaty', false);
             $this->acceptNow($b->id, $treatyId);
-        });
+        }, ['actor' => $empireId]);
     }
 
     /** accept() without the turns. @throws GameError no_treaty, treaty_limit */
@@ -511,7 +511,7 @@ final class DiplomacyService
     /**
      * Both empires, the first locked, for a proposal or declaration.
      * @return array{Empire, Empire}
-     * @throws GameError self_target, no_target
+     * @throws GameError self_target, no_target, empire_out, target_out
      */
     private function pair(int $empireId, int $targetId): array
     {
@@ -522,6 +522,12 @@ final class DiplomacyService
         $b = $this->store->load($targetId);
         if ($b === null || $b->roundId !== $a->roundId) {
             throw new GameError('no_target');
+        }
+        if (!$a->inPlay()) {
+            throw new GameError('empire_out', ['name' => $a->name]);
+        }
+        if (!$b->inPlay()) {
+            throw new GameError('target_out', ['name' => $b->name]);
         }
         return [$a, $b];
     }

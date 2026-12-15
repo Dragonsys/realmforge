@@ -25,6 +25,12 @@ interface RoundHooks
      */
     public function hallOfFame(Database $db, int $roundId): array;
 
+    /**
+     * How many owners (empires, characters) of the round are still in play: not fallen, not out. A round's rules for
+     * "N or fewer remain" read this.
+     */
+    public function inPlay(Database $db, int $roundId): int;
+
     /** Clear the round's play data once its results are stored. */
     public function roundPurge(Database $db, int $roundId): void;
 }

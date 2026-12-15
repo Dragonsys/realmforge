@@ -17,7 +17,12 @@ final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner'];
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by'];
+
+    /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
+    private const NESTING = 2;
+
+    private int $depth = 0;
 
     /** @var array<string,string> */
     private array $strings = [];
@@ -45,12 +50,17 @@ final class Lang
     /** @param array<string,mixed> $params */
     public function t(string $key, array $params = []): string
     {
-        $text = $this->strings[$key] ?? $key;
+        return $this->fill($this->strings[$key] ?? $key, $params);
+    }
+
+    /** @param array<string,mixed> $params */
+    private function fill(string $text, array $params): string
+    {
         return (string)preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($params): string {
             if (!array_key_exists($m[1], $params)) {
                 return $m[0];
             }
-            return $this->value($m[1], $params[$m[1]]);
+            return $this->value($m[1], $params[$m[1]], $params);
         }, $text);
     }
 
@@ -109,7 +119,8 @@ final class Lang
      * map counts them ("10 Gold, 5 Soldier"), or is lang `word.none` when empty; their items' kind is the parameter's
      * name without a final s.
      */
-    private function value(string $param, mixed $v): string
+    /** @param array<string,mixed> $params all the parameters, for wording that names others */
+    private function value(string $param, mixed $v, array $params = []): string
     {
         if (is_array($v)) {
             if ($v === []) {
@@ -134,6 +145,18 @@ final class Lang
             return $this->number($v);
         }
         $v = (string)$v;
-        return in_array($param, self::LITERAL, true) ? $v : $this->name($v, $param);
+        if (in_array($param, self::LITERAL, true)) {
+            return $v;
+        }
+        $text = $this->name($v, $param);
+        if ($this->depth < self::NESTING && str_contains($text, '{')) {
+            $this->depth++;
+            try {
+                return $this->fill($text, $params);
+            } finally {
+                $this->depth--;
+            }
+        }
+        return $text;
     }
 }

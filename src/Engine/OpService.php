@@ -278,6 +278,9 @@ final class OpService
     {
         $now = $this->clock->now();
         $this->db->execute('DELETE FROM empire_effects WHERE expires_at <= :now', ['now' => $now]);
+        // ops aimed at an empire that has fallen since they were cast come to nothing
+        $this->db->execute("DELETE FROM spy_ops WHERE resolved_at IS NULL AND target_id IN
+            (SELECT empire_id FROM empires WHERE status <> 'active')");
         $due = $this->db->fetchAll(
             'SELECT op_id, caster_id, target_id, op_key FROM spy_ops
              WHERE resolved_at IS NULL AND target_id IS NOT NULL AND due_at <= :now
@@ -297,6 +300,10 @@ final class OpService
                         }
                     });
                 $done++;
+            } catch (GameError $err) {
+                if (!in_array($err->key, ['target_out', 'empire_out'], true)) {
+                    $failed[] = "op {$row['op_id']}: {$err->getMessage()}";
+                } // else an empire fell since the list was read: the next run drops the op
             } catch (\Throwable $ex) {
                 $failed[] = "op {$row['op_id']}: {$ex->getMessage()}";
             }
@@ -368,7 +375,8 @@ final class OpService
     /**
      * May $c use an op on $t? The same check for every op aimed at another empire; with $op, one that may be cast
      * under protection is allowed while $c is protected.
-     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied
+     * @throws GameError self_target, no_target, empire_out, target_out, you_protected, protected_target, treaty_peace,
+     *     allied
      */
     public function checkTarget(Empire $c, Empire $t, ?string $op = null): void
     {
@@ -377,6 +385,12 @@ final class OpService
         }
         if ($c->roundId !== $t->roundId) {
             throw new GameError('no_target');
+        }
+        if (!$c->inPlay()) {
+            throw new GameError('empire_out', ['name' => $c->name]);
+        }
+        if (!$t->inPlay()) {
+            throw new GameError('target_out', ['name' => $t->name]);
         }
         if ($this->protection->shields($c, 'ops') && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
             throw new GameError('you_protected');
@@ -549,7 +563,11 @@ final class OpService
         $c->state = $out['caster'];
         if ($t !== null) {
             $t->state = $out['target'];
+            if ($success) {
+                $t->hitBy = $c->id;
+            }
         }
+        Defeat::mark($out['defeat'] ?? null, ['caster' => $c, 'target' => $target]);
         $now = $this->clock->now();
         foreach ((array)($out['effects'] ?? []) as $fx) {
             $fx = self::loose((array)$fx);

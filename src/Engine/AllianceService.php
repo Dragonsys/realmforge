@@ -73,6 +73,9 @@ final class AllianceService
             if ($target === null || $target->roundId !== $alliance['round_id']) {
                 throw new GameError('no_target');
             }
+            if (!$target->inPlay()) {
+                throw new GameError('target_out', ['name' => $target->name]);
+            }
             $this->notInOne($empireId, 'in_alliance', $target->name);
             $db->execute(
                 'INSERT INTO alliance_invites (alliance_id, empire_id, invited_at) VALUES (:a, :e, :now)
@@ -222,7 +225,7 @@ final class AllianceService
     }
 
     /** Inside a transaction: take the empire out of its alliance, passing on the lead or closing it. */
-    private function drop(int $empireId, string $event): void
+    private function drop(int $empireId, string $event, bool $quiet = false): void
     {
         $alliance = $this->of($empireId) ?? throw new GameError('no_alliance');
         $this->db->fetchOne('SELECT alliance_id FROM alliances WHERE alliance_id = :a FOR UPDATE', ['a' => $alliance['alliance_id']]);
@@ -236,12 +239,23 @@ final class AllianceService
         }
         $e = $this->store->load($empireId);
         if ($e !== null) {
-            $this->news->post($e->roundId, $e->id, $event, ['empire' => $e->name, 'alliance' => $alliance['name']], true, $e->name);
+            if (!$quiet) {
+                $this->news->post($e->roundId, $e->id, $event, ['empire' => $e->name, 'alliance' => $alliance['name']], true, $e->name);
+            }
             foreach ($left as $m) {
                 $this->news->post($e->roundId, $m['empire_id'], 'member_left', ['empire' => $e->name, 'alliance' => $alliance['name']],
                     false, $m['name']);
             }
         }
+    }
+
+    /**
+     * An empire that fell leaves its alliance (Defeat): the lead passes on and the last one closes it, the others are
+     * told. No public news: the fall has its own.
+     */
+    public function dropOut(int $empireId): void
+    {
+        $this->db->transaction(fn() => $this->drop($empireId, 'alliance_left', true));
     }
 
     /**

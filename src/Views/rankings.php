@@ -1,13 +1,32 @@
-<?php /** @var ?array $round @var array $rows @var string $sort @var array $titles @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var ?array $round @var array $rows @var array $fallen the empires out of play, latest first @var string $sort @var array $titles @var \RealmForge\Core\Lang $lang */ ?>
 <h1>Rankings</h1>
 <?php if ($round === null): ?>
     <p class="muted">No round is running.</p>
-<?php elseif ($rows === []): ?>
+<?php elseif ($rows === [] && $fallen === []): ?>
     <p class="muted">No empires yet in <?= e($round['name']) ?>.</p>
 <?php else: ?>
     <section class="card">
         <h2><?= e($round['name']) ?></h2>
         <?php include __DIR__ . '/partials/ranking_table.php'; ?>
     </section>
+    <?php if ($fallen !== []): ?>
+    <section class="card">
+        <h2>Fallen</h2>
+        <table>
+            <thead><tr><th>Empire</th><th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th></tr></thead>
+            <tbody>
+            <?php foreach ($fallen as $f): ?>
+                <tr>
+                    <td><?= e($f['name']) ?></td>
+                    <td><?= e($lang->name((string)$f['status'], 'status')) ?></td>
+                    <td><?= e($f['reason'] === null ? '' : $lang->name((string)$f['reason'], 'reason')) ?></td>
+                    <td><?= $f['at'] === null ? '' : e(gmdate('j M H:i', (int)$f['at'])) ?></td>
+                    <td class="num"><?= e($lang->number((int)$f['score'])) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+    <?php endif; ?>
     <?php include __DIR__ . '/partials/titles.php'; ?>
 <?php endif; ?>

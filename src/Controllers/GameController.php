@@ -44,6 +44,17 @@ class GameController
         }
         $empire = $this->game->store->forPlayer($round['round_id'], $player['user_id']);
         $flash = $this->session->takeFlash();
+        if ($empire !== null && !$empire->inPlay()) {
+            return $this->view->render('empire/out', [
+                'title' => $empire->name,
+                'flash' => $flash,
+                'round' => $round,
+                'empire' => $empire,
+                'restart' => $this->game->defeat->restartInfo($empire),
+                'choices' => $this->game->ruleset->newEmpireChoices(),
+                'now' => $this->game->clock->now(),
+            ] + ($this->pages?->tabs() ?? []));
+        }
         if ($empire === null) {
             return $this->view->render('empire/new', [
                 'title' => 'Found your empire',
@@ -80,6 +91,28 @@ class GameController
             $e = $this->game->empires->create($round['round_id'], $userId, (string)($_POST['name'] ?? ''), $choices);
             $this->session->flash("The realm of {$e->name} is founded. Spend your turns well.");
         }, false);
+    }
+
+    /** An empire that fell starts again as a new one (defeat.restart). */
+    public function restart(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $choices = [];
+            foreach (array_keys($this->game->ruleset->newEmpireChoices()) as $choice) {
+                $choices[$choice] = (string)($_POST[$choice] ?? '');
+            }
+            $this->game->defeat->restart($e->id, $choices);
+            $this->session->flash($this->lang->t('done.restart'));
+        });
+    }
+
+    /** The player gives the empire up (defeat.abdicate); the form has a box to confirm. */
+    public function abdicate(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $this->game->defeat->abdicate($e->id, (string)($_POST['confirm'] ?? '') === '1');
+            $this->session->flash($this->lang->t('done.abdicate'));
+        });
     }
 
     public function turns(): string

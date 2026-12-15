@@ -46,7 +46,7 @@ final class EmpirePurse implements Purse
         return array_map(static fn(array $r): Owner => new Owner(self::KIND, (int)$r['empire_id'], $roundId, (string)$r['name']),
             $this->db->fetchAll(
                 'SELECT e.empire_id, e.name FROM empires e JOIN empire_resources r ON r.empire_id = e.empire_id
-                 WHERE e.round_id = :round AND r.item_key = :k AND r.amount > 0 ORDER BY e.empire_id',
+                 WHERE e.round_id = :round AND e.status = \'active\' AND r.item_key = :k AND r.amount > 0 ORDER BY e.empire_id',
                 ['round' => $roundId, 'k' => $resource]
             ));
     }

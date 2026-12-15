@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.7.0 |
+| Version | 1.8.0 |
 | Family | empire |
 | Engine | RealmForge `^0.4` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
@@ -34,6 +34,9 @@ example to copy.
   rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
   gloom), and elves may learn both; six ops a day in all, scouting aside. A newcomer may give up its protection early.
 - **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, a food and ore market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
+- **Defeat:** a realm with no acre left falls (a march that takes the last of its land, or releasing it all), and a
+  lord may give up the realm from the Empire page. The fallen are listed below the rankings, with the cause. A fallen realm may start
+  again once, as a new one with a fresh start and a quarter of the silver it had, and under protection again.
 - **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
   net worth from everything a realm owns; the rankings also show each realm's muster and gold.
 
@@ -45,7 +48,7 @@ be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
 halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
-RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Its numbers keep a test round short and lively; they are not balanced for a real game.
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Version 1.8.0 needs RealmForge 0.4: a realm with no acre left falls, a lord may give the realm up, and a fallen realm may start again once, keeping a quarter of its silver. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

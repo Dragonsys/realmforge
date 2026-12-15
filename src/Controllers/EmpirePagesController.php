@@ -354,7 +354,7 @@ final class EmpirePagesController
         $round = $this->game->rounds->current();
         $empire = $round === null || !$this->game->rounds->isOpen($round) ? null
             : $this->game->store->forPlayer($round['round_id'], $player['user_id']);
-        if ($empire === null) {
+        if ($empire === null || !$empire->inPlay()) {
             return $this->redirect('/empire');
         }
         $outcome = $this->session->get('_outcome');
@@ -379,6 +379,14 @@ final class EmpirePagesController
     public function tabs(): array
     {
         $g = $this->game;
+        $id = $this->auth->id();
+        $round = $id === null ? null : $g->rounds->current();
+        $e = $round === null ? null : $g->store->forPlayer($round['round_id'], (int)$id);
+        if ($e !== null && !$e->inPlay()) {
+            // an empire out of play has its page and its messages
+            return ['tabs' => ['/empire' => 'Empire', '/messages' => 'Messages'],
+                'counts' => ['/messages' => $g->messages->unread((int)$id)]];
+        }
         $tabs = ['/empire' => 'Empire'];
         if ($g->combat->enabled() || $g->ops->enabled() || $g->orders->enabled()) {
             $tabs['/empire/war'] = 'War';
@@ -397,10 +405,7 @@ final class EmpirePagesController
             $tabs['/empire/actions'] = 'Actions';
         }
         $tabs['/messages'] = 'Messages';
-        $id = $this->auth->id();
         $counts = ['/messages' => $id === null ? 0 : $g->messages->unread($id)];
-        $round = $id === null ? null : $g->rounds->current();
-        $e = $round === null ? null : $g->store->forPlayer($round['round_id'], (int)$id);
         if ($e !== null) {
             $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(
                 $g->diplomacy->treaties($e->id), static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']));
@@ -484,7 +489,8 @@ final class EmpirePagesController
     /** @return array<int,string> user id => the name of their empire in the current round */
     private function names(): array
     {
-        return array_column($this->directory(), 'name', 'user_id');
+        $round = $this->game->rounds->current();
+        return array_column($round === null ? [] : $this->game->store->directory($round['round_id'], false), 'name', 'user_id');
     }
 
     /**

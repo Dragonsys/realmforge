@@ -15,6 +15,11 @@ namespace RealmForge\Engine;
  * - effects: timed effects for either side, stored like an op's: modifier (or `+` bonus), value and minutes.
  * - result: numbers to show the player and to answer the API with.
  * - pools: round pool => amount paid in by the acting empire (above 0) or paid out to it (below 0), as TickReport::pool().
+ * - defeats: empires the action brings down (`self` or `target`), each with the state it falls to (`dead` or `out`) and
+ *   a reason key worded in the ruleset's lang file as `reason.<key>`: a fall the numbers do not show. The engine takes
+ *   them out of play when the action's change ends (Defeat).
+ * - restore: the action brings its target back into play, which must be an empire that is `out` (an action with
+ *   `on_out: true` in ruleset_actions aims at those); a dead empire cannot be brought back, only start again.
  */
 final class ActionResult
 {
@@ -32,6 +37,11 @@ final class ActionResult
 
     /** @var array<string,int> */
     public array $pools = [];
+
+    /** @var list<array{side:string, state:string, reason:string}> */
+    public array $defeats = [];
+
+    public bool $restore = false;
 
     public function __construct(public EmpireState $self, public ?EmpireState $target = null) {}
 
@@ -56,6 +66,24 @@ final class ActionResult
     public function pool(string $pool, int $amount): self
     {
         $this->pools[$pool] = ($this->pools[$pool] ?? 0) + $amount;
+        return $this;
+    }
+
+    /** The empire on $side (`self` or `target`) falls to $state (`dead` or `out`) for $reason, a key such as `exiled`. */
+    public function defeat(string $side, string $state, string $reason): self
+    {
+        if (!in_array($side, ['self', 'target'], true) || !in_array($state, [Empire::DEAD, Empire::OUT], true)
+            || preg_match('/^[a-z][a-z0-9_]{0,31}$/', $reason) !== 1) {
+            throw new \InvalidArgumentException('A defeat needs a side (self or target), a state (dead or out) and a reason key');
+        }
+        $this->defeats[] = ['side' => $side, 'state' => $state, 'reason' => $reason];
+        return $this;
+    }
+
+    /** Bring the target, an empire that is out of play, back (see the class notes). */
+    public function restore(): self
+    {
+        $this->restore = true;
         return $this;
     }
 

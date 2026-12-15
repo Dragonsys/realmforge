@@ -292,6 +292,14 @@ return [
     // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
     'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 
+    // a realm with no acre left falls; it may give itself up, and a fallen one may start again once, keeping a quarter
+    // of the silver it had (and its protection comes back)
+    'defeat' => [
+        'when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'dead', 'reason' => 'no_land']],
+        'abdicate' => 'dead',
+        'restart' => ['allowed' => true, 'max' => 1, 'cooldown_hours' => 0, 'keeps' => ['gold' => 0.25], 'protection' => true],
+    ],
+
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires

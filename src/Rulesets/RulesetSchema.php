@@ -388,6 +388,7 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
+        $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         foreach (['actions', 'attack_types', 'ops'] as $section) {
             foreach (is_array($c[$section] ?? null) ? $c[$section] : [] as $k => $def) {
                 if (is_array($def) && array_key_exists('days', $def)) {
@@ -849,6 +850,102 @@ final class RulesetSchema
         }
     }
 
+    /**
+     * `defeat` (optional, docs/RULESETS.md#defeat-and-starting-over): `when` (a list of conditions: measure, at_most,
+     * state dead or out, reason), `rankings`, `restart` (allowed, max, cooldown_hours, keeps, protection), `abdicate`
+     * (false, dead or out), and `idle_days` with `idle_action` (dead or delete).
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkDefeat(mixed $d, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($d === null) {
+            return;
+        }
+        if (!is_array($d)) {
+            $this->error('defeat', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($d) as $k) {
+            if (!in_array($k, ['when', 'rankings', 'restart', 'abdicate', 'idle_days', 'idle_action'], true)) {
+                $this->error("defeat.$k", 'is not a known setting');
+            }
+        }
+        $when = $d['when'] ?? [];
+        if (!is_array($when) || !array_is_list($when)) {
+            $this->error('defeat.when', 'must be a list of conditions');
+            $when = [];
+        }
+        foreach ($when as $i => $c) {
+            $p = "defeat.when.$i";
+            if (!is_array($c)) {
+                $this->error($p, 'must be a list of settings: measure, at_most, state and reason');
+                continue;
+            }
+            foreach (array_keys($c) as $k) {
+                if (!in_array($k, ['measure', 'at_most', 'state', 'reason'], true)) {
+                    $this->error("$p.$k", 'is not a known setting');
+                }
+            }
+            [$kind, $item] = array_pad(explode('.', is_string($c['measure'] ?? null) ? $c['measure'] : '', 2), 2, null);
+            $ok = match ($kind) {
+                'land', 'population', 'score' => $item === null,
+                'resource' => in_array($item, $resKeys, true),
+                'unit' => in_array($item, $unitKeys, true),
+                'building' => in_array($item, $buildingKeys, true),
+                default => false,
+            };
+            if (!$ok) {
+                $this->error("$p.measure", 'must be land, population, score, resource.<key>, unit.<key> or building.<key>');
+            }
+            $this->number($c, 'at_most', $p, -1000000000000, null, true);
+            if (array_key_exists('state', $c) && !in_array($c['state'], ['dead', 'out'], true)) {
+                $this->error("$p.state", 'must be dead or out');
+            }
+            if (array_key_exists('reason', $c) && (!is_string($c['reason']) || preg_match(self::ITEM_KEY, $c['reason']) !== 1)) {
+                $this->error("$p.reason", 'must be a short lowercase key, worded in the language file as reason.<key>');
+            }
+        }
+        $this->bool($d, 'rankings', 'defeat');
+        $r = $d['restart'] ?? [];
+        if (!is_array($r)) {
+            $this->error('defeat.restart', 'must be a list of settings');
+            $r = [];
+        }
+        foreach (array_keys($r) as $k) {
+            if (!in_array($k, ['allowed', 'max', 'cooldown_hours', 'keeps', 'protection'], true)) {
+                $this->error("defeat.restart.$k", 'is not a known setting');
+            }
+        }
+        $this->bool($r, 'allowed', 'defeat.restart');
+        $this->bool($r, 'protection', 'defeat.restart');
+        $this->int($r, 'max', 'defeat.restart', 1, false, 1000);
+        $this->int($r, 'cooldown_hours', 'defeat.restart', 0, false, 720);
+        $keeps = $r['keeps'] ?? [];
+        if (!is_array($keeps)) {
+            $this->error('defeat.restart.keeps', 'must be a list of resource => share');
+            $keeps = [];
+        }
+        foreach ($keeps as $k => $share) {
+            if (!in_array($k, $resKeys, true)) {
+                $this->error("defeat.restart.keeps.$k", 'is not a resource');
+            } elseif ((!is_int($share) && !is_float($share)) || $share < 0 || $share > 1) {
+                $this->error("defeat.restart.keeps.$k", 'must be a share from 0 to 1');
+            }
+        }
+        if (array_key_exists('abdicate', $d) && !in_array($d['abdicate'], [false, 'dead', 'out'], true)) {
+            $this->error('defeat.abdicate', 'must be false, dead or out');
+        }
+        $this->int($d, 'idle_days', 'defeat', 1, false, 365);
+        if (array_key_exists('idle_action', $d)) {
+            if (!in_array($d['idle_action'], ['dead', 'delete'], true)) {
+                $this->error('defeat.idle_action', 'must be dead or delete');
+            }
+            if (!isset($d['idle_days'])) {
+                $this->error('defeat.idle_action', 'needs defeat.idle_days');
+            }
+        }
+    }
+
     /** `protection`: `blocks`, a list of attack, ops, trade, aid and market (default attack and ops). */
     private function checkProtection(mixed $p): void
     {
@@ -1043,7 +1140,7 @@ final class RulesetSchema
 
     /**
      * One ruleset action (optional section ruleset_actions): params (target, item, amount), items (when it takes an
-     * item), max_amount, turns (a number, or [lowest, highest]), cost, in_protection, queue ('nightly', which needs
+     * item), max_amount, turns (a number, or [lowest, highest]), cost, in_protection, on_out, queue ('nightly', which needs
      * nightly.hour, or minutes), page, and for ConfigRuleset::perform(): gives, meters, effects, news.
      */
     private function checkRulesetAction(array $a, string $p, array $resKeys, array $meterKeys, array $producible, bool $nightly): void
@@ -1083,6 +1180,10 @@ final class RulesetSchema
         $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);
         $this->timedEffects($a['effects'] ?? [], "$p.effects", $producible, $resKeys);
         $this->bool($a, 'in_protection', $p);
+        $this->bool($a, 'on_out', $p);
+        if (($a['on_out'] ?? false) === true && !in_array('target', $params, true)) {
+            $this->error("$p.on_out", 'needs target among the params');
+        }
         $this->bool($a, 'news', $p);
         if (array_key_exists('page', $a) && (!is_string($a['page']) || preg_match(self::ITEM_KEY, $a['page']) !== 1)) {
             $this->error("$p.page", 'must be a short lowercase word');

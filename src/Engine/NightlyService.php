@@ -58,7 +58,7 @@ final class NightlyService
         $rows = $this->db->fetchAll(
             "SELECT e.empire_id FROM empires e JOIN rounds r ON r.round_id = e.round_id
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND (e.nightly_at IS NULL OR e.nightly_at < :since)
+               AND e.status = 'active' AND (e.nightly_at IS NULL OR e.nightly_at < :since)
              ORDER BY e.empire_id LIMIT " . max(1, $limit),
             ['ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now, 'since' => $since]
         );

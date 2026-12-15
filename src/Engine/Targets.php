@@ -63,7 +63,7 @@ final class Targets
             $friends[$m['empire_id']] = true;
         }
         $active = array_column($g->db->fetchAll(
-            'SELECT empire_id, COALESCE(last_turn_at, created_at) AS active FROM empires WHERE round_id = :r',
+            'SELECT empire_id, COALESCE(last_turn_at, created_at) AS active FROM empires WHERE round_id = :r AND status = \'active\'',
             ['r' => $e->roundId]), 'active', 'empire_id');
         $combat = $g->combat->enabled();
         $min = $combat ? (int)ceil($e->score * (float)$g->ruleset->combat()['min_score_ratio']) : 0;

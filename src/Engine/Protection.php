@@ -39,11 +39,17 @@ final class Protection
 
     /**
      * Refuse when protection keeps either side out of a trade deal, aid or the market.
-     * @throws GameError protected_trade, protected_aid, protected_market (the actor), partner_protected_trade,
-     *     partner_protected_aid (the other side)
+     * @throws GameError empire_out (the actor), target_out (the other side), protected_trade, protected_aid,
+     *     protected_market (the actor), partner_protected_trade, partner_protected_aid (the other side)
      */
     public function check(string $what, Empire $actor, ?Empire $other = null): void
     {
+        if (!$actor->inPlay()) {
+            throw new GameError('empire_out', ['name' => $actor->name]);
+        }
+        if ($other !== null && !$other->inPlay()) {
+            throw new GameError('target_out', ['name' => $other->name]);
+        }
         if ($this->shields($actor, $what)) {
             throw match ($what) {
                 'trade' => new GameError('protected_trade'),

@@ -100,7 +100,7 @@ final class TurnsWarning
         $due = $this->db->fetchAll(
             "SELECT e.empire_id, e.user_id, e.turns FROM empires e $round
              JOIN player_settings p ON p.user_id = e.user_id AND p.name = :setting AND p.value = 'true'
-             WHERE e.turns_warned = 0 AND e.turns >= :mark",
+             WHERE e.status = 'active' AND e.turns_warned = 0 AND e.turns >= :mark",
             ['ruleset' => $this->ruleset, 'setting' => self::REMINDER, 'mark' => $mark]
         );
         foreach ($due as $row) {
