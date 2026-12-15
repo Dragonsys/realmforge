@@ -124,7 +124,7 @@ final class Chronicle extends Module
 
 - `name` and `manifest`;
 - `db` (the database) and `clock`;
-- `game`, the running game (`FamilyGame`);
+- `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
 - `table('battles')`, which gives `mod_chronicle_battles`;
 - `path('x')`, which gives `/m/chronicle/x`.

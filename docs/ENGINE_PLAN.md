@@ -589,6 +589,14 @@ modifiers; goals, seasons and tournaments.
   `Engine\RoundInfo`, one section per feature with a test of whether the ruleset uses it. A round's own choices live in
   `rounds.settings` (JSON; the column has existed since the core migration and is empty today): `modifiers`, `goal`,
   `season`.
+  Built in batch 2 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): sections `round`, `pace`, `limits`,
+  `features` (each part of the game as on or off, so a modifier that switches one off shows), `join`, `end` (a set end
+  day and "N or fewer remain") and `defeat`; `round`, `pace` and `features` always show, the others only when the
+  ruleset has a rule for them. Rows carry a `key`, `label`, `value` (text) and `data` (the raw value), so the API
+  gives what the page shows. `RoundService::settings()` reads `rounds.settings` safely (an empty or broken column is
+  an empty list), and `RoundInfo` builds its sections from a list, so batch 3's `modifiers` (after `pace`) and
+  batch 4's `season` (first) and `goal` (with `end`) are one method and one list entry each. With no round running the
+  page says so and shows no settings. A ruleset words any line through `round.*` keys in its lang file.
 - **Round modifiers** ([#84](https://github.com/Dragonsys/realmforge/issues/84)). A `round_modifiers` section: key =>
   `name`, `description`, and any of `set` (config path => value, for a value that exists), `scale` (path => factor, for
   a number), `off` (optional sections or keys to remove, such as `bank.interest`) and `modifiers` (round-wide

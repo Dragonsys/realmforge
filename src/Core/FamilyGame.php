@@ -41,6 +41,16 @@ interface FamilyGame
     public function titles(int $roundId): array;
 
     /**
+     * The round's settings for the public Round page and GET /api/v1/round, as sections the family words itself (it
+     * knows its ruleset's language): each section has a `key`, a `title`, an optional `note` and its `rows`, each with a
+     * `key`, a `label`, the `value` as text and the raw `data` behind it (null, a number, a boolean, a list or a map).
+     * A family shows only the sections its ruleset uses; one with nothing to show returns an empty list, and so does a
+     * round that does not exist.
+     * @return list<array{key:string, title:string, note:?string, rows:list<array{key:string, label:string, value:string, data:mixed}>}>
+     */
+    public function roundInfo(int $roundId): array;
+
+    /**
      * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
      * are none.
      * @return list<string>

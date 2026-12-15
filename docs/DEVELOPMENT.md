@@ -54,9 +54,9 @@ realmforge/
 │   │                      #   Settings, RulesetSwitch, Announcements, BackupService, ApiTokens, ApiIdempotency,
 │   │                      #   OnceForms, PlayerSettings, Field (typed form values), LocalConfig (config/local.php),
 │   │                      #   RoundHooks, Web (what a family's pages get), ModuleError
-│   ├── Controllers/       # web pages: Home (front page, rankings, news), Player (accounts), Game (the empire),
-│   │                      #   EmpirePages (war, day plans, diplomacy, market, messages, actions), Admin and
-│   │                      #   AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token; AdminPage (the admin pages' base)
+│   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
+│   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages, actions),
+│   │                      #   Admin and AdminTools, Api, Cron, Modules, Preferences, Ruleset, Setup, Token; AdminPage (the admin pages' base)
 │   │                      #   and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
@@ -96,8 +96,9 @@ which:
 
 The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the default). `config/families.php`
 maps each family to a `Core\GameFamily` class. The family builds the running game (`Core\FamilyGame`), which adds its
-own timed tasks and pages; the core pages (front page, rankings, news, accounts, admin) reach the game only through
-that interface. `src/Core` never names a family's code, and `tests/php/CoreSeparationTest.php` fails if it does.
+own timed tasks and pages; the core pages (front page, rankings, news, round settings, accounts, admin) reach the
+game only through that interface. `src/Core` never names a family's code, and `tests/php/CoreSeparationTest.php` fails
+if it does.
 
 Controllers check input, call a service and render a view. Game rules live in services, so the web pages, the
 JSON API and the scheduler share them. The empire page's turns, build, train, release, land and tax forms have their
@@ -205,6 +206,7 @@ every family shares:
 | `RoundEnd` | What ends a round from inside the game and who may still join (the ruleset's `round` section): an end an action, a battle or op outcome or a daily item asks for, "N or fewer remain" after a fall and in the daily run, ending the round after the commit, `joinClosed()` and the set end day's date |
 | `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
+| `RoundInfo` | The rows of the Round settings page and `GET /api/v1/round` (`FamilyGame::roundInfo()`): one method per section (round, pace, limits, features, join, end, defeat), each returning no rows when the ruleset does not use the feature |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
 | `Treaties` | Reading a treaty type's terms for one side (proposer or acceptor) |
 | `Costs` | Prices: a cost map times a count and a modifier, paying it, and goods moving between empires |

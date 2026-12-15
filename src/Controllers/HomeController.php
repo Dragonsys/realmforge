@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Lang;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\View;
 
-/** The public pages: the front page, the rankings, the news feed, and the Hall of Fame of past rounds. */
+/** The public pages: the front page, the rankings, the news feed, the round's settings, and the Hall of Fame of past rounds. */
 class HomeController
 {
     /** @param ?FamilyGame $game null while the server's ruleset is not a whole game yet */
-    public function __construct(private View $view, private ?FamilyGame $game = null) {}
+    public function __construct(private View $view, private ?FamilyGame $game = null, private ?Lang $lang = null) {}
 
     public function index(): string
     {
@@ -72,6 +73,17 @@ class HomeController
             'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
             'fame' => $game->rounds()->hallOfFame($round['round_id']),
             'results' => $game->rounds()->results($round['round_id'], 500),
+        ]);
+    }
+
+    /** The running round's settings, in the sections its family gives (FamilyGame::roundInfo()); a note when none runs. */
+    public function round(): string
+    {
+        $round = $this->game?->rounds()->current();
+        return $this->view->render('round', [
+            'title' => $this->lang?->t('round.page_title') ?? 'Round settings',
+            'round' => $round,
+            'sections' => $round === null ? [] : $this->game->roundInfo($round['round_id']),
         ]);
     }
 
