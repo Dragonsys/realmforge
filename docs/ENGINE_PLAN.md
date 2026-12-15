@@ -474,6 +474,11 @@ already reads DailyTurns.
   when `shows_from` is set. The API's `me` gains `clock` (`unit`, `left`, `per_day`, `resets_at`, `shows_at`). The
   stored-turns warning and inbox reminder (`turns.warn_percent`, 0.3.0) apply only when `bank` is true: with nothing
   banked there is nothing to overflow.
+- **Unused turns** ([#141](https://github.com/Dragonsys/realmforge/issues/141)). Today a ruleset's `autoAction()` runs
+  only under WorldCalendar, so DailyTurns never plays an empire's unused turns. Under DailyTurns, the turns an empire
+  would lose (at the clock's refill with `bank: false`, or over `max_turns` when turns accrue) are first played for it
+  with the action `autoAction()` names, one tick each, as the calendar does with an unplanned slot. A ruleset with no
+  automatic action loses them as before.
 - **Protection** stays `protection_turns`, counted in the clock's unit (a 540-minute day with `protection_turns: 540` is
   one day).
 - **Migration** `empire/0020_daily_clock.sql`: `empires.clock_day`.
@@ -483,7 +488,8 @@ already reads DailyTurns.
   `bank`; a new empire gets no second refill; with `tick: false` spending refuses and `pay()` runs no tick; a range cost
   rolled with a fixed `Random` stays inside its range and is reported; the display's arithmetic; the schema's refusals.
   The demo keeps its banked pace, since a clock is a different pace, so its use is a `[1, 2]`-turn range on one op, and
-  a made-up clock ruleset in `tests/rulesets` covers the rest.
+  a made-up clock ruleset in `tests/rulesets` covers the rest. Turns that would be lost are played by `autoAction()`
+  and nothing else is.
 
 ### Part 2: defeat, death and starting over (item 26)
 
@@ -503,10 +509,12 @@ Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135).
   for a fall the numbers do not show (a kill). The engine refuses to change an empire that is out (`empire_out`), except
   through the calls below.
 - **What a fall does** (one place, `Engine\Defeat`, in the same transaction): sets the status and reason, posts public
-  news (`empire_fell`), takes the empire out of its alliance, ends its treaties, withdraws its market listings and trade
-  deals, drops its planned and queued actions and orders, and closes its offers (part 4). Attacks already on their way
-  to it come home, and an attack aimed at it is refused with `target_out`. The row and its final state stay, for the
-  standings. A module hook `empire.defeated` (`empire_id`, `state`, `reason`) fires inside the transaction.
+  news (`empire_fell`), sends the fallen empire a private notice (`you_fell`: the empire that brought it down, if one
+  did, the reason, and whether and from when it may start again), takes the empire out of its alliance, ends its
+  treaties, withdraws its market listings and trade deals, drops its planned and queued actions and orders, and closes
+  its offers (part 4). Attacks already on their way to it come home, and an attack aimed at it is refused with
+  `target_out`. The row and its final state stay, for the standings. A module hook `empire.defeated` (`empire_id`,
+  `state`, `reason`) fires inside the transaction.
 - **Out of play** means skipped by every run (accrual, economy, nightly, daily, calendar, raiders striking), left out of
   `World`'s counts and totals, hidden from target lists and the directory's choices, and refused as a target by attacks,
   ops, aid, trade and the market (one check in `Protection::check()` and the target checks of the attack, op and action
@@ -531,9 +539,9 @@ Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135).
   `shires`: the same, and idle counties removed. `seventh`: `out` is the banished god, which a ruleset action may bring
   back, and `dead` is the killed one. `cornerkings`: bankrupt vendors start again once; idle ones are deleted. The demo
   falls at no acres and may start again once, keeping a quarter of its gold.
-- **Tests.** Each condition; the same-transaction fall after an attack; what a fall clears; refusals against an out
-  empire; every run skipping it; `World` counting live empires only; restart limits, cooldown and `keeps`; abdication;
-  idle removal; the ranking and final-standings order.
+- **Tests.** Each condition; the same-transaction fall after an attack; what a fall clears; the private notice; refusals
+  against an out empire; every run skipping it; `World` counting live empires only; restart limits, cooldown and
+  `keeps`; abdication; idle removal; the ranking and final-standings order.
 
 ### Part 3: rounds that players end, the Round settings page, round modifiers and seasons (items 25; #60, #84, #85)
 
@@ -547,8 +555,9 @@ modifiers; goals, seasons and tournaments.
   transaction. The engine instead sets `rounds.ends_at` to now, with `end_reason` and `winner_id`, inside the action's
   transaction (the round is closed at once, since `isOpen()` turns false), and calls `RoundService::endDue()` after the
   commit. The scheduler's `rounds` task is the backstop, and the first end wins. `end()` puts a declared winner first in
-  the standings, records the reason, and adds a Hall of Fame entry in the category `winner`. Migration
-  `core/0010_round_end_reason.sql`: `rounds.end_reason`, `rounds.winner_id`.
+  the standings, records the reason, and adds a Hall of Fame entry in the category `winner`. However a round ends (its
+  date, a player's action, a goal, too few left), every player gets a notice and the news says so (`round_ended`), with
+  the winner and the reason. Migration `core/0010_round_end_reason.sql`: `rounds.end_reason`, `rounds.winner_id`.
 - **N or fewer remain.** `round.end.remaining` (a number) and `round.end.min_started` (default 2: a round that began
   with one empire does not end at once). After a fall and in the daily run, the engine counts live empires through
   `RoundHooks::inPlay()`. At or below the number it calls a hook `fewRemain(array $live, World $world, Random $random):
@@ -558,6 +567,11 @@ modifiers; goals, seasons and tournaments.
 - **Closing joining.** `round.join.close_below` (no new empire once fewer than that many are in play) and
   `round.join.close_days_left` (none in the last days). `EmpireService::create()` refuses with `join_closed`; the new
   empire page and the Round page say why.
+- **Late joiners.** `round.join.late`: `after_day` (default 0: off) and `scale` (resource, unit or building => the share
+  of the start amount an empire founded on day d gets, as a factor per day after `after_day`, with a `floor`). A hook
+  `lateStart(EmpireState $s, int $day): EmpireState` (default: apply `round.join.late`) runs after `newEmpire()`, so the
+  ruleset sees the round's day (from `Roster`) without `newEmpire()` changing its signature. A restart (part 2) is not a
+  late join.
 - **Ending on a set day.** `round.ends_on_day` (1-28, UTC, at the end of that day) with `round.min_days` (default 14): a
   round starting at time T ends on the first such day at least `min_days` later. `RoundService::start()` takes the
   length from it, the admin's start form shows the date instead of a number of days, and auto-started rounds use it too.
@@ -596,14 +610,18 @@ modifiers; goals, seasons and tournaments.
   but nothing ticks and no clock or protection starts before `starts_at` (every scheduled query already requires
   `starts_at <= now`; founding uses `max(now, starts_at)` for clocks). Nobody joins after the start, nobody starts
   again, and everyone starts equal. A declared winner closes it. Brackets and leagues wait.
+- **News fixes**, since this part touches the round's news: the taxes entry names the resource it is paid in
+  ([#140](https://github.com/Dragonsys/realmforge/issues/140)), and the daily prize news names the empire as well as the
+  rank ([#143](https://github.com/Dragonsys/realmforge/issues/143)).
 - **Rulesets.** `cornerkings`: the player who buys the diner ends the round (`endRound`), and the round ends on a set
-  day each month. `seventh`: `remaining: 2` hands over to its final battle, joining closes below five gods, and its
-  final battle ends the round from `daily()`. `shires`: a season of twelve months is a season with a goal of best at the
-  deadline. The others use time-limited rounds and modifiers.
-- **Tests.** An action's end closes the round at once, and a second end is ignored; the declared winner comes first; the
-  remaining count and the default winner; the join refusals; the set-day maths across month ends; the page shows only
-  what a ruleset uses, and the same numbers in the API; a modifier applies, a broken one is refused, a key-changing one
-  is refused; a first-to goal ends the round on the saving call; a tournament does not tick before its start.
+  day each month. `seventh`: `remaining: 2` hands over to its final battle, joining closes below five gods, a god
+  founded late starts smaller, and its final battle ends the round from `daily()`. `shires`: a season of twelve months
+  is a season with a goal of best at the deadline. The others use time-limited rounds and modifiers.
+- **Tests.** An action's end closes the round at once, and a second end is ignored; every player is told; the declared
+  winner comes first; the remaining count and the default winner; the join refusals; late-join scaling and its floor;
+  the taxes and daily prize news; the set-day maths across month ends; the page shows only what a ruleset uses, and the
+  same numbers in the API; a modifier applies, a broken one is refused, a key-changing one is refused; a first-to goal
+  ends the round on the saving call; a tournament does not tick before its start.
 
 ### Part 4: offers and random events (item 27)
 
@@ -636,6 +654,9 @@ Tracked in [#137](https://github.com/Dragonsys/realmforge/issues/137). Two share
   $world, array $empires, Random $random): array`, which returns items in `daily()`'s shape and is applied with the same
   code, one empire per transaction. The shared feature only sees a small `Strike` contract; the empire adapter supplies
   it.
+- **Resources off the market** ([#142](https://github.com/Dragonsys/realmforge/issues/142)), since this part touches
+  buying and selling: a resource may say `trade: false`, as a unit can today, and the market refuses it with
+  `not_tradable`. Offers and events may still give or take it.
 - **Cleanup.** Both features' rows go with their round (`roundPurge`) and with a fallen empire's offers (part 2).
 - **Rulesets.** The demo: a travelling merchant's offer (food for gold) and a harvest festival each game year.
   `cornerkings`: supplier offers, and city events such as a street fair (a boon) or an inspection week (a modifier).
@@ -643,8 +664,8 @@ Tracked in [#137](https://github.com/Dragonsys/realmforge/issues/137). Two share
   passing freighters.
 - **Tests.** The chance roll with a fixed `Random`; the one-open rule; accepting twice, after expiry, and without the
   price; the price and grants in one transaction; an offer closed when its owner falls; the year's draw happens once and
-  the strike is idempotent across reruns; scopes; a `worldEvent` hook; both features also run against the small test
-  family with its own adapters.
+  the strike is idempotent across reruns; scopes; a resource with `trade: false` refused by the market; a `worldEvent`
+  hook; both features also run against the small test family with its own adapters.
 
 ### Part 5: modules that change an empire: module API 2 (item 29)
 
@@ -664,13 +685,15 @@ came in).
   `balance()` (read only), `random()` (the engine's `Random`, so tests pass a fixed one), `state()` and `keep(array)`
   (state between moves, below), and `settle(int $net, array $notice = [])`, the one way to pay or take: the net change
   of the stake's resource, refused if it would take the empire below nothing, saved in the same transaction as the turn
-  cost and the state, and posted as news if the notice says so. `settle()` inside the empire's transaction is why a
-  casino bet cannot be half-applied.
+  cost and the state, and posted as news if the notice says so. `pool(string $key, int $amount)` pays into a round pool
+  (a positive amount) or out of it to the player (a negative one), in the same transaction, never below empty, for a
+  pool the ruleset's `allow` names: a lottery that pays part of a prize from the overseer's pool. `settle()` inside the
+  empire's transaction is why a casino bet cannot be half-applied.
 - **Limits belong to the ruleset.** A ruleset `modules` section: module name => `resource`, `max_stake` and
   `max_stake_share` (the cap is the lower of the two: "no more than a fortieth of your cash"), `daily` (moves a day),
-  `turns` (a default cost) and `allow` (resources and meters a module may change through the hooks below). A module with
-  no entry gets no host rights, so existing rulesets and modules are unchanged. Refusals: `module_off`,
-  `stake_too_high`, `daily_limit`. The schema checks the section.
+  `turns` (a default cost) and `allow` (resources and meters a module may change through the hooks below, and round
+  pools as `pool.<key>`). A module with no entry gets no host rights, so existing rulesets and modules are unchanged.
+  Refusals: `module_off`, `stake_too_high`, `daily_limit`. The schema checks the section.
 - **State between moves.** A core table `module_state` (module, owner key, round, name, JSON value, updated time;
   migration `core/0011_module_state.sql`), read and written only through `Play`. It goes with the round's purge and with
   the module's removal (dropped or kept as the admin chooses, like its tables).
@@ -691,8 +714,8 @@ came in).
 - **Tests.** A bet inside its cap settles and a bet over it is refused; a failed move rolls back the stake, the turn
   cost and the state together; state survives between moves and goes with the round; the daily limit;
   `empire.turn_ended` fires for every tick kind and its change respects `allow`; `round.daily` changes empires one by
-  one; an API 1 module is refused the host and the new points; a module on a ruleset with no `modules` entry gets
-  nothing.
+  one; a pool payment inside `allow`, refused outside it and below empty; an API 1 module is refused the host and the
+  new points; a module on a ruleset with no `modules` entry gets nothing.
 - **What it opens.** The casino and lottery modules in rf-modules: stakes and caps for the games, a draw on
   `round.daily` for the lottery. The engine plan says no more about them.
 

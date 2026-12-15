@@ -13,6 +13,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   so modules can change an empire (version 1 modules keep working); switching off alliances, aid and messages; and
   look and navigation (colours, themes, names for things, top navigation, a full-width layout with columns, a shorter
   footer and a Privacy Policy page). It also names which parts are shared features and which are core or empire work.
+- The 0.4.0 plan also covers late joiners, a notice to every player when a round ends and to an empire that falls,
+  and modules paying from a round pool ([#144](https://github.com/Dragonsys/realmforge/issues/144)). It places four bug
+  fixes in the parts that touch their code: unused daily turns
+  ([#141](https://github.com/Dragonsys/realmforge/issues/141)),
+  the taxes and daily prize news ([#140](https://github.com/Dragonsys/realmforge/issues/140),
+  [#143](https://github.com/Dragonsys/realmforge/issues/143)) and resources kept off the market
+  ([#142](https://github.com/Dragonsys/realmforge/issues/142)).
 
 ## [0.3.1] - 2026-12-14
 
