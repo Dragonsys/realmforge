@@ -128,6 +128,25 @@ final class GamePagesModelsTest extends DbTestCase
         $this->assertSame('', $this->pages()->plans(), 'no day plans page: it sends the player back');
     }
 
+    public function testAClockGameShowsItsClockAndSpendsNothingOnItsOwn(): void
+    {
+        $this->play(['actions' => [], 'autoplay' => []] + require __DIR__ . '/../rulesets/clock.php');
+        $empire = $this->empirePage();
+        $this->assertContains('9 h left today of 9 h', $empire, '540 minutes, shown as hours');
+        $this->assertContains('A new day in', $empire);
+        $this->assertContains('(05:00 UTC)', $empire);
+        $this->assertContains('In the story it is 5:00 PM.', $empire);
+        $this->assertNotContains('Spend turns', $empire);
+        $this->assertNotContains('action="/empire/turns"', $empire, 'no tick, no form');
+        $this->assertContains('runs at the nightly run (05:00', $empire);
+        $this->assertNotContains('Remind me in my inbox', $empire, 'nothing is stored');
+
+        $war = $this->pages()->war();
+        $this->assertContains('costs 1 h - 2 h', $war, 'a raid costs 60 to 120 minutes');
+        $this->assertContains('An attack costs 1 h 30 min unless its type says otherwise', $war);
+    }
+
+
     public function testTheBankHasItsOwnPage(): void
     {
         $this->play([]);

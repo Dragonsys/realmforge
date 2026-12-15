@@ -463,13 +463,15 @@ already reads DailyTurns.
 - **Refill.** With `pace.clock`, the `turns` task is replaced by a timed task `clock` that checks every minute. It is
   one set-based UPDATE (like `accrue()`): `turns` becomes `turns_per_day`, or with `bank` the turns plus `turns_per_day`
   for each day missed, up to `max_turns`, for the empires whose `clock_day` is before today. `empires.clock_day` (the
-  UTC day number of the last refill) makes a run twice in a day, or a run after a cron outage, safe. A new empire is
-  founded with today's `clock_day` and `start_turns`, so it gets no second refill. The `daily` task and the nightly hour
-  are unchanged: setting `refill_hour` to `nightly.hour` puts the day's start and the nightly run together.
+  number of the last day refilled for, counted from `refill_hour`) makes a run twice in a day, or a run after a cron
+  outage, safe. A new empire is founded with today's `clock_day` and `start_turns`, so it gets no second refill. The
+  `daily` task and the nightly hour are unchanged: setting `refill_hour` to `nightly.hour` puts the day's start and the
+  nightly run together.
 - **Costs in ranges.** An attack type's, an op's and a ruleset action's `turns` may be a number or `[low, high]`
   (ruleset actions have had this since 0.2.0). The engine rolls once with its `Random` when it charges, and the report
   and the API's answer say what was charged. `management` costs stay whole numbers. The schema refuses a fixed cost
-  larger than `turns_per_day`, since it could never be paid.
+  larger than `max_turns` (which is `turns_per_day` when `bank` is false), since it could never be paid; for a
+  range, its lowest end.
 - **Clock display.** The empire page's header shows used and left today, the time to the next refill, and the story time
   when `shows_from` is set. The API's `me` gains `clock` (`unit`, `left`, `per_day`, `resets_at`, `shows_at`). The
   stored-turns warning and inbox reminder (`turns.warn_percent`, 0.3.0) apply only when `bank` is true: with nothing

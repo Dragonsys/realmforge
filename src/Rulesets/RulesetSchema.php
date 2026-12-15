@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\Rulesets;
+use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Shared\Features;
 
@@ -75,6 +76,9 @@ final class RulesetSchema
     /** @var list<string> op group keys, for covert.<group> and magic.<group> */
     private array $opGroupKeys = [];
 
+    /** @var ?int the most turns an empire can hold (DailyTurns), above which a cost could never be paid */
+    private ?int $turnCap = null;
+
     /** @return list<string> problems with the identity part, which every ruleset file must have */
     public function identity(array $c): array
     {
@@ -89,8 +93,11 @@ final class RulesetSchema
         $this->errors = [];
         $this->checkIdentity($c);
         $model = TurnModel::tryFrom((string)($c['turn_model'] ?? ''));
+        $this->turnCap = null;
         if ($model !== null) {
-            $this->checkPace($c['pace'] ?? null, $model);
+            $this->checkPace($c['pace'] ?? null, $model, $c);
+            $cap = is_array($c['pace'] ?? null) ? ($c['pace']['max_turns'] ?? null) : null;
+            $this->turnCap = $model === TurnModel::DailyTurns && is_int($cap) ? $cap : null;
         }
 
         $resources = $this->section($c, 'resources', true);
@@ -214,6 +221,7 @@ final class RulesetSchema
         foreach ($actions as $k => $a) {
             $p = "actions.$k";
             $this->int($a, 'turns', $p, 1);
+            $this->turnCap($a['turns'] ?? null, "$p.turns");
             $this->modifiers($a['boost'] ?? [], "$p.boost", $producible, $resKeys);
             $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
             $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);
@@ -230,6 +238,7 @@ final class RulesetSchema
             $p = "orders.$k";
             $this->int($o, 'travel_minutes', $p, 1);
             $this->int($o, 'turns', $p, 0, false);
+            $this->turnCap($o['turns'] ?? null, "$p.turns");
             $this->unitChoice($o['units'] ?? null, "$p.units", $unitKeys);
             $this->number($o, 'loss', $p, 0, 1, false);
             if (!in_array($o['effect'] ?? null, self::ORDER_EFFECTS, true)) {
@@ -281,7 +290,7 @@ final class RulesetSchema
                 $this->error("$p.target", 'must be empires or raiders');
             }
             $this->number($a, 'share', $p, 0, 1);
-            $this->int($a, 'turns', $p, 0, false);
+            $this->turnCost($a, 'turns', $p, 0);
             $this->int($a, 'travel_minutes', $p, 0, false, 43200);
         }
 
@@ -318,7 +327,7 @@ final class RulesetSchema
                     $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
                 }
             }
-            $this->int($o, 'turns', $p, 0, false);
+            $this->turnCost($o, 'turns', $p, 0);
             $this->number($o, 'loss', $p, 0, 1, false);
             $this->number($o, 'exposure', $p, 0, 1, false);
             $this->int($o, 'daily', $p, 1, false);
@@ -443,7 +452,8 @@ final class RulesetSchema
         }
     }
 
-    private function checkPace(mixed $pace, TurnModel $model): void
+    /** @param array<string,mixed> $c the whole config, for the sections a clock refers to */
+    private function checkPace(mixed $pace, TurnModel $model, array $c = []): void
     {
         if (!is_array($pace)) {
             $this->error('pace', 'is missing');
@@ -460,6 +470,84 @@ final class RulesetSchema
             && $pace['tick_minutes'] > $pace['turn_minutes']) {
             $this->error('pace.tick_minutes', 'must be at most turn_minutes');
         }
+        if (array_key_exists('clock', $pace)) {
+            if ($model !== TurnModel::DailyTurns) {
+                $this->error('pace.clock', 'is for the DailyTurns turn model only');
+            } else {
+                $this->checkClock($pace['clock'], $pace, $c);
+            }
+        }
+    }
+
+    /**
+     * The daily clock (DailyTurns only): `refill_hour` (0-23, UTC), `bank` (false: turns left at the refill are lost,
+     * so max_turns must equal turns_per_day), `tick` (false: spending runs no economy tick, which needs nightly.hour,
+     * and leaves no focus actions), `unit` (turns or minutes) and `shows_from` (minutes after midnight, with minutes).
+     * @param array<string,mixed> $pace @param array<string,mixed> $c
+     */
+    private function checkClock(mixed $clock, array $pace, array $c): void
+    {
+        if (!is_array($clock) || ($clock !== [] && array_is_list($clock))) {
+            $this->error('pace.clock', 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($clock), DayClock::KEYS) as $k) {
+            $this->error("pace.clock.$k", 'is not one of ' . implode(', ', DayClock::KEYS));
+        }
+        $this->int($clock, 'refill_hour', 'pace.clock', 0, false, 23);
+        $this->bool($clock, 'bank', 'pace.clock');
+        $this->bool($clock, 'tick', 'pace.clock');
+        if (array_key_exists('unit', $clock) && !in_array($clock['unit'], DayClock::UNITS, true)) {
+            $this->error('pace.clock.unit', 'must be one of ' . implode(', ', DayClock::UNITS));
+        }
+        $this->int($clock, 'shows_from', 'pace.clock', 0, false, 1439);
+        if (array_key_exists('shows_from', $clock) && ($clock['unit'] ?? 'turns') !== 'minutes') {
+            $this->error('pace.clock.shows_from', 'needs unit minutes: the story time moves by the minutes used');
+        }
+        if (($clock['bank'] ?? true) === false && is_int($pace['max_turns'] ?? null) && $pace['max_turns'] !== ($pace['turns_per_day'] ?? null)) {
+            $this->error('pace.max_turns', 'must equal turns_per_day when pace.clock.bank is false: nothing is stored');
+        }
+        if (($clock['tick'] ?? true) === false) {
+            if (!is_array($c['nightly'] ?? null) || !isset($c['nightly']['hour'])) {
+                $this->error('pace.clock.tick', 'is false: the economy runs in the nightly run, so nightly.hour is needed');
+            }
+            if (!empty($c['actions'])) {
+                $this->error('actions', 'must be left out when pace.clock.tick is false: no turn is spent on a focus action');
+            }
+        }
+    }
+
+    /**
+     * A cost in turns that nothing could pay: more than an empire can ever hold (pace.max_turns, which is
+     * turns_per_day when a clock keeps nothing). For a range, its lowest.
+     */
+    private function turnCap(mixed $cost, string $path): void
+    {
+        $low = is_array($cost) ? ($cost[0] ?? null) : $cost;
+        if ($this->turnCap !== null && is_int($low) && $low > $this->turnCap) {
+            $this->error($path, "must be at most {$this->turnCap}: more turns than an empire can hold could never be paid");
+        }
+    }
+
+    /**
+     * An optional cost in turns that is a whole number or a range [lowest, highest] (rolled each time it is paid).
+     * @param array<string,mixed> $a
+     */
+    private function turnCost(array $a, string $key, string $path, int $min): void
+    {
+        if (!array_key_exists($key, $a)) {
+            return;
+        }
+        $v = $a[$key];
+        if (is_array($v)) {
+            if (!array_is_list($v) || count($v) !== 2 || !is_int($v[0]) || !is_int($v[1]) || $v[0] < $min || $v[0] > $v[1]) {
+                $this->error("$path.$key", 'must be a number of turns, or [lowest, highest]');
+                return;
+            }
+        } else {
+            $this->int($a, $key, $path, $min, false);
+        }
+        $this->turnCap($v, "$path.$key");
     }
 
     private function checkResources(array $resources): void
@@ -757,6 +845,7 @@ final class RulesetSchema
                 continue;
             }
             $this->int($m, (string)$kind, 'management', 0, true, 10);
+            $this->turnCap($turns, "management.$kind");
         }
     }
 
@@ -854,6 +943,7 @@ final class RulesetSchema
         }
         $this->number($c, 'loss_rate', 'combat', 0, 0.5, false);
         $this->int($c, 'turns', 'combat', 0, false);
+        $this->turnCap($c['turns'] ?? null, 'combat.turns');
         foreach (['max_attacks', 'max_hits'] as $cap) {
             if (($c[$cap] ?? null) !== null) {
                 $this->int($c, $cap, 'combat', 1);
@@ -987,6 +1077,7 @@ final class RulesetSchema
         } else {
             $this->int($a, 'turns', $p, 0, false);
         }
+        $this->turnCap($turns, "$p.turns");
         $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
         $this->amounts($a['gives'] ?? [], "$p.gives", $resKeys);
         $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);

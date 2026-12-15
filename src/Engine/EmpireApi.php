@@ -31,6 +31,7 @@ final class EmpireApi
             'empire_id' => $empire->id, 'name' => $empire->name, 'score' => $empire->score,
             'networth' => $empire->networth, 'ranking_columns' => $empire->columns, 'turns' => $empire->turns,
             'turns_cap' => $g->turnsWarning->status($empire->turns), 'turns_reminder' => $g->turnsWarning->reminderOn($userId),
+            'clock' => $g->turns->clockStatus($empire->turns),
             'protected_turns' => $g->protection->remaining($empire), 'population' => $s->population, 'race' => $s->race,
             'unrest' => $s->unrest, 'tax_rate' => $s->taxRate, 'resources' => $s->resources, 'land' => $s->land,
             'buildings' => $s->buildings, 'units' => $s->units, 'workers' => $s->workers, 'skills' => $s->skills,
@@ -124,15 +125,27 @@ final class EmpireApi
                 $id($g->empires->setTaxRate($e($u)->id, self::int($p, 'rate')))],
             'send_order' => ['params' => ['order', 'units'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->orders->send($e($u)->id, self::text($p, 'order'), self::map($p, 'units')))],
-            'attack' => ['params' => ['target', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
-                ['battle' => $g->combat->attack($e($u)->id, self::int($p, 'target'), self::text($p, 'type'), self::map($p, 'units'))]],
-            'raid' => ['params' => ['camp', 'type', 'units'], 'run' => static fn(int $u, array $p): array =>
-                ['battle' => $g->raiders->raid($e($u)->id, self::text($p, 'camp'), self::text($p, 'type'), self::map($p, 'units'))]],
-            'scout' => ['params' => ['op', 'camp'], 'run' => static fn(int $u, array $p): array =>
-                ['result' => $g->raiders->scout($e($u)->id, self::text($p, 'op'), self::text($p, 'camp'))]],
-            'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static fn(int $u, array $p): array =>
-                ['result' => $g->actions->perform($e($u)->id, self::text($p, 'action'),
-                    isset($p['target']) ? self::int($p, 'target') : null, array_intersect_key($p, ['item' => 1, 'amount' => 1]))]],
+            'attack' => ['params' => ['target', 'type', 'units'], 'run' => static function (int $u, array $p) use ($g, $e): array {
+                $charged = null;
+                $battle = $g->combat->attack($e($u)->id, self::int($p, 'target'), self::text($p, 'type'), self::map($p, 'units'), $charged);
+                return ['battle' => $battle, 'turns' => (int)$charged];
+            }],
+            'raid' => ['params' => ['camp', 'type', 'units'], 'run' => static function (int $u, array $p) use ($g, $e): array {
+                $charged = null;
+                $battle = $g->raiders->raid($e($u)->id, self::text($p, 'camp'), self::text($p, 'type'), self::map($p, 'units'), $charged);
+                return ['battle' => $battle, 'turns' => (int)$charged];
+            }],
+            'scout' => ['params' => ['op', 'camp'], 'run' => static function (int $u, array $p) use ($g, $e): array {
+                $charged = null;
+                $result = $g->raiders->scout($e($u)->id, self::text($p, 'op'), self::text($p, 'camp'), $charged);
+                return ['result' => $result, 'turns' => (int)$charged];
+            }],
+            'act' => ['params' => ['action', 'target', 'item', 'amount'], 'run' => static function (int $u, array $p) use ($g, $e): array {
+                $charged = null;
+                $result = $g->actions->perform($e($u)->id, self::text($p, 'action'), isset($p['target']) ? self::int($p, 'target') : null,
+                    array_intersect_key($p, ['item' => 1, 'amount' => 1]), $charged);
+                return ['result' => $result, 'turns' => (int)$charged];
+            }],
             'turns_reminder' => self::done(['on'], static function (int $u, array $p) use ($g): void {
                 $g->turnsWarning->setReminder($u, self::int($p, 'on') === 1);
             }),
@@ -143,8 +156,11 @@ final class EmpireApi
             }],
             'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
                 $id($g->combat->leaveProtection($e($u)->id))],
-            'cast' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
-                ['result' => $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null)]],
+            'cast' => ['params' => ['op', 'target'], 'run' => static function (int $u, array $p) use ($g, $e): array {
+                $charged = null;
+                $result = $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null, $charged);
+                return ['result' => $result, 'turns' => (int)$charged];
+            }],
             'op_chance' => ['params' => ['op', 'target'], 'run' => static fn(int $u, array $p): array =>
                 $g->ops->chance($e($u)->id, self::text($p, 'op'), self::int($p, 'target'))],
             'learn_group' => ['params' => ['group'], 'run' => static fn(int $u, array $p): array =>

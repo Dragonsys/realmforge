@@ -14,9 +14,13 @@
  *     units:array<string,array{each:array<string,int>, max:int, short:array<string,int>}>,
  *     land:?array{each:array<string,int>, max:int, short:array<string,int>}} $afford what the empire can afford (Engine\Afford)
  * @var array{totals:array<string,float>, sources:list<array<string,mixed>>} $bonuses @var int $now
+ * @var ?array{unit:string, left:int, per_day:int, resets_at:int, shows_at:?int} $clock the daily clock (null without one)
+ * @var bool $banks whether unspent turns are kept (false: a clock whose turns are lost at the refill) @var bool $ticks
+ * whether spending a turn runs an economy tick (false: the economy runs in the nightly run)
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 $s = $empire->state;
+$fmt = static fn(int $n): string => \RealmForge\Engine\DayClock::format($clock['unit'] ?? 'turns', $n);
 $cost = static function (array $price) use ($lang): string {
     $parts = [];
     foreach ($price as $k => $v) {
@@ -61,7 +65,15 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <section class="card">
     <h2>Overview</h2>
     <dl class="facts">
-        <dt>Turns</dt><dd><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($turnsCap['max'] ?? $rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)
+        <dt>Turns</dt><dd><?php if ($clock === null): ?><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($turnsCap['max'] ?? $rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)
+            <?php elseif ($banks): ?><?= e($fmt($empire->turns)) ?> of <?= e($fmt((int)($turnsCap['max'] ?? $rules->pace()['max_turns']))) ?> (spent <?= e($fmt($empire->turnsUsed)) ?>)
+            <?php else: ?><?= e($fmt($empire->turns)) ?> left today of <?= e($fmt($clock['per_day'])) ?> (used <?= e($fmt(max(0, $clock['per_day'] - $empire->turns))) ?>)
+            <?php endif; ?>
+            <?php if ($clock !== null): ?>
+                <br><span class="muted"><?= $banks ? 'Next ' . e($fmt($clock['per_day'])) : 'A new day' ?> in <?= e($lang->span(max(0, $clock['resets_at'] - $now))) ?>
+                    (<?= e(gmdate('H:i', $clock['resets_at'])) ?> UTC).</span>
+                <?php if ($clock['shows_at'] !== null): ?><br><span class="muted">In the story it is <?= e(\RealmForge\Engine\DayClock::storyTime($clock['shows_at'])) ?>.</span><?php endif; ?>
+            <?php endif; ?>
             <?php if ($turnsCap !== null): ?>
                 <br><span class="<?= $turnsCap['full'] ? 'warn' : ($turnsCap['near'] ? 'warn' : 'muted') ?>"><?= $turnsCap['full']
                     ? 'Full: new turns are being lost.' : 'Full in ' . e($lang->span($turnsCap['full_in'])) . '.' ?></span>
@@ -72,7 +84,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                     <button type="submit" class="link"><?= $reminder ? 'Stop the inbox reminder' : 'Remind me in my inbox when nearly full' ?></button>
                 </form>
             <?php endif; ?></dd>
-        <dt>Protection</dt><dd><?= $protected > 0 ? e($lang->number($protected)) . ' more turns' : 'over' ?>
+        <dt>Protection</dt><dd><?= $protected > 0 ? (($clock === null) ? e($lang->number($protected)) . ' more turns' : e($fmt($protected)) . ' more') : 'over' ?>
             <?php if ($protected > 0 && $rules->combat()['leave_protection']): ?>
                 <form method="post" action="/empire/act/leave_protection" class="inline">
                     <?= $csrf->field() ?>
@@ -188,6 +200,12 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
         <a href="/empire/plans">Day plans</a> page.</p>
 </section>
+<?php elseif (!$ticks): ?>
+<section class="card">
+    <h2>Your turns</h2>
+    <p>Spending a turn does not run your economy here: it runs at the nightly run (<?= e(sprintf('%02d:00', (int)$rules->nightlyHour())) ?>
+        UTC). Your turns pay for attacks, covert ops and actions.</p>
+</section>
 <?php else: ?>
 <section class="card">
     <h2>Spend turns</h2>
@@ -195,10 +213,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?= $csrf->field() ?>
         <label for="action">Focus</label>
         <select id="action" name="action">
-            <option value="">No focus (1 turn)</option>
+            <option value="">No focus (<?= e($fmt(1)) ?>)</option>
             <?php foreach ($turnCosts as $a => $turns): ?>
                 <?php $price = $rules->actions()[$a]['cost'] ?? []; ?>
-                <option value="<?= e($a) ?>"><?= e($lang->name($a, 'action')) ?> (<?= e($turns) ?> turn<?= $turns === 1 ? '' : 's' ?><?= $price === [] ? '' : ', ' . e($cost($price)) ?>)</option>
+                <option value="<?= e($a) ?>"><?= e($lang->name($a, 'action')) ?> (<?= e($fmt($turns)) ?><?= $price === [] ? '' : ', ' . e($cost($price)) ?>)</option>
             <?php endforeach; ?>
         </select>
         <label for="times">Times</label>

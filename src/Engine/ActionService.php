@@ -71,11 +71,12 @@ final class ActionService
      * Perform (or queue) one of the ruleset's actions. Returns the action's result, or for a queued one when it is
      * due ('queued' => true, 'due_at' => a time, or null for the nightly run).
      * @param array<string,mixed> $params item and amount, as the player gave them
+     * @param ?int $charged set to the turns the action cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>
      * @throws GameError unknown, no_target, self_target, you_protected, protected_target, bad_item, bad_count,
      *     no_turns, not_enough, and whatever the ruleset's perform() refuses with
      */
-    public function perform(int $empireId, string $key, ?int $targetId, array $params): array
+    public function perform(int $empireId, string $key, ?int $targetId, array $params, ?int &$charged = null): array
     {
         $def = $this->def($key);
         $params = $this->params($def, $params);
@@ -85,9 +86,9 @@ final class ActionService
         }
         $targetId = $wantsTarget ? $targetId : null;
         $result = [];
-        $run = function (Empire $e, ?Empire $t) use ($key, $def, $params, &$result): void {
+        $run = function (Empire $e, ?Empire $t) use ($key, $def, $params, &$result, &$charged): void {
             $this->check($e, $t, $def);
-            $this->pay($e, $def, $params);
+            $charged = $this->pay($e, $def, $params);
             if ($def['queue'] !== null) {
                 $result = $this->queue($e, $t, $key, $def, $params);
                 return;
@@ -247,9 +248,10 @@ final class ActionService
     /**
      * Pay the turns (a range is rolled) and the cost (times the amount).
      * @param array<string,mixed> $def @param array{item?:string, amount?:int} $params
+     * @return int the turns charged
      * @throws GameError not_enough, no_turns
      */
-    private function pay(Empire $e, array $def, array $params): void
+    private function pay(Empire $e, array $def, array $params): int
     {
         $times = $params['amount'] ?? 1;
         $resources = $e->state->resources;
@@ -271,9 +273,7 @@ final class ActionService
             $moves[$pool] = (int)floor($paid * $share + 1e-9);
         }
         $this->turns->settlePools($e, array_filter($moves));
-        [$low, $high] = $def['turns'];
-        $turns = $low === $high ? $low : min($high, $low + (int)floor($this->random->between(0, $high - $low + 1)));
-        $this->turns->pay($e, $turns);
+        return $this->turns->charge($e, $def['turns']);
     }
 
     /**

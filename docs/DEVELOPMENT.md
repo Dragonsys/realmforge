@@ -72,8 +72,8 @@ realmforge/
 ├── tests/
 │   ├── run.php            # the test runner
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
-│   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, and bare.php (no land, units
-│                          #   or buildings); never offered by the installer
+│   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, bare.php (no
+│                          #   land, units or buildings) and clock.php (a daily clock); never offered by the installer
 ```
 
 RealmForge is a clean-room rewrite: read [CLEAN_ROOM.md](CLEAN_ROOM.md) before writing code. Reference copies of the
@@ -143,7 +143,9 @@ that changed after it was applied).
 are on and `rounds` (every minute) while the ruleset is a whole game, then asks the running game for its own
 (`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns` (DailyTurns: a turn every
 day / `turns_per_day`; ContinuousWithActions: an action turn every day / `action_turns_per_day`; it also sends the
-turns reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
+turns reminders), `clock` (a DailyTurns game with `pace.clock`, every minute, in place of `turns`: at the refill
+hour each empire's day of turns arrives at once, guarded by `empires.clock_day`; it plays the turns an empire would
+lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
 `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest` and `daily_titles`, each only
 where the ruleset uses it (`daily` always), plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
@@ -176,7 +178,7 @@ every family shares:
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost; the round's daily supply of `military.market` units |
 | `LandService` | The shared land market: price, per-turn limit, starter acres, the hourly refill; giving up land |
-| `TurnService` | DailyTurns: the accrual task, and spending turns (one `tick()` per turn). ContinuousWithActions: action-turn accrual and the batched economy tick |
+| `TurnService` | DailyTurns: the accrual task (or the clock's refill), and spending turns (one `tick()` per turn, none when the clock does not tick), the cost of an attack or op (`charge()`: a range rolled once) and playing the turns an empire would lose with `autoAction()` (#141). ContinuousWithActions: action-turn accrual and the batched economy tick |
 | `CalendarService` | WorldCalendar: the in-game day, players' plans for coming days, and the batched task that applies finished days (auto-playing empty slots) |
 | `OrderService` | Orders that travel: sending one (units leave home), the orders on their way, and the batched task that resolves them on arrival |
 | `CombatService` | Attacks: who may attack whom, the daily caps (overall and per attack type), the cost and what an attack consumes, sending (at once or in flight), the batched task that fights arrived attacks, extra defenders, and what a win takes; leaving protection early. The battle is the ruleset's `fight()`, by default `Battle`, which has no database |
@@ -189,6 +191,7 @@ every family shares:
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |
+| `DayClock` | A DailyTurns game's `pace.clock`: the day's number, the next refill, the clock the API and pages show, and the "2 h 5 min" and story-time wording |
 | `TurnsWarning` | Stored turns against the cap: the warning mark, the time until full, the header note and the inbox reminder some players switch on |
 | `Targets` | The War page's target list: hiding empires in protection, out of range, allies and treaty partners and idle ones, sorting, and each player's kept filters |
 | `Afford` | What an empire can afford: the price of one with every modifier, the most it can buy now and what it lacks, for buildings, units, land and world-market goods |

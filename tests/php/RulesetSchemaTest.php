@@ -230,4 +230,87 @@ final class RulesetSchemaTest extends TestCase
         });
         $this->assertCount(3, $problems, implode("\n", $problems));
     }
+
+    // ------------------------------------------------------------------ the daily clock and turn ranges
+
+    public function testTheClockSectionIsChecked(): void
+    {
+        $this->assertProblem('pace.clock', function (array &$c): void { $c['pace']['clock'] = 'daily'; });
+        $this->assertProblem('pace.clock.bogus', function (array &$c): void { $c['pace']['clock'] = ['bogus' => 1]; });
+        $this->assertProblem('pace.clock.refill_hour', function (array &$c): void { $c['pace']['clock'] = ['refill_hour' => 24]; });
+        $this->assertProblem('pace.clock.bank', function (array &$c): void { $c['pace']['clock'] = ['bank' => 'no']; });
+        $this->assertProblem('pace.clock.tick', function (array &$c): void { $c['pace']['clock'] = ['tick' => 0]; });
+        $this->assertProblem('pace.clock.unit', function (array &$c): void { $c['pace']['clock'] = ['unit' => 'hours']; });
+        $this->assertProblem('pace.clock.shows_from', function (array &$c): void {
+            $c['pace']['clock'] = ['unit' => 'minutes', 'shows_from' => 1440];
+        });
+        $this->assertProblem('pace.clock.shows_from', function (array &$c): void { $c['pace']['clock'] = ['shows_from' => 600]; });
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['pace']['clock'] = []; }), 'every setting is optional');
+    }
+
+    public function testAClockBelongsToDailyTurnsOnly(): void
+    {
+        $this->assertProblem('pace.clock', function (array &$c): void {
+            $c['turn_model'] = 'WorldCalendar';
+            $c['pace'] = ['day_minutes' => 120, 'actions_per_day' => 1, 'queue_days' => 3, 'protection_days' => 0, 'clock' => []];
+        });
+    }
+
+    public function testAClockThatKeepsNothingNeedsAFullDayAsItsCap(): void
+    {
+        $this->assertProblem('pace.max_turns', function (array &$c): void { $c['pace']['clock'] = ['bank' => false]; });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['pace']['clock'] = ['bank' => false];
+            $c['pace']['max_turns'] = 24;
+        }));
+    }
+
+    public function testAClockWithoutATickNeedsTheNightlyRunAndNoFocusActions(): void
+    {
+        $clockless = static function (array &$c): void {
+            $c['pace']['clock'] = ['tick' => false];
+            $c['nightly'] = ['hour' => 3];
+        };
+        $this->assertProblem('actions', $clockless);
+        $this->assertSame([], $this->problems(function (array &$c) use ($clockless): void {
+            $clockless($c);
+            unset($c['actions'], $c['autoplay']);
+        }));
+        $this->assertProblem('pace.clock.tick', function (array &$c): void {
+            $c['pace']['clock'] = ['tick' => false];
+            unset($c['actions'], $c['autoplay'], $c['nightly']);
+        });
+    }
+
+    public function testTurnCostsMayBeRanges(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['attack_types']['raid']['turns'] = [1, 3];
+            $c['ops']['pilfer']['turns'] = [0, 2];
+            $c['ops']['scout']['turns'] = 1;
+        }));
+        foreach ([[3, 1], [1], [1, 2, 3], ['a', 'b'], [-1, 2], 'two'] as $bad) {
+            $this->assertProblem('attack_types.raid.turns', function (array &$c) use ($bad): void {
+                $c['attack_types']['raid']['turns'] = $bad;
+            });
+            $this->assertProblem('ops.pilfer.turns', function (array &$c) use ($bad): void { $c['ops']['pilfer']['turns'] = $bad; });
+        }
+    }
+
+    public function testACostNobodyCouldEverPayIsRefused(): void
+    {
+        $this->assertProblem('attack_types.raid.turns', function (array &$c): void { $c['attack_types']['raid']['turns'] = 101; });
+        $this->assertProblem('attack_types.raid.turns', function (array &$c): void { $c['attack_types']['raid']['turns'] = [101, 120]; });
+        $this->assertProblem('ops.pilfer.turns', function (array &$c): void { $c['ops']['pilfer']['turns'] = [150, 200]; });
+        $this->assertProblem('combat.turns', function (array &$c): void { $c['combat']['turns'] = 101; });
+        $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 101; });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['attack_types']['raid']['turns'] = [50, 100];
+        }), 'a range that can be paid at its lowest');
+        $this->assertProblem('ops.scout.turns', function (array &$c): void {
+            $c['pace']['clock'] = ['bank' => false];
+            $c['pace']['max_turns'] = 24;
+            $c['ops']['scout']['turns'] = 25;
+        });
+    }
 }

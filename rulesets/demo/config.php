@@ -151,7 +151,8 @@ return [
             'acres_per_unit' => 0.5, 'land_type' => 'plains'],
     ],
 
-    // Under the WorldCalendar turn model, idle empires farm while food is short and otherwise tax.
+    // Turns an empire does not spend play themselves: farm while food is short, otherwise tax. Under DailyTurns these
+    // are the turns that would be lost over the cap; under WorldCalendar, a day slot with nothing planned.
     'autoplay' => [
         ['action' => 'farm', 'below' => ['food' => 300]],
         ['action' => 'tax'],
@@ -204,8 +205,9 @@ return [
             'in_protection' => true],
         'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
             'in_protection' => true],
+        // pilfering takes one turn or two, rolled each time
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
-            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
+            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => [1, 2]],
         'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
             'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
             'repeat_cost' => 2, 'group' => 'hearth'],

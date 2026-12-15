@@ -119,15 +119,18 @@ final class EmpireStore
     {
         $this->db->execute(
             'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, networth,
-                                  ranking_columns, construction, debt_auto_pay, extra, created_at, ticked_at, world_day, nightly_at)
+                                  ranking_columns, construction, debt_auto_pay, extra, created_at, ticked_at, world_day, nightly_at,
+                                  clock_day)
              VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :queue, :auto, :extra,
-                     :now, :ticked, :day, :nightly)',
+                     :now, :ticked, :day, :nightly, :clock_day)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
                 'networth' => $networth, 'columns' => self::numbers($columns), 'queue' => self::queue($state->queue),
                 'auto' => $state->autoPayDebt ? 1 : 0,
-                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
+                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now,
+                // with a daily clock the new empire has today's turns already (start_turns), so it starts on today's day
+                'clock_day' => ($this->ruleset === null ? null : DayClock::of($this->ruleset))?->day($now) ?? DayClock::utcDay($now)]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
             createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay, nightlyAt: $now, networth: $networth, columns: $columns);

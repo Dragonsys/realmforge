@@ -5,13 +5,12 @@
  *
  * @var \RealmForge\Engine\Empire $empire @var string $page @var string $back
  * @var array<string,array<string,mixed>> $actions @var list<array<string,mixed>> $queued @var bool $protected
- * @var list<array{empire_id:int, name:string}> $others
+ * @var list<array{empire_id:int, name:string}> $others @var string $turnUnit what turns are counted in (turns or minutes)
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
 $names = array_column($others, 'name', 'empire_id');
-$turnWord = static fn(array $t): string => $t[0] === $t[1]
-    ? $t[0] . ' turn' . ($t[0] === 1 ? '' : 's') : $t[0] . '-' . $t[1] . ' turns';
+$turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRange($turnUnit, $t[0], $t[1]);
 ?>
 <h1><?= e($title) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>

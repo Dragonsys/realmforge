@@ -20,6 +20,26 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the taxes and daily prize news ([#140](https://github.com/Dragonsys/realmforge/issues/140),
   [#143](https://github.com/Dragonsys/realmforge/issues/143)) and resources kept off the market
   ([#142](https://github.com/Dragonsys/realmforge/issues/142)).
+- A daily clock for a DailyTurns game (`pace.clock`, [#134](https://github.com/Dragonsys/realmforge/issues/134)):
+  every day at `refill_hour` each empire's turns arrive at once, from a timed task `clock` that replaces `turns`, once
+  for each day however often it runs (the new `empires.clock_day`, migration `empire/0020`). `bank` keeps what is left
+  or loses it, `tick` false makes spending run no economy tick (the economy runs in the nightly run; plain turns, the
+  API's `turns` and focus actions are refused with `not_ticking`), `unit` shows turns as turns or minutes and
+  `shows_from` a story time that moves on by the minutes used. The empire page shows the turns left and the time to
+  the next refill, the API's `me.empire.clock` the same, and the stored-turns warning and inbox reminder apply only
+  when turns are kept. A game with no `pace.clock` is unchanged.
+- Attack types and ops may take a `[lowest, highest]` turn cost, rolled with the engine's dice each time (as
+  `ruleset_actions` already could); the cost paid is shown after the report and is `turns` in the API's `attack`,
+  `raid`, `scout`, `cast` and `act` answers. The schema refuses a turn cost above `max_turns`, which nobody could pay.
+- The demo ruleset is version 1.7.0: pilfering takes one turn or two, and it needs engine `^0.4`.
+- `RulesetInterface::hasAutoplay()`, true when the ruleset has an auto action, beside `autoAction()`.
+
+### Fixed
+
+- Unused daily turns were lost for nothing: a DailyTurns game with an auto action now plays the turns an empire would
+  lose first, one tick each as the calendar does, and tells the player ("N of your unused turns were played for you").
+  It plays the turns over `max_turns` when they accrue and, with a clock, the ones over the cap at the refill or, when
+  nothing is kept, all that were left ([#141](https://github.com/Dragonsys/realmforge/issues/141)).
 
 ## [0.3.1] - 2026-12-14
 
