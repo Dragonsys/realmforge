@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Engine;
 
 use RealmForge\Core\GameError;
+use RealmForge\Core\ModuleError;
 use RealmForge\Core\ModuleHost;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleState;
@@ -19,6 +20,9 @@ use RealmForge\Rulesets\TurnModel;
  *
  * The ruleset's limits for the module come from its `modules` section (ModuleLimits); a module with no entry is
  * refused with `module_off`.
+ *
+ * forEmpire() changes an empire for a module that works on the round (a draw on `round.daily`): the same locked change,
+ * with the module's EmpireChange, clamped by the ruleset's `allow`.
  */
 final class EmpireModuleHost implements ModuleHost
 {
@@ -37,6 +41,10 @@ final class EmpireModuleHost implements ModuleHost
             throw new \InvalidArgumentException('play() has no option ' . implode(', ', $unknown));
         }
         $game = $this->game;
+        if ($game->db->inTransaction()) {
+            throw new ModuleError('play() starts a change of its own, so it cannot run inside another one (a hook listener '
+                . 'inside a turn): the outer change would save over it. Call it from the module\'s own page or action.');
+        }
         $round = $game->rounds->current() ?? throw new GameError('no_round');
         if (!$game->rounds->isOpen($round)) {
             throw new GameError('round_closed');
@@ -79,6 +87,30 @@ final class EmpireModuleHost implements ModuleHost
                 'result' => is_array($result) ? $result : []];
         });
         return $out;
+    }
+
+    public function forEmpire(int $empireId, callable $change): void
+    {
+        $game = $this->game;
+        if ($game->db->inTransaction()) {
+            throw new ModuleError('forEmpire() starts a change of its own, so it cannot run inside another one: in a listener of '
+                . 'empire.turn_ended, ask through the EmpireChange the module gets from change($event).');
+        }
+        $round = $game->rounds->current() ?? throw new GameError('no_round');
+        if (!$game->rounds->isOpen($round)) {
+            throw new GameError('round_closed');
+        }
+        if (ModuleLimits::of($this->module, $game->ruleset->feature('modules')) === null) {
+            throw new GameError('module_off', ['module' => $this->module]);
+        }
+        $game->empires->change($empireId, function (Empire $e) use ($game, $change, $round): void {
+            if ($e->roundId !== (int)$round['round_id']) {
+                throw new GameError('no_empire');
+            }
+            $set = new EmpireChanges($e, $game->ruleset, $game->db, $game->news, $game->empires, $game->clock->now());
+            $change($set->by($this->module));
+            $set->apply();
+        });
     }
 
     /**

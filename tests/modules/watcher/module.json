@@ -1,0 +1,16 @@
+{
+    "name": "watcher",
+    "title": "Test watcher",
+    "description": "A test module on module API 2: it listens to empire.turn_ended and round.daily and hands each event to a callback a test sets.",
+    "version": "1.0.0",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0",
+    "api": 2,
+    "class": "Watcher",
+    "families": ["empire"],
+    "rulesets": ["*"],
+    "hooks": [
+        {"hook": "empire.turn_ended", "method": "onTurnEnded"},
+        {"hook": "round.daily", "method": "onDaily"}
+    ]
+}

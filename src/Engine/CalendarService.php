@@ -316,7 +316,7 @@ final class CalendarService
     {
         $this->turns->payAction($e, $action);
         $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
-        $this->turns->apply($e, $report);
+        $this->turns->apply($e, $report, 'day', $action);
         $this->turns->actionEffects($e, $action, $end);
         array_push($events, ...$report->events());
     }

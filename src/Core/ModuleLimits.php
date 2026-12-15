@@ -14,8 +14,9 @@ namespace RealmForge\Core;
  *   of `resource` (the cap is the lower of the two; with neither there is no cap beyond the balance);
  * - `daily`: moves a day (a UTC day) per player;
  * - `turns`: the default turn cost of a move, a number or a range [lowest, highest];
- * - `allow`: what the module may change besides its stake's resource: resource keys, meter keys, and round pools as
- *   `pool.<key>`. allows() is the one check for it, shared by Play::pool() and the change a module makes from a hook.
+ * - `allow`: what the module may change besides its stake's resource: resource keys, meter keys, round pools as
+ *   `pool.<key>`, and for the change a module makes from a hook (EmpireChange) timed effects as `effect.<modifier>` and
+ *   `notice`. allows() is the one check for it, shared by Play::pool() and EmpireChange.
  */
 final readonly class ModuleLimits
 {
@@ -74,7 +75,7 @@ final readonly class ModuleLimits
         return $caps === [] ? null : min($caps);
     }
 
-    /** Whether `allow` names a resource or meter (by its key) or a pool (as `pool.<key>`). */
+    /** Whether `allow` names a resource or meter (by its key), a pool (`pool.<key>`), an effect (`effect.<modifier>`) or `notice`. */
     public function allows(string $key): bool
     {
         return in_array($key, $this->allow, true);

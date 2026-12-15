@@ -145,7 +145,8 @@ Handlers run by priority, lowest first; equal priorities run in the order the mo
 throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
 Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run inside the action's database
 transaction, so what they write is kept or rolled back with the action; `player.signup` and `player.login` run after
-the account change is saved.
+the account change is saved, and `round.daily` runs outside any transaction (a module changes each empire in a
+transaction of its own, [below](#changing-an-empire-from-a-hook)).
 
 ## Hook points
 
@@ -157,6 +158,7 @@ Core points, in every family:
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
 | `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining` or the key the game gave) |
+| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. It fires outside any transaction; a module changes each empire with `host()->forEmpire()` |
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
@@ -171,6 +173,7 @@ The empire family's points:
 | `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
 | `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
 | `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
+| `empire.turn_ended` (API 2) | listen | `kind` (`turn`, `economy`, `day` or `nightly`), `empire_id`, `round_id`, `action` (the focus action the tick ran with, or null), `events` (the tick's own events, not added up) and `change` (what the listeners change the empire with: see [below](#changing-an-empire-from-a-hook)); fires once for each tick, inside the empire's transaction |
 | `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
 A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
@@ -183,8 +186,9 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
 
 - **API 1:** the hook points, `ModuleContext`, settings, preferences, tables and pages described above.
 - **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module and
-  [state between moves](#state-between-moves), and the points marked (API 2) above: `empire.defeated`,
-  `offer.posted` and `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
+  [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
+  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
+  `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
   other point is in API 1.
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
@@ -225,6 +229,8 @@ The options are:
 
 `play()` answers `kind`, `stake`, `resource`, `net` (what the move settled), `balance` (of `resource`, afterwards),
 `turns` (charged) and `result` (what the move returned, an array, or empty).
+Like `forEmpire()`, it starts a change of its own, so it cannot run inside another one (a `ModuleError`): call it from
+the module's own page or action, never from a listener inside a turn.
 
 ### Play
 
@@ -260,12 +266,90 @@ What a module may do is the ruleset's decision, not the module's: the ruleset's 
   the balance limits a stake.
 - `daily`: moves a day for each player. A day is a UTC day; only moves that went through are counted.
 - `turns`: the default turn cost of a move, a number or a range.
-- `allow`: what the module may change besides its stake's resource: resource keys, meter keys, and round pools as
-  `pool.<key>`.
+- `allow`: what the module may change besides its stake's resource: resource keys, meter keys, round pools as
+  `pool.<key>`, and for [changes from a hook](#changing-an-empire-from-a-hook) also timed effects as
+  `effect.<modifier>` and `notice`. A resource or meter listed here may be changed from a hook; the stake's resource is
+  not allowed there unless it is listed too.
 
 A module with no entry gets no host rights: every `play()` is refused with `module_off`, so rulesets and modules that
 know nothing of the host are unchanged. An entry may be empty, which allows moves with no stake and no resource.
 The schema checks the section, so a bad entry is named when the ruleset is loaded.
+
+### Changing an empire from a hook
+
+Two points let a module act on an empire when the game, not the player, moves it on: `empire.turn_ended` (after every
+tick) and `round.daily` (after the daily run). Both go through one object, an `EmpireChange`
+(`RealmForge\Core\EmpireChange`), which says what the module wants and leaves the doing to the engine.
+
+**`empire.turn_ended`.** It fires from `TurnService::apply()`, which every tick of every turn model goes through, so it
+covers each turn spent and each plain tick that an attack, op or module move pays its turns with (`kind` `turn`), each
+economy tick of a ContinuousWithActions game (`economy`), each slot of a WorldCalendar day (`day`) and the nightly run
+(`nightly`). A spend of three turns fires three times; `empire.turns_spent` is unchanged and fires once, after them.
+The event carries `change`; the listener asks its own context for the module's part of it:
+
+```php
+public function onTurnEnded(array $event): void
+{
+    $change = $this->module->change($event);          // this module's EmpireChange
+    if ($event['kind'] === 'economy' && $change->balance('gold') > 5000) {
+        $change->take('gold', 100);                    // a tax on the rich
+        $change->notice('levy', ['amount' => 100]);
+    }
+}
+```
+
+**`round.daily`.** The empire family fires it after its daily run (the daily prize, the ruleset's `daily()` items and
+the rest), only when the round is still open. The module changes each empire it chooses through
+`$this->module->host()->forEmpire(int $empireId, callable $change)`:
+
+```php
+public function onDaily(array $event): void
+{
+    $winner = $event['empires'][random_int(0, count($event['empires']) - 1)];
+    $this->module->host()->forEmpire($winner, fn(EmpireChange $c) => $c->add('gold', 1000));
+}
+```
+
+`forEmpire()` takes the empire's row lock, runs the callable, applies what it asked for and saves, in **one transaction
+for that empire**: not one for all of them, as the daily run has none. A failure rolls back that empire only and is
+thrown again to the module, which may catch it and go on with the next empire. It refuses with `no_round`,
+`round_closed`, `no_empire`, `empire_out` and `module_off`, and cannot run inside another change (a `ModuleError`; a
+listener of `empire.turn_ended` uses the `EmpireChange` of its event instead). A module on API 1 has no host and so no
+`forEmpire()`.
+
+**What an `EmpireChange` does.** Nothing happens while the module asks. The engine applies everything after the last
+listener has run (for `forEmpire()`, after the callable returns), in the same transaction, in the order asked, so a turn
+that fails takes the changes with it.
+
+| Method | What it asks for |
+|--------|------------------|
+| `empireId()` | The empire's id. |
+| `balance($resource)`, `meterValue($meter)` | What the empire holds as the change started. Read only; not limited by `allow`. |
+| `add($resource, $amount)`, `take($resource, $amount)` | Give or take a whole number (at least 1) of a resource. A `take` is clamped to what the empire holds: a resource never goes below nothing. |
+| `moveMeter($meter, $by)` | Move a meter up or down; it stays between its lowest and highest value. |
+| `setEffect($modifier, $value, $minutes)` | A timed effect for 1 to 43200 minutes from now: a multiplier above 0 (1.1 is +10%), or for a `+` name a number to add. It is stored as source `mod:<name>` and replaces the module's earlier effect on the same modifier, so a listener that sets it every tick does not pile them up. |
+| `notice($event, $params = [], $public = false)` | News for the empire, `module.<name>.<event>` (the event is a lower-case word of up to 24 characters), worded by the ruleset as `news.module.<name>.<event>`. It is not mailed. |
+
+Each of the five asking methods answers `true` when the change will be applied and `false` when the ruleset does not
+allow it. Bad input (a resource or meter the ruleset does not have, an amount below 1, a bad event name, a number that
+is not finite) is a programming error and throws `InvalidArgumentException`.
+
+**`allow` decides.** A change is made only when the ruleset's `modules.<name>.allow` lists its key: the resource or
+meter key, `effect.<modifier>` or `notice`. A module with no entry changes nothing. What is not allowed is left out, not
+thrown: the method answers `false`, the rest of the change goes on, and the server log gets one line for each module and
+key (not one a tick), so an admin sees that the ruleset forgot it. Nothing is thrown into the turn for it.
+
+**Who made the change.** A listener only gets the event, so the module's identity comes from its context: the event's
+`change` is the set of everything every listener asks for, and `$this->module->change($event)` hands this module its own
+part, bound to its name. Calling it on API 1 is a `ModuleError`.
+
+**A listener that fails.** As at every point, a listener that throws is logged and skipped and the turn goes on.
+For this point it also loses what it had asked for in that event (changes asked before the throw would otherwise be
+half of something), while the other modules' changes are applied. A change that cannot be applied (a database error)
+is logged and the rest go on.
+
+**The cost when nobody listens.** Firing is checked first: when no module listens to `empire.turn_ended`, a tick builds
+no event and no change; it costs one array lookup. `round.daily` loads the empires' ids only when a module listens.
 
 ### State between moves
 

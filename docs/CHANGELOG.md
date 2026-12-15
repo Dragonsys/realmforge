@@ -167,6 +167,26 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `module_not_allowed` and `pool_short`. What a module keeps between moves is in the new table `module_state`
   (migration `core/0011_module_state.sql`), which goes with the round and with the module when the admin drops its
   data. The demo ruleset needs no change. Part of #138.
+- Module API 2, the second and last batch of part 5 ([#138](https://github.com/Dragonsys/realmforge/issues/138)): two
+  hook points and the way a module changes an empire from them. `empire.turn_ended` (empire family) fires from
+  `TurnService::apply()`, so for every tick of every turn model: `kind` `turn` (a spent turn, and the plain ticks an
+  attack, op or module move pays turns with), `economy`, `day` (each calendar slot) or `nightly`, with the empire and
+  round ids, the `action` and the tick's `events`. `round.daily` (core) fires after the empire family's daily run with
+  the round id, the round's `day` and the ids of the empires in play. Both are API 2 (`Hooks::SINCE`), so a module on
+  API 1 that names one is not loaded. The event of `empire.turn_ended` carries `change`, and a module takes its part
+  with `ModuleContext::change($event)`: an `EmpireChange` to `add()` or `take()` a resource, `moveMeter()`,
+  `setEffect()` (a timed effect, source `mod:<name>`, replacing the module's earlier one on that modifier) or
+  `notice()` (news `module.<name>.<event>`), and to read `balance()` and `meterValue()`. The engine applies it after
+  every listener has run, in the empire's transaction, so a failed turn takes it back; a resource never goes below
+  nothing and a meter stays in its range. From `round.daily` a module calls the new
+  `ModuleHost::forEmpire($empireId, $change)`, which changes one empire in one transaction of its own (not one for all)
+  with the same rules, and refuses `no_round`, `round_closed`, `no_empire`, `empire_out` and `module_off`. What a
+  change may touch is the ruleset's `modules.<name>.allow`: resource and meter keys as before, and now
+  `effect.<modifier>` and `notice` (the schema checks them); a change it does not list, and every change of a module
+  with no entry, is left out and logged once, not thrown. A listener that throws is logged and skipped as at every point
+  and also loses what it had asked for in that event (`Hooks::fire()` takes an optional callback for the failing
+  owner). With no module listening, a tick builds no event and no change. The demo ruleset needs no change. Part of #138
+  (batch 2), which completes part 5.
 
 ### Changed
 

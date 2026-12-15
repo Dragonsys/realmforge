@@ -3,7 +3,7 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0 is next, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 4 are built. RealmForge 0.1.0 ships a complete
+([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 5 are built. RealmForge 0.1.0 ships a complete
 empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -785,11 +785,12 @@ Choices where this plan was silent:
 
 ### Part 5: modules that change an empire: module API 2 (item 29)
 
-Tracked in [#138](https://github.com/Dragonsys/realmforge/issues/138). This is Decision 5: `Modules::API`
-becomes 2, a manifest's `api` may be 1 or 2, and **version 1 modules keep working** and see exactly what they saw. A
-module on API 2 gets what follows; a module on API 1 that calls it gets a `ModuleError`, and one that names a version 2
-hook point is not loaded, with the reason on the admin's Modules page (`Hooks` gets a map of the API version each point
-came in).
+Tracked in [#138](https://github.com/Dragonsys/realmforge/issues/138). Two batches: the API versions, the host,
+`Play`, the limits and module state; then the two hook points with `EmpireChange` and `forEmpire()`. Both are built.
+This is Decision 5: `Modules::API` becomes 2, a manifest's `api` may be 1 or 2, and **version 1 modules keep
+working** and see exactly what they saw. A module on API 2 gets what follows; a module on API 1 that calls it gets a
+`ModuleError`, and one that names a version 2 hook point is not loaded, with the reason on the admin's Modules page
+(`Hooks` gets a map of the API version each point came in).
 
 - **The host.** A core interface `Core\ModuleHost`, reached as `$this->module->host()`, with the empire family's
   `Engine\EmpireModuleHost`; Saga and Traders write their own. Its one entry is `play(int $userId, string $kind,
@@ -843,11 +844,12 @@ came in).
 work inside `EmpireService::change()`. Choices where this plan was silent:
 
 - *Versions.* `Modules::API` is 2. `Hooks::SINCE` lists only the points that came after version 1 (`empire.defeated`,
-  `offer.posted`, `offer.accepted`; batch 2 adds its two), and `Hooks::since()` answers 1 for the rest. A version 1
-  manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API 2 ...`), so the module cannot be
-  installed or loaded and the Modules page shows the reason; an installed one is left out at boot and logged. No shipped
-  module listens to those points (`chronicle` listens to `empire.attack_resolved` and `nav.links`), so it is untouched
-  and stays on API 1. The Modules page prints "Module API n." for each module.
+  `offer.posted`, `offer.accepted`; batch 2 adds `empire.turn_ended` and `round.daily`), and `Hooks::since()` answers
+  1 for the rest. A version 1 manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API
+  2 ...`), so the module cannot be installed or loaded and the Modules page shows the reason; an installed one is left
+  out at boot and logged. No shipped module listens to those points (`chronicle` listens to
+  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1. The Modules page prints "Module
+  API n." for each module.
 - *Reaching the host.* `FamilyGame::moduleHost(string $module)` gives a host bound to the module's name, and
   `ModuleContext::host()` returns it (a `ModuleError` on API 1), so the ruleset's entry for the module is the one used.
 - *A move.* `play()` takes the round (`no_round`, `round_closed`), the empire (`no_empire`) and the module's limits
@@ -871,7 +873,7 @@ work inside `EmpireService::change()`. Choices where this plan was silent:
   a game with no pools is a `ModuleError`.
 - *`allow`.* A list of strings: a resource key, a meter key or `pool.<key>`. A key that is both a resource and a meter
   is refused by the schema, so a bare key is never ambiguous. `ModuleLimits::allows(string $key)` is the one check:
-  `Play::pool()` refuses on it, and batch 2's `EmpireChange` will clamp on it.
+  `Play::pool()` refuses on it, and batch 2's `EmpireChange` clamps on it.
 - *The daily limit.* Counted in `module_state` under the engine's name `_daily` (a UTC day number and a count) for the
   module and the empire, so it needs no second table, goes with the round and the module's data, and is saved and rolled
   back with the move. It is checked under the empire's lock, so two moves at once cannot both take the last place. Only
@@ -890,6 +892,58 @@ work inside `EmpireService::change()`. Choices where this plan was silent:
   move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` still loads and runs
   `chronicle` on API 1. The demo ruleset has no `modules` entry, so it is unchanged.
 
+**Built in batch 2** (the two hook points, `EmpireChange` and `host()->forEmpire()`). `Core\EmpireChange` is what a
+module asks with, `Core\EmpireChangeSet` is the `change` an event carries, `Engine\EmpireChanges` collects and applies
+it and `Engine\ModuleChange` is one module's checked view of it; `ModuleHost::forEmpire()` is implemented by
+`EmpireModuleHost`. No migration, no schema change beyond `allow`, and the demo ruleset is unchanged. Choices where this
+plan was silent:
+
+- *Where the points fire.* `empire.turn_ended` fires from `TurnService::apply()`, which takes the new arguments `kind`
+  and `action`. Every tick goes through it, with nothing left over: a spent turn, the plain ticks `pay()` runs for an
+  attack, op or module move, and the ticks `playAuto()` plays for turns that would be lost (`turn`); `economy()`
+  (`economy`); the calendar's `tickSlot()`, one for each slot of each day (`day`); and the nightly run (`nightly`). The
+  event is `kind`, `empire_id`, `round_id`, `action` (null for a plain tick), `events` (the tick's own, not added up)
+  and `change`. It fires after the pool payments and the treaty tribute of the tick, so a module's change is not
+  taxed. `empire.turns_spent` is unchanged. `round.daily` fires at the end of `Game::daily()` with `round_id`, `day`
+  (`Roster::day()`: 1 on the round's first day) and `empires` (the ids in play, lowest first), outside any
+  transaction, and not when the round is not open or the run ended it.
+- *Module identity.* A listener gets only the event, so the event's `change` is an `EmpireChangeSet` and the module's
+  context gives its part: `ModuleContext::change($event)` returns `change->by($name)`, an `EmpireChange` bound to the
+  module's name and its `ModuleLimits`. A `ModuleError` on API 1. `forEmpire()` is already bound to the module and hands
+  the callable its `EmpireChange`.
+- *`allow` and clamping.* The one check is `ModuleLimits::allows()`, with the key a resource or meter key,
+  `effect.<modifier>` or `notice` (the schema checks them: the modifier must be one the ruleset knows, as
+  `production.<resource>` or a `+` bonus). It is made when the module asks, and an allowed change is recorded; the
+  engine applies the records after the last listener, in the order asked. A resource never goes below nothing (a `take`
+  takes at most what is there) and a meter is kept between its lowest and highest value, to four places, as a daily
+  item's are. The stake's resource is not allowed implicitly. A change the ruleset does not allow, or any change of a
+  module with no entry, is **left out, not thrown**: the method answers `false`, and the server log gets one line for
+  each module and key in a process. Bad input (an unknown resource or meter, an amount below 1, a bad event name or
+  number of minutes) is an `InvalidArgumentException`.
+- *Effects and notices.* A timed effect is stored in `empire_effects` as source `mod:<name>` (the column is 32
+  characters, so a longer name is cut), replacing the module's earlier row for the same modifier, for 1 to 43200
+  minutes (as a daily item's); the empire's effects are then read again so the next tick sees it. A notice is news
+  `module.<name>.<event>` as `Play::settle()`'s is: not mailed, worded as `news.module.<name>.<event>`.
+- *A failing listener.* `Hooks::fire()` logs a listener that throws and goes on, as for every point, so a broken module
+  cannot break a turn. It now takes an optional callback with the failing owner's name; `empire.turn_ended` uses it to
+  drop what that module had asked for in the event, so a throw halfway does not leave half a change. Applying the
+  change is itself guarded: a change that fails is logged and the others go on.
+- *`forEmpire()`.* It checks the round (`no_round`, `round_closed`) and the entry (`module_off`, as `play()`), then runs
+  `EmpireService::change()`: `no_empire` (also for an empire of another round) and `empire_out` come from there. The
+  callable asks, and the engine applies on return, so `balance()` shows the empire as it was. An exception rolls this
+  empire back and is thrown again; the module chooses whether to go on with the next. It refuses inside another
+  transaction with a `ModuleError`, since a nested change would load the empire again and be overwritten when the
+  outer one saved.
+- *The cost when nobody listens.* `TurnService::turnEnded()` returns after `Hooks::has('empire.turn_ended')`, before
+  building the event or the change, so a game with no module listening pays one array lookup a tick;
+  `EmpireChanges::built()` counts the changes built, which the test uses. `round.daily` reads the empire ids only when a
+  module listens.
+- *Tests.* `tests/php/ModuleChangeTest.php` runs the fixture module `tests/modules/watcher` (API 2), which listens to
+  both points and hands each event to a callback the test sets: each tick kind with its data; the change applied after
+  every listener and rolled back with a failed turn; each kind of change against `allow`, no entry, clamping and bad
+  input; effects replaced; a listener that throws; `round.daily` after the daily run, with the day and the empires;
+  `forEmpire()` one empire at a time with one failing; its refusals; an API 1 module refused both points; no change
+  built without a listener; the schema's new `allow` entries.
 ### Part 6: switching off alliances, aid and messages ([#92](https://github.com/Dragonsys/realmforge/issues/92))
 
 - **Settings**, all on by default: `diplomacy.alliances` and `diplomacy.aid` (empire) and `messages.players` (core, set

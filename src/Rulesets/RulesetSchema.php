@@ -413,7 +413,7 @@ final class RulesetSchema
         $this->checkOffers($c['offers'] ?? null, $c, $producible, $resKeys);
         $this->checkEvents($c['events'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [], $producible, $resKeys);
         $this->checkModules($c['modules'] ?? null, array_map('strval', $resKeys), array_map('strval', $meterKeys),
-            array_map('strval', array_keys(is_array($c['pools'] ?? null) ? $c['pools'] : [])));
+            array_map('strval', array_keys(is_array($c['pools'] ?? null) ? $c['pools'] : [])), $producible);
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -1999,10 +1999,10 @@ final class RulesetSchema
     /**
      * The `modules` section (docs/RULESETS.md): what each module on module API 2 may do through the host. Each entry
      * is keyed by a module's name; `max_stake` and `max_stake_share` need the `resource` they are counted in, and
-     * `allow` lists resources, meters and `pool.<key>` of pools the ruleset has.
-     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools
+     * `allow` lists resources, meters, `pool.<key>` of pools the ruleset has, `effect.<modifier>` and `notice`.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools @param list<string> $producible
      */
-    private function checkModules(mixed $section, array $resKeys, array $meterKeys, array $pools): void
+    private function checkModules(mixed $section, array $resKeys, array $meterKeys, array $pools, array $producible = []): void
     {
         if ($section === null) {
             return;
@@ -2038,27 +2038,37 @@ final class RulesetSchema
             $this->int($def, 'daily', $p, 1, false, 100000);
             $this->turnCost($def, 'turns', $p, 0);
             if (array_key_exists('allow', $def)) {
-                $this->checkModuleAllow($def['allow'], "$p.allow", $resKeys, $meterKeys, $pools);
+                $this->checkModuleAllow($def['allow'], "$p.allow", $resKeys, $meterKeys, $pools, $producible);
             }
         }
     }
 
     /**
-     * A module's `allow` list: each entry is a resource key, a meter key or `pool.<key>`, once.
-     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools
+     * A module's `allow` list: each entry is a resource key, a meter key, `pool.<key>`, `effect.<modifier>` (a timed
+     * effect the module may set; the modifier is one the ruleset knows) or `notice` (news for the empire), once.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools @param list<string> $producible
      */
-    private function checkModuleAllow(mixed $allow, string $path, array $resKeys, array $meterKeys, array $pools): void
+    private function checkModuleAllow(mixed $allow, string $path, array $resKeys, array $meterKeys, array $pools, array $producible = []): void
     {
         if (!is_array($allow) || !array_is_list($allow)) {
-            $this->error($path, 'must be a list of resource keys, meter keys and pool.<key>');
+            $this->error($path, 'must be a list of resource keys, meter keys, pool.<key>, effect.<modifier> and notice');
             return;
         }
         $seen = [];
         foreach ($allow as $i => $key) {
             if (!is_string($key)) {
-                $this->error("$path.$i", 'must be a resource key, a meter key or pool.<key>');
+                $this->error("$path.$i", 'must be a resource key, a meter key, pool.<key>, effect.<modifier> or notice');
             } elseif (isset($seen[$key])) {
                 $this->error("$path.$i", "names $key twice");
+            } elseif (str_starts_with($key, 'effect.')) {
+                $modifier = substr($key, 7);
+                if (preg_match(self::BONUS, $modifier) !== 1 && !$this->knownModifier($modifier, $producible, $resKeys)) {
+                    $this->error("$path.$i", "names a modifier the ruleset does not have: $key");
+                }
+            } elseif ($key === 'notice') {
+                if (in_array($key, $resKeys, true) || in_array($key, $meterKeys, true)) {
+                    $this->error("$path.$i", 'notice is also a resource or a meter, so it cannot be told apart here');
+                }
             } elseif (str_starts_with($key, 'pool.')) {
                 if (!in_array(substr($key, 5), $pools, true)) {
                     $this->error("$path.$i", "names a pool the ruleset does not have: $key");
