@@ -192,8 +192,8 @@ every family shares:
 | `NightlyService` | The nightly run at the ruleset's hour: each empire's queued actions for the night and `nightly()`, and the report shown at the next visit |
 | `WorldService` | The round-wide numbers (`World`), summed once a request |
 | `OpService` | Covert ops and spells: the caster's agents (units or workers) and costs, groups and tiers, the daily caps, the ruleset's chance against the target's agents and its preview in bands, the built-in effects and the ruleset's outcome, timed effects, learning op groups, and the batched task for delayed ops and ops planned in WorldCalendar |
-| `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid, and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
-| `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings |
+| `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid (refused with `aid_off` when `diplomacy.aid` is off), and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
+| `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings. With `diplomacy.alliances` off every action is refused (`alliances_off`) and the reads show none |
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |

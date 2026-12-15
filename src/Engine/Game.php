@@ -158,6 +158,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->military = new MilitaryService($ruleset, $this->empires, $db, $clock, $management);
         $this->orders = new OrderService($db, $ruleset, $this->empires, $this->turns, $this->news, $clock);
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
+        $this->messages->allowPlayers($ruleset->messages()['players']);
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
             $this->news, $clock, $this->protection, $management);
@@ -536,16 +537,19 @@ final class Game implements FamilyGame, RoundHooks
      * Every empire's final place, with its player, land, population, net worth, race and alliance tag, and its title
      * points when the ruleset has daily titles; ranked by the round's `best` goal when it has one, otherwise by title
      * points with rounds.rank_by `points`. A round with a goal gives each empire's `goal` details: the goal's key,
-     * kind and measure, the target and the empire's value of the measure.
+     * kind and measure, the target and the empire's value of the measure. With alliances off there is no alliance tag
+     * (the `alliance` detail is left out, not null).
      */
     public function finalStandings(Database $db, int $roundId): array
     {
+        $alliances = $this->alliances->enabled();
         $rows = $db->fetchAll(
-            "SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, e.status, e.out_reason, e.out_at, u.username, a.tag,
+            'SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, e.status, e.out_reason, e.out_at, u.username, '
+            . ($alliances ? 'a.tag' : 'NULL AS tag') . ",
                     (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
-             FROM empires e JOIN users u ON u.user_id = e.user_id
-             LEFT JOIN alliance_members m ON m.empire_id = e.empire_id LEFT JOIN alliances a ON a.alliance_id = m.alliance_id
-             WHERE e.round_id = :r ORDER BY e.score DESC, e.empire_id",
+             FROM empires e JOIN users u ON u.user_id = e.user_id"
+            . ($alliances ? ' LEFT JOIN alliance_members m ON m.empire_id = e.empire_id LEFT JOIN alliances a ON a.alliance_id = m.alliance_id' : '')
+            . ' WHERE e.round_id = :r ORDER BY e.score DESC, e.empire_id',
             ['r' => $roundId]
         );
         // the empires still in play first, by score (or title points); the fallen below them, the latest to fall first
@@ -568,8 +572,9 @@ final class Game implements FamilyGame, RoundHooks
         }
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
-            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race'],
-                'alliance' => $r['tag']] + ($points === null ? [] : ['title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0])
+            'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race']]
+                + ($alliances ? ['alliance' => $r['tag']] : [])
+                + ($points === null ? [] :['title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0])
                 + ($goal === null ? [] : ['goal' => ['key' => $goal->key, 'kind' => $goal->kind, 'measure' => $goal->measure,
                     'target' => $goal->target, 'value' => $values[(int)$r['empire_id']]]])
                 + ($r['status'] === Empire::ACTIVE ? [] : ['status' => (string)$r['status'], 'reason' => $r['out_reason'],
@@ -866,6 +871,21 @@ final class Game implements FamilyGame, RoundHooks
     public function apiActions(): array
     {
         return (new EmpireApi($this))->actions();
+    }
+
+    /**
+     * The actions of parts of the game the ruleset has switched off (diplomacy.alliances, diplomacy.aid and
+     * messages.players). The API still lists them and refuses them with the part's own error (`alliances_off`,
+     * `aid_off`, `messages_off`); the web has no form for them and answers a post to one with a 404.
+     * @return list<string>
+     */
+    public function actionsOff(): array
+    {
+        return [
+            ...($this->alliances->enabled() ? [] : EmpireApi::ALLIANCE_ACTIONS),
+            ...($this->diplomacy->aidOn() ? [] : EmpireApi::AID_ACTIONS),
+            ...($this->messages->playersAllowed() ? [] : EmpireApi::WRITE_ACTIONS),
+        ];
     }
 
     public function homePath(): string

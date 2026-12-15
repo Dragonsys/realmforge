@@ -139,7 +139,9 @@ final class RoundInfoTest extends DbTestCase
         $this->assertFalse(isset($info['pace']['protection']), 'protection of 0 turns is not shown');
         $this->assertFalse(isset($info['pace']['protection_blocks']));
         foreach ($info['features'] as $key => $row) {
-            $this->assertSame(['Off', false], [$row['value'], $row['data']], "$key is off");
+            // alliances and messages are on unless a ruleset switches them off; aid needs a treaty that allows it
+            $on = in_array($key, ['alliances', 'messages'], true);
+            $this->assertSame([$on ? 'On' : 'Off', $on], [$row['value'], $row['data']], "$key is " . ($on ? 'on' : 'off'));
         }
     }
 
@@ -211,6 +213,35 @@ final class RoundInfoTest extends DbTestCase
         $f = $this->info()['features'];
         $this->assertSame(['On'], array_unique(array_column($f, 'value')), 'the demo ruleset uses every one');
         $this->assertSame('Daily titles', $f['daily_titles']['label']);
+    }
+
+    public function testTheSwitchesForAlliancesAidAndMessages(): void
+    {
+        $this->play(self::config());
+        $f = $this->info()['features'];
+        $this->assertSame(['On', 'On', 'On'], [$f['alliances']['value'], $f['aid']['value'], $f['messages']['value']]);
+        $this->assertSame(['Alliances', 'Aid between partners', 'Messages between players'],
+            [$f['alliances']['label'], $f['aid']['label'], $f['messages']['label']]);
+        $this->assertSame('Up to 3 empires', $this->info()['limits']['alliance_size']['value']);
+        // each one off on its own
+        $off = [['alliances', ['diplomacy' => ['alliance_size' => 3, 'alliances' => false]]],
+            ['aid', ['diplomacy' => ['alliance_size' => 3, 'aid' => false]]], ['messages', ['messages' => ['players' => false]]]];
+        foreach ($off as [$which, $changes]) {
+            $this->play(self::config($changes));
+            $f = $this->info()['features'];
+            foreach (['alliances', 'aid', 'messages'] as $key) {
+                $this->assertSame([$key === $which ? 'Off' : 'On', $key !== $which], [$f[$key]['value'], $f[$key]['data']], "$which off: $key");
+            }
+        }
+        $this->play(self::config(['diplomacy' => ['alliance_size' => 3, 'alliances' => false]]));
+        $this->assertFalse(isset($this->info()['limits']['alliance_size']), 'the size of an alliance is ignored without alliances');
+        // aid is on only where a treaty allows it
+        $c = self::config();
+        foreach (array_keys($c['treaties']) as $k) {
+            unset($c['treaties'][$k]['aid']);
+        }
+        $this->play($c);
+        $this->assertSame('Off', $this->info()['features']['aid']['value']);
     }
 
     public function testJoiningRulesShowOnlyWhenTheRulesetHasThem(): void

@@ -165,6 +165,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Notices from the game have no sender: each player's gather in one thread, which can be read and deleted but not
   answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
 - A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
+- A family may switch off messages between players (`Messages::allowPlayers(false)`, called when the family builds
+  its game from its ruleset's `messages.players`; on by default). Starting a thread and replying are then refused
+  with `messages_off`. Notices from the game still arrive, and the mailbox, the unread count, reading and deleting
+  work as before, so the inbox is read only. The core only holds the flag; the family decides where it comes from.
 
 ## Player settings and notes
 

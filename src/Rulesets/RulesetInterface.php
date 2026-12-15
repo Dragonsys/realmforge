@@ -168,10 +168,19 @@ interface RulesetInterface
 
     /**
      * Diplomacy settings with their defaults filled in; max_wars is the most wars an empire may have declared at once
-     * (null: no limit).
-     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int}
+     * (null: no limit). `alliances` and `aid` switch those two parts of the game off (default on; with alliances off
+     * `alliance_size` is ignored).
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int,
+     *     alliances:bool, aid:bool}
      */
     public function diplomacy(): array;
+
+    /**
+     * Message settings with their defaults filled in: `players` says whether players may write to each other (default
+     * on). Off, the inbox stays for the game's own notices, read only.
+     * @return array{players:bool}
+     */
+    public function messages(): array;
 
     /**
      * Protection settings with their defaults filled in: blocks, what protection keeps an empire out of (any of attack,

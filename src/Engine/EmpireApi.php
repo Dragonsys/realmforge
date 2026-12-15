@@ -14,6 +14,11 @@ use RealmForge\Engine\Adapters\EmpirePurse;
  */
 final class EmpireApi
 {
+    /** The actions of alliances (`diplomacy.alliances`), of sending aid (`diplomacy.aid`) and of writing to a player (`messages.players`). */
+    public const ALLIANCE_ACTIONS = ['create_alliance', 'invite', 'join_alliance', 'decline_invite', 'leave_alliance', 'remove_member'];
+    public const AID_ACTIONS = ['send_aid'];
+    public const WRITE_ACTIONS = ['send_message', 'reply_message'];
+
     public function __construct(private Game $game) {}
 
     /** The player's empire in the active round and what goes with it. @return array<string,mixed> */
@@ -56,7 +61,9 @@ final class EmpireApi
             'points' => $g->pointsHidden() ? null : $g->titles->points($empire->roundId)[EmpirePurse::KIND . ':' . $empire->id] ?? 0];
         $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
             ?? $g->ruleset->sharedTax()['rate'];
-        $out['alliance'] = $g->alliances->of($empire->id);
+        if ($g->alliances->enabled()) {
+            $out['alliance'] = $g->alliances->of($empire->id);
+        }
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
         $out['deals'] = $g->trade->deals($empire->id);
         $out['listings'] = $g->market->myListings($empire->id);

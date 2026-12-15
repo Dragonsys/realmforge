@@ -388,6 +388,7 @@ final class RulesetSchema
             $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkMessages($c['messages'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1076,7 +1077,8 @@ final class RulesetSchema
 
     /**
      * Diplomacy settings (optional; defaults in ConfigRuleset::diplomacy()): require_war, aid_turns, aid_daily,
-     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit).
+     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit), and the
+     * switches `alliances` and `aid` (true or false; on by default).
      */
     private function checkDiplomacy(mixed $d): void
     {
@@ -1099,6 +1101,21 @@ final class RulesetSchema
         if (($d['alliance_size'] ?? null) !== null) {
             $this->int($d, 'alliance_size', 'diplomacy', 2);
         }
+        $this->bool($d, 'alliances', 'diplomacy');
+        $this->bool($d, 'aid', 'diplomacy');
+    }
+
+    /** Message settings (optional): `players`, true or false, whether players may write to each other (on by default). */
+    private function checkMessages(mixed $m): void
+    {
+        if ($m === null) {
+            return;
+        }
+        if (!is_array($m)) {
+            $this->error('messages', 'must be a list of settings');
+            return;
+        }
+        $this->bool($m, 'players', 'messages');
     }
 
     /**

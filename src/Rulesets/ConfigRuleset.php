@@ -319,7 +319,15 @@ class ConfigRuleset implements RulesetInterface
             'aid_share' => (float)($d['aid_share'] ?? 0.5),
             'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
             'max_wars' => isset($d['max_wars']) ? (int)$d['max_wars'] : null,
+            'alliances' => (bool)($d['alliances'] ?? true),
+            'aid' => (bool)($d['aid'] ?? true),
         ];
+    }
+
+    public function messages(): array
+    {
+        $m = $this->config['messages'] ?? [];
+        return ['players' => (bool)($m['players'] ?? true)];
     }
 
     public function worldMarket(): array

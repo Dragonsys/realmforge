@@ -153,12 +153,13 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `pools` | Optional round pools (a [shared feature](REALMFORGE_PLAN.md#shared-features)): key => `resource` (the one it holds), `start` (its amount when the round begins; 0) and `collects` (shares from 0 to 1 of the empires' `upkeep` and ruleset `actions` costs in that resource, paid in by themselves). Named by lang `pool.<key>`; shown on the empire page and the API. Own rules pay in or out with `TickReport::pool()` and `ActionResult::pool()`, and daily items with `pools` |
 | `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5), `requires_treaty` (false; true: deals only between empires with a treaty in force; or a list of treaty types), `transport` (none; unit => how much one carries: the goods each side sends in a deal must fit in its own units, which are not used up), `withdraw` (true; false: a listing stays up until it sells or runs out) |
-| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once) |
+| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
+| `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
 | `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
-| `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful` and `no_trade` to every game |
+| `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful`, `no_trade`, `no_alliances`, `no_aid` and `no_messages` to every game |
 | `round_goals` | Optional goals the admin may start a round with (see "Round goals" below): key => `name`, `description`, `measure`, `kind` (`first_to` or `best`) and, for `first_to`, a default `target`; `false` for an engine goal hides it. The engine adds `first_land`, and with a `networth` section `first_networth` and `best_networth` |
 | `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
@@ -331,6 +332,32 @@ note under it `round.note.<key>` (none by default), a row's label `round.row.<ke
 `attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with, the
 `season` section (first on the page) the season, and the `end` section the goal (see below).
 
+### Switching off alliances, aid and messages
+
+Three parts of the game are on unless a ruleset says otherwise. A game for solo racers may turn them all off; a
+street-food game has no alliances; a game of gods has no aid.
+
+```php
+'diplomacy' => ['alliances' => false, 'aid' => false],
+'messages'  => ['players' => false],
+```
+
+| Setting | Off means |
+|---------|-----------|
+| `diplomacy.alliances` | No alliances. The Alliance section of the Diplomacy page (founding, invitations, members and the alliance table) is gone, and so are the forms; a post to one of their actions is a 404. `AllianceService` refuses every action with `alliances_off`, as do the API's `create_alliance`, `invite`, `join_alliance`, `decline_invite`, `leave_alliance` and `remove_member`. `GET /api/v1/me` leaves out `alliance`. No alliance is ever seen: nobody is allied, so the ally rules (no attacks, no hostile ops, no war on an ally) do not apply, the target list marks no ally, and the Hall of Fame and the final standings have no alliance category, no tag and no Alliance column. `diplomacy.alliance_size` is ignored, and the Round page shows no alliance size. An alliance an earlier setting left in the database is hidden and not used, and returns if the switch goes back on |
+| `diplomacy.aid` | No aid. The Send aid section of the Diplomacy page is gone and so is its form (a post is a 404). `DiplomacyService::sendAid()` and the API's `send_aid` refuse with `aid_off`, before anything else is checked. Treaties still work, and a treaty type's own `aid` flag then means nothing |
+| `messages.players` | Players cannot write to each other. `Core\Messages::send()` and `reply()` refuse with `messages_off`, as do the API's `send_message` and `reply_message`; the Messages page has no New message form and a conversation no Reply form (a post to either is a 404). What is not between players stays: the game's own notices (and system mail such as a round ending) still arrive, the inbox, the unread count and `unread_messages` in `me` work as before, and a conversation from before the switch can be read and deleted. The setting is read by the family's game, which gives it to the family-neutral `Core\Messages` with `allowPlayers(bool)`, so a Saga or Traders game may turn it off the same way |
+
+The pages and the API show it: the Round page's Features list has a row each for Alliances, Aid between partners
+(on only while a treaty type allows aid too) and Messages between players, each On or Off, and wording keys
+`round.feature.alliances`, `round.feature.aid` and `round.feature.messages`. The API keeps the actions in its list and
+answers them with the error key and `error.<key>` wording (`alliances_off`, `aid_off`, `messages_off`). Each switch is
+also a round modifier: `no_alliances`, `no_aid` and `no_messages` (see below) turn it off for one round.
+
+**Views.** The Messages page (`empire/messages`) and a conversation (`empire/message`) get `$canWrite`, false when
+players may not write; a ruleset that replaces either view should hide its compose and reply forms when it is false.
+The Diplomacy view gets `$alliancesOn`, and `$aidTypes` is empty while aid is off.
+
 ### Round modifiers
 
 A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
@@ -342,7 +369,7 @@ own are its `round_modifiers` section: key (a short lowercase word) => a definit
 | Key | Meaning |
 |-----|---------|
 | `name`, `description` | Required: what the admin and the Round page show (1 to 64 and 1 to 300 characters) |
-| `set` | Config path => the value to put there. The path must exist (a typo is refused, not added), and a number, text or flag stays one, a list stays a list |
+| `set` | Config path => the value to put there. The path must exist (a typo is refused, not added; the engine's own `no_alliances`, `no_aid` and `no_messages` are the exception, since a switch that is on is usually left out of the config), and a number, text or flag stays one, a list stays a list |
 | `scale` | Config path => a factor above 0 for a number there: a whole number stays whole (rounded), any other is rounded to six places |
 | `off` | A list of optional sections or keys to remove (`bank.interest`, `ops`, `autoplay.0`). The path must exist |
 | `modifiers` | Round-wide modifiers every empire gets: multipliers (`production.food` => 1.5) that multiply with the race's and the buildings', and `+` bonuses (`+turns` => 2) that add. They are in `modifier()` and `bonus()` and shown on the bonuses list (the empire page and the API's `modifiers`) as the source `round:<key>`: kind `round`, key `round:<key>`, with the modifier's `name` |
@@ -373,6 +400,9 @@ offered). Their words are lang `round_modifier.<key>` (the name) and `round_modi
 | `fast`, `slow` | The pace twice as quick or half as quick; the two together are refused. DailyTurns: `turns_per_day` and `max_turns` x2 (x0.5), so turns come twice as often and twice as many are kept. ContinuousWithActions: `tick_minutes` and `turn_minutes` x0.5 (x2), the same production in each tick and twice as many ticks, and `action_turns_per_day` and `max_action_turns` x2 (x0.5). WorldCalendar: `day_minutes` x0.5 (x2), so a game day passes twice as fast and each empire still plans `actions_per_day` in it. Starting turns and protection are not scaled |
 | `peaceful` | Attacks, ops and raiders off: `attack_types`, `ops`, `op_limits`, `op_groups` and `raiders` are removed, with the `against.<type>`, `covert.<group>` and `magic.<group>` modifiers that named them. Offered where the ruleset has attack types, ops or raiders |
 | `no_trade` | Trade and markets off: `trade` (player listings and deals) and `market` (the world market). The land market stays. Offered where the ruleset has either |
+| `no_alliances` | Alliances off: sets `diplomacy.alliances` to false (the key is made when the config leaves it out). Offered while alliances are on |
+| `no_aid` | Aid off: sets `diplomacy.aid` to false. Offered while aid is on and a treaty type allows it (`aid`) |
+| `no_messages` | Messages between players off: sets `messages.players` to false. Offered while players may write to each other |
 
 A ruleset takes one away by setting its key to `false` (`'round_modifiers' => ['fast' => false]`), and changes one by
 defining a modifier of the same key (its own words and its own `set`, `scale` and `off`; the engine's is then not

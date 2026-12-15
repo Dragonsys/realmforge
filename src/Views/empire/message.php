@@ -1,10 +1,11 @@
 <?php
 /**
- * One conversation, oldest message first, with a reply form at the end. The notices thread has no reply form.
+ * One conversation, oldest message first, with a reply form at the end. The notices thread has no reply form, and
+ * neither does any thread when players may not write to each other ($canWrite is false).
  *
  * @var array{thread_id:int, other_id:?int, other:string, subject:string, notices:bool,
  *     messages:list<array{message_id:int, mine:bool, body:string, sent_at:int}>} $thread
- * @var array<int,string> $names user id => empire name @var string $me @var \RealmForge\Core\Csrf $csrf
+ * @var bool $canWrite @var array<int,string> $names user id => empire name @var string $me @var \RealmForge\Core\Csrf $csrf
  */
 $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thread['other']);
 ?>
@@ -22,7 +23,7 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
     <?php endforeach; ?>
 </section>
 
-<?php if (!$thread['notices']): ?>
+<?php if (!$thread['notices'] && $canWrite): ?>
 <section class="card">
     <form method="post" action="/empire/act/reply_message" class="stack wide">
         <?= $csrf->field() ?>

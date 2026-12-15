@@ -325,7 +325,7 @@ final class RoundInfo
             }
         }
         $diplomacy = $this->ruleset->diplomacy();
-        if ($diplomacy['alliance_size'] !== null) {
+        if ($diplomacy['alliances'] && $diplomacy['alliance_size'] !== null) {
             $rows[] = $this->row('alliance_size', $this->say('round.fmt.empires', ['n' => $diplomacy['alliance_size']]), $diplomacy['alliance_size']);
         }
         if ($diplomacy['max_wars'] !== null) {
@@ -338,7 +338,8 @@ final class RoundInfo
 
     /**
      * What is switched on and off, a row for each part of the game a ruleset may leave out: its value is on or off
-     * (so a round's modifiers that switch parts off show here too). Always shown.
+     * (so a round's modifiers that switch parts off show here too). Always shown. Aid is on when the switch is on and
+     * a treaty allows it; messages are on while players may write to each other (the game's own notices always come).
      * @return list<array{key:string, label:string, value:string, data:mixed}>
      */
     private function features(): array
@@ -353,6 +354,9 @@ final class RoundInfo
             'trade' => $r->trade() !== null,
             'land_market' => $r->landMarket() !== null,
             'treaties' => $r->treaties() !== [],
+            'alliances' => $r->diplomacy()['alliances'],
+            'aid' => $r->diplomacy()['aid'] && array_filter($r->treaties(), static fn(array $t): bool => !empty($t['aid'])) !== [],
+            'messages' => $r->messages()['players'],
             'bank' => $r->feature('bank') !== null,
             'daily_titles' => $r->feature('daily_titles') !== null,
             'offers' => $r->feature('offers') !== null,

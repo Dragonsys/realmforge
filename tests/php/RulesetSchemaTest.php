@@ -202,6 +202,23 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 0; });
     }
 
+    public function testTheSwitchesForAlliancesAidAndMessages(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['diplomacy']['alliances'] = false;
+            $c['diplomacy']['aid'] = false;
+            $c['messages'] = ['players' => false];
+        }), 'true or false is good, with the rest of diplomacy kept');
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['messages'] = []; }), 'an empty section is the default');
+        $this->assertProblem('diplomacy.alliances', function (array &$c): void { $c['diplomacy']['alliances'] = 'no'; });
+        $this->assertProblem('diplomacy.alliances', function (array &$c): void { $c['diplomacy']['alliances'] = 0; });
+        $this->assertProblem('diplomacy.aid', function (array &$c): void { $c['diplomacy']['aid'] = 'off'; });
+        $this->assertProblem('messages', function (array &$c): void { $c['messages'] = false; });
+        $this->assertProblem('messages', function (array &$c): void { $c['messages'] = 'off'; });
+        $this->assertProblem('messages.players', function (array &$c): void { $c['messages'] = ['players' => 'no']; });
+        $this->assertProblem('messages.players', function (array &$c): void { $c['messages'] = ['players' => null]; });
+    }
+
     public function testLandMarket(): void
     {
         $this->assertSame([], $this->problems(function (array &$c): void { unset($c['land']['market']); }), 'the market is optional');

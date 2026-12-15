@@ -69,7 +69,7 @@ final class RoundModifiersGameTest extends DbTestCase
     public function testTheAdminsChoiceIsStoredWithTheRoundInTheOrderItApplies(): void
     {
         $game = $this->family();
-        $this->assertSame(['harvest', 'lean', 'fast', 'slow', 'peaceful', 'no_trade'], array_column($game->roundModifiers(), 'key'),
+        $this->assertSame(['harvest', 'lean', 'fast', 'slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_column($game->roundModifiers(), 'key'),
             'the ruleset\'s own, then the built-ins that work with it');
         $this->assertSame(['A bountiful harvest', 'Fast round'], [$game->roundModifiers()[0]['name'], $game->roundModifiers()[2]['name']]);
         $this->assertSame('Every farm and field yields half again as much food.', $game->roundModifiers()[0]['description']);
