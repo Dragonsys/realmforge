@@ -8,4 +8,8 @@ namespace RealmForge;
 final class Version
 {
     public const VERSION = '0.4.0-dev';
+
+    /** Where the source code is, and the licence deed: both are linked from every page's footer. */
+    public const SOURCE_URL = 'https://github.com/Dragonsys/realmforge';
+    public const LICENCE_URL = 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
 }

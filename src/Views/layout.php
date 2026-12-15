@@ -60,9 +60,25 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 <?php endforeach; ?>
 <?= $content ?>
 </main>
+<?php
+$footerLang = $lang ?? new \RealmForge\Core\Lang('engine');
+$footerYear = gmdate('Y', ($footerClock ?? new \RealmForge\Core\Clock())->now());
+$bar = '<span class="bar" aria-hidden="true">|</span>';
+$sourceLink = '<a href="' . e(\RealmForge\Version::SOURCE_URL) . '">' . e($footerLang->t('footer.source')) . '</a>';
+$licenceLink = '<a href="' . e(\RealmForge\Version::LICENCE_URL) . '">' . e($footerLang->t('footer.licence')) . '</a>';
+?>
 <footer class="site-footer">
-    <span>Runs on RealmForge <?= e(\RealmForge\Version::VERSION) ?>, free and non-commercial under
-    <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> or later.</span>
+    <p>
+        <?= e(strtr($footerLang->t('footer.version'), ['{version}' => \RealmForge\Version::VERSION])) ?>
+        <?= $bar ?>
+        <?= e(strtr($footerLang->t('footer.copyright'), ['{year}' => $footerYear])) ?>
+        <?= $bar ?>
+        <?= strtr(e($footerLang->t('footer.source_licence')), ['{source}' => $sourceLink, '{licence}' => $licenceLink]) ?>
+        <?php if (!empty($privacyPage)): ?>
+        <?= $bar ?>
+        <a href="/privacy"><?= e($footerLang->t('footer.privacy')) ?></a>
+        <?php endif; ?>
+    </p>
 </footer>
 </body>
 </html>

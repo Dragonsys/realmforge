@@ -27,7 +27,7 @@ final class Lang
     /** @var array<string,string> */
     private array $strings = [];
 
-    public function __construct(string $ruleset, string $locale = 'en', ?string $dir = null)
+    public function __construct(string $ruleset, private string $locale = 'en', ?string $dir = null)
     {
         $files = $dir === null
             ? [dirname(__DIR__, 2) . "/lang/engine/$locale.php", dirname(__DIR__, 2) . "/rulesets/$ruleset/lang/$locale.php"]
@@ -40,6 +40,34 @@ final class Lang
                 }
             }
         }
+    }
+
+    /** The language this wording is in (a two-letter code). */
+    public function locale(): string
+    {
+        return $this->locale;
+    }
+
+    /**
+     * The languages a game offers: `en`, and every two-letter file in lang/engine or in the ruleset's lang folder.
+     * @return list<string>
+     */
+    public static function available(string $ruleset): array
+    {
+        $root = dirname(__DIR__, 2);
+        $found = ['en'];
+        $folders = preg_match('#^[a-z0-9]+$#', $ruleset) === 1 ? ["$root/lang/engine", "$root/rulesets/$ruleset/lang"] : ["$root/lang/engine"];
+        foreach ($folders as $folder) {
+            foreach (glob($folder . '/*.php') ?: [] as $file) {
+                $code = basename($file, '.php');
+                if (preg_match('#^[a-z]{2}$#', $code) === 1) {
+                    $found[] = $code;
+                }
+            }
+        }
+        $found = array_values(array_unique($found));
+        sort($found);
+        return $found;
     }
 
     public function has(string $key): bool

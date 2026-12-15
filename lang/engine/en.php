@@ -616,4 +616,36 @@ return [
     // ---------------------------------------------------------------- while the server applies an update
     'updating.title' => 'Being updated',
     'updating.message' => 'The game is being updated and will be back shortly. Please try again in a few minutes.',
+
+    // ---------------------------------------------------------------- the footer (one small line) and the Privacy Policy page
+    // A text that names the game uses {name}. 'privacy.default' is the default Privacy Policy: plain text, blank lines
+    // between paragraphs (a single line break stays a line break). The admin may replace it for any language.
+    'footer.version' => 'RealmForge {version}',
+    'footer.copyright' => '© {year}',
+    'footer.source' => 'Source code',
+    'footer.licence' => 'CC BY-NC-SA 4.0',
+    'footer.source_licence' => '{source} ({licence})',
+    'footer.privacy' => 'Privacy',
+    'privacy.title' => 'Privacy Policy',
+    'privacy.updated' => 'Last updated {date} (UTC).',
+    'privacy.signup_link' => 'Read the Privacy Policy: what this game keeps about you, and why.',
+    'privacy.default' => 'This page says what {name} keeps about you, why, and for how long. {name} runs on RealmForge, free software for browser games. The person who runs this server decides what is done with your data: write to them with any question or request. They may replace this text with their own.
+
+Your account. When you sign up, the server keeps your player name, your email address and a scrambled (hashed) form of your password; it never keeps the password itself. It also keeps when you signed up and when you last signed in, and, if the administrator bans your account, the reason and the date. The email address makes each account unique and lets you sign in with it; the game itself sends no email. Your player name is shown to other players.
+
+Staying signed in. The server sets one cookie, "realmforge_session", when you sign in or open a form. It holds your session and protects forms from being sent by other sites. It lasts until you close your browser and goes only to this server. The server sets no other cookies, and the game\'s own pages use no tracking, advertising or analytics and load nothing from other sites.
+
+Your internet address. To slow down password guessing and sign-up floods, the server counts failed sign-ins and new accounts for each internet address. It keeps only a scrambled (hashed) form of the address, with the count, and deletes the counters within a day or two. The web server that hosts the game may keep its own logs, with addresses; that is up to whoever hosts it.
+
+Your play. For each round you join, the server keeps your empire and what you do with it: what it owns, your orders, battles, trades, treaties and alliances, and the reports and news about them. Other players see what the game shows them, such as your empire\'s name, its rank and public news. When a round ends, its empires and their working data are deleted. What stays is the final standings and the Hall of Fame (empire name, player name and score) and the news of past rounds.
+
+Your messages. A message you send to another player is kept with its subject, its text and the times it was sent and read. It is deleted for good once both of you have deleted it. Messages are not private from the administrator, who can read the database.
+
+Your settings and API tokens. Your choices (such as the turn reminder, target filters and the preferences of add-ons) are kept with your account. If you make a personal API token, the server keeps its name, when it was made and when it was last used, and only a one-way hash of the token itself, so it cannot be shown again; you can delete it at any time. For about a day the server also keeps the keys you send with an Idempotency-Key header and the answers to those requests, so that a repeated request does not run twice.
+
+Add-ons and backups. Add-ons installed on this server (modules and game rulesets) may keep their own data about your empire and your choices in the same database; this text covers it unless the administrator says otherwise. The administrator may have the server write backups of the database. A backup holds everything above and is deleted when newer backups replace it.
+
+Who sees it. Nothing is sold or passed on. Other players see your player name, your empire and what the game shows of it. The administrator, and whoever hosts this server, can see all of it.
+
+Your choices. Ask the administrator what is kept about you, to have it corrected, or to have your account removed. You can delete your API tokens and your messages yourself, and stop playing at any time. Past Hall of Fame entries and news keep the names that were printed when they were written.',
 ];

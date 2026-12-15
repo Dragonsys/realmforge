@@ -9,7 +9,7 @@ use RealmForge\Services\Migrator;
 /**
  * Moves the server to another ruleset and recreates the game world (docs/RULESETS.md#switching-rulesets).
  *
- * Kept: player accounts, messages, admin settings, announcements, API tokens, and the past rounds with their results
+ * Kept: player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and the past rounds with their results
  * and Hall of Fame (each round names its ruleset). Deleted: every round's play data (the old game's roundPurge()), the
  * rounds' news, and the old ruleset's own tables and migration records. Then the new ruleset's migrations run, it is
  * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off.

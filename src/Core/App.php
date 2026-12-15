@@ -12,6 +12,7 @@ use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\ModulesController;
 use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
+use RealmForge\Controllers\PrivacyController;
 use RealmForge\Controllers\RulesetController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
@@ -108,6 +109,8 @@ final class App
             'player' => $playerAuth?->player(),
             'gameOpen' => $game !== null,
             'announcements' => (new Announcements($db, $clock))->active(),
+            'footerClock' => $clock,
+            'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
         $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
             ['player' => $playerAuth->player()])));
@@ -122,6 +125,9 @@ final class App
 
         $router = new Router();
         $router->get('/', [$home, 'index']);
+        $privacy = new PrivacyController($view, $auth, $csrf, $session, new PrivacyPolicy($db, $clock), $lang,
+            (string)$ruleset['key'], (string)$ruleset['name']);
+        $router->get('/privacy', [$privacy, 'show']);
         if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
                 $game->homePath(), $game->hooks());
@@ -160,6 +166,8 @@ final class App
         $router->get('/admin/announcements', [$tools, 'announcements']);
         $router->post('/admin/announcements', [$tools, 'postAnnouncement']);
         $router->post('/admin/announcements/{id}/delete', [$tools, 'deleteAnnouncement']);
+        $router->get('/admin/privacy', [$privacy, 'form']);
+        $router->post('/admin/privacy/{code}', [$privacy, 'save']);
         $router->get('/admin/settings', [$tools, 'settingsForm']);
         $router->post('/admin/settings', [$tools, 'saveSettings']);
         $router->get('/admin/backups', [$tools, 'backups']);
