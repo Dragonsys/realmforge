@@ -84,9 +84,9 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.6.1",
+    "version": "1.7.0",
     "family": "empire",
-    "engine": "^0.3 || ^0.4",
+    "engine": "^0.4",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -116,7 +116,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 
 | Section | What it holds |
 |---------|---------------|
-| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead. Each model also needs the turns a new empire starts with (`start_turns` or `start_action_turns`; none for WorldCalendar) and how long its protection lasts (`protection_turns`, `protection_hours` or `protection_days`) |
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead. Each model also needs the turns a new empire starts with (`start_turns` or `start_action_turns`; none for WorldCalendar) and how long its protection lasts (`protection_turns`, `protection_hours` or `protection_days`); DailyTurns also takes an optional `clock` (see "The daily clock" below) |
 | `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn; `safe: true` keeps it out of reach of attacks that take resources, and no op may steal it |
 | `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing`. Without it there are no people: no tax, food for people or growth, and no tax rate |
 | `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
@@ -132,10 +132,10 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`), and in WorldCalendar `days` (1 to 30: slots it fills in a row, done in the last; attack types and ops take it too) |
 | `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `kind` (a word such as `research`: treaty `shares` name it), `requires` (`war`: the target must be at war with the actor, either side having declared it; with no target, the actor must be in some war), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
-| `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
-| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
+| `autoplay` | Optional: rules tried in order for the turns nobody planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick. WorldCalendar plays a day slot with nothing planned with them. DailyTurns plays the turns an empire would lose with them: the ones over `max_turns` when turns accrue, or over the cap at a clock's refill, or, with a clock that keeps nothing (`bank` false), the ones left at the refill. Not with a clock that does not tick |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns` (a number, or `[lowest, highest]`, rolled with the dice each time), `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
 | `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), and `leave_protection` (true: an empire may give up its protection early) |
-| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self, enemy, or raiders: it scouts a camp and always works, with effect reveal, no `delay_minutes`, and not in a WorldCalendar game yet), `turns`, `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
+| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self, enemy, or raiders: it scouts a camp and always works, with effect reveal, no `delay_minutes`, and not in a WorldCalendar game yet), `turns` (a number, or `[lowest, highest]`, rolled each time), `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
 | `op_groups` | Optional op groups, spell books: `max` (how many an empire may learn, plus its `+books` bonus) and `groups` (group key => optionally `races`, the races that may learn it). A group is learned for good on the war page |
 | `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` (a share from 0 to 1 of the partner's military units, or military unit => share) and `covert` (a share), `aid`, `group` (a group in `treaty_groups`), `requires` (another type that must be in force between the two; signing this one replaces it), `blocks_defend` (true: neither side lends help to a third empire against the other), `custom` (term => `[lowest, highest]`: the proposer sets each term within its bounds when offering, and a term left out keeps the type's own value; the terms are `defend` and `covert` (shared shares for both sides), `tribute` (a share of all the acceptor's income) and `binding_hours`, up to 720), `shares` (ruleset action kind => the share of what the partner gains from such an action that this side gets on top; it arrives at its next turn or action), and `proposer` and `acceptor`: one side's own terms, with `modifiers` (added to the shared ones), `defend`, `covert` and `shares` (in place of the shared ones) and `tribute` (a share of that side's income each tick paid to the other side: one number, or resource => share; it arrives at the partner's next turn or action) |
@@ -158,6 +158,32 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
+
+### The daily clock
+
+A DailyTurns game may add `pace.clock`, so turns come once a day, at a fixed hour, instead of a few every hour. The
+engine's timed task `clock` (every minute) then replaces `turns`: each empire gets its turns when the day changes,
+and `empires.clock_day` makes sure it happens once for each day however often the task runs. Every key is optional,
+and a ruleset with no `clock` runs as before.
+
+| Key | Meaning |
+|-----|---------|
+| `refill_hour` | The hour (0 to 23, UTC) a day starts at. Default 0 |
+| `bank` | true (default): the day's `turns_per_day` are added to what an empire has, up to `max_turns`, for each day it missed (up to the days it takes to fill the bank). false: the empire gets exactly `turns_per_day` and what was left is lost, so `max_turns` must equal `turns_per_day` |
+| `tick` | true (default): a turn spent runs an economy tick. false: spending runs no tick, so the plain `turns` action, the API's `turns` and focus actions are refused with `not_ticking`, `actions` must be left out, and `nightly.hour` is required: the economy runs once a night |
+| `unit` | `turns` (default) or `minutes`: what a turn is called and shown as. Costs and the empire's turns are still whole numbers; `minutes` shows 90 as "1 h 30 min" |
+| `shows_from` | With `minutes`: the story's time of day (minutes after midnight, 0 to 1439) a new day starts at. The empire page shows it moving on by the minutes the empire has used |
+
+The warning that stored turns are nearly full, and its inbox reminder, apply only when turns are kept (`bank` true).
+
+Attack types and ops (and `ruleset_actions`, as before) may give `turns` as `[lowest, highest]`: the cost is rolled
+with the engine's dice each time (both ends can come up), paid like any cost, and told to the player ("It cost 90
+min") and in the API answer's `turns`. The schema refuses a cost, or a range's lowest, above `max_turns`, since no
+empire could ever pay it (with `bank` false that is `turns_per_day`).
+
+For turns an empire would otherwise lose, see `autoplay`: with `tick` true, a DailyTurns game that has an auto action
+plays them for the empire first, one tick each, as the WorldCalendar plays a day nobody planned.
+
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
 unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
@@ -266,7 +292,11 @@ Battles, ops and settings that the config cannot describe use these hooks:
   `excludes`, `max`), or null; `mayTrain($state, $unit)` says whether the empire's race may train a unit.
 - `newEmpire($choices)` and `newEmpireChoices()` build a new empire from the sign-up choices (its race).
 - `score($state)` is the ranking score; `ConfigRuleset` uses the `score` weights.
-- `autoAction($state)` picks the action for a WorldCalendar day slot with no plan; `ConfigRuleset` reads `autoplay`.
+- `autoAction($state)` picks the action for a WorldCalendar day slot with no plan, and for each turn a DailyTurns
+  empire would lose (see `autoplay`); `ConfigRuleset` reads `autoplay`. `hasAutoplay()` says whether there is any
+  such action at all, so the engine does no work for a game that has none; `ConfigRuleset` is true when `autoplay`
+  has rules or a subclass overrides `autoAction()`. A class that overrides `autoAction()` without extending
+  `ConfigRuleset` answers `hasAutoplay()` itself.
 - `attackPower($type, $power, $attacker, $defender)` gets each battle round's attack power, after the units, the
   modifiers, morale, the type's bonus and the dice, and returns it, changed or not. A guerrilla strike might multiply
   it by the size of the defender's army.

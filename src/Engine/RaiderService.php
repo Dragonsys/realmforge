@@ -130,11 +130,12 @@ final class RaiderService
      * Raid a camp now with an attack type that targets raiders. Returns the battle report: the battle, the camp, what
      * was sent, the loot and land taken, and the repeats that cut it.
      * @param array<string,mixed> $units unit key => count
+     * @param ?int $charged set to the turns the raid cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>
      * @throws GameError plan_orders, no_raiders, unknown, not_a_raid, bad_count, wrong_unit, no_units, you_protected,
      *     type_limit, attack_limit, not_enough, too_few, no_turns
      */
-    public function raid(int $empireId, string $camp, string $type, array $units): array
+    public function raid(int $empireId, string $camp, string $type, array $units, ?int &$charged = null): array
     {
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
@@ -145,14 +146,14 @@ final class RaiderService
         $sent = $this->combat->checkUnits($type, $units, 'raiders');
         $def = $this->combat->def($type);
         $report = [];
-        $this->empires->change($empireId, function (Empire $a) use ($camp, $type, $sent, $def, &$report): void {
+        $this->empires->change($empireId, function (Empire $a) use ($camp, $type, $sent, $def, &$report, &$charged): void {
             if (!$def['in_protection'] && $this->protection->shields($a, 'attack')) {
                 throw new GameError('you_protected');
             }
             $row = $this->lockCamp($a->roundId, $camp);
             $this->combat->checkCaps($a, null, $type);
             $this->combat->payExtras($a, $type);
-            $this->turns->pay($a, (int)($def['turns'] ?? $this->ruleset->combat()['turns']));
+            $charged = $this->turns->charge($a, $this->combat->cost($type));
             $home = $a->state->units;
             foreach ($sent as $unit => $count) {
                 if (($home[$unit] ?? 0) < $count) {
@@ -169,21 +170,22 @@ final class RaiderService
     /**
      * Scout a camp with an op that targets raiders: it shows the camp's forces, loot and land, and keeps them as the
      * empire's last known strength.
+     * @param ?int $charged set to the turns the op cost
      * @return array<string,mixed> the op's result, with the camp's report under `camp`
      * @throws GameError plan_orders, no_raiders, unknown, not_raiders, you_protected, and as OpService::scoutCamp() does
      */
-    public function scout(int $empireId, string $op, string $camp): array
+    public function scout(int $empireId, string $op, string $camp, ?int &$charged = null): array
     {
         if (!$this->enabled()) {
             throw new GameError('no_raiders');
         }
         $result = [];
-        $this->empires->change($empireId, function (Empire $c) use ($op, $camp, &$result): void {
+        $this->empires->change($empireId, function (Empire $c) use ($op, $camp, &$result, &$charged): void {
             $row = $this->lockCamp($c->roundId, $camp);
             $result = $this->ops->scoutCamp($c, $op, $this->lang->name($camp, 'camp'), function () use ($c, $row): array {
                 $this->remember($c->id, $row, 'scout');
                 return ['camp' => $row['key'], 'units' => $row['units'], 'loot' => $row['loot'], 'land' => $row['land']];
-            });
+            }, $charged);
         });
         return $result;
     }

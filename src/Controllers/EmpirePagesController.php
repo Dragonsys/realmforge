@@ -364,6 +364,7 @@ final class EmpirePagesController
             'flash' => $this->session->takeFlash(),
             'outcome' => is_array($outcome) ? $outcome : null,
             'empire' => $empire,
+            'turnUnit' => $this->game->turns->unit(),
             'rules' => $this->game->ruleset,
             'others' => array_values(array_filter($this->directory(), static fn(array $d): bool => $d['empire_id'] !== $empire->id)),
             'money' => $this->game->ruleset->resourceWithRole('money'),

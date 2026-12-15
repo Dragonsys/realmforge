@@ -16,10 +16,15 @@
  *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
  * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
- *     how many the filters leave out
+ *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes)
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
+// a cost in turns, a whole number or [lowest, highest], in the unit the game counts them in
+$turnCost = static function (mixed $turns) use ($turnUnit): string {
+    $t = is_array($turns) ? $turns : [(int)$turns, (int)$turns];
+    return \RealmForge\Engine\DayClock::formatRange($turnUnit, (int)$t[0], (int)$t[1]);
+};
 $s = $empire->state;
 $owned = array_filter($s->units, static fn(int $n): bool => $n > 0);
 $unitNames = [];
@@ -36,12 +41,14 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php $b = $outcome['result']['battle']; ?>
     <section class="card report">
         <h2>Battle report <span class="age">just now</span></h2>
+        <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/battle_report.php'; ?>
     </section>
 <?php elseif ($outcome !== null && $outcome['action'] === 'raid' && is_array($outcome['result']['battle'] ?? null)): ?>
     <?php $b = $outcome['result']['battle']; ?>
     <section class="card report">
         <h2>Raid report <span class="age">just now</span></h2>
+        <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
             Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
             <?= e($lang->number((float)$b['attack'])) ?> against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
@@ -74,11 +81,13 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <section class="card report">
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
         <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
+        <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
     </section>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
     <?php $r = $outcome['result']['result']; ?>
     <section class="card report">
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
+        <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/op_report.php'; ?>
     </section>
 <?php endif; ?>
@@ -157,7 +166,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php elseif ($owned === []): ?>
         <p>You have no forces to send. Train some on the <a href="/empire">Empire</a> page.</p>
     <?php else: ?>
-        <p class="muted">An attack costs <?= e($rules->combat()['turns']) ?> turns. Empires still under protection cannot
+        <p class="muted">An attack costs <?= e($turnCost($rules->combat()['turns'])) ?> unless its type says otherwise. Empires still under protection cannot
             attack or be attacked.</p>
         <form method="post" action="/empire/act/attack" class="stack">
             <?= $csrf->field() ?>
@@ -168,7 +177,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <label for="attack-type">Attack</label>
             <select id="attack-type" name="type" required>
                 <?php foreach ($attackTypes as $k => $def): ?>
-                    <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e(str_replace('_', ' ', (string)$def['takes'])) ?><?= is_array($def['attackers']) ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
+                    <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e(str_replace('_', ' ', (string)$def['takes'])) ?>, costs <?= e($turnCost($def['turns'] ?? $rules->combat()['turns'])) ?><?= is_array($def['attackers']) ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
                 <?php endforeach; ?>
             </select>
             <fieldset>
@@ -249,7 +258,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <label for="scout-op">With</label>
         <select id="scout-op" name="op" required>
             <?php foreach ($scoutOps as $k): $def = $rules->ops()[$k]; ?>
-                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'op')) ?> (needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?>)</option>
+                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'op')) ?> (needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= max((array)($def['turns'] ?? 1)) > 0 ? ', uses ' . e($turnCost($def['turns'] ?? 1)) : '' ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?>)</option>
             <?php endforeach; ?>
         </select>
         <button type="submit">Scout</button>
@@ -314,7 +323,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <label for="order">Expedition</label>
             <select id="order" name="order" required>
                 <?php foreach ($orders as $k => $def): ?>
-                    <option value="<?= e($k) ?>"><?= e($lang->name($k, 'order')) ?> (<?= e($def['turns'] ?? 1) ?> turns, away <?= e($def['travel_minutes']) ?> minutes, sends <?= e($def['units'] === 'all' ? 'any units' : $unitList($def['units'])) ?>)</option>
+                    <option value="<?= e($k) ?>"><?= e($lang->name($k, 'order')) ?> (<?= e($turnCost($def['turns'] ?? 1)) ?>, away <?= e($def['travel_minutes']) ?> minutes, sends <?= e($def['units'] === 'all' ? 'any units' : $unitList($def['units'])) ?>)</option>
                 <?php endforeach; ?>
             </select>
             <fieldset>

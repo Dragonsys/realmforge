@@ -340,6 +340,12 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function hasAutoplay(): bool
+    {
+        return ($this->config['autoplay'] ?? []) !== []
+            || (new \ReflectionMethod($this, 'autoAction'))->getDeclaringClass()->getName() !== self::class;
+    }
+
     public function autoAction(EmpireState $state): ?string
     {
         foreach ($this->config['autoplay'] ?? [] as $rule) {

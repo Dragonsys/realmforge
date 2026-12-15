@@ -28,6 +28,7 @@ return [
     // ---------------------------------------------------------------- news (news.<event>)
     'news.founded' => 'The realm of {empire} was founded.',
     'news.turns' => 'You spent {turns} turns ({action}).',
+    'news.turns_auto' => '{turns} of your unused turns were played for you.',
     'news.built' => 'You built {count} {building}.',
     'news.build_queued' => 'You started building {count} {building}; it takes {turns} turns.',
     'news.shared_tax_payout' => 'Your share of the shared tax came back: {amount} {resource}.',
@@ -177,6 +178,7 @@ return [
     'error.market_empty' => 'Only {acres} acres are for sale.',
     'error.no_turns' => 'That takes {need} turns and you have {have}.',
     'error.not_daily' => 'This game does not use daily turns.',
+    'error.not_ticking' => 'Turns here are not spent on their own: they pay for attacks, ops and actions, and your economy runs at the nightly run.',
     'error.not_calendar' => 'This game has no world calendar.',
     'error.bad_slot' => 'A day has no such action slot.',
     'error.too_far' => 'You can plan only {days} days ahead.',

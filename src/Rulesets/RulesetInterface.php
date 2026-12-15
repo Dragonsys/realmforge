@@ -36,7 +36,11 @@ interface RulesetInterface
 
     public function turnModel(): TurnModel;
 
-    /** @return array<string,int> the pace numbers for the turn model (TurnModel::paceKeys()) */
+    /**
+     * The pace numbers for the turn model (TurnModel::paceKeys()); for DailyTurns also an optional `clock` section
+     * (Engine\DayClock).
+     * @return array<string,mixed>
+     */
     public function pace(): array;
 
     // ---------------------------------------------------------------- what an empire is made of
@@ -190,8 +194,18 @@ interface RulesetInterface
      */
     public function trade(): ?array;
 
-    /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
+    /**
+     * The action to auto-play for a turn the empire did not spend, or null for none: a WorldCalendar day slot with
+     * nothing planned (null: a plain tick), and under DailyTurns a turn that would be lost (null: it is lost).
+     */
     public function autoAction(EmpireState $state): ?string;
+
+    /**
+     * Whether autoAction() can name an action at all. Under DailyTurns the engine looks for turns to play only when
+     * it does, so a ruleset with no automatic action costs nothing. ConfigRuleset says so when it has `autoplay`
+     * rules, or a class overrides autoAction().
+     */
+    public function hasAutoplay(): bool;
 
     /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
     public function ops(): array;

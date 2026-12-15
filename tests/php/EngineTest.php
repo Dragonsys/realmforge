@@ -295,7 +295,8 @@ final class EngineTest extends DbTestCase
         $this->assertSame(51, $this->reload($e)->turns);
         $this->game->turns->accrue(500);
         $this->assertSame(100, $this->reload($e)->turns, 'banked up to max_turns');
-        $this->assertSame(0, $this->game->turns->accrue(1), 'a full bank gains nothing');
+        $this->assertSame(1, $this->game->turns->accrue(1), 'a full bank plays the turn it would lose, then takes it (#141)');
+        $this->assertSame(100, $this->reload($e)->turns);
 
         $this->db()->execute('UPDATE empires SET turns = 0');
         $this->game->clock->advance(31 * 86400);

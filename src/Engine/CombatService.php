@@ -69,11 +69,12 @@ final class CombatService
     /**
      * Send an attack now. Returns the battle report when it is fought at once, or null when it is on its way.
      * @param array<string,mixed> $units unit key => count
+     * @param ?int $charged set to the turns the attack cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>|null
      * @throws GameError plan_orders, unknown, bad_count, wrong_unit, too_few, no_turns, self_target, no_target,
      *     you_protected, protected_target, out_of_range, attack_limit, target_limit
      */
-    public function attack(int $attackerId, int $targetId, string $type, array $units): ?array
+    public function attack(int $attackerId, int $targetId, string $type, array $units, ?int &$charged = null): ?array
     {
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
@@ -81,10 +82,10 @@ final class CombatService
         $units = $this->checkUnits($type, $units);
         $cost = $this->cost($type);
         if ($this->travelMinutes($type) > 0) {
-            $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost): void {
+            $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost, &$charged): void {
                 $this->check($a, $this->target($targetId), $type);
                 $this->payExtras($a, $type);
-                $this->turns->pay($a, $cost);
+                $charged = $this->turns->charge($a, $cost);
                 $this->dispatch($a, $type, $units, $targetId, $this->clock->now());
             });
             return null;
@@ -94,10 +95,10 @@ final class CombatService
         }
         $report = null;
         $this->withDefenders($attackerId, $targetId, $type,
-            function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report): void {
+            function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report, &$charged): void {
                 $this->check($a, $d, $type);
                 $this->payExtras($a, $type);
-                $this->turns->pay($a, $cost);
+                $charged = $this->turns->charge($a, $cost);
                 $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
                 $report = $this->fight($a, $d, $id, $helpers);
             });
@@ -582,9 +583,14 @@ final class CombatService
         return $b;
     }
 
-    private function cost(string $type): int
+    /**
+     * What an attack of the type costs in turns: a whole number, or [low, high] (rolled when it is paid).
+     * @return int|array{0:int, 1:int}
+     */
+    public function cost(string $type): int|array
     {
-        return (int)($this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns']);
+        $turns = $this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns'];
+        return is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : (int)$turns;
     }
 
     private function travelMinutes(string $type): int

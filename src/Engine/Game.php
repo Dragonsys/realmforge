@@ -578,7 +578,9 @@ final class Game implements FamilyGame, RoundHooks
 
     /**
      * - turns (DailyTurns and ContinuousWithActions): one turn (or action turn) for every empire each day / turns per
-     *   day, up to the cap.
+     *   day, up to the cap; with a daily clock (`pace.clock`) the task is `clock` instead (below).
+     * - clock (DailyTurns with `pace.clock`): each day at the refill hour, every empire's day of turns arrives at once;
+     *   checked every minute, and it plays the turns an empire would lose first.
      * - economy (ContinuousWithActions): ticks every empire that is due; checked every minute, in batches.
      * - world_day (WorldCalendar): applies finished in-game days; checked every minute, in batches.
      * - orders (rulesets with orders): resolves the orders that have arrived; every minute, in batches.
@@ -593,10 +595,21 @@ final class Game implements FamilyGame, RoundHooks
      */
     public function schedule(Scheduler $scheduler): void
     {
-        if ($this->turns->accrues()) {
-            $scheduler->register('turns', fn(int $cycles): string =>
-                'gave ' . $cycles . ' turn(s) to ' . $this->turns->accrue($cycles) . ' empire(s), reminded '
-                . $this->turnsWarning->remind() . ' player(s)', $this->turns->accrualMinutes());
+        if ($this->turns->dayClock !== null) {
+            $scheduler->register('clock', function (): string {
+                $refilled = $this->turns->refill();
+                $reminded = $refilled > 0 ? $this->db->transaction(fn(): int => $this->turnsWarning->remind()) : 0;
+                return 'refilled ' . $refilled . ' empire(s), reminded ' . $reminded . ' player(s)';
+            }, 1, true);
+        } elseif ($this->turns->accrues()) {
+            // A DailyTurns ruleset with an automatic action plays the turns that would be lost, an empire in each
+            // transaction (#141), so its task runs outside the clock's transaction.
+            $plays = $this->ruleset->turnModel() === TurnModel::DailyTurns && $this->ruleset->hasAutoplay();
+            $scheduler->register('turns', function (int $cycles): string {
+                $gave = $this->turns->accrue($cycles);
+                $reminded = $this->db->transaction(fn(): int => $this->turnsWarning->remind());
+                return 'gave ' . $cycles . ' turn(s) to ' . $gave . ' empire(s), reminded ' . $reminded . ' player(s)';
+            }, $this->turns->accrualMinutes(), $plays);
         }
         if ($this->ruleset->turnModel() === TurnModel::ContinuousWithActions) {
             $scheduler->register('economy', fn(): string => 'ticked ' . $this->turns->economy() . ' empire(s)', 1, true);

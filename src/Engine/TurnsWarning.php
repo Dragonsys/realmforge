@@ -13,7 +13,8 @@ use RealmForge\Core\PlayerSettings;
  * Warns a player before their stored turns reach the cap, so new turns are not lost unseen: a note on the empire page
  * and in the page header from the warning mark on (turns.warn_percent of the cap, 90% by default), with the time
  * until full, and "your turns are full" at the cap. A player may switch on a reminder in their inbox, sent once each
- * time their turns pass the mark. Only for turn models that bank turns (not WorldCalendar).
+ * time their turns pass the mark. Only for turn models that bank turns (not WorldCalendar), and not with a daily clock
+ * whose `bank` is false: nothing is stored there, so there is nothing to overflow.
  */
 final class TurnsWarning
 {
@@ -35,7 +36,7 @@ final class TurnsWarning
     /** Whether this turn model banks turns up to a cap. */
     public function applies(): bool
     {
-        return $this->turns->accrues() && $this->turns->maxTurns() > 0;
+        return $this->turns->banks() && $this->turns->maxTurns() > 0;
     }
 
     /** The number of turns from which a player is warned. */
@@ -57,7 +58,7 @@ final class TurnsWarning
         $max = $this->turns->maxTurns();
         $full = $turns >= $max;
         return ['max' => $max, 'warn_at' => $this->warnAt(), 'near' => !$full && $turns >= $this->warnAt(),
-            'full' => $full, 'full_in' => $full ? 0 : $this->nextIn() + ($max - $turns - 1) * $this->interval()];
+            'full' => $full, 'full_in' => $full ? 0 : $this->nextIn() + ((int)ceil(($max - $turns) / $this->turns->turnsPerHandOut()) - 1) * $this->interval()];
     }
 
     /** The note for an empire with these stored turns, or null while they are below the mark. */
@@ -115,9 +116,16 @@ final class TurnsWarning
         return $this->turns->accrualMinutes() * 60;
     }
 
-    /** Seconds until the turns task next hands out turns, from its clock (a full interval before its first run). */
+    /**
+     * Seconds until turns are next handed out: with a daily clock, until its next refill; otherwise until the turns
+     * task next runs, from its clock (a full interval before its first run).
+     */
     private function nextIn(): int
     {
+        $refill = $this->turns->refillIn();
+        if ($refill !== null) {
+            return $refill;
+        }
         $row = $this->db->fetchOne(
             "SELECT last_run, UNIX_TIMESTAMP() AS now FROM scheduler_tasks WHERE task_name = 'turns'");
         $interval = $this->interval();
