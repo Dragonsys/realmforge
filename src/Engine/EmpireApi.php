@@ -42,6 +42,10 @@ final class EmpireApi
                 static fn(string $k): mixed => $g->ruleset->setting($s, $k), array_keys($g->ruleset->empireSettings()))),
             'unsettled_land' => $s->unsettled,
             'debt' => $s->debt, 'auto_pay_debt' => $s->autoPayDebt,
+            'status' => $empire->status, 'out_at' => $empire->outAt, 'out_reason' => $empire->outReason,
+            'restarts' => $empire->restarts,
+            'restart' => $empire->inPlay() ? null : $g->defeat->restartInfo($empire),
+            'abdicate' => $g->ruleset->defeat()['abdicate'],
         ];
         $out['pools'] = $g->pools?->amounts($empire->roundId);
         $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),
@@ -156,6 +160,14 @@ final class EmpireApi
             }],
             'leave_protection' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
                 $id($g->combat->leaveProtection($e($u)->id))],
+            'restart' => ['params' => ['choices'], 'run' => static function (int $u, array $p) use ($g, $e, $id): array {
+                $choices = array_map('strval', array_filter(self::map($p, 'choices', false), 'is_scalar'));
+                return $id($g->defeat->restart($e($u)->id, $choices));
+            }],
+            'abdicate' => ['params' => ['confirm'], 'run' => static function (int $u, array $p) use ($g, $e, $id): array {
+                return $id($g->defeat->abdicate($e($u)->id, ($p['confirm'] ?? null) === true || ($p['confirm'] ?? null) === 1
+                    || ($p['confirm'] ?? null) === '1'));
+            }],
             'cast' => ['params' => ['op', 'target'], 'run' => static function (int $u, array $p) use ($g, $e): array {
                 $charged = null;
                 $result = $g->ops->cast($e($u)->id, self::text($p, 'op'), isset($p['target']) ? self::int($p, 'target') : null, $charged);

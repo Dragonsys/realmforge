@@ -34,6 +34,7 @@ class HomeController
             'round' => $round,
             'sort' => $sort,
             'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
+            'fallen' => $round === null ? [] : $this->game->fallen($round['round_id']),
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }

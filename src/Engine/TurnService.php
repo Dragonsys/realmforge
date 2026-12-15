@@ -218,7 +218,7 @@ final class TurnService
             $failed = $this->playUnused($this->db->fetchAll(
                 "SELECT e.empire_id FROM empires e JOIN rounds r ON r.round_id = e.round_id
                  WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-                   AND e.turns + :cycles > :max ORDER BY e.empire_id",
+                   AND e.status = 'active' AND e.turns + :cycles > :max ORDER BY e.empire_id",
                 ['ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now, 'cycles' => $cycles, 'max' => $max]
             ), static fn(Empire $e): int => $e->turns + $cycles - $max);
         }
@@ -226,7 +226,7 @@ final class TurnService
             "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
              SET e.turns = LEAST(:max, e.turns + :cycles)
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND e.turns < :max2",
+               AND e.status = 'active' AND e.turns < :max2",
             ['max' => $this->maxTurns(), 'cycles' => $cycles, 'ruleset' => $this->ruleset->key(),
                 'now' => $now, 'now2' => $now, 'max2' => $this->maxTurns()]
         );
@@ -261,7 +261,7 @@ final class TurnService
         $failed = [];
         if ($clock->tick && $this->ruleset->hasAutoplay()) {
             $due = $this->db->fetchAll(
-                "SELECT e.empire_id FROM empires e WHERE e.round_id IN ($rounds) AND e.clock_day < $today
+                "SELECT e.empire_id FROM empires e WHERE e.round_id IN ($rounds) AND e.status = 'active' AND e.clock_day < $today
                    AND " . ($clock->bank ? "e.turns + $gain > $max" : 'e.turns > 0') . ' ORDER BY e.empire_id',
                 $where
             );
@@ -276,7 +276,7 @@ final class TurnService
         // clock_day is set last: an UPDATE reads a column it has not changed yet when it sets the ones before it
         $refilled = $this->db->execute(
             'UPDATE empires e SET e.turns = ' . ($clock->bank ? "LEAST($max, e.turns + $gain)" : (string)$clock->perDay)
-            . ", e.clock_day = $today WHERE e.round_id IN ($rounds) AND e.clock_day < $today",
+            . ", e.clock_day = $today WHERE e.round_id IN ($rounds) AND e.status = 'active' AND e.clock_day < $today",
             $where
         );
         if ($failed !== []) {
@@ -438,7 +438,7 @@ final class TurnService
             "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
              SET e.turns = LEAST(:max, GREATEST(0, e.turns + e.turn_bonus))
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND e.turn_bonus <> 0",
+               AND e.status = 'active' AND e.turn_bonus <> 0",
             ['max' => $this->maxTurns(), 'ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now]
         );
     }
@@ -542,7 +542,7 @@ final class TurnService
         $now = $this->clock->now();
         $due = $this->db->fetchAll(
             "SELECT e.empire_id, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
-             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.ticked_at IS NOT NULL
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.status = 'active' AND e.ticked_at IS NOT NULL
                AND e.ticked_at <= LEAST(:now, r.ends_at) - :tick
              ORDER BY e.ticked_at, e.empire_id LIMIT " . max(1, min(1000, $limit)),
             ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds]

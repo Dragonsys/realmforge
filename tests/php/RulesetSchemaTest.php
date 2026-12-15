@@ -248,6 +248,47 @@ final class RulesetSchemaTest extends TestCase
         $this->assertSame([], $this->problems(function (array &$c): void { $c['pace']['clock'] = []; }), 'every setting is optional');
     }
 
+    public function testTheDefeatSectionIsChecked(): void
+    {
+        $ok = ['when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'out', 'reason' => 'no_land']], 'rankings' => false,
+            'abdicate' => 'dead', 'idle_days' => 30, 'idle_action' => 'delete',
+            'restart' => ['allowed' => true, 'max' => 2, 'cooldown_hours' => 6, 'keeps' => ['gold' => 0.25], 'protection' => false]];
+        $this->assertSame([], $this->problems(function (array &$c) use ($ok): void { $c['defeat'] = $ok; }));
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['defeat'] = []; }), 'every setting is optional');
+        $bad = [
+            'defeat' => 'yes',
+            'defeat.bogus' => ['bogus' => 1],
+            'defeat.when' => ['when' => 'land'],
+            'defeat.when.0' => ['when' => ['land']],
+            'defeat.when.0.measure' => ['when' => [['measure' => 'acres', 'at_most' => 0]]],
+            'defeat.when.0.measure ' => ['when' => [['measure' => 'resource.mana', 'at_most' => 0]]],
+            'defeat.when.0.at_most' => ['when' => [['measure' => 'land']]],
+            'defeat.when.0.state' => ['when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'gone']]],
+            'defeat.when.0.reason' => ['when' => [['measure' => 'land', 'at_most' => 0, 'reason' => 'No Land']]],
+            'defeat.rankings' => ['rankings' => 'no'],
+            'defeat.abdicate' => ['abdicate' => 'yes'],
+            'defeat.idle_days' => ['idle_days' => 0],
+            'defeat.idle_action' => ['idle_action' => 'dead'],
+            'defeat.restart' => ['restart' => 'yes'],
+            'defeat.restart.allowed' => ['restart' => ['allowed' => 'yes']],
+            'defeat.restart.max' => ['restart' => ['max' => 0]],
+            'defeat.restart.cooldown_hours' => ['restart' => ['cooldown_hours' => -1]],
+            'defeat.restart.keeps.mana' => ['restart' => ['keeps' => ['mana' => 0.5]]],
+            'defeat.restart.keeps.gold' => ['restart' => ['keeps' => ['gold' => 1.5]]],
+            'defeat.restart.protection' => ['restart' => ['protection' => 'no']],
+        ];
+        foreach ($bad as $path => $section) {
+            $path = trim($path);
+            $this->assertProblem($path, function (array &$c) use ($section): void { $c['defeat'] = $section; });
+        }
+        $this->assertProblem('ruleset_actions.redeem.on_out', function (array &$c): void {
+            $c['ruleset_actions'] = ['redeem' => ['params' => [], 'on_out' => true]];
+        });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['ruleset_actions'] = ['redeem' => ['params' => ['target'], 'on_out' => true, 'in_protection' => true]];
+        }));
+    }
+
     public function testAClockBelongsToDailyTurnsOnly(): void
     {
         $this->assertProblem('pace.clock', function (array &$c): void {

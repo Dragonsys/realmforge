@@ -10,6 +10,8 @@ use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
+use RealmForge\Engine\Defeat;
+use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\Limits;
@@ -219,6 +221,7 @@ class ConfigRuleset implements RulesetInterface
                 'page' => (string)($a['page'] ?? 'actions'),
                 'kind' => isset($a['kind']) ? (string)$a['kind'] : null,
                 'requires' => isset($a['requires']) ? (string)$a['requires'] : null,
+                'on_out' => (bool)($a['on_out'] ?? false),
                 'gives' => $a['gives'] ?? [],
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),
@@ -390,6 +393,49 @@ class ConfigRuleset implements RulesetInterface
     {
         $blocks = $this->config['protection']['blocks'] ?? ['attack', 'ops'];
         return ['blocks' => array_values(array_map('strval', (array)$blocks))];
+    }
+
+    public function defeat(): array
+    {
+        $d = $this->config['defeat'] ?? [];
+        $r = $d['restart'] ?? [];
+        $when = [];
+        foreach ($d['when'] ?? [] as $c) {
+            $when[] = ['measure' => (string)$c['measure'], 'at_most' => $c['at_most'], 'state' => (string)($c['state'] ?? Empire::DEAD),
+                'reason' => (string)($c['reason'] ?? 'defeated')];
+        }
+        return [
+            'when' => $when,
+            'rankings' => (bool)($d['rankings'] ?? true),
+            'restart' => ['allowed' => (bool)($r['allowed'] ?? false), 'max' => (int)($r['max'] ?? 1),
+                'cooldown_hours' => (int)($r['cooldown_hours'] ?? 0), 'keeps' => array_map('floatval', $r['keeps'] ?? []),
+                'protection' => (bool)($r['protection'] ?? true)],
+            'abdicate' => isset($d['abdicate']) && $d['abdicate'] !== false ? (string)$d['abdicate'] : null,
+            'idle_days' => isset($d['idle_days']) ? (int)$d['idle_days'] : null,
+            'idle_action' => (string)($d['idle_action'] ?? 'dead'),
+        ];
+    }
+
+    /** The first of `defeat.when` the empire meets (Defeat::measure() reads each number). */
+    public function defeated(EmpireState $state): ?array
+    {
+        foreach ($this->defeat()['when'] as $c) {
+            if (Defeat::measure($this, $state, $c['measure']) <= $c['at_most']) {
+                return ['state' => $c['state'], 'reason' => $c['reason']];
+            }
+        }
+        return null;
+    }
+
+    /** A new empire (newEmpire()) plus the share of each resource `defeat.restart.keeps` names, of what the old one held. */
+    public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState
+    {
+        $new = $this->newEmpire($choices);
+        $resources = $new->resources;
+        foreach ($this->defeat()['restart']['keeps'] as $resource => $share) {
+            $resources[$resource] = ($resources[$resource] ?? 0) + (int)floor(max(0, $old->resource($resource)) * $share + 1e-9);
+        }
+        return $new->with(['resources' => $resources]);
     }
 
     public function unrestLevels(): array

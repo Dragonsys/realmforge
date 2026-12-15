@@ -197,7 +197,8 @@ every family shares:
 | `Afford` | What an empire can afford: the price of one with every modifier, the most it can buy now and what it lacks, for buildings, units, land and world-market goods |
 | `Bonuses` | The modifiers in force on an empire: each total and the parts it comes from (race, buildings, settings, treaties, timed effects, hostile ones marked) |
 | `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
-| `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time |
+| `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time; and the one place that refuses a trade, aid or market partner that is out of play |
+| `Defeat` | How an empire leaves play and comes back: the check after every change (`defeat.when`, or what a battle, op or action marked), everything a fall clears, starting again, giving up, and the daily sweep of idle empires |
 | `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
@@ -216,6 +217,12 @@ it changes more than one empire), which runs in one transaction. It locks
 the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new score and commits, so two requests at
 once never spend the same turns or gold. A refusal is a `GameError` carrying a language key (`error.not_enough`) and
 its numbers. It rolls the transaction back, and the page shows it through `Core\Lang`.
+
+After `rescore()` every change asks `Defeat::check()` whether the empire has fallen, in the same transaction, and an
+empire out of play is refused (`empire_out`; `target_out` for the other empires of a `changeAll()`). Anything that
+lists empires for a run (`EmpireStore::inRound()`, `directory()`, `rankings()`, the SQL of the timed tasks) takes only
+those in play, and the daily run first takes idle empires out (`defeat.idle_days`). The `attacks`, `market`, `actions`
+and `ops` tasks also close what other empires had under way against one that fell.
 
 **Text:** pages never print English the engine made up. Tick events, news and refusals are keys, worded in
 `lang/engine/en.php`. A ruleset's `rulesets/<key>/lang/en.php` overrides any line and names its items (`'name.plains' =>

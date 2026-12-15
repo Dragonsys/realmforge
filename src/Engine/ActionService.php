@@ -37,6 +37,8 @@ final class ActionService
     /** Most queued actions one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
 
+    private ?Defeat $defeat = null;
+
     public function __construct(
         private Database $db,
         private RulesetInterface $ruleset,
@@ -51,6 +53,12 @@ final class ActionService
         private Lang $lang,
         private ?DiplomacyService $diplomacy = null,
     ) {}
+
+    /** Defeat is set by Game once it exists. */
+    public function useDefeat(Defeat $defeat): void
+    {
+        $this->defeat = $defeat;
+    }
 
     public function enabled(): bool
     {
@@ -73,8 +81,8 @@ final class ActionService
      * @param array<string,mixed> $params item and amount, as the player gave them
      * @param ?int $charged set to the turns the action cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>
-     * @throws GameError unknown, no_target, self_target, you_protected, protected_target, bad_item, bad_count,
-     *     no_turns, not_enough, and whatever the ruleset's perform() refuses with
+     * @throws GameError unknown, no_target, self_target, target_out, not_out, you_protected, protected_target, bad_item,
+     *     bad_count, no_turns, not_enough, and whatever the ruleset's perform() refuses with
      */
     public function perform(int $empireId, string $key, ?int $targetId, array $params, ?int &$charged = null): array
     {
@@ -98,7 +106,8 @@ final class ActionService
         if ($targetId === null) {
             $this->empires->change($empireId, static fn(Empire $e) => $run($e, null));
         } else {
-            $this->empires->changeBoth($empireId, $targetId, static fn(Empire $e, Empire $t) => $run($e, $t));
+            $this->empires->changeBoth($empireId, $targetId, static fn(Empire $e, Empire $t) => $run($e, $t),
+                $def['on_out'] ? ['out' => [$targetId]] : []);
         }
         return $result;
     }
@@ -126,8 +135,15 @@ final class ActionService
                     $t = $q['target_id'] === null ? null : $locked[(int)$q['target_id']];
                     $done += $this->resolveOne($q, $locked[(int)$q['empire_id']], $t);
                 });
-            } catch (GameError) {
-                // an empire is gone: its queued actions went with it (ON DELETE CASCADE)
+            } catch (GameError $err) {
+                // an empire is gone, or fell: the actor's own queued actions went with it. One aimed at an empire that fell
+                // meanwhile is dropped, and its actor told.
+                if ($err->key === 'target_out' && $this->db->execute('DELETE FROM empire_queued_actions WHERE queued_id = :q',
+                    ['q' => (int)$q['queued_id']]) > 0) {
+                    $actor = $this->db->fetchOne('SELECT round_id, name FROM empires WHERE empire_id = :e', ['e' => (int)$q['empire_id']]);
+                    $this->news->post((int)$actor['round_id'], (int)$q['empire_id'], 'action_failed',
+                        ['action' => (string)$q['action_key'], 'reason' => 'target_out'], false, (string)$actor['name']);
+                }
             }
         }
         return $done;
@@ -141,7 +157,8 @@ final class ActionService
     public function nightlyTargets(int $empireId): array
     {
         return array_map('intval', array_column($this->db->fetchAll(
-            'SELECT DISTINCT target_id FROM empire_queued_actions WHERE empire_id = :e AND due_at IS NULL AND target_id IS NOT NULL',
+            "SELECT DISTINCT q.target_id FROM empire_queued_actions q JOIN empires t ON t.empire_id = q.target_id
+             WHERE q.empire_id = :e AND q.due_at IS NULL AND t.status = 'active'",
             ['e' => $empireId]
         ), 'target_id'));
     }
@@ -225,6 +242,9 @@ final class ActionService
             if ($t->roundId !== $e->roundId) {
                 throw new GameError('no_target');
             }
+            if ($def['on_out'] ? $t->inPlay() : !$t->inPlay()) {
+                throw new GameError($def['on_out'] ? 'not_out' : 'target_out', ['name' => $t->name]);
+            }
         }
         if (($def['requires'] ?? null) === 'war') {
             if ($t !== null && !($this->diplomacy?->atWar($e->id, $t->id) ?? false)) {
@@ -240,7 +260,7 @@ final class ActionService
         if ($this->protection->active($e)) {
             throw new GameError('you_protected');
         }
-        if ($t !== null && $this->protection->active($t)) {
+        if ($t !== null && $t->inPlay() && $this->protection->active($t)) {
             throw new GameError('protected_target', ['name' => $t->name]);
         }
     }
@@ -379,6 +399,16 @@ final class ActionService
             EmpireStore::combine($effects, $fx['modifier'], $fx['value']);
             $who->state = $who->state->with(['effects' => $effects]);
         }
+        if ($t !== null && $out->target !== null) {
+            $t->hitBy = $e->id;
+        }
+        if ($out->restore) {
+            if ($t === null || $this->defeat === null) {
+                throw new \LogicException('restore() needs an action with a target');
+            }
+            $this->defeat->restore($t);
+        }
+        Defeat::mark($out->defeats, ['self' => $e] + ($t === null ? [] : ['target' => $t]));
         foreach ($out->notices as $n) {
             $who = $n['side'] === 'target' ? $t : $e;
             if ($who === null) {

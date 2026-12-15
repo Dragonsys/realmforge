@@ -22,6 +22,7 @@ final class Notices
         'deal_offered', 'deal_accepted', 'deal_declined', 'deal_expired',
         'alliance_invited', 'invite_declined', 'alliance_removed', 'member_left',
         'treaty_offered', 'treaty_accepted', 'treaty_declined', 'treaty_ended',
+        'you_fell',
     ];
 
     public function __construct(private Database $db, private Messages $messages, private Lang $lang) {}

@@ -162,6 +162,7 @@ The empire family's points:
 | `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
 | `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
 | `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
+| `empire.defeated` | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
 A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
 own points (new day, battle rounds and so on; moves, trades and port visits).

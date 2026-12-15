@@ -15,7 +15,8 @@ use RealmForge\Rulesets\TurnModel;
 /**
  * Founding an empire, and the actions on it that are not turns: building, demolishing, hiring and the tax rate. Every
  * change runs in one transaction with the empire's row locked, fits the empire to its people and land (Limits), and
- * saves the new score.
+ * saves the new score. An empire that falls (Defeat) falls in the same transaction, right after its score is worked
+ * out, and every change refuses an empire that is out of play (`empire_out`), except the calls Defeat makes.
  */
 final class EmpireService
 {
@@ -33,6 +34,8 @@ final class EmpireService
 
     private ?Management $management = null;
 
+    private ?Defeat $defeat = null;
+
     /**
      * Found the player's empire in the round.
      * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
@@ -49,14 +52,8 @@ final class EmpireService
         } catch (\InvalidArgumentException) {
             throw new GameError('bad_choice');
         }
-        $pace = $this->ruleset->pace();
-        $model = $this->ruleset->turnModel();
-        $turns = match ($model) {
-            TurnModel::DailyTurns => (int)$pace['start_turns'],
-            TurnModel::ContinuousWithActions => (int)$pace['start_action_turns'],
-            TurnModel::WorldCalendar => 0,
-        };
-        return $this->db->transaction(function (Database $db) use ($roundId, $userId, $name, $state, $turns, $pace, $model): Empire {
+        $turns = $this->startTurns();
+        return $this->db->transaction(function (Database $db) use ($roundId, $userId, $name, $state, $turns): Empire {
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND user_id = :u FOR UPDATE', ['r' => $roundId, 'u' => $userId]) !== null) {
                 throw new GameError('has_empire');
             }
@@ -64,11 +61,7 @@ final class EmpireService
                 throw new GameError('name_taken');
             }
             $now = $this->clock->now();
-            $start = (int)$db->fetchValue('SELECT starts_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
-            // Where the new empire's clock starts: its first economy tick, or today as its first in-game day.
-            $tickedAt = $model === TurnModel::ContinuousWithActions ? max($now, $start) : null;
-            $worldDay = $model === TurnModel::WorldCalendar
-                ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null;
+            [$tickedAt, $worldDay] = $this->startClocks($roundId, $now);
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
                 $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
@@ -76,6 +69,66 @@ final class EmpireService
                 'name' => $name]);
             return $empire;
         });
+    }
+
+    /** The turns a new empire starts with. */
+    private function startTurns(): int
+    {
+        $pace = $this->ruleset->pace();
+        return match ($this->ruleset->turnModel()) {
+            TurnModel::DailyTurns => (int)$pace['start_turns'],
+            TurnModel::ContinuousWithActions => (int)$pace['start_action_turns'],
+            TurnModel::WorldCalendar => 0,
+        };
+    }
+
+    /**
+     * Where a new empire's clock starts: its first economy tick (ContinuousWithActions), or today as its first in-game
+     * day (WorldCalendar).
+     * @return array{0:?int, 1:?int} tickedAt and worldDay
+     */
+    private function startClocks(int $roundId, int $now): array
+    {
+        $pace = $this->ruleset->pace();
+        $model = $this->ruleset->turnModel();
+        $start = (int)$this->db->fetchValue('SELECT starts_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+        return [$model === TurnModel::ContinuousWithActions ? max($now, $start) : null,
+            $model === TurnModel::WorldCalendar ? CalendarService::startingDay($start, $now, (int)$pace['day_minutes'] * 60) : null];
+    }
+
+    /**
+     * Inside the empire's change: begin it again with a new state, as a new empire of the round (a restart): its turns,
+     * clocks and `created_at` start over, and it is protected again unless $protected is false. Its id, name and player
+     * stay; the caller counts the restart and puts it back in play.
+     */
+    public function startOver(Empire $e, EmpireState $state, bool $protected): void
+    {
+        $now = $this->clock->now();
+        [$tickedAt, $worldDay] = $this->startClocks($e->roundId, $now);
+        $e->state = $state;
+        $e->turns = $this->startTurns();
+        $e->turnsUsed = 0;
+        $e->marketTurn = -1;
+        $e->marketBought = 0;
+        $e->starterBought = 0;
+        $e->createdAt = $now;
+        $e->lastTurnAt = null;
+        $e->tickedAt = $tickedAt;
+        $e->worldDay = $worldDay;
+        $e->nightlyAt = $now;
+        $e->protectionEndedAt = $protected ? null : $now;
+        $clockDay = (DayClock::of($this->ruleset))?->day($now) ?? DayClock::utcDay($now);
+        $this->db->execute('UPDATE empires SET created_at = :now, clock_day = :d, turns_warned = 0 WHERE empire_id = :id',
+            ['now' => $now, 'd' => $clockDay, 'id' => $e->id]);
+        foreach (['empire_effects', 'tribute_due', 'empire_reports'] as $table) {
+            $this->db->execute("DELETE FROM $table WHERE empire_id = :id", ['id' => $e->id]);
+        }
+    }
+
+    /** Defeat is set by Game once the services it needs exist. */
+    public function useDefeat(Defeat $defeat): void
+    {
+        $this->defeat = $defeat;
     }
 
     /** Fit the empire to its people and land, then work out its score, net worth and ranking columns, before saving. */
@@ -119,54 +172,91 @@ final class EmpireService
         }
     }
 
-    /** Run $change on the locked empire and save it with its new score. */
-    public function change(int $empireId, callable $change): Empire
+    /**
+     * Run $change on the locked empire and save it with its new score. When that score leaves it fallen (Defeat), it
+     * falls in the same transaction.
+     * @param bool $allowOut change an empire that is out of play too (a restart, a return); otherwise it is refused
+     * @throws GameError no_empire, empire_out
+     */
+    public function change(int $empireId, callable $change, bool $allowOut = false): Empire
     {
-        return $this->db->transaction(function () use ($empireId, $change): Empire {
+        return $this->db->transaction(function () use ($empireId, $change, $allowOut): Empire {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
+            if (!$allowOut && !$e->inPlay()) {
+                throw new GameError('empire_out', ['name' => $e->name]);
+            }
             $this->collectTribute($e);
             $change($e);
             $this->rescore($e);
+            $this->defeat?->check($e);
             $this->store->save($e);
             return $e;
         });
     }
 
     /**
+     * change() for a run that listed its empires first: null when the empire has fallen meanwhile, so one fall never
+     * stops the run.
+     */
+    public function changeInPlay(int $empireId, callable $change): ?Empire
+    {
+        try {
+            return $this->change($empireId, $change);
+        } catch (GameError $e) {
+            if ($e->key === 'empire_out') {
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * Change two empires in one transaction (an attack, an op): both rows are locked, lower id first so two changes
      * on the same pair never wait on each other, and both are saved with new scores.
      * @param callable(Empire $first, Empire $second): void $change gets them in the order asked for
+     * @param array{actor?:int, out?:list<int>} $options see changeAll()
      * @return array{0: Empire, 1: Empire}
      */
-    public function changeBoth(int $firstId, int $secondId, callable $change): array
+    public function changeBoth(int $firstId, int $secondId, callable $change, array $options = []): array
     {
         if ($firstId === $secondId) {
             throw new GameError('self_target');
         }
-        $all = $this->changeAll([$firstId, $secondId], static fn(array $e) => $change($e[$firstId], $e[$secondId]));
+        $all = $this->changeAll([$firstId, $secondId], static fn(array $e) => $change($e[$firstId], $e[$secondId]), $options);
         return [$all[$firstId], $all[$secondId]];
     }
 
     /**
      * Change several empires in one transaction (an attack with allies defending): every row is locked, lowest id
-     * first, and every one is saved with a new score.
+     * first, and every one is saved with a new score; one that falls with it falls in the same transaction. An empire
+     * that is out of play is refused: `empire_out` when it is the actor (the first id given, or options `actor`), and
+     * `target_out` for any other, unless options `out` lists it (an action that brings an empire back).
      * @param list<int> $ids
      * @param callable(array<int,Empire>): void $change gets them by id
+     * @param array{actor?:int, out?:list<int>} $options
      * @return array<int,Empire>
+     * @throws GameError no_empire, empire_out, target_out
      */
-    public function changeAll(array $ids, callable $change): array
+    public function changeAll(array $ids, callable $change, array $options = []): array
     {
         $ids = array_values(array_unique($ids));
+        $actor = $options['actor'] ?? $ids[0] ?? 0;
         sort($ids);
-        return $this->db->transaction(function () use ($ids, $change): array {
+        return $this->db->transaction(function () use ($ids, $change, $actor, $options): array {
             $locked = [];
             foreach ($ids as $id) {
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
+                if (!$locked[$id]->inPlay() && !in_array($id, $options['out'] ?? [], true)) {
+                    throw new GameError($id === $actor ? 'empire_out' : 'target_out', ['name' => $locked[$id]->name]);
+                }
                 $this->collectTribute($locked[$id]);
             }
             $change($locked);
             foreach ($locked as $e) {
                 $this->rescore($e);
+            }
+            foreach ($locked as $e) {
+                $this->defeat?->check($e);
                 $this->store->save($e);
             }
             return $locked;

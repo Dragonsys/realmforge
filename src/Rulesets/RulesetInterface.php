@@ -125,11 +125,13 @@ interface RulesetInterface
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
      * to wait), page (the page it is offered on), kind (null, or a word such as research that treaty `shares` name),
-     * requires (null, or war: the target, or with no target some empire, must be at war with the actor),
+     * requires (null, or war: the target, or with no target some empire, must be at war with the actor), on_out (false;
+     * true: the target is an empire that is out of play, which the action may bring back with ActionResult::restore()),
      * and the settings ConfigRuleset::perform() reads: gives, meters,
      * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
-     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string, gives:array<string,int|float>,
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string,
+     *     on_out:bool, gives:array<string,int|float>,
      *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;
@@ -174,6 +176,17 @@ interface RulesetInterface
      * @return array{blocks:list<string>}
      */
     public function protection(): array;
+
+    /**
+     * Defeat settings with their defaults filled in (docs/RULESETS.md#defeat-and-starting-over): `when` (the conditions
+     * that bring an empire down: measure, at_most, state and reason), `rankings` (the rankings page lists the fallen),
+     * `restart` (allowed, max, cooldown_hours, keeps, protection), `abdicate` (the state a player may give up to, or
+     * null), and `idle_days` with `idle_action` (dead or delete). The defaults mean nobody ever falls.
+     * @return array{when:list<array{measure:string, at_most:int|float, state:string, reason:string}>, rankings:bool,
+     *     restart:array{allowed:bool, max:int, cooldown_hours:int, keeps:array<string,float>, protection:bool},
+     *     abdicate:?string, idle_days:?int, idle_action:string}
+     */
+    public function defeat(): array;
 
     /**
      * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
@@ -355,10 +368,12 @@ interface RulesetInterface
      * Runs after an op, worked or failed, once its built-in effect is applied. Returns caster and target (the new
      * states; for an op on the caster's own empire $target is the caster too, and the engine keeps `caster`), effects
      * (timed: side caster or target, modifier, value, minutes), notices (private news: side, event, params) and
-     * result (added to what the caster is told). ConfigRuleset changes nothing.
+     * result (added to what the caster is told). It may also return `defeat`, a fall the numbers do not show, as
+     * `['side' => 'caster'|'target', 'state' => 'dead'|'out', 'reason' => key]` (or a list of them). ConfigRuleset
+     * changes nothing.
      * @return array{caster:EmpireState, target:EmpireState, effects:list<array{side:string, modifier:string,
      *     value:float, minutes:int}>, notices:list<array{side:string, event:string, params:array<string,mixed>}>,
-     *     result:array<string,mixed>}
+     *     result:array<string,mixed>, defeat?:array<mixed>}
      */
     public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array;
 
@@ -394,12 +409,14 @@ interface RulesetInterface
      * - destroyed: what the defender lost without the attacker gaining it, per key.
      * - effects: timed effects for either side, stored like a spell's: side (attacker or defender), modifier, value
      *   (a multiplier) and minutes.
+     * - defeat (optional): a fall the numbers do not show, as `['side' => 'attacker'|'defender', 'state' => 'dead'|'out',
+     *   'reason' => key]` (or a list of them), such as a killed leader.
      *
      * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
      *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
      * @param float $share the attack type's share after cuts for repeat attacks
      * @return array{attacker:EmpireState, defender:EmpireState, gains:array<string,int>, destroyed:array<string,int>,
-     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>}
+     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>, defeat?:array<mixed>}
      */
     public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
 
@@ -459,6 +476,24 @@ interface RulesetInterface
 
     /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
     public function newEmpireChoices(): array;
+
+    /**
+     * Whether the empire has fallen, asked after every change once its score is worked out: null to go on, or
+     * `['state' => 'dead'|'out', 'reason' => key]` to take it out of play. ConfigRuleset reads `defeat.when`; a ruleset
+     * class may judge by anything in the state. An action's result, a battle's outcome or an op's outcome may also say
+     * `defeat` for a fall the numbers do not show.
+     * @return ?array{state:string, reason:string}
+     */
+    public function defeated(EmpireState $state): ?array;
+
+    /**
+     * The state of an empire that starts again after falling (defeat.restart): $old is the state it fell with,
+     * $choices the answers to newEmpireChoices() and $restarts how many times it has started again, this one included.
+     * ConfigRuleset: newEmpire($choices) plus the share of each resource that `restart.keeps` names.
+     * @param array<string,string> $choices
+     * @throws \InvalidArgumentException when a choice is missing or not allowed
+     */
+    public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState;
 
     /** One tick for one empire: income, production, upkeep, food, growth, decay, meters, unrest. */
     public function tick(EmpireState $state, TickContext $context): TickReport;

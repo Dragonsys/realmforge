@@ -84,7 +84,7 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "family": "empire",
     "engine": "^0.4",
     "author": "Dragonsys",
@@ -130,7 +130,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `empire_settings` | Optional settings each player sets for the empire, like the tax rate, on the empire page or with the API action `set_setting`. Each has a `kind`: `shares` (`targets`, resources or units; `rest`, what gets the share left over; `start`, target => percent: whole percents adding up to at most 100), `rate` (`min`, `max`, `start`) or `choice` (`options`, option => `modifiers` that apply once it is chosen; chosen once, for good). A land type, building or job with `mix` naming a shares setting makes each target's `produces` amount times its share |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`), and in WorldCalendar `days` (1 to 30: slots it fills in a row, done in the last; attack types and ops take it too) |
-| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `kind` (a word such as `research`: treaty `shares` name it), `requires` (`war`: the target must be at war with the actor, either side having declared it; with no target, the actor must be in some war), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
+| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `kind` (a word such as `research`: treaty `shares` name it), `requires` (`war`: the target must be at war with the actor, either side having declared it; with no target, the actor must be in some war), `on_out` (true: the target is an empire that is out of play, which the action may bring back with `ActionResult::restore()`; the target must be an `out` one, never a fallen `dead` one), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional: rules tried in order for the turns nobody planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick. WorldCalendar plays a day slot with nothing planned with them. DailyTurns plays the turns an empire would lose with them: the ones over `max_turns` when turns accrue, or over the cap at a clock's refill, or, with a clock that keeps nothing (`bank` false), the ones left at the refill. Not with a clock that does not tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns` (a number, or `[lowest, highest]`, rolled with the dice each time), `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
@@ -154,6 +154,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once) |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
+| `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
@@ -183,6 +184,54 @@ empire could ever pay it (with `bank` false that is `turns_per_day`).
 
 For turns an empire would otherwise lose, see `autoplay`: with `tick` true, a DailyTurns game that has an auto action
 plays them for the empire first, one tick each, as the WorldCalendar plays a day nobody planned.
+
+### Defeat and starting over
+
+An empire is in play (`active`), or out of it: `dead`, or `out`, which the ruleset words as it likes (banished,
+exiled; `status.out` in its language file). A game with no `defeat` section never lets an empire fall. Every key is
+optional.
+
+| Key | Meaning |
+|-----|---------|
+| `when` | A list of conditions; the first an empire meets brings it down, checked right after its score is worked out in every change. Each has `measure` (`land`, which counts settled and unsettled acres; `population`; `score`; `resource.<key>`; `unit.<key>`; `building.<key>`), `at_most` (the empire falls when the measure is this or lower), `state` (`dead`, the default, or `out`) and `reason` (a key, `defeated` by default, worded as `reason.<key>` in the lang file: a noun phrase such as "it lost its last acre") |
+| `rankings` | true (default): the rankings page and the API list the fallen below the live empires; false hides them |
+| `restart` | Whether a fallen empire may start again: `allowed` (default false), `max` (starts per round, 1 to 1000; default 1), `cooldown_hours` (0 to 720, from the fall; default 0), `keeps` (resource => share from 0 to 1 of what the old empire held, added to the new empire's start) and `protection` (true, the default: the new empire is protected again) |
+| `abdicate` | `dead` or `out`: the player may give the empire up, to that state, with the reason `abdicated`; false (default): no |
+| `idle_days` | Days (1 to 365) after which an empire nobody has played falls, counted from the later of its last turn (or its founding) and its player's last sign-in; checked by the daily run |
+| `idle_action` | `dead` (default): the idle empire falls with the reason `idle`; `delete`: it falls, then its row is removed with everything it owned (news `empire_removed`). Needs `idle_days` |
+
+**What a fall does,** in the transaction of the change that caused it: the status, time and reason are saved (the
+empire's state stays, for the standings); the round hears `empire_fell`, and the empire gets a private notice
+`you_fell` (also in its mailbox) saying who brought it down if one empire did, the reason, and whether and from when
+it may start again; the empire leaves its alliance, its treaties and wars end (the partners are told), its market
+listings and the trade deals it offered are withdrawn with the goods back in its state, its day plans, queued actions,
+orders and unresolved ops are dropped and the attacks it sent come home. Attacks of others on their way to it, trade
+deals offered to it and queued actions or ops aimed at it are called off by the timed tasks (`attacks`, `market`,
+`actions`, `ops`) at their next run, each in its sender's own transaction (the sender is told: `attack_recalled`,
+`action_failed` with reason `target_out`; the deal's goods go back to its sender), so a fall never has to lock the
+empires acting against it. The module hook `empire.defeated` fires with `empire_id`, `round_id`, `state`, `reason` and
+`by` (the empire that did it, or null).
+
+**Out of play,** an empire gets nothing from any run (turn accrual, the clock, the economy, the nightly run, the
+calendar, raiders, the daily run, skill and interest); `World` and the round's pools count only empires in play; it
+is left out of target lists, the directory and the daily items; and it cannot be the target of an attack, op, aid,
+trade, listing, treaty, alliance invitation or ruleset action (`target_out`), nor act itself (`empire_out`). It keeps
+its page (what happened, and the Start again button), its messages and its news. The rankings show the live first by
+score; the fallen are listed below, the latest to fall first, as the final standings do.
+
+**Starting again** is the Start again button on the fallen empire's page (`POST /empire/restart`, API action
+`restart` with `choices`), allowed by `restart.allowed` while its fresh starts (`max`) and cooldown allow. The empire
+begins again as a new one in the same row (id, name and player stay): `restartState()` builds its state (by default
+`newEmpire($choices)` plus the `keeps` shares of what it held), `restarts` goes up, its turns, clocks and creation
+time start over, and it is protected again unless `protection` is false. Its alliances and treaties are not restored.
+The round hears `empire_returned`.
+
+**Giving up** (`abdicate`) is a form with a ticked confirmation on the empire page (`POST /empire/abdicate`, API
+action `abdicate` with `confirm` true).
+
+**Wording:** `reason.<key>` for each reason (the engine words `defeated`, `abdicated` and `idle`), `status.out` (and
+`status.dead`) for the state's name, and, to change them, `news.you_fell`, `news.empire_fell` and the lines
+`fell_by.*` and `restart.*` it is built from.
 
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
@@ -309,6 +358,15 @@ Battles, ops and settings that the config cannot describe use these hooks:
   `caster` and `target` (new states), `effects` (timed: `side` caster or target, `modifier`, `value`, `minutes`),
   `notices` (private news: `side`, `event`, `params`) and `result` (added to what the caster is told).
   `ConfigRuleset`'s changes nothing. For an op on the caster's own empire, the engine keeps `caster`.
+- `defeated($state)` says whether an empire has fallen, asked after every change once its score is worked out: null,
+  or `['state' => 'dead'|'out', 'reason' => key]`. `ConfigRuleset` reads `defeat.when`; a class may judge by anything.
+  `defeat()` gives the settings with their defaults filled in, and `restartState($old, $choices, $restarts)` builds the
+  state of an empire that starts again (by default `newEmpire($choices)` plus `defeat.restart.keeps`).
+- `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):
+  `['side' => 'attacker'|'defender', 'state' => 'dead'|'out', 'reason' => key]` (`caster` or `target` for an op), or a
+  list of them. An `ActionResult` does the same with `defeat('target', 'out', 'exiled')`, and
+  `restore()` brings an `on_out` action's target, an empire that is `out`, back into play. When an attack, op or action
+  is what takes an empire below a `when` condition, the empire that did it is named in the notice.
 - `setting($state, $key)` is an empire setting's value, the player's or the default. `validateSetting($key, $value,
   $state)` may refuse a new value with a language error key, after the engine's own checks.
 - `mayCast($state, $op)` says whether the empire may cast an op at all, beyond its group and tier (raise or lower

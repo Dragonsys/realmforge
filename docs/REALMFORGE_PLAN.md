@@ -214,9 +214,9 @@ method and priority, and a handler that throws is logged and skipped. A module m
 fill or drop `mod_<name>_` tables, and is checked before any statement runs. The tested-version list is
 `config/modules.php` (file => SHA-256, printed by `scripts/module_hashes.php`); `modules.verify` turns the check off.
 A new install starts switched off, and a module whose files are a newer version than the one installed is not loaded
-until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
-`empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
-[MODULES.md](MODULES.md).
+until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent`,
+`empire.attack_resolved` and `empire.defeated`; more are added as rulesets need them. The example module is
+`chronicle`. See [MODULES.md](MODULES.md).
 
 ### Shared features
 

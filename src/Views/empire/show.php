@@ -471,3 +471,15 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     </ul>
 </section>
 <?php endif; ?>
+
+<?php if ($rules->defeat()['abdicate'] !== null): ?>
+<section class="card">
+    <h2>Give up your empire</h2>
+    <p><?= e($lang->t('abdicate.warning', ['status' => $rules->defeat()['abdicate']])) ?></p>
+    <form method="post" action="/empire/abdicate">
+        <?= $csrf->field() ?>
+        <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to give up my empire</label>
+        <button type="submit" class="secondary">Give up</button>
+    </form>
+</section>
+<?php endif; ?>

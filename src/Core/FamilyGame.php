@@ -27,6 +27,13 @@ interface FamilyGame
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
 
     /**
+     * The round's fallen, latest to fall first, shown below the leaders; empty when the game has none or its ruleset
+     * hides them. Each has at least name, status, reason (a key) and at (when it fell).
+     * @return list<array<string,mixed>>
+     */
+    public function fallen(int $roundId): array;
+
+    /**
      * The round's daily titles and their holders, in the ruleset's order; empty when the game has none. Days and
      * points are null while the game hides them until the round ends.
      * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:?int, points:?int}>

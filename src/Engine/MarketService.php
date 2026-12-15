@@ -345,6 +345,20 @@ final class MarketService
         return $done;
     }
 
+    /**
+     * Inside the fall of a seller (Defeat): take all its open listings down, the goods back to it.
+     * @return int listings closed
+     */
+    public function withdrawAll(Empire $s): int
+    {
+        $rows = $this->db->fetchAll('SELECT * FROM market_orders WHERE seller_id = :s AND closed_at IS NULL ORDER BY order_id FOR UPDATE',
+            ['s' => $s->id]);
+        foreach ($rows as $o) {
+            $this->close($s, $o);
+        }
+        return count($rows);
+    }
+
     /** @param array<string,mixed> $o a locked open listing of $s */
     private function close(Empire $s, array $o): void
     {
