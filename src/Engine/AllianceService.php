@@ -16,6 +16,10 @@ use RealmForge\Rulesets\RulesetInterface;
  * leader removes them; a leader who leaves hands the lead to the member who joined first, and the last member to
  * leave closes the alliance. Members may not attack each other or use hostile ops on each other (DiplomacyService).
  * An alliance's score is the sum of its members' scores.
+ *
+ * With `diplomacy.alliances` off (enabled()) every action here is refused with `alliances_off`, and the reads show no
+ * alliance: an empire is in none, nobody is allied, no invitations, no rankings. What an earlier setting left in the
+ * tables is not touched, only hidden.
  */
 final class AllianceService
 {
@@ -30,12 +34,27 @@ final class AllianceService
         private Clock $clock,
     ) {}
 
+    /** Are alliances part of this game (`diplomacy.alliances`)? */
+    public function enabled(): bool
+    {
+        return $this->ruleset->diplomacy()['alliances'];
+    }
+
+    /** @throws GameError alliances_off */
+    private function need(): void
+    {
+        if (!$this->enabled()) {
+            throw new GameError('alliances_off');
+        }
+    }
+
     /**
      * Found an alliance led by the empire.
-     * @throws GameError bad_alliance_name, no_empire, in_alliance, alliance_taken
+     * @throws GameError alliances_off, bad_alliance_name, no_empire, in_alliance, alliance_taken
      */
     public function create(int $empireId, string $name, string $tag): int
     {
+        $this->need();
         $name = trim($name);
         $tag = trim($tag);
         if (preg_match(self::NAME_PATTERN, $name) !== 1 || str_contains($name, '  ') || preg_match(self::TAG_PATTERN, $tag) !== 1) {
@@ -64,9 +83,10 @@ final class AllianceService
         });
     }
 
-    /** @throws GameError not_leader, no_target, in_alliance */
+    /** @throws GameError alliances_off, not_leader, no_target, in_alliance */
     public function invite(int $leaderId, int $empireId): void
     {
+        $this->need();
         $this->db->transaction(function (Database $db) use ($leaderId, $empireId): void {
             $alliance = $this->led($leaderId);
             $target = $this->store->load($empireId);
@@ -88,9 +108,10 @@ final class AllianceService
         });
     }
 
-    /** Turn down an invitation; the alliance's leader is told. @throws GameError no_invite */
+    /** Turn down an invitation; the alliance's leader is told. @throws GameError alliances_off, no_invite */
     public function decline(int $empireId, int $allianceId): void
     {
+        $this->need();
         $this->db->transaction(function (Database $db) use ($empireId, $allianceId): void {
             if ($db->execute('DELETE FROM alliance_invites WHERE alliance_id = :a AND empire_id = :e',
                 ['a' => $allianceId, 'e' => $empireId]) === 0) {
@@ -112,6 +133,9 @@ final class AllianceService
      */
     public function invited(int $allianceId): array
     {
+        if (!$this->enabled()) {
+            return [];
+        }
         return array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'invited_at' => (int)$r['invited_at']],
             $this->db->fetchAll('SELECT e.empire_id, e.name, i.invited_at FROM alliance_invites i
@@ -119,9 +143,10 @@ final class AllianceService
                 ['a' => $allianceId]));
     }
 
-    /** @throws GameError no_empire, in_alliance, no_invite, alliance_full */
+    /** @throws GameError alliances_off, no_empire, in_alliance, no_invite, alliance_full */
     public function join(int $empireId, int $allianceId): void
     {
+        $this->need();
         $this->db->transaction(function (Database $db) use ($empireId, $allianceId): void {
             $alliance = $db->fetchOne('SELECT * FROM alliances WHERE alliance_id = :a FOR UPDATE', ['a' => $allianceId]);
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
@@ -142,15 +167,17 @@ final class AllianceService
         });
     }
 
-    /** Leave the alliance; a leader hands over to the earliest member left, and the last one closes it. @throws GameError no_alliance */
+    /** Leave the alliance; a leader hands over to the earliest member left, and the last one closes it. @throws GameError alliances_off, no_alliance */
     public function leave(int $empireId): void
     {
+        $this->need();
         $this->db->transaction(fn() => $this->drop($empireId, 'alliance_left'));
     }
 
-    /** @throws GameError not_leader, not_in_alliance, self_target */
+    /** @throws GameError alliances_off, not_leader, not_in_alliance, self_target */
     public function remove(int $leaderId, int $memberId): void
     {
+        $this->need();
         if ($leaderId === $memberId) {
             throw new GameError('self_target');
         }
@@ -169,6 +196,9 @@ final class AllianceService
      */
     public function invitations(int $empireId): array
     {
+        if (!$this->enabled()) {
+            return [];
+        }
         return array_map(static fn(array $r): array => ['alliance_id' => (int)$r['alliance_id'], 'name' => (string)$r['name'],
             'tag' => (string)$r['tag'], 'invited_at' => (int)$r['invited_at']],
             $this->db->fetchAll('SELECT a.alliance_id, a.name, a.tag, i.invited_at FROM alliance_invites i
@@ -179,7 +209,10 @@ final class AllianceService
     /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int}|null the empire's alliance */
     public function of(int $empireId): ?array
     {
-        $row = $this->db->fetchOne(
+        if (!$this->enabled()) {
+            return null;
+        }
+        $row =$this->db->fetchOne(
             'SELECT a.* FROM alliances a JOIN alliance_members m ON m.alliance_id = a.alliance_id WHERE m.empire_id = :e',
             ['e' => $empireId]
         );
@@ -188,7 +221,7 @@ final class AllianceService
 
     public function together(int $a, int $b): bool
     {
-        return $this->db->fetchValue(
+        return $this->enabled() && $this->db->fetchValue(
             'SELECT 1 FROM alliance_members x JOIN alliance_members y ON y.alliance_id = x.alliance_id
              WHERE x.empire_id = :a AND y.empire_id = :b', ['a' => $a, 'b' => $b]
         ) !== null;
@@ -212,6 +245,9 @@ final class AllianceService
      */
     public function rankings(int $roundId, int $limit = 50): array
     {
+        if (!$this->enabled()) {
+            return [];
+        }
         return array_map(static fn(array $r): array => ['alliance_id' => (int)$r['alliance_id'], 'name' => (string)$r['name'],
             'tag' => (string)$r['tag'], 'members' => (int)$r['members'], 'score' => (int)$r['score']],
             $this->db->fetchAll(

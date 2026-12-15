@@ -4,7 +4,8 @@
  *
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var array $treatyTypes
  * @var array $treaties @var array $wars @var ?array $alliance @var array $members @var array $invitations
- * @var array $invited @var array $allianceRankings @var ?int $allianceSize @var array $aidTypes
+ * @var bool $alliancesOn (diplomacy.alliances) @var array $invited @var array $allianceRankings @var ?int $allianceSize
+ * @var array $aidTypes (empty when diplomacy.aid is off)
  * @var list<array{empire_id:int, name:string}> $others @var list<array{empire_id:int, name:string}> $aidTargets
  * @var list<array{name:string, reason:string}> $aidSkipped @var list<array{empire_id:int, name:string}> $inviteTargets
  * @var list<array{empire_id:int, name:string}> $treatyTargets @var list<array{empire_id:int, name:string}> $warTargets
@@ -64,6 +65,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
 
 <?php include dirname(__DIR__) . '/partials/recent.php'; ?>
 
+<?php if ($alliancesOn): ?>
 <section class="card">
     <h2>Alliance</h2>
     <?php if ($alliance !== null): ?>
@@ -119,6 +121,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         </table>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <?php if ($treatyTypes !== []): ?>
 <section class="card">

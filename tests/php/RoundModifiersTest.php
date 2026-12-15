@@ -235,14 +235,14 @@ final class RoundModifiersTest extends TestCase
     public function testBuiltInsAppearOnlyWhereTheyMakeSense(): void
     {
         $bare = require __DIR__ . '/../rulesets/bare.php';
-        $this->assertSame(['fast', 'slow'], array_keys(RoundModifiers::catalogue($bare)), 'no attacks, ops, raiders, trade or market');
-        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade'], array_keys(RoundModifiers::catalogue(self::config())));
+        $this->assertSame(['fast', 'slow', 'no_alliances', 'no_messages'], array_keys(RoundModifiers::catalogue($bare)), 'no attacks, ops, raiders, trade, market or treaties');
+        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys(RoundModifiers::catalogue(self::config())));
         $ops = self::config(['attack_types' => null, 'raiders' => null, 'trade' => null, 'market' => null]);
         $this->assertTrue(isset(RoundModifiers::catalogue($ops)['peaceful']), 'ops alone are enough');
         $this->assertFalse(isset(RoundModifiers::catalogue($ops)['no_trade']));
         $market = self::config(['attack_types' => null, 'ops' => null, 'trade' => null]);
-        $this->assertSame(['fast', 'slow', 'no_trade'], array_keys(RoundModifiers::catalogue($market)), 'a market alone is enough for no_trade');
-        $this->assertSame([], RoundModifiers::builtIns(['turn_model' => 'nope']));
+        $this->assertSame(['fast', 'slow', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys(RoundModifiers::catalogue($market)), 'a market alone is enough for no_trade');
+        $this->assertSame(['no_alliances', 'no_messages'], array_keys(RoundModifiers::builtIns(['turn_model' => 'nope'])), 'no pace: no fast or slow');
         $this->assertTrue(RoundModifiers::catalogue(self::config())['fast']['builtin']);
         $this->assertNull(RoundModifiers::catalogue(self::config())['fast']['name'], 'the engine words a built-in in lang');
     }
@@ -281,14 +281,70 @@ final class RoundModifiersTest extends TestCase
         $this->assertFalse(isset($demo['market']) || isset($demo['trade']));
     }
 
+    public function testTheSwitchModifiersEachSetTheirKey(): void
+    {
+        $c = self::config();
+        $this->assertFalse(isset($c['diplomacy']['alliances']) || isset($c['diplomacy']['aid']) || isset($c['messages']), 'the switches are not in the config: on by default');
+        $on = new ConfigRuleset($c);
+        $this->assertSame([true, true, true], [$on->diplomacy()['alliances'], $on->diplomacy()['aid'], $on->messages()['players']]);
+        $keys = ['no_alliances' => ['diplomacy', 'alliances'], 'no_aid' => ['diplomacy', 'aid'], 'no_messages' => ['messages', 'players']];
+        $state = static fn(array $o): array => [$o['diplomacy']['alliances'] ?? true, $o['diplomacy']['aid'] ?? true, $o['messages']['players'] ?? true];
+        $expected = ['no_alliances' => [false, true, true], 'no_aid' => [true, false, true], 'no_messages' => [true, true, false]];
+        foreach ($keys as $modifier => [$section, $key]) {
+            $out = RoundModifiers::apply($c, [$modifier]);
+            $this->assertFalse($out[$section][$key], "$modifier sets $section.$key (the key is made)");
+            $this->assertSame($expected[$modifier], $state($out), 'only its own key goes off');
+            $this->assertSame([], (new RulesetSchema())->validate($out), "$modifier leaves a good ruleset");
+        }
+        // all three together, on the ruleset object
+        $off = $on->withRoundModifiers(['no_messages', 'no_alliances', 'no_aid']);
+        $this->assertSame(['no_alliances', 'no_aid', 'no_messages'], $off->activeRoundModifiers(), 'in the order of the list of choices');
+        $this->assertSame([false, false, false], [$off->diplomacy()['alliances'], $off->diplomacy()['aid'], $off->messages()['players']]);
+        $this->assertSame(3, $off->diplomacy()['alliance_size'], 'the other diplomacy settings stay');
+        // a ruleset with the sections already there keeps their other keys
+        $out = RoundModifiers::apply(self::config(['messages' => ['players' => true]]), ['no_messages']);
+        $this->assertFalse($out['messages']['players']);
+        // the demo, which shows every feature, offers all three
+        $demo = RoundModifiers::catalogue(Rulesets::load('demo'));
+        foreach (array_keys($keys) as $modifier) {
+            $this->assertTrue(isset($demo[$modifier]) && $demo[$modifier]['builtin'], "the demo offers $modifier");
+        }
+        $quiet = new ConfigRuleset(RoundModifiers::apply(Rulesets::load('demo'), ['no_alliances', 'no_aid', 'no_messages']));
+        $this->assertSame([false, false, false], [$quiet->diplomacy()['alliances'], $quiet->diplomacy()['aid'], $quiet->messages()['players']]);
+        $this->assertSame(3, $quiet->diplomacy()['alliance_size'], 'the demo\'s other settings stay');
+    }
+
+    public function testASwitchThatIsAlreadyOffIsNotOffered(): void
+    {
+        $c = self::config(['messages' => ['players' => false]]);
+        $c['diplomacy']['alliances'] = false;
+        $c['diplomacy']['aid'] = false;
+        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade'], array_keys(RoundModifiers::catalogue($c)));
+        $this->assertProblem("'no_aid' is not a round modifier", self::problems(fn() => RoundModifiers::choose($c, ['no_aid'])));
+        // no treaty that allows aid: nothing for no_aid to switch off
+        $noAid = self::config();
+        foreach ($noAid['treaties'] as $k => $t) {
+            unset($noAid['treaties'][$k]['aid']);
+        }
+        $this->assertFalse(isset(RoundModifiers::catalogue($noAid)['no_aid']));
+        $this->assertTrue(isset(RoundModifiers::catalogue($noAid)['no_alliances']) && isset(RoundModifiers::catalogue($noAid)['no_messages']));
+        // a ruleset that wants every empire to write to each other hides the engine's modifier, or words its own
+        $hidden = self::config(['round_modifiers' => ['no_messages' => false, 'no_alliances' => false]]);
+        $this->assertSame([], (new RulesetSchema())->validate($hidden));
+        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade', 'no_aid'], array_keys(RoundModifiers::catalogue($hidden)));
+        // a ruleset's own modifier must still name a value the config has: only the engine's may make a switch
+        $own = self::config(['round_modifiers' => ['solo' => ['name' => 'Solo', 'description' => 'No allies.', 'set' => ['diplomacy.alliances' => false]]]]);
+        $this->assertProblem('round_modifiers.solo.set.diplomacy.alliances names nothing in the config', (new RulesetSchema())->validate($own));
+    }
+
     public function testARulesetHidesOrOverridesABuiltIn(): void
     {
         $hidden = self::config(['round_modifiers' => ['fast' => false]]);
-        $this->assertSame(['slow', 'peaceful', 'no_trade'], array_keys(RoundModifiers::catalogue($hidden)));
+        $this->assertSame(['slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys(RoundModifiers::catalogue($hidden)));
         $this->assertSame([], (new RulesetSchema())->validate($hidden));
         $this->assertProblem("'fast' is not a round modifier", self::problems(fn() => RoundModifiers::choose($hidden, ['fast'])));
         $own = self::config(['round_modifiers' => ['peaceful' => ['name' => 'Truce', 'description' => 'No raids, spells stay.', 'off' => ['attack_types']]]]);
-        $this->assertSame(['peaceful', 'fast', 'slow', 'no_trade'], array_keys(RoundModifiers::catalogue($own)), 'its own first, then the built-ins');
+        $this->assertSame(['peaceful', 'fast', 'slow', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys(RoundModifiers::catalogue($own)), 'its own first, then the built-ins');
         $this->assertSame(['Truce', false], [RoundModifiers::catalogue($own)['peaceful']['name'], RoundModifiers::catalogue($own)['peaceful']['builtin']]);
         $out = RoundModifiers::apply($own, ['peaceful']);
         $this->assertTrue(isset($out['ops']) && !isset($out['attack_types']), 'its definition wins');
@@ -335,9 +391,9 @@ final class RoundModifiersTest extends TestCase
         $this->assertSame([24, 48], [$plain->pace()['turns_per_day'], $fast->pace()['turns_per_day']]);
         $this->assertSame(['fast'], $fast->activeRoundModifiers());
         $this->assertSame(['fast', 'peaceful'], $plain->chooseRoundModifiers(['peaceful', 'fast']));
-        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade'], array_keys($plain->roundModifiers()));
+        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys($plain->roundModifiers()));
         // a ruleset a round runs on can still say what a round could be started with, from the package's config
-        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade'], array_keys($fast->roundModifiers()));
+        $this->assertSame(['fast', 'slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'], array_keys($fast->roundModifiers()));
         $this->assertSame(['slow', 'peaceful'], $fast->chooseRoundModifiers(['peaceful', 'slow']));
         $this->assertThrows(InvalidRoundModifiers::class, fn() => $fast->chooseRoundModifiers(['fast', 'slow']));
         $other = $fast->withRoundModifiers(['peaceful']);

@@ -5,6 +5,7 @@
  * @var list<array{thread_id:int, other_id:?int, other:string, subject:string, last_at:int, count:int, unread:int,
  *     notices:bool}> $threads
  * @var array<int,string> $names user id => empire name @var list<array{empire_id:int, name:string, user_id:int}> $recipients
+ * @var bool $canWrite whether players may write to each other (messages.players); off, only the game's notices come
  * @var \RealmForge\Core\Csrf $csrf
  */
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
@@ -14,7 +15,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 
 <section class="card">
     <?php if ($threads === []): ?>
-        <p>No messages yet.</p>
+        <p><?= $canWrite ? 'No messages yet.' : 'Nothing has come from the realm yet.' ?></p>
     <?php else: ?>
         <table class="threads">
             <thead><tr><th>With</th><th>Subject</th><th class="num">Messages</th><th>Last</th></tr></thead>
@@ -37,6 +38,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
     <?php endif; ?>
 </section>
 
+<?php if ($canWrite): ?>
 <section class="card">
     <h2>New message</h2>
     <?php if ($recipients === []): ?>
@@ -60,3 +62,6 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
         </form>
     <?php endif; ?>
 </section>
+<?php else: ?>
+<p class="muted">Players cannot write to each other in this game; what the realm tells you comes here.</p>
+<?php endif; ?>

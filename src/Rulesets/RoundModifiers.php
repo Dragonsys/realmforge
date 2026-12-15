@@ -16,18 +16,19 @@ namespace RealmForge\Rulesets;
  *
  * A path is dotted keys (`pace.turns_per_day`, `units.knight.cost.gold`); a key that holds a dot itself, such as the
  * modifier `decay.food`, is found too. The ruleset's own definitions are its `round_modifiers` section; the engine adds
- * `fast`, `slow`, `peaceful` and `no_trade` (builtIns()) wherever they make sense, unless the section names the same key
+ * `fast`, `slow`, `peaceful`, `no_trade`, `no_alliances`, `no_aid` and `no_messages` (builtIns()) wherever they make sense, unless the section names the same key
  * (its own definition wins) or sets it to false (hidden).
  *
  * apply() turns a config and a choice into the config the round plays on, and checks the result with RulesetSchema; a
  * modifier may not add or remove an item key (a resource, unit, land type, building, job, meter, race or empire
- * setting). The applied config keeps the section, lists the choice in `round_active` and keeps the config it was applied
+ * setting). A ruleset's own `set` must name a value the config has; the engine's built-ins may also set a switch the
+ * config leaves out because it defaults to on (`diplomacy.alliances`), which creates the key. The applied config keeps the section, lists the choice in `round_active` and keeps the config it was applied
  * to in `round_base`.
  */
 final class RoundModifiers
 {
     /** The modifiers the engine offers every game, in the order the choices are listed. */
-    public const BUILT_IN = ['fast', 'slow', 'peaceful', 'no_trade'];
+    public const BUILT_IN = ['fast', 'slow', 'peaceful', 'no_trade', 'no_alliances', 'no_aid', 'no_messages'];
 
     /** The parts of a definition. */
     public const PARTS = ['set', 'scale', 'off', 'modifiers'];
@@ -87,6 +88,8 @@ final class RoundModifiers
      * - `peaceful`: attacks, ops (with their daily cap and books) and raiders off, and the `against.<type>`,
      *   `covert.<group>` and `magic.<group>` modifiers that named them. Only where there is something to switch off.
      * - `no_trade`: player trade (listings and deals) and the world market off. Only where there is either.
+     * - `no_alliances`, `no_aid` and `no_messages`: `diplomacy.alliances`, `diplomacy.aid` and `messages.players` set to
+     *   false. Each only while the switch is on; `no_aid` only where a treaty allows aid.
      *
      * @param array<string,mixed> $c
      * @return array<string,array{name:?string, description:?string, builtin:bool, set:array<string,mixed>,
@@ -112,6 +115,18 @@ final class RoundModifiers
         }
         if ($has('trade') || $has('market')) {
             $out['no_trade'] = self::define(['off' => ['trade', 'market']], true);
+        }
+        $diplomacy = is_array($c['diplomacy'] ?? null) ? $c['diplomacy'] : [];
+        if (($diplomacy['alliances'] ?? true) !== false) {
+            $out['no_alliances'] = self::define(['set' => ['diplomacy.alliances' => false]], true);
+        }
+        $aidTreaty = array_filter(is_array($c['treaties'] ?? null) ? $c['treaties'] : [], static fn(mixed $t): bool => is_array($t) && !empty($t['aid']));
+        if (($diplomacy['aid'] ?? true) !== false && $aidTreaty !== []) {
+            $out['no_aid'] = self::define(['set' => ['diplomacy.aid' => false]], true);
+        }
+        $messages = is_array($c['messages'] ?? null) ? $c['messages'] : [];
+        if (($messages['players'] ?? true) !== false) {
+            $out['no_messages'] = self::define(['set' => ['messages.players' => false]], true);
         }
         return $out;
     }
@@ -226,11 +241,12 @@ final class RoundModifiers
         $at = "round_modifiers.$key";
         foreach ($def['set'] as $path => $value) {
             $path = (string)$path;
-            $keys = self::locate($c, $path, "$at.set.$path", $problems);
+            // an engine modifier may set a switch the config leaves out (it defaults to on): the key is made
+            $keys = self::locate($c, $path, "$at.set.$path", $problems, false, $def['builtin']);
             if ($keys === null) {
                 continue;
             }
-            if (is_array(self::read($c, $keys)) !== is_array($value)) {
+            if (self::keysOf($c, $keys) !== null && is_array(self::read($c, $keys)) !== is_array($value)) {
                 $problems[] = "$at.set.$path must be " . (is_array($value) ? 'a value, not a list' : 'a list');
                 continue;
             }
@@ -261,18 +277,22 @@ final class RoundModifiers
     }
 
     /**
-     * The keys a path names, or null (a problem when $lenient is false) when it names nothing.
+     * The keys a path names, or null (a problem when $lenient is false) when it names nothing; with $create, a path that
+     * names nothing gives its own keys, for a value to be made there.
      * @param array<array-key,mixed> $c
      * @param list<string> $problems
      * @return ?list<string>
      */
-    private static function locate(array $c, string $path, string $at, array &$problems, bool $lenient = false): ?array
+    private static function locate(array $c, string $path, string $at, array &$problems, bool $lenient = false, bool $create = false): ?array
     {
         if (preg_match(self::PATH, $path) !== 1 || in_array(explode('.', $path, 2)[0], self::LOCKED, true)) {
             $problems[] = "$at is not a path a modifier may change";
             return null;
         }
         $keys = self::keysOf($c, explode('.', $path));
+        if ($keys === null && $create) {
+            return explode('.', $path);
+        }
         if ($keys === null && !$lenient) {
             $problems[] = "$at names nothing in the config";
         }

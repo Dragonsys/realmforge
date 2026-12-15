@@ -159,13 +159,14 @@ final class EmpirePagesController
             $withTreaty = array_column(array_filter($treaties, static fn(array $t): bool =>
                 $t['status'] !== 'active' || !in_array($t['type'], $upgradable, true)), 'other_id');
             $atWar = array_column(array_filter($wars, static fn(array $w): bool => $w['declared_by_me']), 'other_id');
-            $aidTypes = array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid']));
+            $aidTypes = $g->diplomacy->aidOn() ? array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid'])) : [];
             $aid = $aidTypes !== [] && !$g->calendar->enabled()
                 ? $this->eligible($e, fn(Empire $r) => $g->diplomacy->checkAid($e, $r)) : [[], []];
             return [
                 'treatyTypes' => $g->ruleset->treaties(),
                 'treaties' => $treaties,
                 'wars' => $wars,
+                'alliancesOn' => $g->alliances->enabled(),
                 'alliance' => $alliance,
                 'members' => $alliance === null ? [] : $g->alliances->members($alliance['alliance_id']),
                 'invitations' => $alliance === null ? $g->alliances->invitations($e->id) : [],
@@ -280,7 +281,9 @@ final class EmpirePagesController
             'flash' => $this->session->takeFlash(),
             'threads' => $this->game->messages->threads($userId),
             'names' => $this->names(),
-            'recipients' => array_values(array_filter($this->directory(), static fn(array $d): bool => $d['user_id'] !== $userId)),
+            'canWrite' => $this->game->messages->playersAllowed(),
+            'recipients' => $this->game->messages->playersAllowed()
+                ? array_values(array_filter($this->directory(), static fn(array $d): bool => $d['user_id'] !== $userId)) : [],
         ] + $this->tabs());
     }
 
@@ -300,6 +303,7 @@ final class EmpirePagesController
             'title' => $thread['notices'] ? 'Notices' : $thread['subject'],
             'flash' => $this->session->takeFlash(),
             'thread' => $thread,
+            'canWrite' => $this->game->messages->playersAllowed(),
             'names' => $this->names(),
             'me' => $player['username'],
         ] + $this->tabs());
@@ -328,7 +332,7 @@ final class EmpirePagesController
             return $this->redirect($back);
         }
         $actions = $this->game->apiActions();
-        if (!isset($actions[$action]) || in_array($action, self::NOT_HERE, true)) {
+        if (!isset($actions[$action]) || in_array($action, self::NOT_HERE, true) || in_array($action, $this->game->actionsOff(), true)) {
             http_response_code(404);
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no such action.']);
         }

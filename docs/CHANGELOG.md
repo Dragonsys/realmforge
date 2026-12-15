@@ -187,6 +187,23 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and also loses what it had asked for in that event (`Hooks::fire()` takes an optional callback for the failing
   owner). With no module listening, a tick builds no event and no change. The demo ruleset needs no change. Part of #138
   (batch 2), which completes part 5.
+- Switching off alliances, aid and messages ([#92](https://github.com/Dragonsys/realmforge/issues/92), part 6): three
+  settings, all on by default. `diplomacy.alliances` false takes alliances out: the Diplomacy page loses its Alliance
+  section and forms, `AllianceService` refuses every action with `alliances_off` (so do the API's six alliance actions),
+  `GET /api/v1/me` leaves out `alliance`, nobody counts as an ally (no ally rules, no ally marks in target lists), and
+  the Hall of Fame and final standings lose the alliance category, tag and column; `diplomacy.alliance_size` is ignored
+  and an alliance an earlier setting left behind is hidden, not used. `diplomacy.aid` false removes the Send aid
+  section, and `sendAid()` and the API's `send_aid` refuse with `aid_off`. `messages.players` false (a new `messages`
+  section; `Core\Messages::allowPlayers(bool)` is called by the family's game, so any family may turn it off) refuses
+  `send()` and `reply()` with `messages_off` and takes the New message and Reply forms away, while the game's own
+  notices still arrive and the inbox, the unread count, reading and deleting work as before. A web post for any of the
+  removed forms is a 404; the API keeps the actions in its list and answers them with the error. New round modifiers
+  `no_alliances`, `no_aid` and `no_messages` turn each one off for a round (an engine modifier may now `set` a switch
+  the config leaves out, which makes the key), and the Round page's Features list has a row each (Alliances, Aid
+  between partners, Messages between players). `RulesetSchema` checks the new keys; `RulesetInterface` gains
+  `messages()` and `diplomacy()` the keys `alliances` and `aid`. A view of a ruleset that replaces `empire/messages` or
+  `empire/message` gets `$canWrite` and should hide its compose and reply forms when it is false. The demo ruleset
+  needs no change. Closes #92.
 
 ### Changed
 

@@ -966,6 +966,44 @@ plan was silent:
 - **Tests.** Each switch off: the page is a 404, the service and the API refuse, `me` leaves the part out, system mail
   still arrives and a player's reply is refused; each on keeps today's behaviour.
 
+**Built** ([#92](https://github.com/Dragonsys/realmforge/issues/92)). One change, no migration; the demo ruleset is
+unchanged. Choices where this plan was silent:
+
+- *No page of its own.* Alliances and aid are sections of the Diplomacy page, which also holds treaties and wars, so
+  the page and its tab stay; the Alliance and Send aid sections and their forms are what go. The Messages page and its
+  tab stay too, since the game's notices come there, with no New message form and no Reply form. What "routes are not
+  registered" came to: a post to `/empire/act/<action>` for an action of a switched-off part is a 404 ("There is no such
+  action."), checked by `Game::actionsOff()`; the API keeps the actions in its list and refuses them with the error.
+- *Reads, not only actions.* With alliances off `AllianceService` answers its reads as if there were none: `of()` null,
+  `together()` false, `invitations()`, `invited()` and `rankings()` empty. That one place makes every alliance-dependent
+  rule behave: no "allied" refusal to a war, an attack or a hostile op (`DiplomacyService`), no ally marks in the target
+  list (`Targets`), no alliance dropped when an empire falls (`Defeat`), no category in the Hall of Fame and no
+  `alliance` detail in the final standings (`Game::finalStandings()` leaves the join and the key out, and the past round
+  page leaves the Alliance column out when no row has the key). A round already holding alliances when a ruleset
+  switches them off hides them and uses none; with the switch back on they return. There is no alliance chat, news
+  feed or scoring beyond the ranking, and nothing else needed a change; an empire's score is its own.
+- *Aid.* Only `sendAid()` refuses (`aid_off`, before every other check). A treaty type's `aid` flag stays valid and
+  means nothing; `no_aid` is offered only while a treaty type allows aid, and the Round page's Aid row is on only then.
+- *Messages.* `Messages::allowPlayers(bool)` and `playersAllowed()`; `Game` sets it from the new
+  `RulesetInterface::messages()` (`['players' => bool]`), as a Saga or Traders game would from its own ruleset. `send()`
+  and `reply()` refuse first, before the recipient is looked at. `notify()`, the inbox, threads, reading and deleting
+  are untouched, so system mail (notices, the round-ended notice) still arrives and old conversations can be read and
+  deleted. Admin announcements are not messages and show as before. The views get `$canWrite`.
+- *Round modifiers.* `no_alliances`, `no_aid` and `no_messages` set `diplomacy.alliances`, `diplomacy.aid` and
+  `messages.players` to false. The config usually leaves a switch that is on out, and a `set` must name an existing
+  value, so an engine modifier (not a ruleset's own) may make the key (`RoundModifiers::locate()`'s `$create`). Each is
+  offered only while its switch is on (`no_aid` also needs a treaty type that allows aid), so a ruleset that already
+  turned a part off does not see it, and a ruleset hides one with `false` as it does the others.
+- *The Round page.* The Features list has Alliances, Aid between partners and Messages between players, On or Off; the
+  Limits section drops the size of an alliance without alliances.
+- *`me`.* `alliance` is left out, not null, with alliances off; there is no invitations key in `me`, so nothing else
+  goes.
+- *Tests.* The test ruleset keeps all three on, because the alliance, aid and message tests use it; each switch is
+  turned off by a config change in `tests/php/FeatureSwitchesTest.php` (services, API, `me`, notices, an alliance from
+  before the switch, Hall of Fame and standings) and, over HTTP with the three modifiers, in
+  `tests/php/FeatureSwitchesPageTest.php`. The modifiers and the schema have their own cases in `RoundModifiersTest`,
+  `RoundInfoTest` and `RulesetSchemaTest`.
+
 ### Part 7: look and navigation (#58, #59, #100, #74, #71, #75, #61, #81)
 
 Four batches, in this order, since each uses the one before: the footer and the Privacy Policy; names and navigation;
