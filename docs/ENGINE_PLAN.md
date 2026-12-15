@@ -1069,6 +1069,23 @@ style attributes.
   is refused, the player's choice is saved and used, admin pages ignore all of it, and the CSP header still forbids
   inline styles.
 
+**Built in batch 1** (the footer, [#61](https://github.com/Dragonsys/realmforge/issues/61), and the Privacy Policy,
+[#81](https://github.com/Dragonsys/realmforge/issues/81)). Migration `database/migrations/core/0012_privacy_policy.sql`
+(table `privacy_policy`); `Core\PrivacyPolicy` stores and splits the text, `Controllers\PrivacyController` is the public
+page and the admin's page (`/admin/privacy`, with a menu entry), and `Lang::available()` lists the languages a game
+offers (every two-letter file in `lang/engine` and the ruleset's `lang` folder; today `en`). Choices where this plan was
+silent: the footer is `RealmForge <version> | © <year> | Source code (CC BY-NC-SA 4.0) | Privacy`
+(the source and the licence link to the repository and the licence deed, `Version::SOURCE_URL` and
+`Version::LICENCE_URL`), the year is the clock's in UTC, and the admin pages share the footer (and its Privacy link).
+There is no Privacy link while migrations wait or in the installer. `/privacy` is registered whatever the ruleset, so it
+works with no game running. The page's language is `Lang::locale()`; a language with no text of its own shows the
+default in that language and never another language's text. The default is the language key `privacy.default`
+(`{name}` is the game's name), written from the tables and from what the code keeps and deletes, and DEVELOPMENT.md's
+release review reads it. The text is plain: blank lines make paragraphs, one line break stays a break, and everything
+is escaped. An empty save deletes the language's row. A text must be valid UTF-8 and at most 60,000 bytes. The admin
+form shows the default beside each language's text to copy from. The sign-up form links to the page. The ruleset
+switch keeps the texts.
+
 **With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
 own look, names and navigation.

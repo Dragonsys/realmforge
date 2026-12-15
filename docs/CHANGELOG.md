@@ -204,9 +204,27 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `messages()` and `diplomacy()` the keys `alliances` and `aid`. A view of a ruleset that replaces `empire/messages` or
   `empire/message` gets `$canWrite` and should hide its compose and reply forms when it is false. The demo ruleset
   needs no change. Closes #92.
+- A Privacy Policy page ([#81](https://github.com/Dragonsys/realmforge/issues/81)): a public `/privacy`, open to anyone
+  (signed in or not, with or without a running round), linked from the footer and the sign-up form. Until the admin
+  writes one, it shows the engine's default text (language key `privacy.default`), which says in plain English what the
+  engine stores and why: accounts (player name, email address, password hash, sign-up and last sign-in time, ban
+  reason), the session cookie, hashed internet addresses in rate-limit counters (deleted within a day or two), each
+  round's empire and play data (deleted when the round ends; standings, Hall of Fame and news stay), messages (kept
+  until both sides delete them), settings, API tokens (hashed) and their idempotency keys (about a day), add-ons' data
+  and backups. The admin writes the page's text in a new **Privacy** admin page (`/admin/privacy`, menu entry), one
+  text per language the game offers (`Lang::available()`; today `en`): table `privacy_policy` (`lang`, `body`,
+  `updated_at`; migration `core/0012_privacy_policy.sql`). The text is plain: blank lines make paragraphs and every
+  character is escaped, so tags show as typed. A language with no text of its own, and an empty save, show the default.
+  `privacy` joins the reserved ruleset keys (the table prefix). The release review in DEVELOPMENT.md now reads the
+  default text too. Closes #81.
 
 ### Changed
 
+- The footer is one small line ([#61](https://github.com/Dragonsys/realmforge/issues/61)): `RealmForge <version> |
+  © <year> | Source code (CC BY-NC-SA 4.0) | Privacy`, in language keys `footer.*`. The year comes from the clock,
+  "Source code" links to the repository and the licence to its deed (`Version::SOURCE_URL` and `Version::LICENCE_URL`),
+  and the sentence about being free and non-commercial is gone (the licence is CC BY-NC-SA 4.0, in force since
+  2026-12-10, not GPL v2 as the issue still says). The admin pages share the footer. Closes #61.
 - A span of time inside a sentence on the Round page is worded in full ("in 30 days", "every 10 minutes", "6 hours
   after it fell") by the new `Lang::duration()`; the brief form ("30 d", "6 h") stays in tables and short values.
 

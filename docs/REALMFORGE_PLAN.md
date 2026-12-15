@@ -359,7 +359,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `hall_of_fame` | Round, category (top empires, top alliances, each ruleset honour), rank, name, player, value, details |
 | `scheduler_tasks`, `scheduler_log`, `scheduler_runner` | Timed tasks' last runs, a log of runs, and when cron last called |
 | `rate_limits` | Hits per bucket and window |
-| `settings`, `announcements`, `backup_jobs` | Admin settings, announcements, backups in progress |
+| `settings`, `announcements`, `privacy_policy`, `backup_jobs` | Admin settings, announcements, the Privacy Policy texts, backups in progress |
 | `api_tokens` | Players' API tokens, stored as hashes |
 | `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
 | `module_state` | What a module on API 2 keeps for a player between moves, and the engine's count of its moves a day (0.4.0) |

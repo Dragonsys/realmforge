@@ -223,7 +223,33 @@ does, not how; class and method names are RealmForge's own public interface, whi
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
+- **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in
+  `lang/engine` or the ruleset's `lang` folder), see [Footer and Privacy Policy](#footer-and-privacy-policy).
 - **Rounds:** the admin can end the running round early (see [Rounds](#rounds)).
+
+## Footer and Privacy Policy
+
+- Every page ends in one small line, split by bars: `RealmForge <version>`, `© <year>`, "Source code (CC BY-NC-SA 4.0)"
+  ("Source code" links to the repository, `Version::SOURCE_URL`, the licence to its deed, `Version::LICENCE_URL`) and
+  "Privacy" (linking to `/privacy`). The year is the clock's (`Clock::now()`, UTC), never the server's date; the words
+  are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
+  installer, have no Privacy link (there is no page to go to).
+- `GET /privacy` is public: signed in or not, with or without a running round, and whatever the ruleset (even one that
+  is not a whole game). It shows the stored text for the page's language (`Lang::locale()`), or, when there is none,
+  the engine's default (language key `privacy.default`, with `{name}` the game's name). It is linked from the footer and
+  the sign-up form.
+- The text is plain: `PrivacyPolicy::paragraphs()` splits it on blank lines, each paragraph is printed through `e()`
+  with a single line break kept as a break, and nothing else is formatted. A text may have `<` and `&` in it; they show
+  as typed. The page says when an edited text was saved (UTC date); the default has no date.
+- The table `privacy_policy` (`database/migrations/core/0012_privacy_policy.sql`) has `lang` (the key), `body` and
+  `updated_at`. `PrivacyPolicy::save()` trims the text and turns line breaks into `\n`. A text must be valid UTF-8 and
+  at most 60,000 bytes, and the language two lowercase letters (`bad_privacy`, `bad_language`). An empty text deletes
+  the language's row (`DELETE ... WHERE lang = ?`), so the default shows again. A language with no row shows the
+  default for that language; one language's text never stands in for another's.
+- `GET /admin/privacy` lists a form for each language the game offers, filled with the stored text, with the default
+  beside it to copy; `POST /admin/privacy/{code}` saves one. Both are admin-only like the other admin pages (a visitor
+  who is not the admin is sent to the admin sign-in and nothing is saved) and the form carries the form token.
+- The ruleset switch keeps the texts, like the announcements.
 
 ## Backups
 

@@ -48,8 +48,8 @@ The **Ruleset** page moves the server to another ruleset and recreates the game 
 no round is running, so every round ends with its results and Hall of Fame recorded. It asks for a confirmation and
 shows when the latest backup was made: make one first.
 
-- **Kept:** player accounts, messages, admin settings, announcements, API tokens, and every past round with its
-  results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
+- **Kept:** player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and every past
+  round with its results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
 - **Deleted:** what is left of every round's empires, alliances and markets, the news, and the old ruleset's own
   tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
 - **Modules** that do not support the new ruleset are switched off. Their data stays.
