@@ -542,10 +542,10 @@ final class TurnService
         $now = $this->clock->now();
         $due = $this->db->fetchAll(
             "SELECT e.empire_id, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
-             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.status = 'active' AND e.ticked_at IS NOT NULL
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :started AND e.status = 'active' AND e.ticked_at IS NOT NULL
                AND e.ticked_at <= LEAST(:now, r.ends_at) - :tick
              ORDER BY e.ticked_at, e.empire_id LIMIT " . max(1, min(1000, $limit)),
-            ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds]
+            ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds, 'started' => $now]
         );
         $ticked = 0;
         $failed = [];

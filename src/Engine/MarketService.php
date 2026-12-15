@@ -170,9 +170,9 @@ final class MarketService
             $done += $this->db->execute(
                 "UPDATE world_market wm JOIN rounds r ON r.round_id = wm.round_id
                  SET wm.stock = LEAST(:max, wm.stock + :add), wm.updated_at = :now
-                 WHERE wm.resource = :res AND r.status = 'active' AND r.ruleset = :ruleset AND wm.stock < :max2",
+                 WHERE wm.resource = :res AND r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :at AND wm.stock < :max2",
                 ['max' => $g['max_stock'], 'add' => $add, 'now' => $now, 'res' => $resource,
-                    'ruleset' => $this->ruleset->key(), 'max2' => $g['max_stock']]
+                    'ruleset' => $this->ruleset->key(), 'max2' => $g['max_stock'], 'at' => $now]
             );
         }
         return $done;

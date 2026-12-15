@@ -23,6 +23,13 @@ namespace RealmForge\Core;
  * - **Modifiers:** a round starts with a choice of the ruleset's round modifiers, from the admin or from the
  *   rounds.modifiers setting for rounds that start on their own; they are stored in `rounds.settings` and fixed for the
  *   round's length. The family reads them (activeSettings()) before it builds the game.
+ * - **Goal:** a round may be played for a goal (`rounds.settings.goal`: its key, measure, kind and target), picked the
+ *   same way (the admin, or the rounds.goal setting). The family checks it (RoundHooks::chooseGoal()) and ends the round
+ *   when an empire reaches a first-to goal, or ranks the final standings by a `best` goal's measure.
+ * - **Season:** the admin may pick one of the ruleset's seasons instead (or the rounds.season setting): it fills the
+ *   round's length, modifiers and goal and labels the round (`rounds.settings.season`: key, name, tournament). A
+ *   tournament round is created with its start in the future, its sign-up window: empires may be founded then, and
+ *   nothing runs for them until it starts (signingUp(), tournament()).
  */
 final class RoundService
 {
@@ -33,7 +40,8 @@ final class RoundService
     /**
      * @param array<string,mixed> $settings the server's rounds section: auto_start, pause_hours, days, name ({n} is the
      *     round's number), modifiers (the round modifiers of rounds that start on their own: keys, in a list or split by
-     *     commas)
+     *     commas), goal (the goal of those rounds: a key, or `key:target`), season (the key of the season they use, which
+     *     replaces their length, modifiers and goal)
      * @param ?\Closure $endsAt the ruleset's set end day: a start time in, the end time out (null: the length is given)
      */
     public function __construct(
@@ -98,6 +106,92 @@ final class RoundService
     }
 
     /**
+     * The goal a round was started with (settings `goal`), or null for none: the key, the measure, the kind (`first_to` or
+     * `best`) and the target (null for `best`). A stored goal that is not whole is no goal.
+     * @return array{key:string, measure:string, kind:string, target:?int}|null
+     */
+    public function goal(int $roundId): ?array
+    {
+        return self::goalOf($this->settings($roundId));
+    }
+
+    /**
+     * The season a round was started with (settings `season`), or null for none: its key and name, whether it is a
+     * tournament and the hours of its sign-up window.
+     * @return array{key:string, name:string, tournament:bool, signup_hours:int}|null
+     */
+    public function season(int $roundId): ?array
+    {
+        return self::seasonOf($this->settings($roundId));
+    }
+
+    /** Whether the round is a tournament: nobody joins once it has started, nobody starts again and everyone starts equal. */
+    public function tournament(int $roundId): bool
+    {
+        return ($this->season($roundId)['tournament'] ?? false) === true;
+    }
+
+    /**
+     * Whether a round is in its sign-up window: a tournament that has not started yet. Empires may be founded, and
+     * nothing else is open (isOpen() is false).
+     * @param array{round_id:int, starts_at:int} $round
+     */
+    public function signingUp(array $round): bool
+    {
+        return $round['starts_at'] > $this->clock->now() && $this->tournament($round['round_id']);
+    }
+
+    /**
+     * @param array<string,mixed> $settings the decoded `rounds.settings`
+     * @return array{key:string, measure:string, kind:string, target:?int}|null
+     */
+    public static function goalOf(array $settings): ?array
+    {
+        $g = $settings['goal'] ?? null;
+        if (!is_array($g) || !is_string($g['key'] ?? null) || !is_string($g['measure'] ?? null)
+            || !in_array($g['kind'] ?? null, ['first_to', 'best'], true) || ($g['kind'] === 'first_to' && !is_int($g['target'] ?? null))) {
+            return null;
+        }
+        return ['key' => $g['key'], 'measure' => $g['measure'], 'kind' => $g['kind'],
+            'target' => $g['kind'] === 'first_to' ? $g['target'] : null];
+    }
+
+    /**
+     * @param array<string,mixed> $settings the decoded `rounds.settings`
+     * @return array{key:string, name:string, tournament:bool, signup_hours:int}|null
+     */
+    public static function seasonOf(array $settings): ?array
+    {
+        $s = $settings['season'] ?? null;
+        if (!is_array($s) || !is_string($s['key'] ?? null) || !is_string($s['name'] ?? null)) {
+            return null;
+        }
+        return ['key' => $s['key'], 'name' => $s['name'], 'tournament' => ($s['tournament'] ?? false) === true,
+            'signup_hours' => is_int($s['signup_hours'] ?? null) ? $s['signup_hours'] : 0];
+    }
+
+    /**
+     * Whether a goal could be played for, without starting a round.
+     * @return array{key:string, measure:string, kind:string, target:?int}
+     * @throws GameError bad_round_goal
+     */
+    public function checkGoal(string $key, mixed $target): array
+    {
+        return $this->hooks?->chooseGoal($key, $target) ?? throw new GameError('bad_round_goal', ['detail' => 'this game has no round goals']);
+    }
+
+    /**
+     * Whether a season could start a round, without starting one.
+     * @return array{key:string, name:string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, measure:string, kind:string, target:?int}, tournament:bool, signup_hours:int}
+     * @throws GameError bad_round_season, bad_round_modifiers, bad_round_goal
+     */
+    public function checkSeason(string $key): array
+    {
+        return $this->hooks?->chooseSeason($key) ?? throw new GameError('bad_round_season', ['detail' => 'this game has no seasons']);
+    }
+
+    /**
      * Whether a round could start with these modifiers, without starting one.
      * @param list<string> $keys
      * @return list<string> the keys in the order they apply in
@@ -139,6 +233,12 @@ final class RoundService
         return array_values(array_unique(array_map('strval', array_filter($items, 'is_string'))));
     }
 
+    /** True before the round has started: a tournament's sign-up window. */
+    public function pending(array $round): bool
+    {
+        return $round['starts_at'] > $this->clock->now();
+    }
+
     /** True while the round is open for play: started and not yet over. */
     public function isOpen(array $round): bool
     {
@@ -159,33 +259,52 @@ final class RoundService
      * Start a round now and let the family set it up. It lasts $days days, unless the ruleset names a set end day
      * (plannedEnd()), which decides the length and leaves $days unused. $modifiers are the round modifiers it plays
      * with: the family checks them as a whole (RoundHooks::chooseModifiers()) before the round exists, and they are
-     * stored in the round's settings and hold until it ends.
+     * stored in the round's settings and hold until it ends. $goal (a key and, for a first-to goal, its target) is
+     * the goal it is played for, checked the same way (RoundHooks::chooseGoal()).
+     *
+     * With $season, the season's length, modifiers and goal replace those given (RoundHooks::chooseSeason()), the round
+     * is labelled with its name and, when the name given is empty, takes it as its own. A tournament season creates the
+     * round with its start `signup_hours` ahead and its end counted from that start: empires may be founded in the
+     * sign-up window, and the family sets the round up for its start.
      * @param list<string> $modifiers
-     * @throws GameError round_active, bad_round_name, bad_round_length, bad_round_modifiers
+     * @param ?array{key:string, target?:mixed} $goal
+     * @throws GameError round_active, bad_round_name, bad_round_length, bad_round_modifiers, bad_round_goal, bad_round_season
      */
-    public function start(string $name, ?int $days = null, array $modifiers = []): int
+    public function start(string $name, ?int $days = null, array $modifiers = [], ?array $goal = null, ?string $season = null): int
     {
         $name = trim($name);
+        $plan = $season === null || $season === '' ? null : $this->checkSeason($season);
+        if ($plan !== null) {
+            $name = $name === '' ? $plan['name'] : $name;
+            $days = $plan['days'];
+            $modifiers = $plan['modifiers'];
+            $goal = $plan['goal'];
+        }
         if ($name === '' || mb_strlen($name) > 64) {
             throw new GameError('bad_round_name');
         }
         if ($this->plannedEnd() === null && ($days === null || $days < 1 || $days > 365)) {
             throw new GameError('bad_round_length');
         }
-        return $this->db->transaction(function (Database $db) use ($name, $days, $modifiers): int {
+        return $this->db->transaction(function (Database $db) use ($name, $days, $modifiers, $goal, $plan): int {
             if ($db->fetchValue("SELECT round_id FROM rounds WHERE status = 'active' FOR UPDATE") !== null) {
                 throw new GameError('round_active');
             }
             $modifiers = $this->checkModifiers($modifiers);
+            $goal = $goal === null ? null : $this->checkGoal($goal['key'], $goal['target'] ?? null);
             $now = $this->clock->now();
+            $tournament = $plan !== null && $plan['tournament'];
+            $begins = $tournament ? $now + $plan['signup_hours'] * 3600 : $now;
+            $settings = ($modifiers === [] ? [] : ['modifiers' => $modifiers]) + ($goal === null ? [] : ['goal' => $goal])
+                + ($plan === null ? [] : ['season' => ['key' => $plan['key'], 'name' => $plan['name'], 'tournament' => $tournament,
+                    'signup_hours' => $tournament ? $plan['signup_hours'] : 0]]);
             $db->execute(
-                "INSERT INTO rounds (name, ruleset, status, starts_at, ends_at, settings) VALUES (:name, :ruleset, 'active', :now, :ends, :settings)",
-                ['name' => $name, 'ruleset' => $this->ruleset, 'now' => $now,
-                    'ends' => $this->plannedEnd($now) ?? $now + (int)$days * 86400,
-                    'settings' => self::json($modifiers === [] ? [] : ['modifiers' => $modifiers])]
+                "INSERT INTO rounds (name, ruleset, status, starts_at, ends_at, settings) VALUES (:name, :ruleset, 'active', :begins, :ends, :settings)",
+                ['name' => $name, 'ruleset' => $this->ruleset, 'begins' => $begins,
+                    'ends' => $this->plannedEnd($begins) ?? $begins + (int)$days * 86400, 'settings' => self::json($settings)]
             );
             $id = $db->lastInsertId();
-            $this->hooks?->roundStarted($db, $id, $now);
+            $this->hooks?->roundStarted($db, $id, $begins);
             return $id;
         });
     }
@@ -254,7 +373,8 @@ final class RoundService
             $honours = $this->hooks?->hallOfFame($db, $roundId) ?? [];
             if ($declared) {
                 array_unshift($honours, ['category' => 'winner', 'name' => $standings[0]['name'], 'player' => $standings[0]['player'],
-                    'value' => $standings[0]['score'], 'details' => ['reason' => $reason]]);
+                    'value' => $standings[0]['score'], 'details' => ['reason' => $reason]
+                        + (isset($standings[0]['details']['goal']) ? ['goal' => $standings[0]['details']['goal']] : [])]);
             }
             $ranks = [];
             foreach ($honours as $h) {
@@ -313,7 +433,23 @@ final class RoundService
             return null;
         }
         $name = str_replace('{n}', (string)((int)$last['played'] + 1), (string)($this->settings['name'] ?? 'Round {n}'));
-        return $this->start($name, (int)($this->settings['days'] ?? 42), self::keys($this->settings['modifiers'] ?? []));
+        $goal = self::parseGoal($this->settings['goal'] ?? '');
+        $season = is_string($this->settings['season'] ?? null) && trim($this->settings['season']) !== '' ? trim($this->settings['season']) : null;
+        return $this->start($name, (int)($this->settings['days'] ?? 42), self::keys($this->settings['modifiers'] ?? []), $goal, $season);
+    }
+
+    /**
+     * A goal typed as text (the setting `rounds.goal`): the key, or `key:target`, as the choice start() takes; null for
+     * nothing typed.
+     * @return array{key:string, target:?string}|null
+     */
+    public static function parseGoal(mixed $text): ?array
+    {
+        if (!is_string($text) || trim($text) === '') {
+            return null;
+        }
+        [$key, $target] = array_pad(explode(':', trim($text), 2), 2, null);
+        return ['key' => trim($key), 'target' => $target === null ? null : trim($target)];
     }
 
     /** The ruleset this server's rounds are started with. */

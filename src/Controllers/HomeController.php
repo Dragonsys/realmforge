@@ -21,6 +21,7 @@ class HomeController
         return $this->view->render('home', [
             'playable' => $this->game !== null,
             'round' => $round,
+            'pending' => $round !== null && $this->game->rounds()->pending($round),
             'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10, ''),
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);

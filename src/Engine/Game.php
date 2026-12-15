@@ -25,6 +25,7 @@ use RealmForge\Core\Scheduler;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Core\Web;
 use RealmForge\Rulesets\InvalidRoundModifiers;
+use RealmForge\Rulesets\InvalidRoundSeason;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
@@ -303,6 +304,48 @@ final class Game implements FamilyGame, RoundHooks
         }
     }
 
+    public function chooseGoal(string $key, mixed $target): array
+    {
+        try {
+            return $this->ruleset->chooseRoundGoal($key, $target);
+        } catch (\InvalidArgumentException $e) {
+            throw new GameError('bad_round_goal', ['detail' => $e->getMessage()]);
+        }
+    }
+
+    public function chooseSeason(string $key): array
+    {
+        try {
+            return $this->ruleset->chooseSeason($key);
+        } catch (InvalidRoundModifiers $e) {
+            throw new GameError('bad_round_modifiers', ['detail' => implode('; ', $e->problems)]);
+        } catch (InvalidRoundSeason $e) {
+            throw new GameError('bad_round_season', ['detail' => $e->getMessage()]);
+        } catch (\InvalidArgumentException $e) {
+            throw new GameError('bad_round_goal', ['detail' => $e->getMessage()]);
+        }
+    }
+
+    public function roundGoals(): array
+    {
+        return $this->info->goalsOffered();
+    }
+
+    public function roundGoalOf(int $roundId): ?array
+    {
+        return $this->info->goalChosen($roundId);
+    }
+
+    public function roundSeasons(): array
+    {
+        return $this->info->seasonsOffered();
+    }
+
+    public function roundSeasonOf(int $roundId): ?array
+    {
+        return $this->info->seasonChosen($roundId);
+    }
+
     /**
      * A new round: the land market's and the world market's opening stock, and the raider camps. A round with modifiers
      * is set up by the same game built on the modified ruleset (this one was built with no round running), so what the
@@ -360,12 +403,13 @@ final class Game implements FamilyGame, RoundHooks
 
     /**
      * The round's leaders. $sort `points` orders them by title points (when they are not hidden), and an empty one
-     * by what the round is ranked by: points with rounds.rank_by `points`, otherwise score.
+     * by what the round is ranked by: a `best` goal's measure, else points with rounds.rank_by `points`, otherwise score.
      */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
         if ($sort === '') {
-            $sort = $this->byPoints && !$this->hidePoints ? 'points' : 'score';
+            $best = $this->bestGoal($roundId);
+            $sort = $best !== null ? $best->measure : ($this->byPoints && !$this->hidePoints ? 'points' : 'score');
         }
         if ($this->titles === null) {
             return $this->store->rankings($roundId, $limit, $sort);
@@ -418,9 +462,18 @@ final class Game implements FamilyGame, RoundHooks
         return $rows;
     }
 
+    /** The round's goal when it is a `best` goal (the standings are ranked by its measure), else null. */
+    private function bestGoal(int $roundId): ?Goal
+    {
+        $goal = $this->roundEnd->goal($roundId);
+        return $goal !== null && !$goal->firstTo() ? $goal : null;
+    }
+
     /**
      * Every empire's final place, with its player, land, population, net worth, race and alliance tag, and its title
-     * points when the ruleset has daily titles; ranked by title points with rounds.rank_by `points`.
+     * points when the ruleset has daily titles; ranked by the round's `best` goal when it has one, otherwise by title
+     * points with rounds.rank_by `points`. A round with a goal gives each empire's `goal` details: the goal's key,
+     * kind and measure, the target and the empire's value of the measure.
      */
     public function finalStandings(Database $db, int $roundId): array
     {
@@ -437,13 +490,25 @@ final class Game implements FamilyGame, RoundHooks
         $fallen = array_values(array_filter($rows, static fn(array $r): bool => $r['status'] !== Empire::ACTIVE));
         usort($fallen, static fn(array $a, array $b): int => [(int)$b['out_at'], (int)$b['empire_id']] <=> [(int)$a['out_at'], (int)$a['empire_id']]);
         $points = $this->titles?->points($roundId);
-        if ($points !== null && $this->byPoints) {
+        $goal = $this->roundEnd->goal($roundId);
+        if ($goal !== null && !$goal->firstTo() && $goal->measure !== 'score') {
+            // the rankings sort by the goal's measure; empires beyond the 1000 it lists keep their order by score
+            $place = array_flip(array_column($this->store->rankings($roundId, 1000, $goal->measure), 'empire_id'));
+            usort($live, static fn(array $a, array $b): int => ($place[(int)$a['empire_id']] ?? PHP_INT_MAX) <=> ($place[(int)$b['empire_id']] ?? PHP_INT_MAX));
+        } elseif ($points !== null && $this->byPoints && $goal === null) {
             $live = self::byPoints(array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id']] + $r, $live), $points);
+        }
+        $values = [];
+        foreach ($goal === null ? [] : [...$live, ...$fallen] as $r) {
+            $e = $this->store->load((int)$r['empire_id']);
+            $values[(int)$r['empire_id']] = $e === null ? 0 : $goal->value($this->ruleset, $e);
         }
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
             'details' => ['land' => (int)$r['land'], 'population' => (int)$r['population'], 'networth' => (int)$r['networth'], 'race' => $r['race'],
                 'alliance' => $r['tag']] + ($points === null ? [] : ['title_points' => $points[EmpirePurse::KIND . ':' . $r['empire_id']] ?? 0])
+                + ($goal === null ? [] : ['goal' => ['key' => $goal->key, 'kind' => $goal->kind, 'measure' => $goal->measure,
+                    'target' => $goal->target, 'value' => $values[(int)$r['empire_id']]]])
                 + ($r['status'] === Empire::ACTIVE ? [] : ['status' => (string)$r['status'], 'reason' => $r['out_reason'],
                     'out_at' => $r['out_at'] === null ? null : (int)$r['out_at']])],
             [...$live, ...$fallen]);
@@ -457,10 +522,13 @@ final class Game implements FamilyGame, RoundHooks
     {
         $out = [];
         $standings = $this->finalStandings($db, $roundId);
+        $best = $this->bestGoal($roundId);
+        $byPoints = $this->byPoints && $this->roundEnd->goal($roundId) === null;
         foreach (array_slice($standings, 0, $this->hallOfFameSize) as $s) {
             $out[] = ['category' => 'empire', 'name' => $s['name'], 'player' => $s['player'],
-                'value' => $this->byPoints ? (int)($s['details']['title_points'] ?? 0) : $s['score'],
-                'details' => $s['details'] + ($this->byPoints ? ['ranked_by' => 'points'] : [])];
+                'value' => $best !== null ? (int)round((float)($s['details']['goal']['value'] ?? 0))
+                    : ($byPoints ? (int)($s['details']['title_points'] ?? 0) : $s['score']),
+                'details' => $s['details'] + ($best !== null ? ['ranked_by' => $best->measure] : ($byPoints ? ['ranked_by' => 'points'] : []))];
         }
         // each title: the empires that held it longest
         $players = array_column($standings, 'player', 'subject_id');
@@ -581,6 +649,17 @@ final class Game implements FamilyGame, RoundHooks
         return $posted;
     }
 
+    /**
+     * The active round while it is open for play, else null: the timed tasks that work on the running round leave a
+     * tournament in its sign-up window, and a round whose time is up, alone.
+     * @return ?array{round_id:int, name:string, ruleset:string, starts_at:int, ends_at:int}
+     */
+    private function runningRound(): ?array
+    {
+        $round = $this->rounds->current();
+        return $round !== null && $this->rounds->isOpen($round) ? $round : null;
+    }
+
     /** Whether the server's round is running and open for play (not closed or ended meanwhile). */
     private function roundOpen(): bool
     {
@@ -674,17 +753,7 @@ final class Game implements FamilyGame, RoundHooks
     /** How much of a Hall of Fame measure the state has (see RulesetInterface::honours()). */
     private function measure(EmpireState $s, string $measure): int
     {
-        [$kind, $item] = array_pad(explode('.', $measure, 2), 2, '');
-        return match ($kind) {
-            'land' => $s->totalLand(),
-            'population' => $s->population,
-            'military' => array_sum(array_filter($s->units, fn(int $n, string $u): bool =>
-                ($this->ruleset->units()[$u]['role'] ?? 'military') === 'military', ARRAY_FILTER_USE_BOTH)),
-            'resource' => $s->resources[$item] ?? 0,
-            'unit' => $s->units[$item] ?? 0,
-            'building' => $s->buildings[$item] ?? 0,
-            default => 0,
-        };
+        return Goal::ofState($this->ruleset, $s, $measure);
     }
 
     public function apiState(int $userId): array
@@ -758,21 +827,21 @@ final class Game implements FamilyGame, RoundHooks
         }
         if (array_filter($this->raiders->defs(), static fn(array $c): bool => $c['refill'] !== null) !== []) {
             $scheduler->register('raiders', function (): string {
-                $round = $this->rounds->current();
+                $round = $this->runningRound();
                 return 'refilled ' . ($round === null ? 0 : $this->raiders->refill((int)$round['round_id'])) . ' raider camp(s)';
             }, 60, true);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
         if ($this->bank !== null && $this->bank->interest() !== []) {
             $scheduler->register('bank_interest', function (): string {
-                $round = $this->rounds->current();
+                $round = $this->runningRound();
                 return 'paid interest ' . ($round === null ? 0 : $this->bankOrFail()->payInterest((int)$round['round_id'])) . ' time(s)';
             }, 60, true);
         }
         $titles = $this->titles;
         if ($titles !== null) {
             $scheduler->register('daily_titles', function () use ($titles): string {
-                $round = $this->rounds->current();
+                $round = $this->runningRound();
                 return 'moved ' . ($round === null ? 0 : $titles->run((int)$round['round_id'])) . ' title(s)';
             }, 60, true);
         }

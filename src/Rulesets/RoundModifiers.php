@@ -42,7 +42,7 @@ final class RoundModifiers
     public const ITEM_SECTIONS = ['resources', 'land.types', 'units', 'buildings', 'jobs', 'meters', 'races', 'empire_settings'];
 
     /** The top-level keys a modifier may not touch: the ruleset's identity and the round modifiers themselves. */
-    public const LOCKED = ['round_modifiers', 'round_active', 'round_base', 'key', 'name', 'tagline', 'family', 'version', 'class', 'turn_model'];
+    public const LOCKED = ['round_modifiers', 'round_goals', 'seasons', 'round_active', 'round_base', 'key', 'name', 'tagline', 'family', 'version', 'class', 'turn_model'];
 
     /** The longest name and description a ruleset's own definition may have. */
     public const NAME_MAX = 64;

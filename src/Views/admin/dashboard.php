@@ -5,6 +5,11 @@
  * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
  * @var list<array{key:string, name:string, description:string}> $modifiers the round modifiers to pick from
  * @var list<array{key:string, name:string, description:string}> $roundModifiers the running round's
+ * @var list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}> $goals the goals to pick from
+ * @var list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string, tournament:bool, signup_hours:int}> $seasons
+ * @var ?array{key:string, name:string, description:string, kind:string, measure:string, target:?int} $roundGoal the running round's goal
+ * @var ?array{key:string, name:string, description:string, tournament:bool, signup_hours:int} $roundSeason the running round's season
+ * @var int $now
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -32,8 +37,21 @@ include __DIR__ . '/nav.php';
     <?php elseif (!$playable): ?>
         <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
     <?php elseif ($round !== null): ?>
-        <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
-            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <?php if ($round['starts_at'] > $now): ?>
+            <p><strong><?= e($round['name']) ?></strong> is open for sign-up and starts <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC. It
+                ends <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC.</p>
+        <?php else: ?>
+            <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
+                <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <?php endif; ?>
+        <?php if ($roundSeason !== null): ?>
+            <p>Season: <strong><?= e($roundSeason['name']) ?></strong><?= $roundSeason['tournament'] ? ' (a tournament: nobody joins after the start, nobody starts again, everyone starts equal)' : '' ?>.</p>
+        <?php endif; ?>
+        <?php if ($roundGoal !== null): ?>
+            <p>Goal: <strong><?= e($roundGoal['name']) ?></strong><?= $roundGoal['kind'] === 'first_to'
+                ? ': the first empire to reach ' . e(number_format((int)$roundGoal['target'])) . ' wins the round at once'
+                : ': the standings are ranked by it at the end' ?>.</p>
+        <?php endif; ?>
         <?php if ($roundModifiers !== []): ?>
             <p>Round modifiers, fixed until it ends:</p>
             <ul>
@@ -61,6 +79,28 @@ include __DIR__ . '/nav.php';
             <?php else: ?>
                 <label for="round-days">Length in days</label>
                 <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php endif; ?>
+            <?php if ($seasons !== []): ?>
+                <label for="round-season">Season (optional)</label>
+                <select id="round-season" name="season">
+                    <option value="">No season: the length, modifiers and goal below</option>
+                    <?php foreach ($seasons as $sn): ?>
+                        <option value="<?= e($sn['key']) ?>"><?= e($sn['name']) ?><?= $sn['days'] === null ? '' : ', ' . e($sn['days']) . ' days' ?><?= $sn['tournament'] ? ', tournament (sign-up ' . e($sn['signup_hours']) . ' h)' : '' ?><?= $sn['modifiers'] === [] ? '' : ', ' . e(implode(' + ', $sn['modifiers'])) ?><?= $sn['goal'] === null ? '' : ', goal: ' . e($sn['goal']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="muted">A season sets the round's length, modifiers and goal itself, and labels the round. A tournament opens its sign-up
+                    first: empires are founded then, and nothing runs until the round starts.</p>
+            <?php endif; ?>
+            <?php if ($goals !== []): ?>
+                <label for="round-goal">Goal (optional, fixed until the round ends)</label>
+                <select id="round-goal" name="goal">
+                    <option value="">No goal: the highest score at the end wins</option>
+                    <?php foreach ($goals as $g): ?>
+                        <option value="<?= e($g['key']) ?>"><?= e($g['name']) ?><?= $g['description'] === '' ? '' : ': ' . e($g['description']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <label for="round-goal-target">Target of a first-to goal</label>
+                <input id="round-goal-target" name="goal_target" type="number" min="1" step="1">
             <?php endif; ?>
             <?php if ($modifiers !== []): ?>
                 <fieldset>

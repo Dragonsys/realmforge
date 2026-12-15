@@ -65,6 +65,33 @@ interface FamilyGame
     public function roundModifiersOf(int $roundId): array;
 
     /**
+     * The goals an admin may start a round with, worded: the ruleset's own and the engine's that fit it. `kind` is
+     * `first_to` or `best`; `target` is a first-to goal's default number (null for none). Empty when the game has none.
+     * @return list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}>
+     */
+    public function roundGoals(): array;
+
+    /**
+     * The goal a round was started with, worded, or null for none (and for a round that does not exist).
+     * @return array{key:string, name:string, description:string, kind:string, measure:string, target:?int}|null
+     */
+    public function roundGoalOf(int $roundId): ?array;
+
+    /**
+     * The seasons an admin may start a round with, worded: each with its length (null where the ruleset gives a set end
+     * day), the names of its modifiers and goal, and whether it is a tournament (with the hours of its sign-up).
+     * @return list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string,
+     *     tournament:bool, signup_hours:int}>
+     */
+    public function roundSeasons(): array;
+
+    /**
+     * The season a round was started with, or null for none (and for a round that does not exist).
+     * @return array{key:string, name:string, description:string, tournament:bool, signup_hours:int}|null
+     */
+    public function roundSeasonOf(int $roundId): ?array;
+
+    /**
      * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
      * are none.
      * @return list<string>

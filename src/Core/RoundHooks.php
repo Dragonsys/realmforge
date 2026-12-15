@@ -19,6 +19,23 @@ interface RoundHooks
      */
     public function chooseModifiers(array $keys): array;
 
+    /**
+     * A goal a round is about to start with, checked: a first-to goal needs a target (the number given or the goal's
+     * default). Called inside the start's transaction before the round exists.
+     * @return array{key:string, measure:string, kind:string, target:?int}
+     * @throws GameError bad_round_goal (params `detail`)
+     */
+    public function chooseGoal(string $key, mixed $target): array;
+
+    /**
+     * A season a round is about to start with, checked as a whole (its modifiers and goal too): what the round gets, the
+     * season's modifiers and goal in place of the admin's own choices. Called before the round exists.
+     * @return array{key:string, name:string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, measure:string, kind:string, target:?int}, tournament:bool, signup_hours:int}
+     * @throws GameError bad_round_season (params `detail`), bad_round_modifiers, bad_round_goal
+     */
+    public function chooseSeason(string $key): array;
+
     /** Set up a new round's own tables. */
     public function roundStarted(Database $db, int $roundId, int $now): void;
 
