@@ -13,6 +13,7 @@ use RealmForge\Rulesets\InvalidRoundModifiers;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 use RealmForge\Shared\Contracts\Roster;
+use RealmForge\Shared\Events\EventsService;
 use RealmForge\Version;
 
 /**
@@ -31,6 +32,9 @@ use RealmForge\Version;
  * round's goal is two rows of the `end` section. Each reads what the round chose from RoundService::settings(), the
  * decoded `rounds.settings` (`modifiers`, `goal`, `season`).
  *
+ * The `events` section (after `features`) is the round-wide random events: the game year, the events drawn each year and
+ * the ones that have struck so far (EventsService::past()), newest first; it is left out when the ruleset has none.
+ *
  * The same class words the round modifiers, goals and seasons for the admin (offered(), chosen(), goalsOffered(),
  * goalChosen(), seasonsOffered(), seasonChosen()).
  */
@@ -45,6 +49,14 @@ final class RoundInfo
         private RoundEnd $roundEnd,
         private Roster $roster,
     ) {}
+
+    /** The round-wide events, when the ruleset has them (set once the game has built them). */
+    private ?EventsService $events = null;
+
+    public function useEvents(?EventsService $events): void
+    {
+        $this->events = $events;
+    }
 
     /**
      * The sections for a round, in the order the page shows them; none for a round that does not exist.
@@ -64,6 +76,7 @@ final class RoundInfo
             'modifiers' => fn(): array => $this->modifiers((int)$round['round_id']),
             'limits' => fn(): array => $this->limits(),
             'features' => fn(): array => $this->features(),
+            'events' => fn(): array => $this->eventRows((int)$round['round_id']),
             'join' => fn(): array => $this->join($round),
             'end' => fn(): array => $this->end((int)$round['round_id']),
             'defeat' => fn(): array => $this->defeat((int)$round['round_id']),
@@ -343,6 +356,7 @@ final class RoundInfo
             'bank' => $r->feature('bank') !== null,
             'daily_titles' => $r->feature('daily_titles') !== null,
             'offers' => $r->feature('offers') !== null,
+            'events' => $r->feature('events') !== null,
             'debt' => $r->debtRules() !== null,
             'shared_tax' => $r->sharedTax() !== null,
         ];
@@ -350,6 +364,36 @@ final class RoundInfo
         foreach ($switches as $key => $on) {
             $rows[] = ['key' => $key, 'label' => $this->lang->t("round.feature.$key"),
                 'value' => $this->lang->t($on ? 'round.on' : 'round.off'), 'data' => $on];
+        }
+        return $rows;
+    }
+
+    // ------------------------------------------------------------------ events
+
+    /**
+     * The round-wide events: the length of a game year and how many events it draws, then the events that have struck
+     * this round, newest first (the name and the round day they were due; how many empires they hit is in the data).
+     * Shown only when the ruleset has events. The ones still to come are not shown.
+     * @return list<array{key:string, label:string, value:string, data:mixed}>
+     */
+    private function eventRows(int $roundId): array
+    {
+        $events = $this->events;
+        if ($events === null) {
+            return [];
+        }
+        $game = $this->ruleset->turnModel() === TurnModel::WorldCalendar;
+        $rows = [
+            $this->row('year_days', $this->say($game ? 'round.fmt.year_game_days' : 'round.fmt.year_days', ['n' => $events->yearDays()]), $events->yearDays()),
+            $this->row('per_year', $this->say('round.fmt.per_year', ['n' => $events->perYear()]), $events->perYear()),
+        ];
+        $past = $events->past($roundId);
+        if ($past === []) {
+            $rows[] = $this->row('struck_none', $this->say('round.fmt.struck_none'), []);
+        }
+        foreach ($past as $p) {
+            $rows[] = ['key' => 'struck', 'label' => $this->lang->name($p['event'], 'event'),
+                'value' => $this->say('round.fmt.struck', ['day' => $p['day']]), 'data' => $p];
         }
         return $rows;
     }

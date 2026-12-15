@@ -119,13 +119,19 @@ final class PoolsTest extends DbTestCase
 
     public function testFeaturesAreAllowedPerFamily(): void
     {
-        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers'], array_keys(Features::all()));
-        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers'], array_keys(Features::allowed('empire')));
+        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers', 'events'], array_keys(Features::all()));
+        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers', 'events'], array_keys(Features::allowed('empire')));
         $this->assertSame([], Features::allowed('saga'), 'saga is not listed for pools yet');
         $this->assertSame([], Features::start('empire', static fn(string $k): mixed => null, []),
             'a ruleset without the section leaves the feature off, and needs no adapters for it');
         $on = Features::start('empire', static fn(string $k): mixed => [], [Purse::class => new MemoryPurse(),
             \RealmForge\Shared\Contracts\Ranked::class => new MemoryRanked(), \RealmForge\Shared\Contracts\Boons::class => new MemoryBoons(),
+            \RealmForge\Shared\Contracts\Strike::class => new class implements \RealmForge\Shared\Contracts\Strike {
+                public function strike(int $roundId, string $event, array $owners, \RealmForge\Core\Random $random): int
+                {
+                    return 0;
+                }
+            },
             \RealmForge\Shared\Contracts\Roster::class => new class implements \RealmForge\Shared\Contracts\Roster {
                 public function inPlay(int $roundId): array
                 {
@@ -142,7 +148,7 @@ final class PoolsTest extends DbTestCase
                     return 1;
                 }
             }]);
-        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers'], array_keys($on));
+        $this->assertSame(['pools', 'bank', 'daily_titles', 'offers', 'events'], array_keys($on));
         $this->assertThrows(\LogicException::class, fn() => Features::start('empire', static fn(string $k): mixed => [], []),
             'a family without the adapters a feature needs is refused at start-up');
         $this->assertSame(['pools is a shared feature the saga family may not use'],

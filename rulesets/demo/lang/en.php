@@ -101,6 +101,10 @@ return [
     // offers
     'offer.merchant' => 'The travelling merchant',
     'offer.merchant.desc' => 'A merchant of the high roads has pulled his wagons up at your gate. His grain is cheap, and the people eat well on it: they multiply faster for half a day.',
+    // events
+    'event.harvest_festival' => 'The harvest festival',
+    'headline.harvest_festival' => 'The harvest festival has come to the vale: every realm\'s granaries are filled.',
+    'outcome.harvest_festival' => 'The harvest festival has come to your realm. You gained {gave} and your people multiply faster for {hours} hours.',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',

@@ -218,7 +218,7 @@ final class RoundModifiersGameTest extends DbTestCase
         $round = $game->rounds->start('Round 1', 30, ['harvest', 'fast', 'no_trade']);
         $game = $this->family();
         $keys = array_column($game->roundInfo($round), 'key');
-        $this->assertSame(['round', 'pace', 'modifiers', 'limits', 'features', 'join', 'defeat'], $keys);
+        $this->assertSame(['round', 'pace', 'modifiers', 'limits', 'features', 'events', 'join', 'defeat'], $keys);
         $section = $game->roundInfo($round)[2];
         $this->assertSame(['modifiers', 'Round modifiers'], [$section['key'], $section['title']]);
         $this->assertContains('last until the round ends', (string)$section['note']);

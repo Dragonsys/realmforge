@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.12.0 |
+| Version | 1.13.0 |
 | Family | empire |
 | Engine | RealmForge `^0.4` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
@@ -50,6 +50,9 @@ example to copy.
 - **Offers:** a travelling merchant calls on every realm each day and stays twenty hours, selling 300 grain for 100
   silver; the grain also speeds growth by a tenth for twelve hours. The Offers tab shows what is on offer, and a number
   on the tab says how many wait.
+- **Events:** a game year is a week in the vale, and each year a harvest festival falls on one of its days, drawn when
+  the year begins: every realm gets 400 grain, and its people multiply a tenth faster for a day. The Round page lists the
+  festivals that have come.
 - **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
   net worth from everything a realm owns; the rankings also show each realm's muster and gold.
 
@@ -61,7 +64,7 @@ be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
 halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
-RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Version 1.8.0 needs RealmForge 0.4: a realm with no acre left falls, a lord may give the realm up, and a fallen realm may start again once, keeping a quarter of its silver. Version 1.9.0 needs RealmForge 0.4: a realm founded after the first week starts with a little less silver and grain. Version 1.10.0 needs RealmForge 0.4: it offers two round modifiers of its own, a bountiful harvest and lean times. Version 1.11.0 needs RealmForge 0.4: it offers a goal of its own, the silver hoard, and a tournament season, the Hearthvale skirmish. Version 1.12.0 needs RealmForge 0.4: it adds the travelling merchant's daily offer. Its numbers keep a test round short and lively; they are not balanced for a real game.
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Version 1.8.0 needs RealmForge 0.4: a realm with no acre left falls, a lord may give the realm up, and a fallen realm may start again once, keeping a quarter of its silver. Version 1.9.0 needs RealmForge 0.4: a realm founded after the first week starts with a little less silver and grain. Version 1.10.0 needs RealmForge 0.4: it offers two round modifiers of its own, a bountiful harvest and lean times. Version 1.11.0 needs RealmForge 0.4: it offers a goal of its own, the silver hoard, and a tournament season, the Hearthvale skirmish. Version 1.12.0 needs RealmForge 0.4: it adds the travelling merchant's daily offer. Version 1.13.0 needs RealmForge 0.4: it adds the yearly harvest festival. Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

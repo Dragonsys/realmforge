@@ -3,7 +3,7 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0 is next, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 3 are built. RealmForge 0.1.0 ships a complete
+([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 4 are built. RealmForge 0.1.0 ships a complete
 empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -689,6 +689,7 @@ modifiers; goals, seasons and tournaments. All four batches are built.
 
 Tracked in [#137](https://github.com/Dragonsys/realmforge/issues/137). Two shared features, `offers` and
 `events`, built on `Owner`, `Purse`, `Boons` and part 2's `Roster`, and listed in `config/features.php` for `empire`.
+Two batches: offers (with #142), then round-wide events. Both are built.
 
 - **Offers.** An `offers` section: kind => `price` (resources), `gives` (resources and timed effects), `hours` (how long
   it stays open; default 24), `max_open` (default 1 at a time per owner) and `chance` (0-1, a chance each owner gets one
@@ -734,8 +735,45 @@ through `ActionService::performFree()` (no turns, cost, protection check or queu
 refused in the schema). The tasks are `offers` (daily run) and `offers_expire` (hourly). #142: a resource is tradable
 unless it says `trade: false` (refused with `not_tradable` by the world market, listings and deals, and left out of
 the market and plans pages); units stay untradable unless they say `trade: true`; aid is not gated. The demo's
-`merchant` kind has `chance` 1, so every empire is offered it once a UTC day. The tests below are written for the
-offers half; the year's draw, scopes and the `worldEvent` hook belong to batch 2.
+`merchant` kind has `chance` 1, so every empire is offered it once a UTC day.
+
+**Built in batch 2** (round-wide events). `EventsFeature`, `EventsService`, the contract `Strike` and the empire
+family's `EmpireStrike` are in place; migration `database/migrations/shared/0005_events.sql` (table `round_events`:
+round, year, slot, event key, `due_day`, `struck_at` and `hit`, the number of owners hit).
+Choices where this plan was silent:
+
+- *The year.* Year n is round days (n-1) x `year_days` + 1 to n x `year_days`, counted by `Roster::day()`. The first run
+  in a year draws its `per_year` events, each by weight with two rolls of `Random` (the event, then its day anywhere in
+  the year); an event is not drawn twice in a year while the list has others. The rows are the record, so a rerun, or a
+  second process (the round's row is locked for the draw), draws nothing. A year nobody ran in is never drawn later.
+- *The strike.* The `events` task runs every hour (every day-length, at most hourly, in a calendar game) and strikes
+  each event whose day has come, so one that was due while the server was down strikes late. The row is claimed
+  (`struck_at`) before anything is changed, so a repeat or a crash never strikes twice; each owner is then changed in
+  its own transaction, and an owner that fails is skipped (the rest are still hit) and the first failure is thrown
+  after.
+  An event the ruleset no longer lists is claimed and skipped.
+- *Scopes.* `share` rounds the share of the owners in play and takes at least one, drawn without repeats with one roll
+  each; `top` and `bottom` use the new `Ranked::standings(round, category, count, lowest)` (the empire adapter ranks the
+  first thousand empires in play) by the scope's `by`, default `score`, and are checked against `Roster` again.
+- *What it does.* `resources` are signed (a number below 0 takes) or `['percent' => n]` of what the owner holds, rounded
+  down; a take stops at what is held and the notice says what was really moved. `effects` are an offer's `gives.effects`
+  (`modifiers` and `hours`), granted with the source `event:<key>`, which replaces the same event's earlier effect. An
+  `offer` is posted to each owner hit through the offers feature (skipped for an owner at its `max_open`), so the
+  schema needs an `offers` section for it.
+- *News.* A public `round_event` and, for each owner hit, a private `round_event_hit` (a notice, in `Notices::EVENTS`).
+  Their text is worded per event by the parameters `headline` and `outcome`, so a ruleset writes `headline.<key>` and
+  `outcome.<key>` (which may use `{gave}`, `{took}`, `{hours}`) and `event.<key>` for the name; there are no new hook
+  points.
+- *The hook.* `Strike::strike()` gets the owners in scope and returns how many owners changed; `EmpireStrike` calls
+  `RulesetInterface::worldEvent()` with only those empires and applies the items with the code of `daily()` (an item for
+  an empire outside the scope is dropped). An event with `hook` and nothing else posts no `round_event_hit` (the items
+  carry their news) and its `hit` is the number of empires the items changed; with built-in changes too, `hit` is the
+  scope. `ConfigRuleset::worldEvent()` returns none.
+- *Contracts.* `EventsFeature::needs()` is Purse, Boons, Roster, Ranked and Strike; `Ranked` gains `standings()`.
+- *The Round page.* An Events section after Features: the year length (`year_days`, in game days in a calendar game),
+  events a year, and each event that has struck, newest first (its name and `Day n`); Features lists Events on or off.
+  The events still to come are not shown. The demo's year is seven days, with a harvest festival (400 grain and a growth
+  boon of a tenth for 24 hours) each year.
 - **Rulesets.** The demo: a travelling merchant's offer (food for gold) and a harvest festival each game year.
   `cornerkings`: supplier offers, and city events such as a street fair (a boon) or an inspection week (a modifier).
   `seventh`: omens as events. `shires`: a bad harvest or a good one on the in-game year. `sovereign`: trade offers from
