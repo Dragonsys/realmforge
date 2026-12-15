@@ -270,6 +270,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
   have no stored procedures or delimiters.)
 - The ruleset and family names must be valid ruleset keys.
 - "Installed" means the database has any table at all.
+- `hasPending()` is the cheap check made on every request: one query for the applied names compared with the files.
+  While it is true (code newer than the database), `App` does not start the game or the scheduler: the admin sign-in,
+  dashboard and apply-migrations work; other pages answer 503 "being updated" with `Retry-After: 300`, the API 503
+  `{"error":"updating"}`, and `/webcron.php` 503.
 
 ### Web installer
 

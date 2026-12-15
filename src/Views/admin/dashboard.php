@@ -25,7 +25,9 @@ include __DIR__ . '/nav.php';
 
 <section class="card">
     <h2>Round</h2>
-    <?php if (!$playable): ?>
+    <?php if ($pending !== []): ?>
+        <p>The round and the game's pages come back once the waiting migrations (below) are applied.</p>
+    <?php elseif (!$playable): ?>
         <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
     <?php elseif ($round !== null): ?>
         <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
@@ -68,6 +70,8 @@ include __DIR__ . '/nav.php';
         <p>Up to date: <?= count($migrations) ?> migration(s) applied.</p>
     <?php else: ?>
         <p><?= count($pending) ?> migration(s) waiting. Back up the database first.</p>
+        <p class="notice warn" role="status">Until they are applied, players and the API see "being updated" (503), and no
+            scheduled task runs. Only the admin sign-in and this page work.</p>
         <form method="post" action="/admin/migrate">
             <?= $csrf->field() ?>
             <button type="submit">Apply <?= count($pending) ?> migration(s)</button>

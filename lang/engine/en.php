@@ -382,4 +382,8 @@ return [
     'done.decline_invite' => 'You turned down the invitation.',
     'done.reply_message' => 'Your reply is sent.',
     'done.delete_thread' => 'The conversation is deleted.',
+
+    // ---------------------------------------------------------------- while the server applies an update
+    'updating.title' => 'Being updated',
+    'updating.message' => 'The game is being updated and will be back shortly. Please try again in a few minutes.',
 ];

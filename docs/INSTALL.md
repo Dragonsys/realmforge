@@ -172,6 +172,11 @@ modules you trust.
    to them for add-ons, or those add-ons fail the tested-version check.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 
+Until the migrations are applied, the game is closed: players see a "being updated" page (HTTP 503), the API answers
+503 `updating`, `/webcron.php` answers 503 and no timed task runs, so nothing runs against the old tables. `/admin`
+still works (sign-in, the dashboard and its **Apply** button; its other pages wait), so a code upgrade never locks
+you out. Applying them opens the game again at once.
+
 ## Command-line tools
 
 | Command | Does |
