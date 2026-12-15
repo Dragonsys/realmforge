@@ -1,0 +1,13 @@
+{
+    "name": "bettor",
+    "title": "Test bettor",
+    "description": "A test module on module API 2: it plays whatever move a test hands it through the host.",
+    "version": "1.0.0",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0",
+    "api": 2,
+    "class": "Bettor",
+    "families": ["empire"],
+    "rulesets": ["*"],
+    "hooks": []
+}

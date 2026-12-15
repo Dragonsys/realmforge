@@ -23,7 +23,7 @@ $verify = (bool)($config['modules']['verify'] ?? true);
         <h2><?= e($man['title'] ?? $name) ?> <span class="muted small-note"><?= e($name) ?><?= $man !== null ? ' ' . e($man['version']) : '' ?></span></h2>
         <?php if ($man !== null): ?>
             <?php if (isset($man['description']) && is_string($man['description'])): ?><p><?= e($man['description']) ?></p><?php endif; ?>
-            <p class="muted small-note">By <?= e($man['author']) ?>, <?= e($man['license']) ?>.
+            <p class="muted small-note">By <?= e($man['author']) ?>, <?= e($man['license']) ?>. Module API <?= (int)$man['api'] ?>.
                 <?= $m['verified'] ? 'Matches a tested version.' : 'Not a tested version.' ?></p>
         <?php else: ?>
             <p class="notice error">It cannot be used: <?= e(implode('; ', $m['problems'])) ?>.</p>

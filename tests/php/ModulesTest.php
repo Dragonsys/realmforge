@@ -97,7 +97,7 @@ final class ModulesTest extends DbTestCase
         $this->writeManifest('chronicle', fn(array $m): array => ['api' => 99, 'class' => 'Missing',
             'settings' => ['shown' => ['type' => 'int', 'label' => 'x', 'min' => 5, 'max' => 9, 'default' => 50]],
             'hooks' => [['hook' => 'nav.links']]] + $m);
-        $this->assertSame(['api must be a module API version from 1 to 1', 'Missing.php is missing',
+        $this->assertSame(['api must be a module API version from 1 to 2', 'Missing.php is missing',
             'hooks[0] needs a hook point, a method name and maybe a whole-number priority',
             'settings.shown needs a type (bool, int or string), a label and a default that fits'],
             $this->modules()->manifest('chronicle')[1]);

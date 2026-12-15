@@ -12,6 +12,7 @@ use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
+use RealmForge\Core\ModuleHost;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
@@ -427,7 +428,8 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * The empire family's hook points, besides the core's (Hooks::CORE). All listen.
+     * The empire family's hook points, besides the core's (Hooks::CORE). All listen. `empire.defeated` came in module
+     * API 2 (Hooks::SINCE).
      */
     public const HOOKS = [
         'empire.founded' => 'listen',          // {round_id, empire_id, user_id, name}
@@ -439,6 +441,11 @@ final class Game implements FamilyGame, RoundHooks
     public function hooks(): Hooks
     {
         return $this->hooks;
+    }
+
+    public function moduleHost(string $module): ModuleHost
+    {
+        return new EmpireModuleHost($this, $module);
     }
 
     public function players(): Players
