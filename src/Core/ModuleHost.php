@@ -29,4 +29,20 @@ interface ModuleHost
      *     stake_too_high, not_enough, no_turns, and whatever the move itself refuses with
      */
     public function play(int $userId, string $kind, callable $move, array $options = []): array;
+
+    /**
+     * Change one character in its own transaction, for a module that works on the round rather than for a player: the
+     * draw of a lottery on `round.daily`, say. `$change(EmpireChange $change)` says what to change; the engine applies it
+     * when the callable returns, with the character locked, clamped by the ruleset's `modules.<name>.allow` (what
+     * `allow` does not list is left out). Whatever the callable throws rolls this character's change back and is thrown
+     * again; other characters, already changed or still to come, are not affected. The round must be running and open,
+     * and the character in it and in play.
+     *
+     * It cannot run inside another change (a listener of `empire.turn_ended` uses the `EmpireChange` its event carries).
+     *
+     * @param callable(EmpireChange):void $change
+     * @throws GameError no_round, round_closed, no_empire, empire_out, module_off
+     * @throws ModuleError when called inside another change's transaction
+     */
+    public function forEmpire(int $empireId, callable $change): void;
 }

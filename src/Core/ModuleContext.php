@@ -36,6 +36,24 @@ final class ModuleContext
         return $this->game->moduleHost($this->name);
     }
 
+    /**
+     * This module's part of the change an `empire.turn_ended` event carries (API 2): what the listener asks of the
+     * character goes through it, so the ruleset's `modules.<name>.allow` for this module is what limits it.
+     * @param array<string,mixed> $event the event the listener was given
+     * @throws ModuleError for a module on API 1, or an event that carries no change
+     */
+    public function change(array $event): EmpireChange
+    {
+        if ($this->api() < 2) {
+            throw new ModuleError("{$this->name} is on module API 1, which has no EmpireChange: its manifest must say \"api\": 2.");
+        }
+        $set = $event['change'] ?? null;
+        if (!$set instanceof EmpireChangeSet) {
+            throw new ModuleError('This event carries no change to make.');
+        }
+        return $set->by($this->name);
+    }
+
     /** The module's settings: what the admin set, or the manifest's defaults. @return array<string,bool|int|string> */
     public function settings(): array
     {

@@ -243,17 +243,18 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Modules
 
-- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `offer.posted` and
-  `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
+- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
+  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
   (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
-  logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction.
+  logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
+  (not `round.daily`, which a family fires after its daily run, outside any).
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
   preferences whose defaults fit. Every problem is listed.
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
-  API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `offer.posted`, `offer.accepted`) has
-  a manifest problem and is not loaded; its reason shows on the Modules page.
+  API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
+  `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
 - A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
   on API 1 it throws `ModuleError`. `ModuleHost::play()` runs a move (`Play`) in one transaction after checking that a
   round is open, the player's character is in play and the ruleset has a `modules` entry for the module (`module_off`
@@ -262,6 +263,16 @@ does, not how; class and method names are RealmForge's own public interface, whi
   turn cost and `allow` (resources, meters, `pool.<key>`; `module_not_allowed`). A move's `settle()` may not take the
   balance below nothing (`not_enough`); a round pool pays in or out in the move's transaction and never below empty
   (`pool_short`). Whatever fails rolls the whole move back.
+- A module changes a character from a hook through `Core\EmpireChange`, which is bound to the module so the
+  ruleset's `modules.<name>.allow` for it applies. `empire.turn_ended` (the empire family) is fired from
+  `TurnService::apply()`, so for every tick (`turn`, `economy`, `day`, `nightly`), and carries `change`, an
+  `EmpireChangeSet` (`by(module)`); the module's context gives its part (`ModuleContext::change($event)`, a
+  `ModuleError` on API 1). The engine applies all of it after the last listener, in the empire's transaction, in the
+  order asked. `ModuleHost::forEmpire($empireId, $change)` does the same for `round.daily`, one transaction for each
+  empire, refusing `no_round`, `round_closed`, `no_empire`, `empire_out` and `module_off`, and not callable inside
+  another change. Resources never go below nothing and a meter stays in its range. A change `allow` does not list (a
+  resource or meter key, `effect.<modifier>`, `notice`) is left out and logged once, never thrown. A listener that
+  throws is logged and skipped, and loses what it had asked for.
 - What a module keeps between moves is in `module_state` (module, owner key, round, name, JSON value, time), written
   only through `Play::keep()`; names starting with `_` are the engine's (the day's move count). It is deleted with its
   round (`RoundService::end()`, a ruleset switch) and with its module when the admin drops the module's data.

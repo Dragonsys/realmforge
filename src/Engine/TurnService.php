@@ -37,6 +37,9 @@ final class TurnService
     /** Most economy ticks one empire catches up in one run. */
     public const MAX_CATCH_UP = 144;
 
+    /** The kinds of tick `empire.turn_ended` reports. */
+    public const TICKS = ['turn', 'economy', 'day', 'nightly'];
+
     /** Events worth keeping in the empire's own news, beyond the summary of each request. */
     public const NEWSWORTHY = ['famine', 'unpaid', 'unrest_worse', 'unrest_better'];
 
@@ -60,13 +63,40 @@ final class TurnService
     /** The ruleset's daily clock (`pace.clock`), or null: turns then accrue through the day, as in DailyTurns. */
     public readonly ?DayClock $dayClock;
 
-    /** Keep a tick's or the nightly run's new state, settle its pool payments, and pay treaty tribute from its income. */
-    public function apply(Empire $e, TickReport $report): void
+    /**
+     * Keep a tick's or the nightly run's new state, settle its pool payments, and pay treaty tribute from its income;
+     * then tell the modules that listen to `empire.turn_ended` (see turnEnded()). Every tick of every turn model goes
+     * through here: a spent turn and the plain ticks an attack, op or module move pays for (`turn`), an economy tick
+     * (`economy`), a calendar slot (`day`) and the nightly run (`nightly`).
+     *
+     * @param string $kind one of TICKS
+     * @param ?string $action the focus action the tick ran with, or null for a plain tick
+     */
+    public function apply(Empire $e, TickReport $report, string $kind = 'turn', ?string $action = null): void
     {
         $before = $e->state->resources;
         $e->state = $report->state;
         $this->settlePools($e, $report->pools());
         $this->payTribute($e, $before);
+        $this->turnEnded($e, $report, $kind, $action);
+    }
+
+    /**
+     * Fire `empire.turn_ended` with the tick's `kind`, the empire and round ids, the action and the tick's events, and
+     * a `change` (EmpireChanges) each listener adds to through its module's context. The change is applied after the
+     * last listener, on the empire's state, inside the empire's transaction: a failed turn rolls it back with the rest.
+     * A listener that throws is logged and skipped, as at every point, and what it had asked for is dropped; the turn
+     * goes on. Nothing is built unless a module listens, so a game without one pays one array lookup for each tick.
+     */
+    private function turnEnded(Empire $e, TickReport $report, string $kind, ?string $action): void
+    {
+        if ($this->hooks === null || !$this->hooks->has('empire.turn_ended')) {
+            return;
+        }
+        $change = new EmpireChanges($e, $this->ruleset, $this->db, $this->news, $this->empires, $this->clock->now());
+        $this->hooks->fire('empire.turn_ended', ['kind' => $kind, 'empire_id' => $e->id, 'round_id' => $e->roundId,
+            'action' => $action, 'events' => $report->events(), 'change' => $change], $change->discard(...));
+        $change->apply();
     }
 
     /**
@@ -334,7 +364,7 @@ final class TurnService
             $cost = $this->cost($action);
             $this->payAction($e, $action);
             $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
-            $this->apply($e, $report);
+            $this->apply($e, $report, 'turn', $action);
             $this->actionEffects($e, $action, $now);
             $e->turns -= $cost;
             $e->turnsUsed += $cost;
@@ -474,7 +504,7 @@ final class TurnService
             for ($i = 0; $i < $times; $i++) {
                 $this->payAction($e, $action);
                 $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
-                $this->apply($e, $report);
+                $this->apply($e, $report, 'turn', $action);
                 $this->actionEffects($e, $action, $now);
                 $e->turns -= $cost;
                 $e->turnsUsed += $cost;
@@ -513,7 +543,7 @@ final class TurnService
             $events = [];
             for ($i = 0; $i < $cost; $i++) {
                 $report = $this->ruleset->tick($e->state, $this->context(null, 1.0, $e, $now));
-                $this->apply($e, $report);
+                $this->apply($e, $report, 'turn');
                 array_push($events, ...$report->events());
             }
             $this->postNewsworthy($e, $events);
@@ -558,7 +588,7 @@ final class TurnService
                     for ($i = 0; $i < $ticks; $i++) {
                         $e->tickedAt = (int)$e->tickedAt + $seconds;
                         $report = $this->ruleset->tick($e->state, $this->context(null, $scale, $e, (int)$e->tickedAt));
-                        $this->apply($e, $report);
+                        $this->apply($e, $report, 'economy');
                         array_push($events, ...$report->events());
                     }
                     $this->postNewsworthy($e, $events);

@@ -223,6 +223,16 @@ final class EmpireService
     }
 
     /**
+     * The empire's timed effects now (EmpireStore::effects()), for code that sets one inside a change and must fold it
+     * into the state it holds.
+     * @return array<string,float>
+     */
+    public function effectsOf(int $empireId): array
+    {
+        return $this->store->effects($empireId);
+    }
+
+    /**
      * change() for a run that listed its empires first: null when the empire has fallen meanwhile, so one fall never
      * stops the run.
      */

@@ -21,6 +21,7 @@ final class Hooks
         'player.login' => 'listen',    // {user_id}
         'news.posted' => 'listen',     // {round_id, subject_id, event, params, public}
         'round.ended' => 'listen',     // {round_id, name, winner}
+        'round.daily' => 'listen',     // {round_id, day, empires}: a family's daily run is done
         'offer.posted' => 'listen',    // {round_id, owner, owner_kind, owner_id, offer_id, kind, expires_at}
         'offer.accepted' => 'listen',  // {round_id, owner, owner_kind, owner_id, offer_id, kind, paid, gave, effects}
         'nav.links' => 'filter',       // list of [href, label]; context {player}
@@ -33,6 +34,8 @@ final class Hooks
      */
     public const SINCE = [
         'empire.defeated' => 2,
+        'empire.turn_ended' => 2,
+        'round.daily' => 2,
         'offer.posted' => 2,
         'offer.accepted' => 2,
     ];
@@ -75,14 +78,22 @@ final class Hooks
         usort($this->handlers[$point], static fn(array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
     }
 
-    /** Tell every listener of $point about $event. @param array<string,mixed> $event */
-    public function fire(string $point, array $event): void
+    /**
+     * Tell every listener of $point about $event.
+     * @param array<string,mixed> $event
+     * @param ?callable(string):void $failed called with the owner's name when one of its handlers threw (after the
+     *     failure is logged), for an event whose listeners leave something half done to take back
+     */
+    public function fire(string $point, array $event, ?callable $failed = null): void
     {
         foreach ($this->handlers[$point] ?? [] as [, , $handler, $owner]) {
             try {
                 $handler($event);
             } catch (\Throwable $e) {
                 self::log($point, $owner, $e);
+                if ($failed !== null) {
+                    $failed($owner);
+                }
             }
         }
     }

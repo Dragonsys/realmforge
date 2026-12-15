@@ -428,14 +428,15 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * The empire family's hook points, besides the core's (Hooks::CORE). All listen. `empire.defeated` came in module
-     * API 2 (Hooks::SINCE).
+     * The empire family's hook points, besides the core's (Hooks::CORE). All listen. `empire.defeated` and
+     * `empire.turn_ended` came in module API 2 (Hooks::SINCE).
      */
     public const HOOKS = [
         'empire.founded' => 'listen',          // {round_id, empire_id, user_id, name}
         'empire.turns_spent' => 'listen',      // {empire_id, action, turns, events}
         'empire.attack_resolved' => 'listen',  // {attack_id, attacker_id, defender_id, type, won, report}
         'empire.defeated' => 'listen',         // {empire_id, round_id, state, reason, by}: it left play (dead or out)
+        'empire.turn_ended' => 'listen',       // {kind, empire_id, round_id, action, events, change}: one tick was applied
     ];
 
     public function hooks(): Hooks
@@ -636,7 +637,8 @@ final class Game implements FamilyGame, RoundHooks
      * upkeep debt interest, the shared tax, raider camps striking, then the ruleset's daily() with the round's
      * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
      * meters, timed effects, a change) and its news posted there. An item may end the round (`end_round`: a winner and a
-     * reason); the run stops there. Before the items, the round's "N or fewer remain" check runs once more.
+     * reason); the run stops there. Before the items, the round's "N or fewer remain" check runs once more. When the
+     * items are done and the round is still open, the module hook `round.daily` fires (dailyDone()).
      * @return int news posted
      */
     public function daily(): int
@@ -682,10 +684,28 @@ final class Game implements FamilyGame, RoundHooks
             $empires[$e->id] = ['state' => $e->state, 'score' => $e->score, 'networth' => $e->networth, 'name' => $e->name];
         }
         $posted = $this->applyItems($roundId, $this->ruleset->daily($this->world->of($roundId), $empires, $this->turns->random), $empires)['posted'];
+        $this->dailyDone($roundId);
         if ($sweepFailed !== null) {
             throw $sweepFailed;
         }
         return $posted;
+    }
+
+    /**
+     * Tell the modules the daily run is done: `round.daily` with the round id, the round's day number (1 on the day it
+     * started, as Roster::day()) and the ids of the empires in play, lowest first. It fires outside any transaction (the
+     * run has none of its own), so a module changes each empire through `host()->forEmpire()`, one transaction apiece.
+     * Nothing is looked up when no module listens, and it is not fired when the run ended the round. A listener that
+     * throws is logged and skipped.
+     */
+    private function dailyDone(int $roundId): void
+    {
+        if (!$this->hooks->has('round.daily') || !$this->roundOpen()) {
+            return;
+        }
+        $ids = array_map(static fn(array $r): int => (int)$r['empire_id'], $this->db->fetchAll(
+            "SELECT empire_id FROM empires WHERE round_id = :r AND status = 'active' ORDER BY empire_id", ['r' => $roundId]));
+        $this->hooks->fire('round.daily', ['round_id' => $roundId, 'day' => $this->roster->day($roundId), 'empires' => $ids]);
     }
 
     /**
