@@ -100,6 +100,9 @@ final class Game implements FamilyGame, RoundHooks
     public readonly array $features;
     private int $hallOfFameSize;
 
+    /** The rows of the Round settings page. */
+    private RoundInfo $info;
+
     /** rounds.rank_by is `points` and the ruleset has daily titles: a round ends ranked by title points. */
     private bool $byPoints = false;
 
@@ -162,6 +165,7 @@ final class Game implements FamilyGame, RoundHooks
         $this->roundEnd = new RoundEnd($db, $ruleset, $this->rounds, $this, $this->store, $this->world, $random, $clock);
         $this->empires->useRoundEnd($this->roundEnd, $this->roster);
         $this->defeat->useRoundEnd($this->roundEnd);
+        $this->info = new RoundInfo($db, $ruleset, $clock, $lang, $this->rounds, $this->roundEnd, $this->roster);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
         $this->playerSettings = new PlayerSettings($db);
@@ -237,6 +241,12 @@ final class Game implements FamilyGame, RoundHooks
                 ? Targets::filters($query['hide'] ?? '', $query['sort'] ?? 'rank') : $this->targets->saved($userId);
             return ['filters' => $filters, 'targets' => $this->targets->list($e, $filters)];
         }];
+    }
+
+    /** The round's settings for the Round page and the API (Engine\RoundInfo): one section for each feature the ruleset uses. */
+    public function roundInfo(int $roundId): array
+    {
+        return $this->info->sections($roundId);
     }
 
     /** The header note about the player's stored turns in the running round, if they are near or at the cap. */

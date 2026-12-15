@@ -23,6 +23,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
         <?php if (!empty($gameOpen)): ?>
         <a href="/rankings">Rankings</a>
         <a href="/news">News</a>
+        <a href="/round"><?= e(isset($lang) ? $lang->t('round.menu') : 'Round') ?></a>
         <a href="/hall-of-fame">Hall of Fame</a>
         <?php foreach ($moduleLinks ?? [] as [$href, $label]): ?>
             <a href="<?= e($href) ?>"><?= e($label) ?></a>

@@ -158,6 +158,13 @@ does, not how; class and method names are RealmForge's own public interface, whi
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
 - A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the
   core's reads (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+- The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
+  only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
+  `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the
+  ruleset's language, and shows only what its ruleset uses (a family with nothing to show returns an empty list, and so
+  does an unknown round). A round's own choices are stored as JSON in `rounds.settings` (`modifiers`, `goal`,
+  `season`; later batches write it) and read with `RoundService::settings()`, which answers an empty list for an empty
+  or broken column; `RoundService::details()` gives a round's row, active or ended.
 - A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
   (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
 - Lengths of time shown to players use `Lang::span()` ("3 h 20 min") and `Lang::ago()` ("14 min ago"), with the

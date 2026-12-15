@@ -58,6 +58,37 @@ final class RoundService
             'starts_at' => (int)$row['starts_at'], 'ends_at' => (int)$row['ends_at']];
     }
 
+    /**
+     * One round's row, active or ended, or null when there is none: what the Round settings page shows of it.
+     * `ended_at` is null while it is active, `end_reason` null until something ends it (the admin, the date, the game).
+     * @return array{round_id:int, name:string, ruleset:string, status:string, starts_at:int, ends_at:int, ended_at:?int,
+     *     end_reason:?string, winner_id:?int}|null
+     */
+    public function details(int $roundId): ?array
+    {
+        $r = $this->db->fetchOne(
+            'SELECT round_id, name, ruleset, status, starts_at, ends_at, ended_at, end_reason, winner_id FROM rounds WHERE round_id = :id',
+            ['id' => $roundId]
+        );
+        return $r === null ? null : ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'],
+            'ruleset' => (string)$r['ruleset'], 'status' => (string)$r['status'], 'starts_at' => (int)$r['starts_at'],
+            'ends_at' => (int)$r['ends_at'], 'ended_at' => $r['ended_at'] === null ? null : (int)$r['ended_at'],
+            'end_reason' => $r['end_reason'] === null ? null : (string)$r['end_reason'],
+            'winner_id' => $r['winner_id'] === null ? null : (int)$r['winner_id']];
+    }
+
+    /**
+     * The round's own choices (`rounds.settings`, JSON: later `modifiers`, `goal` and `season`), or an empty list when
+     * there is no such round, the column is empty or what it holds is not a JSON object. Nothing writes it yet.
+     * @return array<string,mixed>
+     */
+    public function settings(int $roundId): array
+    {
+        $json = $this->db->fetchValue('SELECT settings FROM rounds WHERE round_id = :id', ['id' => $roundId]);
+        $data = is_string($json) && $json !== '' ? json_decode($json, true) : null;
+        return is_array($data) && !array_is_list($data) ? $data : [];
+    }
+
     /** True while the round is open for play: started and not yet over. */
     public function isOpen(array $round): bool
     {

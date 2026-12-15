@@ -69,6 +69,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `fewRemain()`, all with defaults in `ConfigRuleset`, the new `Engine\RoundEnd`, and `RoundService::start()` taking a
   null length.
 - The demo ruleset is version 1.9.0: a realm founded after the first week starts with a little less silver and grain.
+- The Round settings page, the second batch of part 3 ([#136](https://github.com/Dragonsys/realmforge/issues/136),
+  [#60](https://github.com/Dragonsys/realmforge/issues/60)): a public page `/round` with a menu link, and
+  `GET /api/v1/round` (which keeps its `round` and gains `sections`), show the running round's name, start and end (and,
+  once it is over, why and who won), the ruleset and engine versions, the pace by turn model (turns a day, the most
+  stored, the start, protection and what it blocks, the daily clock, the length of a game day, the nightly hour), the
+  limits (attacks and ops a day, attack types, the score a target needs, alliance size, wars), what is switched on or
+  off, the join rules (`round.join`), how the round ends early (`round.ends_on_day`, `round.end.remaining`) and what
+  makes an empire fall. A section appears only when the ruleset uses its feature; with no round running the page says
+  so. The core renders what the family returns from the new `FamilyGame::roundInfo()` (sections of rows with a
+  `label`, a `value` and the raw `data`); the empire family builds them in `Engine\RoundInfo`, one method per section,
+  with room for the round modifiers, goal and season of the next batches. New `RoundService::details()` and
+  `settings()` (reads `rounds.settings`, an empty list when it is empty or broken). All wording is `round.*` in
+  `lang/engine/en.php`, which a ruleset may override.
 
 ### Fixed
 

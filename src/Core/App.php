@@ -114,7 +114,7 @@ final class App
         $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
-        $home = new HomeController($view, $game);
+        $home = new HomeController($view, $game, $lang);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
         $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
             new Announcements($db, $clock), new BackupService($db, $clock, (array)($this->config['backups'] ?? [])),
@@ -127,6 +127,7 @@ final class App
                 $game->homePath(), $game->hooks());
             $router->get('/rankings', [$home, 'rankings']);
             $router->get('/news', [$home, 'news']);
+            $router->get('/round', [$home, 'round']);
             $router->get('/hall-of-fame', [$home, 'hallOfFame']);
             $router->get('/hall-of-fame/{id}', [$home, 'pastRound']);
             $tokens = new TokenController($view, $playerAuth, new ApiTokens($db, $clock), $csrf, $session, $lang);

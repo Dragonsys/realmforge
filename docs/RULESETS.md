@@ -312,6 +312,17 @@ anything else the state holds.
 
 **Wording:** `reason.<key>` for each reason a round ends for, `news.round_ended` (with `placed.declared`, `placed.first`
 and `placed.none`), `error.join_closed` with `why.few` and `why.days_left`, and `hall.winner`.
+
+**The Round page.** `/round` and `GET /api/v1/round` show the running round's settings, built from your config, so a
+ruleset writes nothing for them beyond wording. A section is shown only when the ruleset uses its feature: `round` and
+`pace` always, `limits` when it sets attack, op, alliance or war limits, `features` always (each part of the game as on
+or off), `join` with a `round.join` rule, `end` with `round.ends_on_day` or `round.end.remaining`, and `defeat` with a
+way to fall. Every line is a language key a ruleset may override: a section's title `round.section.<key>`, an optional
+note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
+`round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks
+`round.block.<key>`. Item names (a resource, an attack type, an op) come from the usual `name.<key>`,
+`attack_type.<key>` and `op.<key>`.
+
 ## Wording
 
 Pages never print English the engine made up: tick events, news and refusals are language keys, worded in
