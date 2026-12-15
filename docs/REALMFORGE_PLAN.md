@@ -248,7 +248,9 @@ interfaces, and each family supplies an adapter for each one it supports (the em
   own transaction with the owner's row locked (an action is still one transaction), listing a round's owners
   holding a resource (for timed tasks such as interest), and the resources the family has.
 - `Ranked`: the categories a family ranks its owners by, and a round's leader in one (for daily titles).
-- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles).
+- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles and offers).
+- `Roster`: who is in play in a round and whether an owner is (for offers; `Grant` is the shared helper that checks and
+  gives resources and timed modifiers through a `Purse` and `Boons`).
 - More contracts as features need them, each as small as it can be.
 
 News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
@@ -342,7 +344,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `treaties`, `wars`, `aid_log`, `treaty_tribute`, `tribute_due` | Diplomacy, with each treaty's custom terms and the tribute it carries (0.3.0) |
 | `raider_camps`, `raider_battles`, `raider_intel` | Raider camps per round, raids on them, and what each empire last saw (0.3.0) |
 | `military_market`, `round_shared_tax` | The realm's daily supply of units, and a round's shared tax (0.3.0) |
-| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs` | The shared features' tables: round pools, the bank and daily titles (0.3.0) |
+| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs`, `owner_offers`, `offer_runs` | The shared features' tables: round pools, the bank, daily titles and offers (0.3.0; offers 0.4.0) |
 | `player_settings`, `api_idempotency` | A player's own page settings, and API actions kept for a repeat (0.3.0) |
 | `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
 | `world_market` | The world market's stock per good and round |

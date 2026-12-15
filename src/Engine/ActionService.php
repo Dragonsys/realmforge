@@ -11,7 +11,9 @@ use RealmForge\Core\Lang;
 use RealmForge\Core\Messages;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Random;
+use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Shared\Offers\OffersService;
 
 /**
  * A ruleset's own actions (RulesetInterface::rulesetActions()): set up a stand, show respect, settle land.
@@ -38,6 +40,7 @@ final class ActionService
     public const BATCH = 200;
 
     private ?Defeat $defeat = null;
+    private ?OffersService $offers = null;
 
     public function __construct(
         private Database $db,
@@ -58,6 +61,12 @@ final class ActionService
     public function useDefeat(Defeat $defeat): void
     {
         $this->defeat = $defeat;
+    }
+
+    /** The offers (shared feature `offers`) are set by Game when the ruleset has them: an action may post one. */
+    public function useOffers(OffersService $offers): void
+    {
+        $this->offers = $offers;
     }
 
     public function enabled(): bool
@@ -109,6 +118,28 @@ final class ActionService
             $this->empires->changeBoth($empireId, $targetId, static fn(Empire $e, Empire $t) => $run($e, $t),
                 $def['on_out'] ? ['out' => [$targetId]] : []);
         }
+        return $result;
+    }
+
+    /**
+     * Run one of the ruleset's actions for an empire as a gift, the way an accepted offer does (shared feature `offers`):
+     * no turns, no cost, no protection check and never queued, with the action's item and amount checked as for a
+     * player. An action that aims at a target cannot be run this way. Call it inside the transaction it belongs to.
+     * @param array<string,mixed> $params item and amount
+     * @return array<string,mixed> the action's result
+     * @throws GameError unknown, no_target, bad_item, bad_count, and whatever the ruleset's perform() refuses with
+     */
+    public function performFree(int $empireId, string $key, array $params): array
+    {
+        $def = $this->def($key);
+        if (in_array('target', $def['params'], true)) {
+            throw new GameError('no_target');
+        }
+        $params = $this->params($def, $params);
+        $result = [];
+        $this->empires->change($empireId, function (Empire $e) use ($key, $params, &$result): void {
+            $result = $this->run($e, null, $key, $params, false);
+        });
         return $result;
     }
 
@@ -423,6 +454,10 @@ final class ActionService
         }
         foreach ($out->news as $item) {
             $this->news->post($e->roundId, $e->id, $item['event'], $item['params'] + ['empire' => $e->name], true, $e->name);
+        }
+        foreach ($out->offers as $o) {
+            ($this->offers ?? throw new \LogicException('The action posted an offer, and the ruleset has no offers section'))
+                ->post(EmpirePurse::owner($e), $o['kind'], $o['params'], $o['price'], $o['hours']);
         }
         return $out->result;
     }

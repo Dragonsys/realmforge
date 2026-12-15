@@ -22,6 +22,10 @@ namespace RealmForge\Engine;
  *   `on_out: true` in ruleset_actions aims at those); a dead empire cannot be brought back, only start again.
  * - endRound: the action ends the round, with a declared winner and a reason key (RoundEnd): the round closes in the
  *   action's transaction and ends right after it commits; the first end of a round wins.
+ * - offers: offers (shared feature `offers`) the action makes to the acting empire, each a kind from the ruleset's
+ *   `offers` section with its own params, and optionally a price and a number of hours in place of the kind's. An
+ *   empire that already has the kind's `max_open` open is not offered another. A ruleset with no `offers` section
+ *   cannot post one (a LogicException).
  */
 final class ActionResult
 {
@@ -53,7 +57,25 @@ final class ActionResult
      */
     public ?array $endRound = null;
 
+    /** @var list<array{kind:string, params:array<string,mixed>, price:?array<string,int>, hours:?int}> */
+    public array $offers = [];
+
     public function __construct(public EmpireState $self, public ?EmpireState $target = null) {}
+
+    /**
+     * Make the acting empire an offer of the kind $kind (a key of the ruleset's `offers` section). $params go to the
+     * kind's ruleset action when the offer is taken; $price (resource => amount) and $hours replace the kind's own.
+     * @param array<string,mixed> $params
+     * @param ?array<string,int> $price
+     */
+    public function offer(string $kind, array $params = [], ?array $price = null, ?int $hours = null): self
+    {
+        if (preg_match('/^[a-z][a-z0-9_]{0,31}$/', $kind) !== 1 || ($hours !== null && $hours < 1)) {
+            throw new \InvalidArgumentException('An offer needs a kind key and, when given, at least one hour');
+        }
+        $this->offers[] = ['kind' => $kind, 'params' => $params, 'price' => $price, 'hours' => $hours];
+        return $this;
+    }
 
     /** @param array<string,int|float|string> $params */
     public function notify(string $side, string $event, array $params = [], bool $named = true, bool $mail = false): self

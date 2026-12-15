@@ -51,6 +51,7 @@ final class EmpireApi
         $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),
             'rates' => array_map(static fn(string $k): float => $g->bank->holdingRate($empire->roundId, $k),
                 array_combine(array_keys($g->bank->holdingTypes()), array_keys($g->bank->holdingTypes())))];
+        $out['offers'] = $g->offers?->open(EmpirePurse::owner($empire));
         $out['titles'] = $g->titles === null ? null : ['holders' => $g->titles($empire->roundId),
             'points' => $g->pointsHidden() ? null : $g->titles->points($empire->roundId)[EmpirePurse::KIND . ':' . $empire->id] ?? 0];
         $out['shared_tax_rate'] = $g->ruleset->sharedTax() === null ? null : $g->world->of($empire->roundId)->sharedTaxRate
@@ -105,6 +106,13 @@ final class EmpireApi
                 ['holding_id' => $g->bankOrFail()->invest(EmpirePurse::owner($e($u)), self::text($p, 'holding'), self::int($p, 'amount'))]],
             'cash_in' => ['params' => ['holding'], 'run' => static fn(int $u, array $p): array =>
                 $g->bankOrFail()->cashIn(EmpirePurse::owner($e($u)), self::int($p, 'holding'))],
+            'offers' => ['params' => [], 'run' => static fn(int $u, array $p): array =>
+                ['offers' => $g->offersOrFail()->open(EmpirePurse::owner($e($u)))]],
+            'accept_offer' => ['params' => ['offer'], 'run' => static fn(int $u, array $p): array =>
+                $g->offersOrFail()->accept(EmpirePurse::owner($e($u)), self::int($p, 'offer'))],
+            'decline_offer' => self::done(['offer'], static function (int $u, array $p) use ($g, $e): void {
+                $g->offersOrFail()->decline(EmpirePurse::owner($e($u)), self::int($p, 'offer'));
+            }),
             'pay_debt' => ['params' => ['resource', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 $id($g->empires->payDebt($e($u)->id, self::text($p, 'resource'), self::int($p, 'amount')))],
             'auto_pay' => ['params' => ['on'], 'run' => static fn(int $u, array $p): array =>

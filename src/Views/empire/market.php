@@ -13,8 +13,11 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 $moneyName = $lang->name((string)$money, 'resource');
 $s = $empire->state;
 $goods = [];
-foreach (array_keys($rules->resources()) as $k) {
-    $goods[$k] = $lang->name($k, 'resource');
+foreach ($rules->resources() as $k => $r) {
+    // a resource that says `trade: false` is kept off the markets and out of deals
+    if (($r['trade'] ?? true) !== false) {
+        $goods[$k] = $lang->name((string)$k, 'resource');
+    }
 }
 // units with `trade: true` are bought, sold and traded like goods
 $held = $s->resources;

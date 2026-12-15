@@ -122,6 +122,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that extends `ConfigRuleset` needs no change. Demo ruleset 1.11.0 adds the goal `hoard` (first to 5,000 silver) and
   the season `skirmish` (a three-day tournament on a fast round with a one-hour sign-up). Migration: none. This
   finishes part 3.
+- Offers, a shared feature for the empire family (part 4 batch 1 of [ENGINE_PLAN.md](ENGINE_PLAN.md), part of
+  [#137](https://github.com/Dragonsys/realmforge/issues/137)). A ruleset's `offers` section gives kinds with a `price`,
+  `gives` (resources and timed modifiers), an optional ruleset `action` run for free when the offer is taken, `hours`,
+  `max_open` and `chance`; the daily run (once a UTC day) rolls the chance for each empire, an action may post one with
+  `ActionResult::offer()` and a ruleset may choose with the new `RulesetInterface::offersFor()` (`ConfigRuleset` returns
+  none). Offers show on a new Offers page and tab with a count of those waiting, and in the API (`offers` in `/me`, the
+  actions `offers`, `accept_offer` and `decline_offer`). Taking one pays the price, gives everything and runs the action
+  in one transaction; it cannot be taken twice, after it runs out or without the price. An hourly task closes offers
+  that ran out and an empire that falls loses its open ones. New core hooks `offer.posted` and `offer.accepted`, new
+  shared `Grant` helper, new `ActionService::performFree()`, and `offer` and `owner` join the keys a ruleset may not
+  take (`Rulesets::RESERVED`). Demo ruleset 1.12.0 adds the `merchant` offer. Migration: `shared/0004_offers.sql`
+  (tables `owner_offers` and `offer_runs`).
 
 ### Changed
 
@@ -130,6 +142,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A resource can say `trade: false` ([#142](https://github.com/Dragonsys/realmforge/issues/142)): the world market,
+  players' listings and trade deals refuse it with `not_tradable`, and the market and plans pages leave it out.
+  Resources stay tradable unless they say so; a unit still needs `trade: true`, and aid is unchanged. The money
+  resource cannot say `trade: false`.
 - A round modifier that the ruleset's own class refuses (a class may check more than the schema, such as a table that
   names an attack type `peaceful` removes) is no longer offered or accepted when a round starts; before, the round
   started and then the game stopped loading until it ended. If a running round's modifiers are refused, the game plays

@@ -17,14 +17,15 @@ use RealmForge\Engine\Game;
 
 /**
  * The empire's other pages: war (attacks, covert ops and spells, expeditions), the day plans of a calendar game,
- * diplomacy and alliances, the markets and trade deals, the bank, and messages. Every form posts to act(), which runs the same
- * action as the JSON API (EmpireApi), so the web and the API refuse and do exactly the same things.
+ * diplomacy and alliances, the markets and trade deals, the bank, the offers, and messages. Every form posts to act()
+ * (or, for an offer, to its own route), which runs the same action as the JSON API (EmpireApi), so the web and the API
+ * refuse and do exactly the same things.
  */
 final class EmpirePagesController
 {
     /** The pages an action may send the player back to. */
     private const PAGES = ['/empire', '/empire/war', '/empire/plans', '/empire/diplomacy', '/empire/market', '/messages',
-        '/empire/actions', '/empire/bank'];
+        '/empire/actions', '/empire/bank', '/empire/offers'];
 
     /** Actions with pages of their own, not run through act(). */
     private const NOT_HERE = ['found', 'inbox', 'read_message', 'threads', 'read_thread'];
@@ -117,7 +118,8 @@ final class EmpirePagesController
             $prefixed = static fn(string $prefix, array $list): array => $list === [] ? [] : array_combine(
                 array_map(static fn(string $k): string => $prefix . ':' . $k, array_keys($list)), array_values($list));
             $units = array_filter($g->ruleset->units(), fn(string $k): bool => $g->military->buyable($k), ARRAY_FILTER_USE_KEY);
-            $goods = array_merge(array_fill_keys(array_keys($g->ruleset->resources()), 'resource'),
+            $goods = array_merge(array_fill_keys(array_keys(array_filter($g->ruleset->resources(),
+                static fn(array $r): bool => ($r['trade'] ?? true) !== false)), 'resource'),
                 array_fill_keys(array_keys(array_filter($g->ruleset->units(), static fn(array $u): bool => (bool)($u['trade'] ?? false))), 'unit'));
             return [
                 'plans' => $g->calendar->plans($e->id),
@@ -220,6 +222,32 @@ final class EmpirePagesController
         ]);
     }
 
+    /** The offers' page (rulesets with the shared feature `offers`): what is on offer to the empire now. */
+    public function offers(): string
+    {
+        $offers = $this->game->offers;
+        if ($offers === null) {
+            return $this->redirect('/empire');
+        }
+        return $this->page('offers', 'Offers', fn(Empire $e): array => [
+            'offers' => $offers,
+            'open' => $offers->open(EmpirePurse::owner($e)),
+            'now' => $this->game->clock->now(),
+        ]);
+    }
+
+    /** POST /empire/offers/{id}/accept: take an offer (the API's accept_offer). */
+    public function acceptOffer(string $id): string
+    {
+        return $this->answerOffer('accept_offer', $id);
+    }
+
+    /** POST /empire/offers/{id}/decline: turn an offer down (the API's decline_offer). */
+    public function declineOffer(string $id): string
+    {
+        return $this->answerOffer('decline_offer', $id);
+    }
+
     public function market(): string
     {
         if (!$this->game->market->enabled()) {
@@ -304,9 +332,31 @@ final class EmpirePagesController
             http_response_code(404);
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no such action.']);
         }
-        $params = self::params($actions[$action]['params'], $_POST);
+        return $this->perform($player['user_id'], $action, self::params($actions[$action]['params'], $_POST), $back);
+    }
+
+    /** An answer to an offer, from the Offers page: the same action as the API's, then back to the page. */
+    private function answerOffer(string $action, string $id): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash($this->lang->t('error.form_expired'), 'error');
+            return $this->redirect('/empire/offers');
+        }
+        return $this->perform($player['user_id'], $action, ['offer' => $id], '/empire/offers');
+    }
+
+    /**
+     * Run an API action for the player, keep its outcome and say what happened in the next page's notice.
+     * @param array<string,mixed> $params
+     */
+    private function perform(int $userId, string $action, array $params, string $back): string
+    {
         try {
-            $result = ($actions[$action]['run'])($player['user_id'], $params);
+            $result = ($this->game->apiActions()[$action]['run'])($userId, $params);
             $this->session->set('_outcome', ['action' => $action, 'result' => $result]);
             $sent = is_array($result) && (($action === 'attack' && ($result['battle'] ?? null) === null)
                 || ($action === 'cast' && ($result['result']['queued'] ?? false) === true));
@@ -401,6 +451,9 @@ final class EmpirePagesController
         if ($g->bank !== null) {
             $tabs['/empire/bank'] = 'Bank';
         }
+        if ($g->offers !== null) {
+            $tabs['/empire/offers'] = 'Offers';
+        }
         if ($g->actions->list('actions') !== []) {
             $tabs['/empire/actions'] = 'Actions';
         }
@@ -409,6 +462,9 @@ final class EmpirePagesController
         if ($e !== null) {
             $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(
                 $g->diplomacy->treaties($e->id), static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']));
+            if ($g->offers !== null) {
+                $counts['/empire/offers'] = $g->offers->waiting(EmpirePurse::owner($e));
+            }
             if ($g->ruleset->trade() !== null) {
                 $counts['/empire/market'] = count(array_filter($g->trade->deals($e->id), static fn(array $d): bool => !$d['mine']));
             }
@@ -522,6 +578,14 @@ final class EmpirePagesController
             }
         }
         $words['money'] = $this->lang->name((string)$r->resourceWithRole('money'), 'resource');
+        if (is_string($result['kind'] ?? null)) {
+            $words['offer'] = $this->lang->name($result['kind'], 'offer');
+        }
+        foreach (['paid', 'gave'] as $k) {
+            if (is_array($result[$k] ?? null)) {
+                $words[$k] = $result[$k];
+            }
+        }
         if (($result['day'] ?? null) !== null) {
             $words['day'] = (int)$result['day'] + 1;
         }

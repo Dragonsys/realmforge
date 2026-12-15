@@ -720,6 +720,22 @@ Tracked in [#137](https://github.com/Dragonsys/realmforge/issues/137). Two share
   buying and selling: a resource may say `trade: false`, as a unit can today, and the market refuses it with
   `not_tradable`. Offers and events may still give or take it.
 - **Cleanup.** Both features' rows go with their round (`roundPurge`) and with a fallen empire's offers (part 2).
+
+**Built in batch 1** (offers and #142; round-wide events are batch 2). `OffersFeature`, `OffersService` and the helper
+`Grant` (checks and gives resources and timed modifiers; round events will reuse it) are in `src/Shared`; migration
+`database/migrations/shared/0004_offers.sql`. Choices where this plan was silent: `max_open` counts per owner and
+kind; `chance` defaults to 0 (an offer comes only from an action or `offersFor`); `gives.effects` is `modifiers` plus
+one `hours` for the offer; the same kind granted again replaces the earlier effect (source `offer:<kind>`); an
+action that posts an offer in a ruleset with no `offers` section is a programming error (`LogicException`); a fallen
+owner's open offers close as `expired`, without news; the daily run and an action posting at once may exceed
+`max_open` by one; posting adds a private news item `offer_posted` (mailed as a notice) and the hourly task adds
+`offer_expired`; the API's `/me` shows `offers`; the Round page lists the feature; an accepted offer's `action` runs
+through `ActionService::performFree()` (no turns, cost, protection check or queue; an action with a `target` is
+refused in the schema). The tasks are `offers` (daily run) and `offers_expire` (hourly). #142: a resource is tradable
+unless it says `trade: false` (refused with `not_tradable` by the world market, listings and deals, and left out of
+the market and plans pages); units stay untradable unless they say `trade: true`; aid is not gated. The demo's
+`merchant` kind has `chance` 1, so every empire is offered it once a UTC day. The tests below are written for the
+offers half; the year's draw, scopes and the `worldEvent` hook belong to batch 2.
 - **Rulesets.** The demo: a travelling merchant's offer (food for gold) and a harvest festival each game year.
   `cornerkings`: supplier offers, and city events such as a street fair (a boon) or an inspection week (a modifier).
   `seventh`: omens as events. `shires`: a bad harvest or a good one on the in-game year. `sovereign`: trade offers from

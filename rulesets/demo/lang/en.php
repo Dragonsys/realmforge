@@ -98,6 +98,9 @@ return [
     'title.warden_of_the_marches' => 'Warden of the Marches',
     'title.marshal_of_the_vale' => 'Marshal of the Vale',
     'title.master_of_coin' => 'Master of Coin',
+    // offers
+    'offer.merchant' => 'The travelling merchant',
+    'offer.merchant.desc' => 'A merchant of the high roads has pulled his wagons up at your gate. His grain is cheap, and the people eat well on it: they multiply faster for half a day.',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',
