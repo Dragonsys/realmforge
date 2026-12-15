@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Engine;
+
+use RealmForge\Core\Clock;
+use RealmForge\Core\Database;
+use RealmForge\Core\Random;
+use RealmForge\Core\RoundHooks;
+use RealmForge\Core\RoundService;
+use RealmForge\Rulesets\RulesetInterface;
+
+/**
+ * What ends a round from inside the game, and who may still join (the ruleset's `round` section,
+ * docs/RULESETS.md#rounds-that-end-from-play).
+ *
+ * - **An end a service asks for:** an action's `ActionResult::endRound()`, an `end_round` in a daily() item or in a
+ *   battle or op outcome. mark() records it on the empire whose change it is; settle() closes the round when that
+ *   change has been saved, in the same transaction (RoundService::close(): the round's end moves to now, so it is
+ *   closed at once and the first end wins).
+ * - **N or fewer remain:** a fall tells noteFall(); settle() then, and the daily run, call checkRemaining(), which asks
+ *   the ruleset's fewRemain() once the empires in play (RoundHooks::inPlay()) are down to `round.end.remaining`.
+ * - **After the commit:** ending clears the round's play data, so it cannot run inside an action's transaction.
+ *   flush() runs RoundService::endDue() once no transaction is open; the scheduler's `rounds` task is the backstop.
+ * - **Joining:** joinClosed() says whether a new empire may still be founded, and why not.
+ */
+final class RoundEnd
+{
+    /** @var array<int,true> rounds closed in a transaction whose ending has not run yet */
+    private array $pending = [];
+
+    /** @var array<int,true> rounds where an empire fell in the change that is running */
+    private array $fell = [];
+
+    public function __construct(
+        private Database $db,
+        private RulesetInterface $ruleset,
+        private RoundService $rounds,
+        private RoundHooks $hooks,
+        private EmpireStore $store,
+        private WorldService $world,
+        private Random $random,
+        private Clock $clock,
+    ) {}
+
+    /**
+     * What a service returned as `end_round`: `['winner' => id|side|null, 'reason' => key]`. The winner is an empire id
+     * or null, or a side's name (one of $sides), which becomes that empire's id.
+     * @param array<string,Empire> $sides side name => the empire on it
+     * @return ?array{winner:?int, reason:string} null when there is none
+     * @throws \LogicException for something that is not a winner and a reason key
+     */
+    public static function parse(mixed $end, array $sides): ?array
+    {
+        if ($end === null || $end === []) {
+            return null;
+        }
+        $winner = is_array($end) ? ($end['winner'] ?? null) : null;
+        if (!is_array($end) || !is_string($end['reason'] ?? null) || preg_match('/^[a-z][a-z0-9_]{0,31}$/', $end['reason']) !== 1
+            || !(is_int($winner) || $winner === null || (is_string($winner) && isset($sides[$winner])))) {
+            throw new \LogicException('end_round needs a winner (an empire id, ' . ($sides === [] ? 'or null' : 'one of the sides ('
+                . implode(', ', array_keys($sides)) . ') or null') . ') and a reason key');
+        }
+        return ['winner' => is_string($winner) ? $sides[$winner]->id : $winner, 'reason' => $end['reason']];
+    }
+
+    /**
+     * Note an end the empire's change asked for (see parse()); it takes effect when the change ends (settle()). The
+     * first one asked for stays.
+     * @param array<string,Empire> $sides
+     */
+    public static function mark(mixed $end, array $sides, Empire $by): void
+    {
+        $by->endRound ??= self::parse($end, $sides);
+    }
+
+    /** An empire fell in the change that is running: the round's "N or fewer remain" check follows it (settle()). */
+    public function noteFall(int $roundId): void
+    {
+        $this->fell[$roundId] = true;
+    }
+
+    /**
+     * Inside the transaction of a change, once its empires are saved: close the round for an end they asked for, then,
+     * if one of them fell, see whether too few remain.
+     * @param list<Empire> $empires
+     */
+    public function settle(array $empires): void
+    {
+        foreach ($empires as $e) {
+            $end = $e->endRound;
+            $e->endRound = null;
+            if ($end !== null) {
+                $this->close($e->roundId, $end['winner'], $end['reason']);
+            }
+        }
+        foreach (array_unique(array_map(static fn(Empire $e): int => $e->roundId, $empires)) as $roundId) {
+            if (isset($this->fell[$roundId])) {
+                unset($this->fell[$roundId]);
+                $this->checkRemaining($roundId);
+            }
+        }
+    }
+
+    /**
+     * An end asked for outside an empire's change (a daily item for the whole round), inside the caller's transaction.
+     * @throws \LogicException see parse()
+     */
+    public function request(int $roundId, mixed $end): void
+    {
+        $parsed = self::parse($end, []);
+        if ($parsed !== null) {
+            $this->close($roundId, $parsed['winner'], $parsed['reason']);
+        }
+    }
+
+    /**
+     * Close the round when `round.end.remaining` or fewer empires are in play: the ruleset's fewRemain() answers with
+     * the winner and the reason, or null to go on. A round that began with fewer than `round.end.min_started` empires,
+     * or in which nobody has left play yet, does not end this way. Inside a transaction, or in its own.
+     */
+    public function checkRemaining(int $roundId): void
+    {
+        $rules = $this->ruleset->roundRules()['end'];
+        if ($rules['remaining'] === null) {
+            return;
+        }
+        $this->db->transaction(function () use ($roundId, $rules): void {
+            if ($this->rounds->closed($roundId)) {
+                return;
+            }
+            $founded = (int)$this->db->fetchValue('SELECT COUNT(*) FROM empires WHERE round_id = :r', ['r' => $roundId]);
+            $inPlay = $this->hooks->inPlay($this->db, $roundId);
+            if ($founded < $rules['min_started'] || $founded <= $inPlay || $inPlay > $rules['remaining']) {
+                return;
+            }
+            $live = [];
+            foreach ($this->store->inRound($roundId) as $e) {
+                $live[$e->id] = ['state' => $e->state, 'score' => $e->score, 'networth' => $e->networth, 'name' => $e->name];
+            }
+            $this->world->forget();
+            $answer = $this->ruleset->fewRemain($live, $this->world->of($roundId), $this->random);
+            if ($answer === null) {
+                return;
+            }
+            $parsed = self::parse($answer, []);
+            if ($parsed !== null) {
+                $this->close($roundId, $parsed['winner'], $parsed['reason']);
+            }
+        });
+        $this->flush();
+    }
+
+    /**
+     * After the commit: end the rounds that were closed. Nothing happens inside a transaction (the outermost caller
+     * flushes, or the scheduler's `rounds` task does). A failure is left to that task: the round is closed already.
+     */
+    public function flush(): void
+    {
+        if ($this->pending === [] || $this->db->inTransaction()) {
+            return;
+        }
+        $this->pending = [];
+        try {
+            $this->rounds->endDue();
+        } catch (\Throwable) {
+            // the close is committed; the `rounds` task ends the round and its log shows what went wrong
+        }
+    }
+
+    /**
+     * Whether a new empire may be founded in the round: null when it may, otherwise why: `few` (`round.join.close_below`:
+     * the round filled to that many empires and fewer are in play now; `n` is the number) or `days_left`
+     * (`round.join.close_days_left`: that many days or fewer are left; `n` is the number).
+     * @return ?array{why:string, n:int}
+     */
+    public function joinClosed(int $roundId): ?array
+    {
+        $join = $this->ruleset->roundRules()['join'];
+        if ($join['close_below'] !== null) {
+            $founded = (int)$this->db->fetchValue('SELECT COUNT(*) FROM empires WHERE round_id = :r', ['r' => $roundId]);
+            if ($founded >= $join['close_below'] && $this->hooks->inPlay($this->db, $roundId) < $join['close_below']) {
+                return ['why' => 'few', 'n' => $join['close_below']];
+            }
+        }
+        if ($join['close_days_left'] !== null) {
+            $ends = $this->db->fetchValue('SELECT ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+            if ($ends !== null && (int)$ends - $this->clock->now() <= $join['close_days_left'] * 86400) {
+                return ['why' => 'days_left', 'n' => $join['close_days_left']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Close the round: the declared winner must be an empire of it. @return bool false when the round was closed already
+     * @throws \LogicException for a winner that is not an empire of the round
+     */
+    private function close(int $roundId, ?int $winner, string $reason): bool
+    {
+        if ($winner !== null
+            && $this->db->fetchValue('SELECT 1 FROM empires WHERE empire_id = :e AND round_id = :r', ['e' => $winner, 'r' => $roundId]) === null) {
+            throw new \LogicException("The winner of a round must be an empire of it (empire $winner is not in round $roundId)");
+        }
+        if (!$this->rounds->close($roundId, $winner, $reason)) {
+            return false;
+        }
+        $this->pending[$roundId] = true;
+        return true;
+    }
+
+    /**
+     * The date a round starting at $from ends on a set day (round.ends_on_day): the end of the first such day at least
+     * $minDays days later. Days 1 to 28 exist in every month, so the maths needs no month lengths; the end of day d is
+     * midnight starting day d+1, which gmmktime() carries over a month's end.
+     * @param int $day 1 to 28 @param int $minDays at least 1
+     */
+    public static function endOfSetDay(int $from, int $day, int $minDays): int
+    {
+        $year = (int)gmdate('Y', $from);
+        $month = (int)gmdate('n', $from);
+        $least = $from + $minDays * 86400;
+        while (true) {
+            $end = gmmktime(0, 0, 0, $month++, $day + 1, $year);
+            if ($end >= $least) {
+                return $end;
+            }
+        }
+    }
+}

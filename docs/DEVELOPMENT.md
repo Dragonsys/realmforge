@@ -176,7 +176,7 @@ every family shares:
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
 | `Settings`, `Announcements`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, background backups, and players' API tokens |
-| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up or early, past rounds, final standings and the Hall of Fame. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
+| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost; the round's daily supply of `military.market` units |
@@ -202,6 +202,7 @@ every family shares:
 | `PlayerSettings` | A player's own settings for the game's pages, kept across rounds (`player_settings`) |
 | `Protection` | Whether a new empire is still protected, counted in the way its turn model counts time; and the one place that refuses a trade, aid or market partner that is out of play |
 | `Defeat` | How an empire leaves play and comes back: the check after every change (`defeat.when`, or what a battle, op or action marked), everything a fall clears, starting again, giving up, and the daily sweep of idle empires |
+| `RoundEnd` | What ends a round from inside the game and who may still join (the ruleset's `round` section): an end an action, a battle or op outcome or a daily item asks for, "N or fewer remain" after a fall and in the daily run, ending the round after the commit, `joinClosed()` and the set end day's date |
 | `RaiderService` | Raider camps: making them, raids fought at once, scouting, what each empire last saw, camps that grow, refill and strike back |
 | `Management` | What managing an empire costs in turns (building, training, trading, treaties), or day slots in WorldCalendar |
 | `Limits` | What people and land can hold: workers never outnumber the people, buildings never stand on more land than the empire owns; free land |
@@ -221,8 +222,12 @@ the empire's row (`SELECT ... FOR UPDATE`), applies the change, saves the new sc
 once never spend the same turns or gold. A refusal is a `GameError` carrying a language key (`error.not_enough`) and
 its numbers. It rolls the transaction back, and the page shows it through `Core\Lang`.
 
-After `rescore()` every change asks `Defeat::check()` whether the empire has fallen, in the same transaction, and an
-empire out of play is refused (`empire_out`; `target_out` for the other empires of a `changeAll()`). Anything that
+After `rescore()` every change asks `Defeat::check()` whether the empire has fallen, in the same transaction; once its
+empires are saved, `RoundEnd::settle()` closes the round for an `end_round` the change asked for (an action's
+`endRound()`, a battle or op outcome) and, after a fall, checks `round.end.remaining`. Closing only moves the round's
+end to now; `change()` and `changeAll()` end the round with `RoundService::endDue()` once the transaction has
+committed (nothing runs while an outer transaction is open: the `rounds` task finishes it). An empire out of
+play is refused (`empire_out`; `target_out` for the other empires of a `changeAll()`). Anything that
 lists empires for a run (`EmpireStore::inRound()`, `directory()`, `rankings()`, the SQL of the timed tasks) takes only
 those in play, and the daily run first takes idle empires out (`defeat.idle_days`). The `attacks`, `market`, `actions`
 and `ops` tasks also close what other empires had under way against one that fell.

@@ -389,6 +389,7 @@ final class RulesetSchema
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        $this->checkRound($c['round'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         foreach (['actions', 'attack_types', 'ops'] as $section) {
             foreach (is_array($c[$section] ?? null) ? $c[$section] : [] as $k => $def) {
                 if (is_array($def) && array_key_exists('days', $def)) {
@@ -943,6 +944,74 @@ final class RulesetSchema
             if (!isset($d['idle_days'])) {
                 $this->error('defeat.idle_action', 'needs defeat.idle_days');
             }
+        }
+    }
+
+    /**
+     * `round` (optional, docs/RULESETS.md#rounds-that-end-from-play): `end` (`remaining`, `min_started`), `join`
+     * (`close_below`, `close_days_left`, `late`: `after_day`, `scale`, `floor`), `ends_on_day` (1 to 28) and `min_days`.
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRound(mixed $r, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r)) {
+            $this->error('round', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($r) as $k) {
+            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days'], true)) {
+                $this->error("round.$k", 'is not a known setting');
+            }
+        }
+        $this->int($r, 'ends_on_day', 'round', 1, false, 28);
+        $this->int($r, 'min_days', 'round', 1, false, 365);
+        if (array_key_exists('min_days', $r) && !array_key_exists('ends_on_day', $r)) {
+            $this->error('round.min_days', 'needs round.ends_on_day');
+        }
+        foreach (['end' => ['remaining', 'min_started'], 'join' => ['close_below', 'close_days_left', 'late']] as $group => $keys) {
+            $g = $r[$group] ?? [];
+            if (!is_array($g)) {
+                $this->error("round.$group", 'must be a list of settings');
+                continue;
+            }
+            foreach (array_keys($g) as $k) {
+                if (!in_array($k, $keys, true)) {
+                    $this->error("round.$group.$k", 'is not a known setting');
+                }
+            }
+            foreach (array_diff($keys, ['late']) as $k) {
+                $this->int($g, $k, "round.$group", 1, false, $k === 'close_days_left' ? 365 : 100000);
+            }
+        }
+        $late = $r['join']['late'] ?? [];
+        if (!is_array($late)) {
+            $this->error('round.join.late', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($late) as $k) {
+            if (!in_array($k, ['after_day', 'scale', 'floor'], true)) {
+                $this->error("round.join.late.$k", 'is not a known setting');
+            }
+        }
+        $this->int($late, 'after_day', 'round.join.late', 0, false, 365);
+        $this->number($late, 'floor', 'round.join.late', 0, 1, false);
+        $scale = $late['scale'] ?? [];
+        if (!is_array($scale)) {
+            $this->error('round.join.late.scale', 'must be a list of resource, unit or building => factor');
+            return;
+        }
+        foreach ($scale as $k => $factor) {
+            if (!in_array($k, $resKeys, true) && !in_array($k, $unitKeys, true) && !in_array($k, $buildingKeys, true)) {
+                $this->error("round.join.late.scale.$k", 'is not a resource, unit or building');
+            } elseif ((!is_int($factor) && !is_float($factor)) || $factor <= 0 || $factor > 10) {
+                $this->error("round.join.late.scale.$k", 'must be a factor above 0, up to 10');
+            }
+        }
+        if ($scale !== [] && (int)($late['after_day'] ?? 0) < 1) {
+            $this->error('round.join.late.scale', 'needs round.join.late.after_day, from 1');
         }
     }
 

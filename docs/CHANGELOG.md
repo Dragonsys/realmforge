@@ -51,6 +51,24 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The demo ruleset is version 1.8.0: a realm with no acre left falls, a lord may give the realm up, and a fallen
   realm may start again once, keeping a quarter of its silver.
 - `RulesetInterface::hasAutoplay()`, true when the ruleset has an auto action, beside `autoAction()`.
+- Rounds that end from play, the first batch of part 3 ([#136](https://github.com/Dragonsys/realmforge/issues/136),
+  migration `core/0010`): an action ends the round with `ActionResult::endRound($winner, $reason)`, and so may an
+  `end_round` key in a `daily()` item and in a `battleOutcome()` or `opOutcome()` array. The engine closes the round at
+  once in the transaction that did it (`RoundService::close()`: the end moves to now, with `rounds.end_reason` and
+  `rounds.winner_id`; the first end wins) and ends it right after the commit, with the `rounds` task as the backstop.
+  However a round ends (its date, an action, too few left, or the admin) the final standings put a declared winner
+  first, the Hall of Fame gets an entry in the category `winner`, the news `round_ended` gives the reason and the
+  winner, and every player who had an empire gets a notice; the API's `rounds` shows each round's `end_reason`, and the
+  module hook `round.ended` carries it too. A ruleset's `round` section adds `end.remaining` and `end.min_started` (the
+  round ends when that many empires or fewer are in play, asking the new hook `fewRemain()`, which by default names the
+  best score the winner), `join.close_below` and `join.close_days_left` (new empires are refused with `join_closed`, and
+  the new-empire page says why), `join.late` (an empire founded after a given day starts with a smaller share of its
+  start amounts through the new hook `lateStart()`; a restart is not a late join) and `ends_on_day` with `min_days` (a
+  round ends at the end of a day of the month; the admin's start form shows the date, and `RoundService::start()` and
+  rounds that start on their own use it). New `RulesetInterface` methods `roundRules()`, `lateStart()` and
+  `fewRemain()`, all with defaults in `ConfigRuleset`, the new `Engine\RoundEnd`, and `RoundService::start()` taking a
+  null length.
+- The demo ruleset is version 1.9.0: a realm founded after the first week starts with a little less silver and grain.
 
 ### Fixed
 
@@ -63,6 +81,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and no task runs: players see a "being updated" page (503 with `Retry-After`), the API answers 503 `updating`, and
   `/webcron.php` answers 503. The admin sign-in and dashboard still work, so the admin can apply the migrations
   (`Migrator::hasPending()`, one query per request).
+- The taxes entry of a turn's report names the resource the tax is paid in, so a ruleset's `event.taxes` text that
+  names `{resource}` is filled in ([#140](https://github.com/Dragonsys/realmforge/issues/140)).
+- The `daily_prize` news carries the winning empire's name as well as the rank, so its text may name the empire
+  ([#143](https://github.com/Dragonsys/realmforge/issues/143)).
 
 ## [0.3.1] - 2026-12-14
 

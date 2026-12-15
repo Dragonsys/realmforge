@@ -31,6 +31,13 @@ final class Empire
     /** The empire whose action this change is, set by the attack, op or action services; named in the fallen empire's notice. */
     public ?int $hitBy = null;
 
+    /**
+     * Set by a service inside the empire's change when what it did ends the round: the declared winner (an empire id, or
+     * null for none) and the reason key. RoundEnd closes the round when the change ends.
+     * @var ?array{winner:?int, reason:string}
+     */
+    public ?array $endRound = null;
+
     public function __construct(
         public readonly int $id,
         public readonly int $roundId,

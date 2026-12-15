@@ -189,6 +189,20 @@ interface RulesetInterface
     public function defeat(): array;
 
     /**
+     * The round's own rules with their defaults filled in (docs/RULESETS.md#rounds-that-end-from-play): `end`
+     * (`remaining`: the round ends when this many empires or fewer are in play, null for never; `min_started`: not
+     * unless it began with that many), `join` (`close_below`: no new empire once the round had that many and fewer are
+     * in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
+     * building => the share of its start amount kept, as a factor per day after `after_day`) and `floor`, the least share),
+     * `ends_on_day` (1 to 28: a round ends at the end of the first such day at least `min_days` after it starts, or null
+     * for a length in days). The defaults end a round only on its date, keep joining open and scale nothing.
+     * @return array{end:array{remaining:?int, min_started:int},
+     *     join:array{close_below:?int, close_days_left:?int, late:array{after_day:int, scale:array<string,float>, floor:float}},
+     *     ends_on_day:?int, min_days:int}
+     */
+    public function roundRules(): array;
+
+    /**
      * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
      * stock), stock, max_stock, refill_per_day, scarcity (how much dearer at empty stock: price x (1 + scarcity)),
      * holdings (how much the buyer's own holdings raise its price), sell_share (the share of the price paid when an
@@ -369,11 +383,11 @@ interface RulesetInterface
      * states; for an op on the caster's own empire $target is the caster too, and the engine keeps `caster`), effects
      * (timed: side caster or target, modifier, value, minutes), notices (private news: side, event, params) and
      * result (added to what the caster is told). It may also return `defeat`, a fall the numbers do not show, as
-     * `['side' => 'caster'|'target', 'state' => 'dead'|'out', 'reason' => key]` (or a list of them). ConfigRuleset
-     * changes nothing.
+     * `['side' => 'caster'|'target', 'state' => 'dead'|'out', 'reason' => key]` (or a list of them), and `end_round`, an
+     * end of the round as `['winner' => empire id|'caster'|'target'|null, 'reason' => key]`. ConfigRuleset changes nothing.
      * @return array{caster:EmpireState, target:EmpireState, effects:list<array{side:string, modifier:string,
      *     value:float, minutes:int}>, notices:list<array{side:string, event:string, params:array<string,mixed>}>,
-     *     result:array<string,mixed>, defeat?:array<mixed>}
+     *     result:array<string,mixed>, defeat?:array<mixed>, end_round?:array<mixed>}
      */
     public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array;
 
@@ -411,12 +425,15 @@ interface RulesetInterface
      *   (a multiplier) and minutes.
      * - defeat (optional): a fall the numbers do not show, as `['side' => 'attacker'|'defender', 'state' => 'dead'|'out',
      *   'reason' => key]` (or a list of them), such as a killed leader.
+     * - end_round (optional): the battle ends the round, as `['winner' => empire id|'attacker'|'defender'|null,
+     *   'reason' => key]`.
      *
      * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
      *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
      * @param float $share the attack type's share after cuts for repeat attacks
      * @return array{attacker:EmpireState, defender:EmpireState, gains:array<string,int>, destroyed:array<string,int>,
-     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>, defeat?:array<mixed>}
+     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>, defeat?:array<mixed>,
+     *     end_round?:array<mixed>}
      */
     public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
 
@@ -495,6 +512,24 @@ interface RulesetInterface
      */
     public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState;
 
+    /**
+     * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game
+     * days with a WorldCalendar), after newEmpire() has built $state: a late joiner may start with less. ConfigRuleset
+     * applies `round.join.late`. It runs for every new empire, not for a restart, which starts from restartState().
+     */
+    public function lateStart(EmpireState $state, int $day): EmpireState;
+
+    /**
+     * Asked when `round.end.remaining` or fewer empires are in play, after a fall and in the daily run (more than once
+     * while a ruleset goes on): `['winner' => empire id or null, 'reason' => key]` ends the round (the reason is worded in
+     * the language file as `reason.<key>`), null goes on, as a ruleset does that plays a final battle and ends the round
+     * later from daily(). $live holds the empires in play, oldest first, as daily() sees them. ConfigRuleset ends it with
+     * the best score among them as the winner and the reason `remaining`.
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $live empire id => its state
+     * @return ?array{winner:?int, reason:string}
+     */
+    public function fewRemain(array $live, World $world, Random $random): ?array;
+
     /** One tick for one empire: income, production, upkeep, food, growth, decay, meters, unrest. */
     public function tick(EmpireState $state, TickContext $context): TickReport;
 
@@ -532,9 +567,13 @@ interface RulesetInterface
      * function the engine runs on the empire's state under its lock for anything else.
      *
      * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state, oldest first
+     * An item may also say `end_round` (`['winner' => empire id|null, 'reason' => key]`) to end the round; the run stops
+     * there.
+     *
      * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
      *     resources?:array<string,int>, meters?:array<string,int|float>,
-     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState,
+     *     end_round?:array<mixed>}>
      */
     public function daily(World $world, array $empires, Random $random): array;
 

@@ -149,7 +149,7 @@ Core points, in every family:
 | `player.signup` | listen | `user_id`, `username` |
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
-| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null) |
+| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining` or the key the game gave) |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 

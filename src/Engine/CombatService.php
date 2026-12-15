@@ -610,6 +610,7 @@ final class CombatService
             $a->hitBy = $d->id;
         }
         Defeat::mark($out['defeat'] ?? null, ['attacker' => $a, 'defender' => $d]);
+        RoundEnd::mark($out['end_round'] ?? null, ['attacker' => $a, 'defender' => $d], $a);
         $effects = [];
         foreach ($out['effects'] as $e) {
             $target = match ($e['side']) {

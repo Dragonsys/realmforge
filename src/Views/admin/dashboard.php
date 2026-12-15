@@ -2,7 +2,7 @@
 /**
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
- * @var bool $playable @var ?array $round @var array $past
+ * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -45,8 +45,13 @@ include __DIR__ . '/nav.php';
             <?= $csrf->field() ?>
             <label for="round-name">Round name</label>
             <input id="round-name" name="name" type="text" required maxlength="64" value="Round 1">
-            <label for="round-days">Length in days</label>
-            <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php if ($plannedEnd !== null): ?>
+                <p>This game's rounds end on a set day of the month. A round started now ends
+                    <strong><?= e(gmdate('Y-m-d', $plannedEnd - 1)) ?></strong> (at <?= e(gmdate('Y-m-d H:i', $plannedEnd)) ?> UTC).</p>
+            <?php else: ?>
+                <label for="round-days">Length in days</label>
+                <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php endif; ?>
             <button type="submit">Start the round now</button>
         </form>
     <?php endif; ?>

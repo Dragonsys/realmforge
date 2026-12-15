@@ -416,6 +416,58 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function roundRules(): array
+    {
+        $r = $this->config['round'] ?? [];
+        $end = $r['end'] ?? [];
+        $join = $r['join'] ?? [];
+        $late = $join['late'] ?? [];
+        return [
+            'end' => ['remaining' => isset($end['remaining']) ? (int)$end['remaining'] : null,
+                'min_started' => (int)($end['min_started'] ?? 2)],
+            'join' => ['close_below' => isset($join['close_below']) ? (int)$join['close_below'] : null,
+                'close_days_left' => isset($join['close_days_left']) ? (int)$join['close_days_left'] : null,
+                'late' => ['after_day' => (int)($late['after_day'] ?? 0), 'scale' => array_map('floatval', $late['scale'] ?? []),
+                    'floor' => (float)($late['floor'] ?? 0)]],
+            'ends_on_day' => isset($r['ends_on_day']) ? (int)$r['ends_on_day'] : null,
+            'min_days' => (int)($r['min_days'] ?? 14),
+        ];
+    }
+
+    /**
+     * An empire founded after `round.join.late.after_day` has each resource, unit and building of `scale` at its start
+     * amount times the factor once for every day after that day, and never below `floor` (a share of the start amount).
+     */
+    public function lateStart(EmpireState $state, int $day): EmpireState
+    {
+        $late = $this->roundRules()['join']['late'];
+        if ($late['after_day'] < 1 || $day <= $late['after_day'] || $late['scale'] === []) {
+            return $state;
+        }
+        $changes = ['resources' => $state->resources, 'units' => $state->units, 'buildings' => $state->buildings];
+        foreach ($late['scale'] as $key => $factor) {
+            $share = max($late['floor'], $factor ** ($day - $late['after_day']));
+            foreach ($changes as $field => $owned) {
+                if (isset($owned[$key])) {
+                    $changes[$field][$key] = (int)floor($owned[$key] * $share + 1e-9);
+                }
+            }
+        }
+        return $state->with($changes);
+    }
+
+    /** The empire with the best score among those in play wins (the older one on a tie); the reason is `remaining`. */
+    public function fewRemain(array $live, World $world, Random $random): ?array
+    {
+        $winner = null;
+        foreach ($live as $id => $e) {
+            if ($winner === null || $e['score'] > $live[$winner]['score']) {
+                $winner = $id;
+            }
+        }
+        return ['winner' => $winner, 'reason' => 'remaining'];
+    }
+
     /** The first of `defeat.when` the empire meets (Defeat::measure() reads each number). */
     public function defeated(EmpireState $state): ?array
     {
@@ -1021,7 +1073,7 @@ class ConfigRuleset implements RulesetInterface
             return $s;
         }
         $money = (string)$this->resourceWithRole('money');
-        $r->add('taxes', ['amount' => $tax]);
+        $r->add('taxes', ['amount' => $tax, 'resource' => $money]);
         $shared = $this->sharedTax();
         $cut = 0;
         if ($shared !== null && $shared['of'] === 'income') {
@@ -1344,7 +1396,7 @@ class ConfigRuleset implements RulesetInterface
                 $pools[(string)$prize['pool']] = -($resources[$res] ?? 0);
                 unset($resources[$res]);
             }
-            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
+            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1, 'empire' => $empires[$empire]['name']],
                 'resources' => $resources, 'pools' => array_filter($pools)];
         }
         return $out;

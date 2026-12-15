@@ -84,7 +84,7 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "family": "empire",
     "engine": "^0.4",
     "author": "Dragonsys",
@@ -155,6 +155,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
+| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
@@ -264,6 +265,53 @@ pools' amounts and the shared tax's current rate), and
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
 
+### Rounds that end from play
+
+A game with no `round` section is as before: a round ends on its date (or when the admin ends it), anyone may join at
+any time, and every new empire starts the same. Every key is optional.
+
+| Key | Meaning |
+|-----|---------|
+| `end.remaining` | The round ends when this many empires or fewer are in play (1 to 100000; default: never). After a fall and in the daily run the engine counts the empires in play (`RoundHooks::inPlay()`); at or below the number it asks the hook `fewRemain()` |
+| `end.min_started` | The round must have had this many empires (default 2) for `remaining` to apply, so a round that began with one empire does not end at once. It also needs at least one empire out of play: a round nobody has left never ends this way |
+| `join.close_below` | No new empire once the round has had this many empires and fewer than this many are in play (a round that never filled stays open, so the first joiners are never turned away). The player gets `join_closed` (`why` `few`, `n`), and the new-empire page says why |
+| `join.close_days_left` | No new empire in the last days: when this many days (1 to 365) or fewer are left. `join_closed` with `why` `days_left` |
+| `join.late` | An empire founded on day `d` of the round, after `after_day` (default 0, which is off), starts with `scale` (resource, unit or building => a factor from above 0 to 10) applied once for each day after `after_day`: `start x factor^(d - after_day)`, never below `floor` (a share of the start amount from 0 to 1; default 0). The round's day is 1 on the day it starts (in-game days in a WorldCalendar game). A restart (`defeat.restart`) is not a late join |
+| `ends_on_day` | 1 to 28: the round ends at the end of that day of a month (UTC; days 29 to 31 do not exist in every month). A round starting at time T ends on the first such day at least `min_days` after T, so the end moves a month on when the day is too near. `RoundService::start()` takes the length from it and ignores a number of days: the admin's start form shows the date instead of a number of days, and a round that starts on its own (`rounds.auto_start`) ends the same way |
+| `min_days` | 1 to 365 (default 14): the least length of a round with `ends_on_day`. Needs `ends_on_day` |
+
+**Ending a round from play.** An action's `ActionResult::endRound($winner, $reason)` ends the round, and so may an
+`end_round` key (`['winner' => ..., 'reason' => ...]`) in an item of `daily()` and in the array `battleOutcome()` or
+`opOutcome()` returns. `$winner` is an empire's id, `self` or `target` for the empires of an action (`attacker` and
+`defender`, or `caster` and `target`, in an outcome), or null for no winner; `$reason` is a key worded as `reason.<key>`
+in the ruleset's lang file ("the diner was bought"). Ending clears the round's play data, so it cannot happen inside
+the action's transaction. The engine instead sets the round's end to now, with the reason and the winner, in that
+transaction (so the round is closed at once: it is no longer open, and nothing else can be played), and ends it right
+after the commit. The `rounds` timed task is the backstop, and the first end wins: a second one is ignored. A daily item
+that ends the round stops the daily run there.
+
+**However a round ends** (its date, an action, too few left, or the admin) the engine stores the final standings with
+the declared winner first, adds a Hall of Fame entry in the category `winner` (only when a winner was declared), posts
+the news `round_ended` (`round`, `reason`, `winner` and `placed`: `declared`, `first` or `none`) and sends every
+player who had an empire in the round a notice with the same words, in their mailbox. The reason is kept: `end_reason`
+in the API's `rounds` list is `time`, `admin`, `remaining` or the ruleset's own key. Words: `news.round_ended`,
+`placed.*` and `reason.<key>` (the engine words `time`, `admin` and `remaining`).
+
+**N or fewer remain.** `fewRemain(array $live, World $world, Random $random): ?array` returns `['winner' => id|null,
+'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it there and ends the
+round later with `end_round` from `daily()`). It is asked after every fall that leaves `remaining` or fewer and again
+in each daily run while they stay at or below the number, so it must give the same answer for the same state.
+`$live` is every empire in play, oldest first, as `daily()` gets them (id => `state`, `score`, `networth`, `name`).
+`ConfigRuleset` ends the round at once with the best score among them as the winner (the older empire on a tie) and the
+reason `remaining`; with none left, with no winner.
+
+**Late joiners.** `lateStart(EmpireState $state, int $day): EmpireState` runs after `newEmpire()` for every new empire
+(not for a restart, which uses `restartState()`), so a ruleset sees the round's day without `newEmpire()` changing its
+signature. `ConfigRuleset` applies `join.late`; a class may start a late empire with more land, a smaller army or
+anything else the state holds.
+
+**Wording:** `reason.<key>` for each reason a round ends for, `news.round_ended` (with `placed.declared`, `placed.first`
+and `placed.none`), `error.join_closed` with `why.few` and `why.days_left`, and `hall.winner`.
 ## Wording
 
 Pages never print English the engine made up: tick events, news and refusals are language keys, worded in
@@ -362,6 +410,8 @@ Battles, ops and settings that the config cannot describe use these hooks:
   or `['state' => 'dead'|'out', 'reason' => key]`. `ConfigRuleset` reads `defeat.when`; a class may judge by anything.
   `defeat()` gives the settings with their defaults filled in, and `restartState($old, $choices, $restarts)` builds the
   state of an empire that starts again (by default `newEmpire($choices)` plus `defeat.restart.keeps`).
+- `roundRules()` gives the `round` section with its defaults filled in; `lateStart($state, $day)` and
+  `fewRemain($live, $world, $random)` are the hooks of "Rounds that end from play".
 - `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):
   `['side' => 'attacker'|'defender', 'state' => 'dead'|'out', 'reason' => key]` (`caster` or `target` for an op), or a
   list of them. An `ActionResult` does the same with `defeat('target', 'out', 'exiled')`, and
