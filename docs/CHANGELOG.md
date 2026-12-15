@@ -151,6 +151,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   $world, array $empires, Random $random)` (`ConfigRuleset` returns none, so a class that extends it needs no change;
   the items are applied by the same code as `daily()`'s). Demo ruleset 1.13.0 adds a harvest festival each seven-day
   year. Migration: `shared/0005_events.sql` (table `round_events`).
+- Module API 2, the first batch of part 5 ([#138](https://github.com/Dragonsys/realmforge/issues/138)): `Modules::API`
+  is 2, and a manifest says `api` 1 or 2. Modules on API 1 (`chronicle`) see what they always saw and a call to the
+  host gives them a `ModuleError`; one that names `empire.defeated`, `offer.posted` or `offer.accepted`, which came in
+  API 2 (`Hooks::SINCE`), is not loaded, and the admin's Modules page shows the reason and each module's API version.
+  A module on API 2 plays moves for a player through `$this->module->host()->play($userId, $kind, $move, $options)`
+  (`Core\ModuleHost`, `Engine\EmpireModuleHost`; `FamilyGame::moduleHost()`): one transaction, after checking that the
+  round is open, the empire is in play and the ruleset allows the module, with an optional `stake` and turn cost
+  (a number or a range, rolled with the engine's dice; a WorldCalendar game ignores it). The move gets a `Play`
+  (`stake()`, `resource()`, `balance()`, `random()`, `state()`, `keep()`, `settle()` and `pool()`), and a refusal or an
+  exception rolls back the stake, the turn cost, the state and the day's count together. A new ruleset section
+  `modules` sets each module's `resource`, `max_stake` and `max_stake_share` (the cap is the lower of the two), `daily`
+  moves a day, default `turns` and `allow` (resources, meters, and pools as `pool.<key>`); a module with no entry is
+  refused with `module_off`, and the other refusals are `stake_too_high`, `daily_limit`, `bad_stake`,
+  `module_not_allowed` and `pool_short`. What a module keeps between moves is in the new table `module_state`
+  (migration `core/0011_module_state.sql`), which goes with the round and with the module when the admin drops its
+  data. The demo ruleset needs no change. Part of #138.
 
 ### Changed
 

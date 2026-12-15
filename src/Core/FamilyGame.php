@@ -15,6 +15,12 @@ interface FamilyGame
     /** The hook points modules join in: the core's (Hooks::CORE) and the family's own. */
     public function hooks(): Hooks;
 
+    /**
+     * The host for a module on API 2 (docs/MODULES.md#the-host), bound to the module's name so the ruleset's limits for it
+     * apply: what lets the module play a move for a player in one transaction.
+     */
+    public function moduleHost(string $module): ModuleHost;
+
     public function rounds(): RoundService;
 
     public function news(): NewsService;

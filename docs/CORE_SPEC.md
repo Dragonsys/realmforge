@@ -243,14 +243,28 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Modules
 
-- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended` (listen) and `nav.links`,
-  `admin.menu` (filter); each family adds its own (`FamilyGame::hooks()`). Handlers run by priority, lowest first,
-  then in the order added. A handler that throws is logged and skipped; a filter that throws leaves the value as it
-  was. Listeners run inside the action's transaction.
+- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `offer.posted` and
+  `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
+  (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
+  logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction.
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
   preferences whose defaults fit. Every problem is listed.
+- `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
+  API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `offer.posted`, `offer.accepted`) has
+  a manifest problem and is not loaded; its reason shows on the Modules page.
+- A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
+  on API 1 it throws `ModuleError`. `ModuleHost::play()` runs a move (`Play`) in one transaction after checking that a
+  round is open, the player's character is in play and the ruleset has a `modules` entry for the module (`module_off`
+  without one). The ruleset's limits (`ModuleLimits`): the stake's resource, a cap (the lower of `max_stake` and
+  `max_stake_share` of the balance; `stake_too_high`), `daily` moves a UTC day per character (`daily_limit`), a default
+  turn cost and `allow` (resources, meters, `pool.<key>`; `module_not_allowed`). A move's `settle()` may not take the
+  balance below nothing (`not_enough`); a round pool pays in or out in the move's transaction and never below empty
+  (`pool_short`). Whatever fails rolls the whole move back.
+- What a module keeps between moves is in `module_state` (module, owner key, round, name, JSON value, time), written
+  only through `Play::keep()`; names starting with `_` are the engine's (the day's move count). It is deleted with its
+  round (`RoundService::end()`, a ruleset switch) and with its module when the admin drops the module's data.
 - With `modules.verify` on, installing and switching on need every file to match a version in `config/modules.php`:
   no file changed, missing or added.
 - Module migrations run on install and upgrade, once each, recorded as `module/<name>/<file>`. Every statement is
@@ -259,8 +273,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Installed modules start off. Switched-on modules load on every request, API call and timed task, in name order; a
   module that no longer loads (files changed to another version, a hook point its game lacks, a missing method) is
   logged and left out.
-- Removing a module deletes its record, settings and preferences. Its tables are kept, or dropped together with its
-  migration records.
+- Removing a module deletes its record, settings and preferences. Its tables, and the state it kept through the host
+  (`module_state`), are kept, or dropped together with its migration records.
 - Settings and preferences are stored as JSON per module (and per player). Saving checks every field; nothing is
   stored while any is wrong. A stored value that no longer fits the manifest reads as the default.
 - See [MODULES.md](MODULES.md).

@@ -280,6 +280,7 @@ final class AdminFlowTest extends TestCase
             $page = $http->request('GET', '/admin/modules');
             $this->assertContains('War chronicle', $page['body']);
             $this->assertContains('Matches a tested version.', $page['body']);
+            $this->assertContains('Module API 1.', $page['body'], 'chronicle stays on API 1');
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);

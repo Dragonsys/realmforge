@@ -835,6 +835,61 @@ came in).
 - **What it opens.** The casino and lottery modules in rf-modules: stakes and caps for the games, a draw on
   `round.daily` for the lottery. The engine plan says no more about them.
 
+**Built in batch 1** (the API versions, the host, `Play`, the ruleset limits and module state; the points
+`empire.turn_ended` and `round.daily` and `EmpireChange` are batch 2). Migration
+`database/migrations/core/0011_module_state.sql` (table `module_state`).
+`Core\ModuleHost` and `Core\Play` are interfaces, `Core\ModuleLimits` reads a module's `modules` entry,
+`Core\ModuleState` keeps the state, and the empire family's `Engine\EmpireModuleHost` and `Engine\EmpirePlay` do the
+work inside `EmpireService::change()`. Choices where this plan was silent:
+
+- *Versions.* `Modules::API` is 2. `Hooks::SINCE` lists only the points that came after version 1 (`empire.defeated`,
+  `offer.posted`, `offer.accepted`; batch 2 adds its two), and `Hooks::since()` answers 1 for the rest. A version 1
+  manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API 2 ...`), so the module cannot be
+  installed or loaded and the Modules page shows the reason; an installed one is left out at boot and logged. No shipped
+  module listens to those points (`chronicle` listens to `empire.attack_resolved` and `nav.links`), so it is untouched
+  and stays on API 1. The Modules page prints "Module API n." for each module.
+- *Reaching the host.* `FamilyGame::moduleHost(string $module)` gives a host bound to the module's name, and
+  `ModuleContext::host()` returns it (a `ModuleError` on API 1), so the ruleset's entry for the module is the one used.
+- *A move.* `play()` takes the round (`no_round`, `round_closed`), the empire (`no_empire`) and the module's limits
+  (`module_off`), then runs inside the empire's change (locked, `empire_out` when it has fallen): the daily count
+  (`daily_limit`), the turn cost, the stake against the cap and the balance, then `$move`. The stake is checked after
+  the turns are paid, since the move sees that balance, and it is not set aside: `settle()` moves the money. `turns` in
+  the options replaces the ruleset's default; a WorldCalendar game skips the cost and the roll altogether and
+  answers `turns` 0. `kind` is a lower-case word the move reads back and `play()` answers. The answer is `kind`,
+  `stake`, `resource`, `net`, `balance`, `turns` and `result`. Unknown options, a bad `turns` and a bad `kind` are
+  programming errors (`InvalidArgumentException`); a `stake` below 1 is `bad_stake` and one with no `resource`
+  named is a `LogicException`.
+- *Caps.* No `max_stake` and no `max_stake_share` means only the balance limits a stake (`not_enough`). The share is
+  rounded down of the balance as the move starts, after the turn cost.
+- *`settle()`.* May be called more than once; each call may not take the balance below nothing (`not_enough`). A notice
+  needs an `event` to be posted: the news event is `module.<name>.<event>` (the column is 64 characters, so an event is
+  24 at most), worded by the ruleset as `news.module.<name>.<event>`, with `net`, `stake`, `kind` and `resource` added
+  to its parameters. It is neither mailed nor a notice (`Notices::EVENTS` is the engine's).
+- *`pool()`.* Money is kept whole: a positive amount comes out of the player's balance of the pool's resource and goes
+  into the pool, a negative amount comes out of the pool and goes to the player. A player who cannot pay gets
+  `not_enough`, a pool that cannot give gets `pool_short`, and a pool the `allow` list lacks is `module_not_allowed`;
+  a game with no pools is a `ModuleError`.
+- *`allow`.* A list of strings: a resource key, a meter key or `pool.<key>`. A key that is both a resource and a meter
+  is refused by the schema, so a bare key is never ambiguous. `ModuleLimits::allows(string $key)` is the one check:
+  `Play::pool()` refuses on it, and batch 2's `EmpireChange` will clamp on it.
+- *The daily limit.* Counted in `module_state` under the engine's name `_daily` (a UTC day number and a count) for the
+  module and the empire, so it needs no second table, goes with the round and the module's data, and is saved and rolled
+  back with the move. It is checked under the empire's lock, so two moves at once cannot both take the last place. Only
+  a move that completed is counted.
+- *State.* `state()` answers every name the module kept (without the engine's `_` names); `keep()` stores each name it
+  is given, `null` forgets one, and the rest stay. A value is plain data of up to 60,000 bytes. State is deleted by
+  `RoundService::end()` after the family's `roundPurge()`, by a ruleset switch for every round, and by
+  `Modules::uninstall()` when the admin drops the module's data; there is no foreign key on `modules`, so kept data is
+  found again after a reinstall.
+- *Schema.* A `modules` section: names match the module name pattern; keys are `resource` (a resource), `max_stake` (at
+  least 1), `max_stake_share` (above 0, at most 1), `daily` (1 to 100000), `turns` (a number or a range) and `allow`;
+  the caps need `resource`.
+- *Refusal keys* (all in `lang/engine/en.php`): `module_off`, `stake_too_high`, `daily_limit`, `bad_stake`,
+  `module_not_allowed` and `pool_short`, besides the engine's `not_enough`, `no_turns` and the rest.
+- *Tests.* `tests/php/ModuleHostTest.php` runs the fixture module `tests/modules/bettor` (API 2), which plays whatever
+  move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` still loads and runs
+  `chronicle` on API 1. The demo ruleset has no `modules` entry, so it is unchanged.
+
 ### Part 6: switching off alliances, aid and messages ([#92](https://github.com/Dragonsys/realmforge/issues/92))
 
 - **Settings**, all on by default: `diplomacy.alliances` and `diplomacy.aid` (empire) and `messages.players` (core, set

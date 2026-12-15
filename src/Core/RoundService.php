@@ -390,6 +390,7 @@ final class RoundService
             $this->news?->post($roundId, null, 'round_ended', ['round' => (string)$round['name'], 'reason' => $reason,
                 'winner' => $standings[0]['name'] ?? '', 'placed' => $standings === [] ? 'none' : ($declared ? 'declared' : 'first')], true);
             $this->hooks?->roundPurge($db, $roundId);
+            ModuleState::purgeRound($db, $roundId); // what modules kept through the host goes with the round
             $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now, end_reason = :reason WHERE round_id = :id",
                 ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],

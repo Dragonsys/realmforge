@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\ModuleLimits;
+use RealmForge\Core\Modules;
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
@@ -410,6 +412,8 @@ final class RulesetSchema
             $producible, $resKeys);
         $this->checkOffers($c['offers'] ?? null, $c, $producible, $resKeys);
         $this->checkEvents($c['events'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [], $producible, $resKeys);
+        $this->checkModules($c['modules'] ?? null, array_map('strval', $resKeys), array_map('strval', $meterKeys),
+            array_map('strval', array_keys(is_array($c['pools'] ?? null) ? $c['pools'] : [])));
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -1988,6 +1992,84 @@ final class RulesetSchema
             $effects = $def['effects'] ?? null;
             if (is_array($effects) && is_array($effects['modifiers'] ?? null)) {
                 $this->modifiers($effects['modifiers'], "events.list.$key.effects.modifiers", $producible, $resKeys);
+            }
+        }
+    }
+
+    /**
+     * The `modules` section (docs/RULESETS.md): what each module on module API 2 may do through the host. Each entry
+     * is keyed by a module's name; `max_stake` and `max_stake_share` need the `resource` they are counted in, and
+     * `allow` lists resources, meters and `pool.<key>` of pools the ruleset has.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools
+     */
+    private function checkModules(mixed $section, array $resKeys, array $meterKeys, array $pools): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('modules', 'must map module names to their limits');
+            return;
+        }
+        foreach ($section as $name => $def) {
+            $p = "modules.$name";
+            if (preg_match(Modules::NAME_PATTERN, (string)$name) !== 1) {
+                $this->error($p, 'is not a module name (2 to 32 lower-case letters, digits or _, starting with a letter)');
+                continue;
+            }
+            if (!is_array($def) || ($def !== [] && array_is_list($def))) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($def), ModuleLimits::KEYS) as $x) {
+                $this->error("$p.$x", 'is not one of ' . implode(', ', ModuleLimits::KEYS));
+            }
+            if (isset($def['resource']) && (!is_string($def['resource']) || !in_array($def['resource'], $resKeys, true))) {
+                $this->error("$p.resource", 'must be one of the resources');
+            }
+            if ((array_key_exists('max_stake', $def) || array_key_exists('max_stake_share', $def)) && !isset($def['resource'])) {
+                $this->error("$p.resource", 'is needed with max_stake or max_stake_share');
+            }
+            $this->int($def, 'max_stake', $p, 1, false);
+            $this->number($def, 'max_stake_share', $p, 0.0, 1.0, false);
+            if (isset($def['max_stake_share']) && is_numeric($def['max_stake_share']) && $def['max_stake_share'] <= 0) {
+                $this->error("$p.max_stake_share", 'must be above 0, and at most 1');
+            }
+            $this->int($def, 'daily', $p, 1, false, 100000);
+            $this->turnCost($def, 'turns', $p, 0);
+            if (array_key_exists('allow', $def)) {
+                $this->checkModuleAllow($def['allow'], "$p.allow", $resKeys, $meterKeys, $pools);
+            }
+        }
+    }
+
+    /**
+     * A module's `allow` list: each entry is a resource key, a meter key or `pool.<key>`, once.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools
+     */
+    private function checkModuleAllow(mixed $allow, string $path, array $resKeys, array $meterKeys, array $pools): void
+    {
+        if (!is_array($allow) || !array_is_list($allow)) {
+            $this->error($path, 'must be a list of resource keys, meter keys and pool.<key>');
+            return;
+        }
+        $seen = [];
+        foreach ($allow as $i => $key) {
+            if (!is_string($key)) {
+                $this->error("$path.$i", 'must be a resource key, a meter key or pool.<key>');
+            } elseif (isset($seen[$key])) {
+                $this->error("$path.$i", "names $key twice");
+            } elseif (str_starts_with($key, 'pool.')) {
+                if (!in_array(substr($key, 5), $pools, true)) {
+                    $this->error("$path.$i", "names a pool the ruleset does not have: $key");
+                }
+            } elseif (in_array($key, $resKeys, true) && in_array($key, $meterKeys, true)) {
+                $this->error("$path.$i", "$key is both a resource and a meter, so it cannot be told apart here");
+            } elseif (!in_array($key, $resKeys, true) && !in_array($key, $meterKeys, true)) {
+                $this->error("$path.$i", "names $key, which is no resource, meter or pool.<key>");
+            }
+            if (is_string($key)) {
+                $seen[$key] = true;
             }
         }
     }

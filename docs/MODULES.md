@@ -15,6 +15,9 @@ most parts described below (not forms or the admin menu).
 - [The manifest](#the-manifest)
 - [The class and its hooks](#the-class-and-its-hooks)
 - [Hook points](#hook-points)
+- [API versions](#api-versions)
+- [The host](#the-host)
+- [State between moves](#state-between-moves)
 - [Settings and preferences](#settings-and-preferences)
 - [Tables](#tables)
 - [Pages](#pages)
@@ -27,11 +30,14 @@ Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if
 folder there. The admin panel's **Modules** page then lists it:
 
 - **Install** checks the module, creates its tables and records it. A module starts switched off.
+- Each module is listed with its **module API** version, 1 or 2. A module that cannot be used, such as one on API 1
+  that names a hook point from API 2, shows the reason instead of Install.
 - **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
   whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
-  (`mod_<name>_...`) are kept, so that installing it again finds its data, or dropped, which cannot be undone.
+  (`mod_<name>_...`) and the state it kept through the host ([State between moves](#state-between-moves)) are kept, so
+  that installing it again finds its data, or dropped, which cannot be undone.
 - To **upgrade**, replace the folder with the new version's files. The page then offers "Upgrade to x.y.z", which
   runs the new version's migrations. Until then the module is not loaded, so old data never meets new code.
 
@@ -97,7 +103,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `title`, `description` | Shown in the admin panel. `description` is optional. |
 | `version` | `major.minor.patch`, with an optional `-label`. |
 | `author`, `license` | Who wrote it and its license. |
-| `api` | The module API version it was written for. This core offers version 1. |
+| `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
@@ -122,7 +128,8 @@ final class Chronicle extends Module
 
 `$this->module` is a `ModuleContext`. It gives the module:
 
-- `name` and `manifest`;
+- `name` and `manifest`, and `api()`, the module API version the manifest names;
+- `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
 - `db` (the database) and `clock`;
 - `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
@@ -150,8 +157,8 @@ Core points, in every family:
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
 | `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining` or the key the game gave) |
-| `offer.posted` | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
-| `offer.accepted` | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
+| `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
+| `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 
@@ -164,10 +171,116 @@ The empire family's points:
 | `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
 | `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
 | `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
-| `empire.defeated` | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
+| `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
 A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
 own points (new day, battle rounds and so on; moves, trades and port visits).
+
+## API versions
+
+A manifest's `api` says which module API the module was written for. This core offers versions 1 and 2, and a
+module on version 1 sees exactly what it saw before: nothing is taken away from it.
+
+- **API 1:** the hook points, `ModuleContext`, settings, preferences, tables and pages described above.
+- **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module and
+  [state between moves](#state-between-moves), and the points marked (API 2) above: `empire.defeated`,
+  `offer.posted` and `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
+  other point is in API 1.
+
+A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
+manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
+the module must say "api": 2 to use it`). To use the new points or the host, the module raises its `api` to 2. The
+example module, `chronicle`, stays on API 1.
+
+## The host
+
+A module on API 2 changes a player's game through the host, never by writing to the engine's tables. It reaches it
+as `$this->module->host()`, already bound to the module, and has one entry:
+
+```php
+$result = $this->module->host()->play($userId, 'slots', function (Play $play): array {
+    $roll = $play->random()->between(1, 100);
+    $play->settle($roll > 90 ? $play->stake() * 5 : -$play->stake(), ['event' => 'slots', 'public' => $roll > 99]);
+    return ['roll' => $roll];
+}, ['stake' => $bet, 'turns' => 1]);
+```
+
+`play(int $userId, string $kind, callable $move, array $options = []): array` runs `$move(Play $play)` in **one
+database transaction**, after checking that
+
+- a round is running and open (`no_round`, `round_closed`),
+- the player has an empire in it, in play (`no_empire`, `empire_out`),
+- the ruleset allows the module (`module_off`, below), and that the day's count is not used up (`daily_limit`).
+
+The empire's row is locked for the whole move. A refusal, or any exception from the move, rolls back everything
+together: the turn cost, the stake, whatever the move settled, the state it kept and the day's count.
+
+`$kind` is a short lower-case word for the sort of move (`slots`, `ticket`); the move reads it as `$play->kind()`.
+The options are:
+
+| Option | What it is |
+|--------|------------|
+| `stake` | A whole number, at least 1, of the ruleset's `resource` for the module. It is refused with `stake_too_high` above the cap and with `not_enough` above the balance (`bad_stake` for anything below 1). |
+| `turns` | The turn cost: a number, or a range `[lowest, highest]` rolled once with the game's dice and paid as an action's turns are. It replaces the ruleset's default for the module. A game that does not count turns (WorldCalendar) ignores it. `no_turns` when the player cannot pay. |
+
+`play()` answers `kind`, `stake`, `resource`, `net` (what the move settled), `balance` (of `resource`, afterwards),
+`turns` (charged) and `result` (what the move returned, an array, or empty).
+
+### Play
+
+What `$move` gets (`RealmForge\Core\Play`):
+
+| Method | What it does |
+|--------|--------------|
+| `stake()`, `resource()`, `kind()` | What the player put up, already checked against the cap (0 when there is none); the resource the ruleset names for the module (a `ModuleError` when it names none); the kind. |
+| `balance(?string $resource = null)` | The player's balance of a resource now, with what the move has settled: the stake's resource by default. Read only. |
+| `random()` | The game's `Random`, so a test can fix the dice. |
+| `state()`, `keep(array $values)` | State between moves, below. |
+| `settle(int $net, array $notice = [])` | The one way to pay or take: the net change of the stake's resource, above 0 to pay the player and below 0 to take. Refused with `not_enough` when it would take the player below nothing. It is saved in the move's transaction. A `notice` with an `event` (a lower-case word of up to 24 characters) posts news `module.<name>.<event>`: `params` and `public` (the public feed) are the notice's, and `net`, `stake`, `kind` and `resource` are added to its parameters. The ruleset words it in its language file as `news.module.<name>.<event>`. |
+| `pool(string $key, int $amount)` | Pays a positive amount from the player into a round pool, or a negative one out of the pool to the player, in the pool's own resource, and answers what the pool holds. Neither side goes below empty: `not_enough` (the player) or `pool_short` (the pool). Only for a pool the ruleset's `allow` lists as `pool.<key>`, otherwise `module_not_allowed`. A lottery pays part of a prize from the overseer's pool this way. |
+
+Everything a move does to the player goes through `Play`, so it is applied once, with the turn cost, in the empire's
+own transaction.
+
+### Limits in the ruleset
+
+What a module may do is the ruleset's decision, not the module's: the ruleset's `modules` section
+([RULESETS.md](RULESETS.md#the-config-file)) has an entry for each module that may use the host.
+
+```php
+'modules' => [
+    'casino' => ['resource' => 'gold', 'max_stake' => 500, 'max_stake_share' => 0.025, 'daily' => 20, 'turns' => 1,
+        'allow' => ['pool.jackpot']],
+],
+```
+
+- `resource`: what the module stakes and settles in.
+- `max_stake` and `max_stake_share`: the most one move may stake, as a number and as a share of the player's balance of
+  `resource`. The cap is the lower of the two (a fortieth of the cash, and never more than 500); with neither, only
+  the balance limits a stake.
+- `daily`: moves a day for each player. A day is a UTC day; only moves that went through are counted.
+- `turns`: the default turn cost of a move, a number or a range.
+- `allow`: what the module may change besides its stake's resource: resource keys, meter keys, and round pools as
+  `pool.<key>`.
+
+A module with no entry gets no host rights: every `play()` is refused with `module_off`, so rulesets and modules that
+know nothing of the host are unchanged. An entry may be empty, which allows moves with no stake and no resource.
+The schema checks the section, so a bad entry is named when the ruleset is loaded.
+
+### State between moves
+
+A move reads and keeps its own state, such as a streak or an unfinished game: `$play->state()` answers what the module
+kept for this player in this round (name => value), and `$play->keep(['streak' => 3, 'last' => null])` stores each
+name given (`null` forgets it) and leaves the rest. A name is lower-case letters, digits and `_`, starting with a
+letter, up to 64 characters; a value is plain data (up to 60,000 bytes as JSON). It lives in the core table
+`module_state` (`database/migrations/core/0011_module_state.sql`): module, owner key (`empire:12`), round, name, value
+and update time. Only `Play` reads and writes it, and a module has its own state apart from any other module's.
+
+The engine keeps its count of the day's moves in the same table, under a name that starts with `_`, out of the
+module's sight; it is saved and rolled back with the move, and the count restarts each UTC day.
+
+State goes with the round's purge when the round ends. When the admin removes a module it is dropped or kept as the
+module's tables are, and a module installed again finds the kept state.
 
 ## Settings and preferences
 
@@ -193,6 +306,9 @@ module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no r
 `CREATE INDEX`, `INSERT`, `UPDATE` and `DELETE` are allowed; anything else stops the install before any statement
 of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
 own.
+
+A module on API 2 that only needs a few values per player (a streak, a half-played game) keeps them as
+[state between moves](#state-between-moves) and needs no table.
 
 ## Pages
 

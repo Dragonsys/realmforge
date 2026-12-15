@@ -362,6 +362,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `settings`, `announcements`, `backup_jobs` | Admin settings, announcements, backups in progress |
 | `api_tokens` | Players' API tokens, stored as hashes |
 | `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
+| `module_state` | What a module on API 2 keeps for a player between moves, and the engine's count of its moves a day (0.4.0) |
 | `schema_migrations` | Applied migration files and their checksums (made by the Migrator) |
 
 Ruleset tables are prefixed with their ruleset's key

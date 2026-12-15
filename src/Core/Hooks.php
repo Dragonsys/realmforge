@@ -27,12 +27,28 @@ final class Hooks
         'admin.menu' => 'filter',      // list of [href, label]
     ];
 
+    /**
+     * The module API each point came in, for the points that came after version 1 (every other point has been there
+     * since API 1). A module on API 1 that names one of these is not loaded (Modules::manifest() says why).
+     */
+    public const SINCE = [
+        'empire.defeated' => 2,
+        'offer.posted' => 2,
+        'offer.accepted' => 2,
+    ];
+
     /** @var array<string,list<array{0:int,1:int,2:callable,3:string}>> */
     private array $handlers = [];
     private int $added = 0;
 
     /** @param array<string,string> $points name => listen or filter */
     public function __construct(private array $points = self::CORE) {}
+
+    /** The module API a point came in: 1, or the version in SINCE. */
+    public static function since(string $point): int
+    {
+        return self::SINCE[$point] ?? 1;
+    }
 
     /** @return array<string,string> every point: name => listen or filter */
     public function points(): array
