@@ -136,6 +136,9 @@ that changed after it was applied).
 - The first comment line is the summary Admin shows.
 - End each statement with `;` at the end of a line. MySQL commits DDL at once, so a migration cannot roll back as a
   whole: write it so it can run again after a failure (`CREATE TABLE IF NOT EXISTS`, and so on).
+- While any migration is waiting, the whole game is closed (503 "being updated"; `App::whileMigrating()`): no game
+  code runs against the old schema, so new code may read a new column freely. Only the admin sign-in and dashboard
+  run, and they must not touch family tables.
 
 ## Timed tasks
 

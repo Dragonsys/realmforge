@@ -40,6 +40,7 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 | 409 | An action with the same `Idempotency-Key` is still running (`in_progress`) |
 | 422 | The game refused (`error` is the same key the web pages use), no round is running (`no_round`) or it has ended (`round_closed`), or a parameter is wrong (`bad_param`, `bad_json`, `no_action`) |
 | 429 | Too many calls this minute (`rate_limited`) |
+| 503 | The server has database migrations waiting and the game is being updated (`updating`; `Retry-After` is 300) |
 
 A round id that is a number but names no round gets empty `results` and `hall_of_fame`.
 

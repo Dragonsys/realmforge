@@ -58,6 +58,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lose first, one tick each as the calendar does, and tells the player ("N of your unused turns were played for you").
   It plays the turns over `max_turns` when they accrue and, with a clock, the ones over the cap at the refill or, when
   nothing is kept, all that were left ([#141](https://github.com/Dragonsys/realmforge/issues/141)).
+- A server whose code is newer than its database no longer fails every page with a 500
+  ([#148](https://github.com/Dragonsys/realmforge/issues/148)). While migrations are waiting, the game is not started
+  and no task runs: players see a "being updated" page (503 with `Retry-After`), the API answers 503 `updating`, and
+  `/webcron.php` answers 503. The admin sign-in and dashboard still work, so the admin can apply the migrations
+  (`Migrator::hasPending()`, one query per request).
 
 ## [0.3.1] - 2026-12-14
 

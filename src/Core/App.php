@@ -21,10 +21,12 @@ use RealmForge\Services\Migrator;
  *
  * 1. sends a server with no database settings, or an empty database, to the installer at /setup/;
  * 2. lays the settings stored from the admin panel over the config, and builds the shared objects;
- * 3. answers /webcron.php before anything else;
- * 4. runs due scheduler tasks on page loads when that is on;
- * 5. answers the JSON API under /api/ (no session, no cookies);
- * 6. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
+ * 3. while migrations are waiting (the code is newer than the database), answers only the admin sign-in and dashboard,
+ *    so the admin can apply them; game pages, the API and /webcron.php say the game is being updated (whileMigrating);
+ * 4. answers /webcron.php;
+ * 5. runs due scheduler tasks on page loads when that is on;
+ * 6. answers the JSON API under /api/ (no session, no cookies);
+ * 7. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
  *    ruleset's family (GameFamily) builds the game and adds its own pages.
  */
 final class App
@@ -50,6 +52,7 @@ final class App
                 $this->toSetup();
                 return;
             }
+            $waiting = $migrator->hasPending();
         } catch (\Throwable $e) {
             $this->unavailable($e);
             return;
@@ -57,6 +60,10 @@ final class App
 
         $clock = new Clock();
         $this->config = (new Settings($db, $clock))->apply($this->config);
+        if ($waiting) {
+            $this->whileMigrating($db, $ruleset, $family, $migrator, $method, $uri, $path);
+            return;
+        }
         $game = $family->start($db, $ruleset, $this->config);
         $modules = GameFamilies::modules($db, $this->config, $ruleset, $family, $clock);
         $loaded = $game === null ? [] : $modules->boot($game);
@@ -178,6 +185,62 @@ final class App
                 'title' => $status === 405 ? 'Not allowed' : 'Not found',
                 'message' => $status === 405 ? 'That page does not take this kind of request.' : 'There is no page at this address.',
             ])));
+    }
+
+    /** How long (seconds) visitors are told to wait while migrations are applied. */
+    private const UPDATING_RETRY = 300;
+
+    /**
+     * A request while migrations are waiting: the code is newer than the database, so the game's own queries could
+     * fail. The game is not started, no module boots and no scheduled task runs. The admin sign-in, the dashboard
+     * and "apply waiting migrations" work; every other page, the API and the cron URL answer 503 "being updated".
+     */
+    private function whileMigrating(Database $db, array $ruleset, GameFamily $family, Migrator $migrator, string $method,
+        string $uri, string $path): void
+    {
+        $lang = new Lang($ruleset['key']);
+        header('Retry-After: ' . self::UPDATING_RETRY);
+        if ($path === '/webcron.php' || $path === '/cron') {
+            http_response_code(503);
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo "No tasks ran: migrations are waiting. Apply them in the admin panel.\n";
+            return;
+        }
+        if ($path === '/api' || str_starts_with($path, '/api/')) {
+            http_response_code(503);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'updating', 'message' => $lang->t('updating.message')]);
+            return;
+        }
+
+        $session = Session::fromConfig($this->config);
+        $csrf = new Csrf($session);
+        $auth = new AdminAuth($session, $this->config, new RateLimiter($db));
+        $view = new View([
+            'config' => $this->config,
+            'csrf' => $csrf,
+            'ruleset' => $ruleset,
+            'gameName' => (string)$ruleset['name'],
+            'admin' => $auth->isAuthenticated(),
+            'lang' => $lang,
+            'player' => null,
+            'gameOpen' => false,
+            'announcements' => [],
+            'migrating' => true,
+        ], $family->viewDir($ruleset['key']));
+        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, new Scheduler($db), $this->config);
+        $router = new Router();
+        $router->get('/admin/login', [$admin, 'loginForm']);
+        $router->post('/admin/login', [$admin, 'login']);
+        $router->post('/admin/logout', [$admin, 'logout']);
+        $router->get('/admin', [$admin, 'dashboard']);
+        $router->post('/admin/migrate', [$admin, 'migrate']);
+        (new OnceForms($session, $lang))->handle($method, static fn() => $router->dispatch($method, $uri,
+            static function () use ($view, $lang): string {
+                http_response_code(503);
+                return $view->render('updating', ['title' => $lang->t('updating.title'), 'message' => $lang->t('updating.message')]);
+            }));
     }
 
     /**
