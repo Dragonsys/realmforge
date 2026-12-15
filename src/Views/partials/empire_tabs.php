@@ -6,7 +6,8 @@
  */
 $here = strtok((string)($_SERVER['REQUEST_URI'] ?? ''), '?');
 $waiting = ['/messages' => 'unread messages', '/empire/market' => 'trade deals waiting for your answer',
-    '/empire/diplomacy' => 'invitations and treaty offers waiting for your answer'];
+    '/empire/diplomacy' => 'invitations and treaty offers waiting for your answer',
+    '/empire/offers' => 'offers waiting for your answer'];
 ?>
 <?php if (isset($tabs)): ?>
 <nav class="tabs" aria-label="Your empire">

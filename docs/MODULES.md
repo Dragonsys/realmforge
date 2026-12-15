@@ -136,7 +136,7 @@ A hook point either lets handlers **listen** or **filter**:
 
 Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
 throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
-Listeners of game events (the family's points, `news.posted` and `round.ended`) run inside the action's database
+Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run inside the action's database
 transaction, so what they write is kept or rolled back with the action; `player.signup` and `player.login` run after
 the account change is saved.
 
@@ -150,6 +150,8 @@ Core points, in every family:
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
 | `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining` or the key the game gave) |
+| `offer.posted` | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
+| `offer.accepted` | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 

@@ -1509,6 +1509,12 @@ class ConfigRuleset implements RulesetInterface
         return $out;
     }
 
+    /** A config ruleset leaves the choice to each kind's own `chance`; a ruleset class overrides this for more. */
+    public function offersFor(World $world, array $empires, Random $random): array
+    {
+        return [];
+    }
+
     public function nightlyHour(): ?int
     {
         return isset($this->config['nightly']['hour']) ? (int)$this->config['nightly']['hour'] : null;

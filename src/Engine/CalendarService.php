@@ -171,7 +171,7 @@ final class CalendarService
     /**
      * @param array<string,mixed> $extra
      * @return array<string,mixed>
-     * @throws GameError no_trade, bad_deal
+     * @throws GameError no_trade, bad_deal, not_tradable
      */
     private function checkDeal(int $target, array $extra): array
     {
@@ -182,6 +182,11 @@ final class CalendarService
         $wants = is_array($extra['wants'] ?? null) ? array_map('intval', $extra['wants']) : [];
         if (array_filter($gives) === [] || array_filter($wants) === []) {
             throw new GameError('bad_deal');
+        }
+        foreach (array_keys(array_filter($gives) + array_filter($wants)) as $key) {
+            if (isset($this->ruleset->resources()[$key]) && !MarketService::tradable($this->ruleset, (string)$key)) {
+                throw new GameError('not_tradable', ['item' => (string)$key]);
+            }
         }
         return ['target' => $target, 'gives' => array_filter($gives), 'wants' => array_filter($wants)];
     }

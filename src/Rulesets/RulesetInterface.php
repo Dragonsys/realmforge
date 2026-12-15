@@ -45,7 +45,10 @@ interface RulesetInterface
 
     // ---------------------------------------------------------------- what an empire is made of
 
-    /** @return array<string,array<string,mixed>> resource key => start, role (money/food), decay */
+    /**
+     * @return array<string,array<string,mixed>> resource key => start, role (money/food), decay, safe, and `trade`
+     *     (false keeps the resource off the markets and out of deals; offers and events may still give or take it)
+     */
     public function resources(): array;
 
     /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
@@ -648,6 +651,19 @@ interface RulesetInterface
      *     end_round?:array<mixed>}>
      */
     public function daily(World $world, array $empires, Random $random): array;
+
+    /**
+     * Offers the ruleset wants to make today (shared feature `offers`), once a UTC day in the offers' own daily run,
+     * after the chance of each kind has been rolled: it chooses who gets one and what is in it. Each item names the
+     * empire (an id from $empires, which holds the empires in play, oldest first, as daily() gets them), the offer
+     * `kind` (a key of the `offers` section), its `params` for the kind's action, and optionally a `price` (resource
+     * => amount) and `hours` in place of the kind's. An empire that already has the kind's `max_open` is skipped. Use
+     * $random for any dice. The default makes none.
+     *
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state
+     * @return list<array{empire:int, kind:string, params?:array<string,mixed>, price?:?array<string,int>, hours?:?int}>
+     */
+    public function offersFor(World $world, array $empires, Random $random): array;
 
     /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
     public function nightlyHour(): ?int;

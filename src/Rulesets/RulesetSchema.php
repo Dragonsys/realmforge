@@ -408,6 +408,7 @@ final class RulesetSchema
         }
         $this->checkTitles($c['daily_titles'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [],
             $producible, $resKeys);
+        $this->checkOffers($c['offers'] ?? null, $c, $producible, $resKeys);
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -570,6 +571,7 @@ final class RulesetSchema
             } elseif (($r['safe'] ?? false) === true) {
                 $this->safeKeys[] = (string)$k;
             }
+            $this->bool($r, 'trade', "resources.$k");
             if (isset($r['role'])) {
                 if (!in_array($r['role'], ['money', 'food'], true)) {
                     $this->error("resources.$k.role", 'must be money or food');
@@ -577,6 +579,9 @@ final class RulesetSchema
                     $this->error("resources.$k.role", "only one resource may be {$r['role']}");
                 }
                 $roles[$r['role']] = true;
+                if ($r['role'] === 'money' && ($r['trade'] ?? true) === false) {
+                    $this->error("resources.$k.trade", 'cannot be false for the money goods are paid in');
+                }
             }
         }
         if ($resources !== [] && !isset($roles['money'])) {
@@ -1958,6 +1963,62 @@ final class RulesetSchema
             }
             if (is_array($def['modifiers'] ?? null)) {
                 $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
+            }
+        }
+    }
+
+    /**
+     * The empire family's side of `offers` (the feature checks the rest): the effect's modifier names, and an `action`
+     * that is one of the ruleset's own, takes no target, and is given the item and amount it asks for.
+     * @param array<string,mixed> $c @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkOffers(mixed $offers, array $c, array $producible, array $resKeys): void
+    {
+        if (!is_array($offers)) {
+            return;
+        }
+        $actions = is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [];
+        foreach ($offers as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            $p = "offers.$key";
+            $effects = is_array($def['gives'] ?? null) ? ($def['gives']['effects'] ?? null) : null;
+            if (is_array($effects) && is_array($effects['modifiers'] ?? null)) {
+                $this->modifiers($effects['modifiers'], "$p.gives.effects.modifiers", $producible, $resKeys);
+            }
+            if (!is_string($def['action'] ?? null)) {
+                continue;
+            }
+            $action = $actions[$def['action']] ?? null;
+            if (!is_array($action)) {
+                $this->error("$p.action", 'must be one of the ruleset_actions');
+                continue;
+            }
+            $takes = is_array($action['params'] ?? null) ? $action['params'] : [];
+            if (in_array('target', $takes, true)) {
+                $this->error("$p.action", 'cannot be an action that needs a target');
+                continue;
+            }
+            $given = is_array($def['params'] ?? null) ? $def['params'] : [];
+            foreach ($given as $name => $v) {
+                if (!in_array($name, $takes, true)) {
+                    $this->error("$p.params.$name", 'is not a param of the action');
+                }
+            }
+            if (isset($given['item']) && (!is_string($given['item']) || !in_array($given['item'], (array)($action['items'] ?? []), true))) {
+                $this->error("$p.params.item", 'must be one of the action items');
+            }
+            if (isset($given['amount']) && (!is_int($given['amount']) || $given['amount'] < 1
+                || $given['amount'] > (int)($action['max_amount'] ?? 1_000_000))) {
+                $this->error("$p.params.amount", 'must be a whole number of 1 up to the action max_amount');
+            }
+            if ((float)($def['chance'] ?? 0) > 0) {
+                foreach ($takes as $name) {
+                    if (!isset($given[$name])) {
+                        $this->error("$p.params.$name", 'is needed: an offer that comes by chance has no one to ask');
+                    }
+                }
             }
         }
     }

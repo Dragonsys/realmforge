@@ -9,7 +9,9 @@ use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
+use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Shared\Offers\OffersService;
 
 /**
  * How an empire leaves play and comes back (the ruleset's `defeat` section, docs/RULESETS.md#defeat-and-starting-over).
@@ -24,8 +26,9 @@ use RealmForge\Rulesets\RulesetInterface;
  * - public news `empire_fell`, and the private notice `you_fell`: who brought it down (if one empire did), why, and
  *   whether and from when it may start again;
  * - it leaves its alliance, its treaties and wars end, its market listings and the trade deals it offered are withdrawn
- *   (the goods come back to it), the deals offered to it are let run out so their senders get the goods back, its day
- *   plans, queued actions, orders and unresolved ops are dropped, and attacks it sent come home;
+ *   (the goods come back to it), its open offers (shared feature `offers`) close, the deals offered to it are let
+ *   run out so their senders get the goods back, its day plans, queued actions, orders and unresolved ops are
+ *   dropped, and attacks it sent come home;
  * - attacks of other empires on their way to it come home too, each in its sender's own transaction at the next
  *   `attacks` run (CombatService::recall()), because the fall holds no lock on the senders;
  * - the module hook `empire.defeated` fires;
@@ -50,6 +53,13 @@ final class Defeat
     ) {}
 
     private ?RoundEnd $roundEnd = null;
+    private ?OffersService $offers = null;
+
+    /** The offers are set by Game when the ruleset has them. */
+    public function useOffers(OffersService $offers): void
+    {
+        $this->offers = $offers;
+    }
 
     /** The round's end is set by Game once it exists. */
     public function useRoundEnd(RoundEnd $roundEnd): void
@@ -174,11 +184,10 @@ final class Defeat
         $this->roundEnd?->noteFall($e->roundId); // the round's "N or fewer remain" check follows the change
     }
 
-    /**
-     * Part 4 closes the empire's open offers here (shared feature `offers`); until then it has none.
-     */
+    /** The empire's open offers (shared feature `offers`) close, as expired; a ruleset with no offers has none. */
     private function closeOffers(Empire $e): void
     {
+        $this->offers?->closeAll(EmpirePurse::owner($e));
     }
 
     /** The empire's active and pending treaties end, and its wars; each partner of an active one is told. */

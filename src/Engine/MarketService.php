@@ -27,6 +27,10 @@ use RealmForge\Rulesets\RulesetInterface;
  * **Player market** (the ruleset's `trade`): a seller lists an amount of a resource (not money) at a price per
  * unit; the goods leave the seller at once and come back if cancelled or unsold after listing_hours. A buyer takes
  * any part of a listing; the seller gets the money less the fee. An empire may hold max_listings open listings.
+ *
+ * A resource may say `trade: false`: it is then not for sale on either market, not listed and not in a deal
+ * (`not_tradable`), though offers and events may still give or take it. Units follow their own flag, `trade: true`
+ * to be traded (the default is not); aid between treaty partners does not look at either flag.
  */
 final class MarketService
 {
@@ -46,6 +50,12 @@ final class MarketService
     public function enabled(): bool
     {
         return $this->ruleset->worldMarket() !== [] || $this->ruleset->trade() !== null;
+    }
+
+    /** Whether a resource may be bought, sold, listed or put in a deal: it does not say `trade: false`. */
+    public static function tradable(RulesetInterface $ruleset, string $resource): bool
+    {
+        return ($ruleset->resources()[$resource]['trade'] ?? true) !== false;
     }
 
     /** A new round starts with each good's opening stock. */
@@ -71,6 +81,9 @@ final class MarketService
         }
         $out = [];
         foreach ($this->ruleset->worldMarket() as $resource => $g) {
+            if (!self::tradable($this->ruleset, (string)$resource)) {
+                continue; // a resource kept off the market is not listed
+            }
             $stock = $stocks[$resource] ?? 0;
             $out[$resource] = ['stock' => $stock, 'max_stock' => $g['max_stock'],
                 'buy' => $this->buyCost($g, $stock, $e->state->resources[$resource] ?? 0, 1,
@@ -107,7 +120,7 @@ final class MarketService
     /**
      * Buy goods from the world market.
      * @return int what it cost
-     * @throws GameError not_for_sale, bad_count, stock_short, not_enough
+     * @throws GameError not_for_sale, not_tradable, bad_count, stock_short, not_enough
      */
     public function buy(int $empireId, string $resource, int $n): int
     {
@@ -132,7 +145,7 @@ final class MarketService
     /**
      * Sell goods to the world market.
      * @return int what it paid
-     * @throws GameError not_for_sale, bad_count, market_full, not_enough
+     * @throws GameError not_for_sale, not_tradable, bad_count, market_full, not_enough
      */
     public function sell(int $empireId, string $resource, int $n): int
     {
@@ -183,7 +196,7 @@ final class MarketService
     /**
      * List goods for sale; they leave the seller now.
      * @return int the listing's id
-     * @throws GameError no_trade, not_for_sale, bad_count, bad_price, listing_limit, not_enough
+     * @throws GameError no_trade, not_for_sale, not_tradable, bad_count, bad_price, listing_limit, not_enough
      */
     public function list(int $sellerId, string $resource, int $amount, int $price): int
     {
@@ -191,6 +204,9 @@ final class MarketService
         $tradable = ($this->ruleset->units()[$resource]['trade'] ?? false) === true;
         if ((!isset($this->ruleset->resources()[$resource]) && !$tradable) || $resource === $this->money()) {
             throw new GameError('not_for_sale', ['item' => $resource]);
+        }
+        if (isset($this->ruleset->resources()[$resource]) && !self::tradable($this->ruleset, $resource)) {
+            throw new GameError('not_tradable', ['item' => $resource]);
         }
         EmpireService::checkCount($amount);
         if ($price < 1 || $price > EmpireService::MAX_COUNT) {
@@ -386,11 +402,15 @@ final class MarketService
 
     /**
      * @return array{price:float, stock:int, max_stock:int, refill_per_day:int, scarcity:float, holdings:float, sell_share:float}
-     * @throws GameError not_for_sale
+     * @throws GameError not_for_sale, not_tradable
      */
     private function good(string $resource): array
     {
-        return $this->ruleset->worldMarket()[$resource] ?? throw new GameError('not_for_sale', ['item' => $resource]);
+        $good = $this->ruleset->worldMarket()[$resource] ?? throw new GameError('not_for_sale', ['item' => $resource]);
+        if (!self::tradable($this->ruleset, $resource)) {
+            throw new GameError('not_tradable', ['item' => $resource]);
+        }
+        return $good;
     }
 
     /**

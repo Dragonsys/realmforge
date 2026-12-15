@@ -122,8 +122,8 @@ final class RoundInfoTest extends DbTestCase
     {
         $this->play(EmpireFamily::ruleset('demo'));
         $round = $this->info()['round'];
-        $this->assertSame('Hearthvale 1.11.0', $round['ruleset']['value']);
-        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.11.0'], $round['ruleset']['data']);
+        $this->assertSame('Hearthvale 1.12.0', $round['ruleset']['value']);
+        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.12.0'], $round['ruleset']['data']);
         $this->assertSame('RealmForge ' . \RealmForge\Version::VERSION, $round['engine']['value']);
         $this->play(self::config());
         $this->assertSame('Test Realm', $this->info()['round']['ruleset']['value'], 'a ruleset without a package has no version');

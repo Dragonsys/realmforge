@@ -375,6 +375,13 @@ return [
     // the rankings also show each realm's whole muster and its gold
     'ranking_columns' => ['muster' => 'units', 'gold' => 'resources.gold'],
 
+    // a travelling merchant calls on every realm each day and stays twenty hours: 300 grain for 100 silver, and the
+    // grain speeds growth by a tenth for twelve hours
+    'offers' => [
+        'merchant' => ['price' => ['gold' => 100], 'gives' => ['resources' => ['food' => 300],
+            'effects' => ['modifiers' => ['growth' => 1.1], 'hours' => 12]], 'hours' => 20, 'max_open' => 1, 'chance' => 1],
+    ],
+
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [
         'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],

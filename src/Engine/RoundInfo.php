@@ -342,6 +342,7 @@ final class RoundInfo
             'treaties' => $r->treaties() !== [],
             'bank' => $r->feature('bank') !== null,
             'daily_titles' => $r->feature('daily_titles') !== null,
+            'offers' => $r->feature('offers') !== null,
             'debt' => $r->debtRules() !== null,
             'shared_tax' => $r->sharedTax() !== null,
         ];

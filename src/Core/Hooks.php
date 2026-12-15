@@ -21,6 +21,8 @@ final class Hooks
         'player.login' => 'listen',    // {user_id}
         'news.posted' => 'listen',     // {round_id, subject_id, event, params, public}
         'round.ended' => 'listen',     // {round_id, name, winner}
+        'offer.posted' => 'listen',    // {round_id, owner, owner_kind, owner_id, offer_id, kind, expires_at}
+        'offer.accepted' => 'listen',  // {round_id, owner, owner_kind, owner_id, offer_id, kind, paid, gave, effects}
         'nav.links' => 'filter',       // list of [href, label]; context {player}
         'admin.menu' => 'filter',      // list of [href, label]
     ];

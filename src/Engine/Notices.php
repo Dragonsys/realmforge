@@ -11,7 +11,7 @@ use RealmForge\Core\Messages;
 /**
  * Sends a player a notice in their mailbox when news concerns them and asks for an answer or a look: an attack on
  * them, aid received,
- * a war declared on them, trade deals, alliance invitations and departures, and treaties. The notice is the news
+ * a war declared on them, trade deals, alliance invitations and departures, treaties and offers. The notice is the news
  * item's wording (lang `news.<event>`), sent in the same transaction as the action that posted it.
  *
  * The public news that a round has ended (`round_ended`, posted before the round's empires are cleared) goes to the
@@ -25,7 +25,7 @@ final class Notices
         'deal_offered', 'deal_accepted', 'deal_declined', 'deal_expired',
         'alliance_invited', 'invite_declined', 'alliance_removed', 'member_left',
         'treaty_offered', 'treaty_accepted', 'treaty_declined', 'treaty_ended',
-        'you_fell',
+        'you_fell', 'offer_posted',
     ];
 
     public function __construct(private Database $db, private Messages $messages, private Lang $lang) {}

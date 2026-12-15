@@ -20,7 +20,8 @@ use RealmForge\Rulesets\RulesetInterface;
  * types). With `transport`, the goods each side sends must fit in its own carrying units (unit => how much one
  * carries): the proposer's when it offers, the other side's when it accepts. The units are not used up.
  *
- * Units with `trade: true` may be offered and asked for like resources. Each side's goods reach the other through the
+ * Units with `trade: true` may be offered and asked for like resources, and a resource with `trade: false` may not
+ * (`not_tradable`). Each side's goods reach the other through the
  * ruleset's onTransfer hook (kind deal). Where `protection.blocks` has trade, an empire under protection neither offers
  * nor takes deals, nor is offered them.
  */
@@ -259,7 +260,7 @@ final class TradeService
     /**
      * @param array<string,mixed> $items
      * @return array<string,int> without the empty ones
-     * @throws GameError unknown, bad_count
+     * @throws GameError unknown, not_tradable, bad_count
      */
     private function goods(array $items): array
     {
@@ -271,6 +272,9 @@ final class TradeService
             }
             if (!isset($this->ruleset->resources()[$key]) && ($this->ruleset->units()[$key]['trade'] ?? false) !== true) {
                 throw new GameError('unknown', ['item' => (string)$key]);
+            }
+            if (isset($this->ruleset->resources()[$key]) && !MarketService::tradable($this->ruleset, (string)$key)) {
+                throw new GameError('not_tradable', ['item' => (string)$key]);
             }
             EmpireService::checkCount($count);
             $out[(string)$key] = $count;
