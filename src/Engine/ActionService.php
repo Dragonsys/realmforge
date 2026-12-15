@@ -409,6 +409,7 @@ final class ActionService
             $this->defeat->restore($t);
         }
         Defeat::mark($out->defeats, ['self' => $e] + ($t === null ? [] : ['target' => $t]));
+        RoundEnd::mark($out->endRound, ['self' => $e] + ($t === null ? [] : ['target' => $t]), $e);
         foreach ($out->notices as $n) {
             $who = $n['side'] === 'target' ? $t : $e;
             if ($who === null) {

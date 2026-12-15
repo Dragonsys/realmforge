@@ -1,7 +1,12 @@
-<?php /** @var ?array $flash @var array $round @var array $choices @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var ?array $flash @var array $round @var array $choices @var ?string $closed @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang */ ?>
 <section class="card narrow">
     <h1>Found your empire</h1>
     <?php if ($flash !== null): ?><p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p><?php endif; ?>
+    <?php if ($closed !== null): ?>
+    <p class="notice error" role="status"><?= e($closed) ?></p>
+    <p class="muted"><?= e($round['name']) ?> is under way and you cannot found an empire in it. Watch its
+        <a href="/rankings">rankings</a> and <a href="/news">news</a>, and come back when the next round starts.</p>
+    <?php else: ?>
     <p>Choose a name for your realm in <?= e($round['name']) ?>. You cannot change it later in this round.</p>
     <form method="post" action="/empire/new">
         <?= $csrf->field() ?>
@@ -20,4 +25,5 @@
         <?php endforeach; ?>
         <button type="submit">Found my empire</button>
     </form>
+    <?php endif; ?>
 </section>

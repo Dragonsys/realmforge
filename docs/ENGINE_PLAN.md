@@ -560,15 +560,18 @@ modifiers; goals, seasons and tournaments.
   the standings, records the reason, and adds a Hall of Fame entry in the category `winner`. However a round ends (its
   date, a player's action, a goal, too few left), every player gets a notice and the news says so (`round_ended`), with
   the winner and the reason. Migration `core/0010_round_end_reason.sql`: `rounds.end_reason`, `rounds.winner_id`.
+  Built in batch 1 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): `winner` may also be `self` or
+  `target` (`attacker`, `defender`, `caster`), since a ruleset's action does not know empire ids; the notice goes out
+  from the `news.posted` listener while the round's empires still exist, so no `RoundHooks` method was added.
 - **N or fewer remain.** `round.end.remaining` (a number) and `round.end.min_started` (default 2: a round that began
-  with one empire does not end at once). After a fall and in the daily run, the engine counts live empires through
-  `RoundHooks::inPlay()`. At or below the number it calls a hook `fewRemain(array $live, World $world, Random $random):
-  ?array`, which returns `['winner' => id|null, 'reason' => key]` to end the round, or null to go on (a ruleset that
-  plays a final battle starts it here and ends the round later from `daily()`). The default ends it with the best score
-  among the live empires as the winner.
-- **Closing joining.** `round.join.close_below` (no new empire once fewer than that many are in play) and
-  `round.join.close_days_left` (none in the last days). `EmpireService::create()` refuses with `join_closed`; the new
-  empire page and the Round page say why.
+  with one empire does not end at once, and a round nobody has left never ends this way). After a fall and in the daily
+  run, the engine counts live empires through `RoundHooks::inPlay()`. At or below the number it calls a hook
+  `fewRemain(array $live, World $world, Random $random): ?array`, which returns `['winner' => id|null, 'reason' =>
+  key]` to end the round, or null to go on (a ruleset that plays a final battle starts it here and ends the round later
+  from `daily()`). The default ends it with the best score among the live empires as the winner.
+- **Closing joining.** `round.join.close_below` (no new empire once the round has had that many and fewer are in
+  play, so an empty round can still be joined) and `round.join.close_days_left` (none in the last days).
+  `EmpireService::create()` refuses with `join_closed`; the new empire page and the Round page say why.
 - **Late joiners.** `round.join.late`: `after_day` (default 0: off) and `scale` (resource, unit or building => the share
   of the start amount an empire founded on day d gets, as a factor per day after `after_day`, with a `floor`). A hook
   `lateStart(EmpireState $s, int $day): EmpireState` (default: apply `round.join.late`) runs after `newEmpire()`, so the

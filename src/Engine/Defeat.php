@@ -28,7 +28,8 @@ use RealmForge\Rulesets\RulesetInterface;
  *   plans, queued actions, orders and unresolved ops are dropped, and attacks it sent come home;
  * - attacks of other empires on their way to it come home too, each in its sender's own transaction at the next
  *   `attacks` run (CombatService::recall()), because the fall holds no lock on the senders;
- * - the module hook `empire.defeated` fires.
+ * - the module hook `empire.defeated` fires;
+ * - the round's "N or fewer remain" check follows, once the change that caused the fall is saved (RoundEnd).
  *
  * Starting again (restart()), giving up (abdicate()), a return (restore()) and the idle sweep (sweepIdle()) are here too.
  */
@@ -47,6 +48,14 @@ final class Defeat
         private CombatService $combat,
         private ?Hooks $hooks = null,
     ) {}
+
+    private ?RoundEnd $roundEnd = null;
+
+    /** The round's end is set by Game once it exists. */
+    public function useRoundEnd(RoundEnd $roundEnd): void
+    {
+        $this->roundEnd = $roundEnd;
+    }
 
     /** What a measure of `defeat.when` is for the state: land (settled or not), population, score, resource.<key>, unit.<key> or building.<key>. */
     public static function measure(RulesetInterface $ruleset, EmpireState $s, string $measure): int
@@ -162,7 +171,7 @@ final class Defeat
         ], false, $e->name);
         $this->hooks?->fire('empire.defeated', ['empire_id' => $e->id, 'round_id' => $e->roundId, 'state' => $state,
             'reason' => $reason, 'by' => $byId === $e->id ? null : $byId]);
-        // Part 3: the round's "N or fewer remain" check follows a fall here.
+        $this->roundEnd?->noteFall($e->roundId); // the round's "N or fewer remain" check follows the change
     }
 
     /**

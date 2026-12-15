@@ -58,7 +58,7 @@ op, aid, trade deal, treaty, alliance invitation or ruleset action, with `target
 | `GET /api/v1/round` | The running `round`, or null |
 | `GET /api/v1/rankings` | The running round's `rankings` (empires in play only) and `fallen`, the empires that left play, latest first, each with `empire_id`, `name`, `status`, `reason`, `at`, `score`, `land`, `population` and `race` (empty when the ruleset hides them with `defeat.rankings`); each ranking has its `networth` and the ruleset's `columns` (and, with daily titles, the `titles` it holds and its `title_points`, left out while `rounds.hide_points` hides them); `?sort=` orders them by `score`, `networth`, `land`, `population`, `points` (title points; score while they are hidden) or a column key, and without it by what the round is ranked by (title points with `rounds.rank_by: points` unless they are hidden, otherwise score) |
 | `GET /api/v1/news` | The running round's public `news` |
-| `GET /api/v1/rounds` | Past `rounds`, latest first, each with the `ruleset` it was played with (a server may have switched since) |
+| `GET /api/v1/rounds` | Past `rounds`, latest first, each with the `ruleset` it was played with (a server may have switched since) and its `end_reason` (`time`, `admin`, `remaining`, or the key the game gave; null for a round that ended before 0.4.0). A round a player's action ended shows in `me`'s `round` with its end moved to the time of the action, and is then over |
 | `GET /api/v1/rounds/{id}/results` | A past round's final standings (`results`) |
 | `GET /api/v1/rounds/{id}/hall-of-fame` | A past round's `hall_of_fame`, by category |
 | `GET /api/v1/targets` | The War page's list of other empires (`targets`: each `empire_id`, `name`, `rank`, `score`, `land`, and whether it is `protected`, out of attack `range` or a `friend`) and the `filters` used: `?hide=` (comma-separated: `protected`, `range`, `friends`, `idle`) and `?sort=` (`rank`, `score` or `land`), or without them the player's kept filters |
@@ -80,7 +80,7 @@ each time it is sent.
 
 | Action | Parameters | Does |
 |--------|------------|------|
-| `found` | `name`, `choices` (such as `{"race": "human"}`) | Found the player's empire in the running round |
+| `found` | `name`, `choices` (such as `{"race": "human"}`) | Found the player's empire in the running round. Refused with `join_closed` (`why` `few` or `days_left`, and `n`) when the ruleset's `round.join` rules have closed joining |
 | `turns` | `action` (blank for an ordinary turn), `times` | Spend turns. Refused with `not_ticking` when the game's clock does not tick (spending a turn runs nothing; the turns pay for attacks, ops and actions) |
 | `build` | `building`, `count` | Build, or start building when the building takes turns |
 | `cancel_build` | `queue` (an `id` from `construction`) | Stop a building under way, for all its cost back |

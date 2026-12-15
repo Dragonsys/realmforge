@@ -74,6 +74,8 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Defeat $defeat;
+    /** What ends a round from inside the game, and who may still join (the ruleset's `round` section). */
+    public readonly RoundEnd $roundEnd;
     /** Who is in play, and the round's day (shared features read it). */
     public readonly Roster $roster;
     public readonly Hooks $hooks;
@@ -153,8 +155,13 @@ final class Game implements FamilyGame, RoundHooks
         $this->empires->useDefeat($this->defeat);
         $this->actions->useDefeat($this->defeat);
         $this->roster = new EmpireRoster($db, $ruleset, $clock);
+        $rules = $ruleset->roundRules();
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
-            $this->hooks);
+            $this->hooks, $rules['ends_on_day'] === null ? null
+                : static fn(int $from): int => RoundEnd::endOfSetDay($from, $rules['ends_on_day'], $rules['min_days']));
+        $this->roundEnd = new RoundEnd($db, $ruleset, $this->rounds, $this, $this->store, $this->world, $random, $clock);
+        $this->empires->useRoundEnd($this->roundEnd, $this->roster);
+        $this->defeat->useRoundEnd($this->roundEnd);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
         $this->playerSettings = new PlayerSettings($db);
@@ -446,7 +453,8 @@ final class Game implements FamilyGame, RoundHooks
      * The daily run for the active round: each empire's +turns bonus, workers' skill rising by each job's skill.rise,
      * upkeep debt interest, the shared tax, raider camps striking, then the ruleset's daily() with the round's
      * numbers and every empire. Each item it returns is applied to its empire in its own transaction (resources,
-     * meters, timed effects, a change) and its news posted there.
+     * meters, timed effects, a change) and its news posted there. An item may end the round (`end_round`: a winner and a
+     * reason); the run stops there. Before the items, the round's "N or fewer remain" check runs once more.
      * @return int news posted
      */
     public function daily(): int
@@ -463,6 +471,14 @@ final class Game implements FamilyGame, RoundHooks
             $this->defeat->sweepIdle($roundId);
         } catch (\Throwable $ex) {
             $sweepFailed = $ex;
+        }
+        // too few left? (a fall asks as it happens; the run asks again, since a ruleset may have gone on)
+        $this->roundEnd->checkRemaining($roundId);
+        if (!$this->roundOpen()) {
+            if ($sweepFailed !== null) {
+                throw $sweepFailed;
+            }
+            return 0;
         }
         foreach ($this->ruleset->jobs() as $job => $def) {
             $skill = $def['skill'] ?? null;
@@ -491,19 +507,33 @@ final class Game implements FamilyGame, RoundHooks
                 continue; // an empire out of play gets nothing
             }
             if ($empire === null || !isset($empires[$empire])) {
-                $this->db->transaction(fn() => $this->news->post($roundId, null, $item['event'], $item['params'], true));
+                $this->db->transaction(function () use ($roundId, $item): void {
+                    $this->news->post($roundId, null, $item['event'], $item['params'], true);
+                    $this->roundEnd->request($roundId, $item['end_round'] ?? null);
+                });
+                $this->roundEnd->flush();
                 $posted++;
-                continue;
+            } else {
+                $this->empires->change($empire, function (Empire $e) use ($item): void {
+                    $this->applyDaily($e, $item);
+                });
+                $posted++;
             }
-            $this->empires->change($empire, function (Empire $e) use ($item): void {
-                $this->applyDaily($e, $item);
-            });
-            $posted++;
+            if (isset($item['end_round']) && !$this->roundOpen()) {
+                break; // the round has ended: nothing is left to hand out
+            }
         }
         if ($sweepFailed !== null) {
             throw $sweepFailed;
         }
         return $posted;
+    }
+
+    /** Whether the server's round is running and open for play (not closed or ended meanwhile). */
+    private function roundOpen(): bool
+    {
+        $round = $this->rounds->current();
+        return $round !== null && $this->rounds->isOpen($round);
     }
 
     /**
@@ -582,6 +612,7 @@ final class Game implements FamilyGame, RoundHooks
         }
         $e->state = $s;
         $this->turns->settlePools($e, $item['pools'] ?? []);
+        RoundEnd::mark($item['end_round'] ?? null, ['self' => $e], $e);
         $this->news->post($e->roundId, $e->id, $item['event'], $item['params'], (bool)($item['public'] ?? false), $e->name);
         if ($item['mail'] ?? false) {
             $this->messages->notify($e->userId, (new Lang($this->ruleset->key()))->t('news.' . $item['event'], $item['params']));

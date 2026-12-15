@@ -75,17 +75,23 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Rounds
 
-- At most one round is active. An admin starts one with a name and a length in days; with `rounds.auto_start`, the
-  next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
-  number) and lasting `rounds.days`. The first round is always started by hand.
-- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- At most one round is active. An admin starts one with a name and a length in days (or, when the ruleset names a set
+  end day, `round.ends_on_day`, with the date it gives); with `rounds.auto_start`, the next one starts on its own
+  `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its number) and lasting `rounds.days`
+  (or until the set end day). The first round is always started by hand.
+- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early. A round can also end from
+  play: `RoundService::close()` moves its end to now in the transaction of what ended it (an action, a fall that leaves
+  too few, a goal), with a reason key and an optional declared winner, and the caller runs `endDue()` after the commit,
+  since ending clears play data. The first close wins; the task is the backstop.
 - With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
   and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends (while they
   are hidden, the live rankings stay by score). Both are config-file settings, not admin-panel ones.
 - Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
   results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the
-  honours and, with daily titles, each title's longest holders), stored by category; the family clears the round's play data; the round is marked ended and the news
-  says who won. The round's row, results, Hall of Fame and news stay.
+  honours and, with daily titles, each title's longest holders), stored by category; a declared winner goes first in the
+  results and has a Hall of Fame entry in the category `winner`; the news says why it ended and who won (`round_ended`,
+  and the family notifies every player); the family clears the round's play data; the round is marked ended, with its
+  `end_reason` (`time`, `admin` or the reason that closed it). The round's row, results, Hall of Fame and news stay.
 
 ## Scheduler
 

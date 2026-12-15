@@ -300,6 +300,10 @@ return [
         'restart' => ['allowed' => true, 'max' => 1, 'cooldown_hours' => 0, 'keeps' => ['gold' => 0.25], 'protection' => true],
     ],
 
+    // a realm founded after the first week starts a little poorer: 2% less silver and grain for each day after the
+    // seventh, never below three quarters of the start (day 8 keeps 98%)
+    'round' => ['join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]]],
+
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires

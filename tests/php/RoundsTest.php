@@ -107,7 +107,7 @@ final class RoundsTest extends DbTestCase
         }
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM empire_resources'), 'items go with their empire');
         $this->assertSame(['alliance_founded', 'round_ended'], $this->publicEvents($this->round));
-        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'ruleset' => 'test', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY]],
+        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'ruleset' => 'test', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY, 'end_reason' => 'time']],
             $this->game->rounds->past());
     }
 
@@ -175,7 +175,7 @@ final class RoundsTest extends DbTestCase
         $gold = fn(Empire $e): int => $this->game->store->load($e->id)?->state->resources['gold'] ?? 0;
         $this->assertSame([1100, 1000, 1100], [$gold($a), $gold($b), $gold($c)]);
         $news = $this->game->news->forSubject($this->round, $c->id, 10)[0];
-        $this->assertSame(['daily_prize', ['rank' => 1]], [$news['event'], $news['params']]);
+        $this->assertSame(['daily_prize', ['rank' => 1, 'empire' => 'Carolria']], [$news['event'], $news['params']]);
     }
 
     public function testNoPrizeWithoutADailyPrize(): void

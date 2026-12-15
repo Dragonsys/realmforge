@@ -56,11 +56,13 @@ class GameController
             ] + ($this->pages?->tabs() ?? []));
         }
         if ($empire === null) {
+            $closed = $this->game->roundEnd->joinClosed($round['round_id']);
             return $this->view->render('empire/new', [
                 'title' => 'Found your empire',
                 'flash' => $flash,
                 'round' => $round,
                 'choices' => $this->game->ruleset->newEmpireChoices(),
+                'closed' => $closed === null ? null : $this->lang->t('error.join_closed', $closed),
             ]);
         }
         $report = $this->session->get('_report');

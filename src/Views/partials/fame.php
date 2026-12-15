@@ -10,7 +10,7 @@ $label = static function (string $category) use ($lang): string {
     $text = $lang->t('hall.' . $category);
     return $text !== 'hall.' . $category ? $text : ucfirst(str_replace('_', ' ', (string)preg_replace('/^honour\./', '', $category)));
 };
-$order = array_unique(array_merge(array_intersect(['empire', 'alliance'], array_keys($fame)), array_keys($fame)));
+$order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance'], array_keys($fame)), array_keys($fame)));
 ?>
 <?php if ($fame === []): ?>
     <p class="muted">Nobody made the Hall of Fame in this round.</p>

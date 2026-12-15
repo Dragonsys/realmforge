@@ -20,6 +20,8 @@ namespace RealmForge\Engine;
  *   them out of play when the action's change ends (Defeat).
  * - restore: the action brings its target back into play, which must be an empire that is `out` (an action with
  *   `on_out: true` in ruleset_actions aims at those); a dead empire cannot be brought back, only start again.
+ * - endRound: the action ends the round, with a declared winner and a reason key (RoundEnd): the round closes in the
+ *   action's transaction and ends right after it commits; the first end of a round wins.
  */
 final class ActionResult
 {
@@ -42,6 +44,14 @@ final class ActionResult
     public array $defeats = [];
 
     public bool $restore = false;
+
+    /**
+     * The action ends the round: the declared winner (an empire id, `self` or `target` for the empires of this action,
+     * or null for none) and the reason, a key worded in the ruleset's lang file as `reason.<key>`. The engine closes the
+     * round in this action's transaction and ends it right after.
+     * @var ?array{winner:int|string|null, reason:string}
+     */
+    public ?array $endRound = null;
 
     public function __construct(public EmpireState $self, public ?EmpireState $target = null) {}
 
@@ -84,6 +94,20 @@ final class ActionResult
     public function restore(): self
     {
         $this->restore = true;
+        return $this;
+    }
+
+    /**
+     * End the round with $winner (an empire id, `self` or `target`, or null for none) for $reason (a key such as
+     * `diner_bought`). Only the first end of a round counts.
+     */
+    public function endRound(int|string|null $winner, string $reason): self
+    {
+        if (!(is_int($winner) || $winner === null || in_array($winner, ['self', 'target'], true))
+            || preg_match('/^[a-z][a-z0-9_]{0,31}$/', $reason) !== 1) {
+            throw new \InvalidArgumentException('A round ends with a winner (an empire id, self, target or null) and a reason key');
+        }
+        $this->endRound ??= ['winner' => $winner, 'reason' => $reason];
         return $this;
     }
 

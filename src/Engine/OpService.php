@@ -568,6 +568,7 @@ final class OpService
             }
         }
         Defeat::mark($out['defeat'] ?? null, ['caster' => $c, 'target' => $target]);
+        RoundEnd::mark($out['end_round'] ?? null, ['caster' => $c, 'target' => $target], $c);
         $now = $this->clock->now();
         foreach ((array)($out['effects'] ?? []) as $fx) {
             $fx = self::loose((array)$fx);

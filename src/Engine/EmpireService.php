@@ -11,6 +11,7 @@ use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
+use RealmForge\Shared\Contracts\Roster;
 
 /**
  * Founding an empire, and the actions on it that are not turns: building, demolishing, hiring and the tax rate. Every
@@ -36,10 +37,15 @@ final class EmpireService
 
     private ?Defeat $defeat = null;
 
+    private ?RoundEnd $roundEnd = null;
+
+    private ?Roster $roster = null;
+
     /**
-     * Found the player's empire in the round.
+     * Found the player's empire in the round. A round may close joining (`round.join.close_below` and `close_days_left`),
+     * and an empire founded late starts as the ruleset's lateStart() says (`round.join.late`).
      * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
-     * @throws GameError bad_empire_name, bad_choice, has_empire, name_taken
+     * @throws GameError bad_empire_name, bad_choice, has_empire, join_closed, name_taken
      */
     public function create(int $roundId, int $userId, string $name, array $choices): Empire
     {
@@ -57,10 +63,16 @@ final class EmpireService
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND user_id = :u FOR UPDATE', ['r' => $roundId, 'u' => $userId]) !== null) {
                 throw new GameError('has_empire');
             }
+            $closed = $this->roundEnd?->joinClosed($roundId);
+            if ($closed !== null) {
+                throw new GameError('join_closed', $closed);
+            }
             if ($db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r AND name = :n', ['r' => $roundId, 'n' => $name]) !== null) {
                 throw new GameError('name_taken');
             }
             $now = $this->clock->now();
+            // a late joiner starts with less (or more), as the ruleset says; a restart is not a late join
+            $state = $this->ruleset->lateStart($state, $this->roster?->day($roundId) ?? 1);
             [$tickedAt, $worldDay] = $this->startClocks($roundId, $now);
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
                 $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
@@ -131,6 +143,13 @@ final class EmpireService
         $this->defeat = $defeat;
     }
 
+    /** The round's end (RoundEnd) and the roster that gives the round's day, set by Game once they exist. */
+    public function useRoundEnd(RoundEnd $roundEnd, Roster $roster): void
+    {
+        $this->roundEnd = $roundEnd;
+        $this->roster = $roster;
+    }
+
     /** Fit the empire to its people and land, then work out its score, net worth and ranking columns, before saving. */
     private function rescore(Empire $e): void
     {
@@ -180,7 +199,7 @@ final class EmpireService
      */
     public function change(int $empireId, callable $change, bool $allowOut = false): Empire
     {
-        return $this->db->transaction(function () use ($empireId, $change, $allowOut): Empire {
+        $empire = $this->db->transaction(function () use ($empireId, $change, $allowOut): Empire {
             $e = $this->store->load($empireId, true) ?? throw new GameError('no_empire');
             if (!$allowOut && !$e->inPlay()) {
                 throw new GameError('empire_out', ['name' => $e->name]);
@@ -190,8 +209,11 @@ final class EmpireService
             $this->rescore($e);
             $this->defeat?->check($e);
             $this->store->save($e);
+            $this->roundEnd?->settle([$e]);
             return $e;
         });
+        $this->roundEnd?->flush();
+        return $empire;
     }
 
     /**
@@ -242,7 +264,7 @@ final class EmpireService
         $ids = array_values(array_unique($ids));
         $actor = $options['actor'] ?? $ids[0] ?? 0;
         sort($ids);
-        return $this->db->transaction(function () use ($ids, $change, $actor, $options): array {
+        $empires = $this->db->transaction(function () use ($ids, $change, $actor, $options): array {
             $locked = [];
             foreach ($ids as $id) {
                 $locked[$id] = $this->store->load($id, true) ?? throw new GameError('no_empire');
@@ -259,8 +281,11 @@ final class EmpireService
                 $this->defeat?->check($e);
                 $this->store->save($e);
             }
+            $this->roundEnd?->settle(array_values($locked));
             return $locked;
         });
+        $this->roundEnd?->flush();
+        return $empires;
     }
 
     /**

@@ -12,12 +12,25 @@ namespace RealmForge\Core;
  * - **End:** endDue() ends rounds whose time is up, and the admin can end one early. Ending stores the final
  *   standings (the archive) and the Hall of Fame from the family's hooks, clears the round's play data, and posts
  *   the news, all in one transaction. The round's row, results, Hall of Fame and news stay.
+ * - **Ended from play:** a player's action, a fall that leaves too few, or a goal closes a round at once with close():
+ *   it sets ends_at to now inside the transaction that did it, with the reason and the declared winner, and the caller
+ *   runs endDue() after the commit (ending clears the play data, so it cannot run inside an action's transaction). The
+ *   first close wins; the scheduler's `rounds` task is the backstop. end() puts a declared winner first in the
+ *   standings, records the reason, adds a Hall of Fame entry in the category `winner` and posts the news, which the
+ *   family turns into a notice for every player (the news.posted hook, while the round's players still exist).
+ * - **A set end day:** a ruleset's round.ends_on_day gives the round's end as a date instead of a number of days
+ *   (plannedEnd()).
  */
 final class RoundService
 {
+    /** The reason a round that ran out of time ends with, and the one the admin's End button gives. */
+    public const REASON_TIME = 'time';
+    public const REASON_ADMIN = 'admin';
+
     /**
      * @param array<string,mixed> $settings the server's rounds section: auto_start, pause_hours, days, name ({n} is the
      *     round's number)
+     * @param ?\Closure $endsAt the ruleset's set end day: a start time in, the end time out (null: the length is given)
      */
     public function __construct(
         private Database $db,
@@ -27,6 +40,7 @@ final class RoundService
         private ?NewsService $news = null,
         private array $settings = [],
         private ?Hooks $moduleHooks = null,
+        private ?\Closure $endsAt = null,
     ) {}
 
     /** @return array{round_id:int, name:string, ruleset:string, starts_at:int, ends_at:int}|null the active round */
@@ -52,16 +66,26 @@ final class RoundService
     }
 
     /**
-     * Start a round now, lasting $days days, and let the family set it up.
+     * When a round starting at $from ends by the ruleset's set end day (round.ends_on_day), or null when the
+     * ruleset gives the length in days.
+     */
+    public function plannedEnd(?int $from = null): ?int
+    {
+        return $this->endsAt === null ? null : ($this->endsAt)($from ?? $this->clock->now());
+    }
+
+    /**
+     * Start a round now and let the family set it up. It lasts $days days, unless the ruleset names a set end day
+     * (plannedEnd()), which decides the length and leaves $days unused.
      * @throws GameError round_active, bad_round_name, bad_round_length
      */
-    public function start(string $name, int $days): int
+    public function start(string $name, ?int $days = null): int
     {
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 64) {
             throw new GameError('bad_round_name');
         }
-        if ($days < 1 || $days > 365) {
+        if ($this->plannedEnd() === null && ($days === null || $days < 1 || $days > 365)) {
             throw new GameError('bad_round_length');
         }
         return $this->db->transaction(function (Database $db) use ($name, $days): int {
@@ -71,7 +95,8 @@ final class RoundService
             $now = $this->clock->now();
             $db->execute(
                 "INSERT INTO rounds (name, ruleset, status, starts_at, ends_at, settings) VALUES (:name, :ruleset, 'active', :now, :ends, '{}')",
-                ['name' => $name, 'ruleset' => $this->ruleset, 'now' => $now, 'ends' => $now + $days * 86400]
+                ['name' => $name, 'ruleset' => $this->ruleset, 'now' => $now,
+                    'ends' => $this->plannedEnd($now) ?? $now + (int)$days * 86400]
             );
             $id = $db->lastInsertId();
             $this->hooks?->roundStarted($db, $id, $now);
@@ -80,17 +105,58 @@ final class RoundService
     }
 
     /**
-     * End an active round now: store its standings and Hall of Fame, clear its play data and post the news.
+     * Close an active round at once: its end moves to now and the reason and the declared winner (an empire or other
+     * subject of the round, or null) are stored, so isOpen() turns false. Call it inside the transaction of what ended
+     * the round, and run endDue() after the commit. The first close of a round wins.
+     * @param string $reason a key, worded in the ruleset's lang file as `reason.<key>`
+     * @return bool false when the round is not active or was closed already
+     * @throws \InvalidArgumentException for a reason that is not a short lowercase key
+     */
+    public function close(int $roundId, ?int $winnerId, string $reason): bool
+    {
+        if (preg_match('/^[a-z][a-z0-9_]{0,31}$/', $reason) !== 1) {
+            throw new \InvalidArgumentException('A round ends for a reason that is a short lowercase key');
+        }
+        return $this->db->execute(
+            "UPDATE rounds SET ends_at = LEAST(ends_at, :now), end_reason = :reason, winner_id = :winner
+             WHERE round_id = :id AND status = 'active' AND end_reason IS NULL",
+            ['now' => $this->clock->now(), 'reason' => $reason, 'winner' => $winnerId, 'id' => $roundId]
+        ) > 0;
+    }
+
+    /** True once a round is over or has been closed (its time is up, or close() ended it). */
+    public function closed(int $roundId): bool
+    {
+        $row = $this->db->fetchOne('SELECT status, ends_at, end_reason FROM rounds WHERE round_id = :id', ['id' => $roundId]);
+        return $row === null || $row['status'] !== 'active' || $row['end_reason'] !== null || (int)$row['ends_at'] <= $this->clock->now();
+    }
+
+    /**
+     * End an active round now: store its standings (a declared winner first) and Hall of Fame (with the winner), post
+     * the news, clear its play data and mark it ended, all in one transaction.
+     * @param string $reason why, when close() has not said already
      * @return bool false when the round is not active (already ended, or unknown)
      */
-    public function end(int $roundId): bool
+    public function end(int $roundId, string $reason = self::REASON_ADMIN): bool
     {
-        return $this->db->transaction(function (Database $db) use ($roundId): bool {
-            $round = $db->fetchOne("SELECT name FROM rounds WHERE round_id = :id AND status = 'active' FOR UPDATE", ['id' => $roundId]);
+        return $this->db->transaction(function (Database $db) use ($roundId, $reason): bool {
+            $round = $db->fetchOne(
+                "SELECT name, end_reason, winner_id FROM rounds WHERE round_id = :id AND status = 'active' FOR UPDATE", ['id' => $roundId]
+            );
             if ($round === null) {
                 return false;
             }
+            $reason = (string)($round['end_reason'] ?? $reason);
             $standings = $this->hooks?->finalStandings($db, $roundId) ?? [];
+            $declared = false;
+            foreach ($round['winner_id'] === null ? [] : $standings as $i => $s) {
+                if ($s['subject_id'] === (int)$round['winner_id']) {
+                    array_splice($standings, $i, 1);
+                    array_unshift($standings, $s);
+                    $declared = true;
+                    break;
+                }
+            }
             foreach ($standings as $i => $s) {
                 $db->execute(
                     'INSERT INTO round_results (round_id, `rank`, subject_id, name, player, score, details)
@@ -99,8 +165,13 @@ final class RoundService
                         'player' => $s['player'], 'score' => $s['score'], 'details' => self::json($s['details'])]
                 );
             }
+            $honours = $this->hooks?->hallOfFame($db, $roundId) ?? [];
+            if ($declared) {
+                array_unshift($honours, ['category' => 'winner', 'name' => $standings[0]['name'], 'player' => $standings[0]['player'],
+                    'value' => $standings[0]['score'], 'details' => ['reason' => $reason]]);
+            }
             $ranks = [];
-            foreach ($this->hooks?->hallOfFame($db, $roundId) ?? [] as $h) {
+            foreach ($honours as $h) {
                 $ranks[$h['category']] = ($ranks[$h['category']] ?? 0) + 1;
                 $db->execute(
                     'INSERT INTO hall_of_fame (round_id, category, `rank`, name, player, value, details)
@@ -109,26 +180,27 @@ final class RoundService
                         'player' => $h['player'], 'value' => $h['value'], 'details' => self::json($h['details'])]
                 );
             }
+            // the news before the purge: the family tells every player of the round (a notice) while they are known
+            $this->news?->post($roundId, null, 'round_ended', ['round' => (string)$round['name'], 'reason' => $reason,
+                'winner' => $standings[0]['name'] ?? '', 'placed' => $standings === [] ? 'none' : ($declared ? 'declared' : 'first')], true);
             $this->hooks?->roundPurge($db, $roundId);
-            $now = $this->clock->now();
-            $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now WHERE round_id = :id", ['now' => $now, 'id' => $roundId]);
-            $this->news?->post($roundId, null, 'round_ended',
-                ['round' => (string)$round['name'], 'winner' => $standings[0]['name'] ?? ''], true);
+            $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now, end_reason = :reason WHERE round_id = :id",
+                ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],
-                'winner' => $standings[0]['name'] ?? null]);
+                'winner' => $standings[0]['name'] ?? null, 'reason' => $reason]);
             return true;
         });
     }
 
-    /** End this ruleset's active rounds whose time is up. @return int rounds ended */
+    /** End this ruleset's active rounds whose time is up (or that close() closed). @return int rounds ended */
     public function endDue(): int
     {
         $ended = 0;
         foreach ($this->db->fetchAll(
-            "SELECT round_id FROM rounds WHERE status = 'active' AND ruleset = :ruleset AND ends_at <= :now",
+            "SELECT round_id, end_reason FROM rounds WHERE status = 'active' AND ruleset = :ruleset AND ends_at <= :now",
             ['ruleset' => $this->ruleset, 'now' => $this->clock->now()]
         ) as $row) {
-            $ended += $this->end((int)$row['round_id']) ? 1 : 0;
+            $ended += $this->end((int)$row['round_id'], (string)($row['end_reason'] ?? self::REASON_TIME)) ? 1 : 0;
         }
         return $ended;
     }
@@ -164,14 +236,16 @@ final class RoundService
 
     /**
      * The ended rounds, latest first, of this ruleset and of any the server ran before a switch (each names its own).
-     * @return list<array{round_id:int, name:string, ruleset:string, starts_at:int, ended_at:int}>
+     * `end_reason` is why it ended: `time`, `admin`, or the key the game gave (null for a round that ended before 0.4.0).
+     * @return list<array{round_id:int, name:string, ruleset:string, starts_at:int, ended_at:int, end_reason:?string}>
      */
     public function past(int $limit = 50): array
     {
         return array_map(static fn(array $r): array => ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'],
-            'ruleset' => (string)$r['ruleset'], 'starts_at' => (int)$r['starts_at'], 'ended_at' => (int)$r['ended_at']],
+            'ruleset' => (string)$r['ruleset'], 'starts_at' => (int)$r['starts_at'], 'ended_at' => (int)$r['ended_at'],
+            'end_reason' => $r['end_reason'] === null ? null : (string)$r['end_reason']],
             $this->db->fetchAll(
-                "SELECT round_id, name, ruleset, starts_at, ended_at FROM rounds WHERE status = 'ended'
+                "SELECT round_id, name, ruleset, starts_at, ended_at, end_reason FROM rounds WHERE status = 'ended'
                  ORDER BY ended_at DESC, round_id DESC LIMIT " . max(1, min(500, $limit))
             ));
     }
