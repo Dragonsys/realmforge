@@ -57,7 +57,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <dt>You lost</dt><dd><?= e($items($b['attacker_losses'], 'unit')) ?></dd>
             <dt>They lost</dt><dd><?= e($items($b['defender_losses'], 'unit')) ?></dd>
             <?php if ($b['gains'] !== []): ?><dt>You took</dt><dd><?= e($items($b['gains'], 'resource')) ?></dd><?php endif; ?>
-            <?php if ($b['land'] !== []): ?><dt>Land won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
+            <?php if ($b['land'] !== []): ?><dt><?= e($lang->term('land', true)) ?> won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
         </dl>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'scout' && is_array($outcome['result']['result']['camp'] ?? null)): ?>
@@ -67,7 +67,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <dl class="facts">
             <dt>Forces</dt><dd><?= e($items($c['units'], 'unit')) ?></dd>
             <dt>Loot</dt><dd><?= e($items($c['loot'], 'resource')) ?></dd>
-            <dt>Land</dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
+            <dt><?= e($lang->term('land', true)) ?></dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
         </dl>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
@@ -125,7 +125,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         <label for="targets-sort">Sort by</label>
         <select id="targets-sort" name="sort">
-            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => 'Land'] as $k => $label): ?>
+            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => $lang->term('land', true)] as $k => $label): ?>
                 <option value="<?= e($k) ?>"<?= $filters['sort'] === $k ? ' selected' : '' ?>><?= e($label) ?></option>
             <?php endforeach; ?>
         </select>
@@ -135,7 +135,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th>Land</th><th></th></tr></thead>
+        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><th></th></tr></thead>
         <tbody>
         <?php foreach ($targets as $t): ?>
             <tr><td><?= e($lang->number($t['rank'])) ?></td><td><?= e($t['name']) ?></td>
@@ -214,7 +214,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <h2>Raider camps</h2>
     <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
     <table>
-        <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th>Land</th><th>Seen</th></tr></thead>
+        <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th><?= e($lang->term('land', true)) ?></th><th>Seen</th></tr></thead>
         <tbody>
         <?php foreach ($camps as $k): $seen = $known[$k] ?? null; ?>
             <tr<?= $seen !== null && $now - $seen['seen_at'] >= $staleAfter ? ' class="stale"' : '' ?>><td><?= e($lang->name($k, 'camp')) ?></td>
@@ -237,7 +237,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <label for="raid-type">Raid</label>
         <select id="raid-type" name="type" required>
             <?php foreach ($raidTypes as $k): $def = $rules->attackTypes()[$k]; ?>
-                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e($lang->number((int)round((float)$def['share'] * 100))) ?>% of the loot and land<?= is_array($def['attackers'] ?? 'all') ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
+                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e($lang->number((int)round((float)$def['share'] * 100))) ?>% of the loot and <?= e($lang->term('land')) ?><?= is_array($def['attackers'] ?? 'all') ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
             <?php endforeach; ?>
         </select>
         <fieldset>

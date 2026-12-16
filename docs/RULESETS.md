@@ -507,6 +507,8 @@ engine's word.
 | `term.empire`, `term.empires` | empire, empires | what a player rules: headings, labels, buttons and the sentences of pages, news and refusals |
 | `term.alliance`, `term.alliances` | alliance, alliances | the alliance sections of the Diplomacy page, the Hall of Fame, news and refusals |
 | `term.treaty`, `term.treaties` | treaty, treaties | the treaty sections, the Day plans page, news and refusals |
+| `term.land` | land | the land as a whole, a mass noun: the Land heading, the land market, "Free land", "Land won", the Land column, "no land market", "First to the land" |
+| `term.acre`, `term.acres` | acre, acres | the unit of land: "300 acres for sale", "Bought 5 acres of Plains", the Acres label and column; one takes the singular, any other count the plural |
 | `page.empire` | `{Term.empire}` | the Empire tab and the page's name |
 | `page.my_empire` | My `{term.empire}` | the top bar's link to the empire page |
 | `page.your_empire` | Your `{term.empire}` | the title of the page while no round runs, and the tabs' label for screen readers |
@@ -529,6 +531,16 @@ A parameter's wording takes an article the same way: `{a_type}` and `{A_type}` (
 Arrow storm". `{a_<param>}` works for any parameter a sentence has, unless a parameter is itself called `a_<name>`,
 which is printed as it is.
 
+**Land and acres.** `term.land` is the land as a whole and `term.acre`/`term.acres` the unit it is counted in, so a game
+about planets sets `term.land` => `planets`, `term.acre` => `planet` and `term.acres` => `planets`; set all three.
+Wherever the engine prints a count it picks the word by the number, the singular for exactly one and the plural for any
+other ("1 planet", "5 planets", "0 planets"). A text does the same with `{term.acre:acres}`: the word after the colon
+is the parameter that holds the count, and the plural is `term.` plus the singular's name with an s (`term.acres`), so a
+ruleset that renames the unit sets both keys. The engine's sentences read the same with a singular or a plural
+word for the land ("You settled your new planets"). What stays: the names of the land types (`land_type.<key>` or
+`name.<key>`, "Plains"), the ruleset's own lines, the API's `acres` and `land` fields and every config key, and the
+admin pages.
+
 **Treaty types are named in full.** The engine's treaty sentences print a type's name on its own, with the article
 where the sentence had one ("signed {a_type}", "ended its {type} with {other}"), and add no `{term.treaty}` after
 it. A ruleset therefore names each type as it should read: `name.peace` => `Peace treaty`, `name.pact` => `Shield
@@ -538,13 +550,13 @@ overrides.
 
 What stays as it is: the engine's wording is English, so a language with different grammar words its own sentences in
 its own file; the names of the ruleset's own items (`name.<key>`) are worded as before; and words the engine does not
-rename (round, turn, land, score) are the engine's.
+rename (round, turn, score) are the engine's.
 
 The player views never say one of these names as plain text: a test (`NamesTest`) reads the engine's values for
 `term.*` and `page.*` and fails when a view under `src/Views` (the admin pages and the installer excepted) prints one
 as a literal, so a new view cannot bring a hard-coded one back. A ruleset's own template that replaces an engine one
-should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')` and `$lang->page('war')`
-the same way.
+should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')`,
+`$lang->counted($n, 'acre')` and `$lang->page('war')` the same way.
 
 ## Navigation
 

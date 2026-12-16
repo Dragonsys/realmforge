@@ -26,7 +26,7 @@ $order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance
                 ($fame[$category][0]['details']['ranked_by'] ?? '') === 'points' => 'Title points',
                 // a round played for a best goal is ranked by its measure
                 ($fame[$category][0]['details']['ranked_by'] ?? '') !== '' => match ((string)$fame[$category][0]['details']['ranked_by']) {
-                    'networth' => 'Net worth', 'land' => 'Land', 'population' => 'Population',
+                    'networth' => 'Net worth', 'land' => $lang->term('land', true), 'population' => 'Population',
                     default => $lang->name((string)$fame[$category][0]['details']['ranked_by'], 'ranking'),
                 },
                 default => 'Score',

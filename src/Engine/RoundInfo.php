@@ -521,8 +521,18 @@ final class RoundInfo
             $item !== null => $this->lang->name($item),
             $this->lang->has("measure.$measure") => $this->lang->t("measure.$measure"),
             $this->lang->has("ranking.$measure") => $this->lang->t("ranking.$measure"),
-            default => $this->lang->name($measure, 'measure'),
+            default => $this->kindName($measure),
         };
+    }
+
+    /**
+     * The word of a measure such as `land` (score, population...), capitalised: the ruleset's own line for it, and for the
+     * land, the ruleset's word for it (`term.land`).
+     */
+    private function kindName(string $kind): string
+    {
+        $own = $this->lang->has("measure.$kind") || $this->lang->has("name.$kind");
+        return $kind === 'land' && !$own ? $this->lang->term('land', true) : $this->lang->name($kind, 'measure');
     }
 
     /**
@@ -628,7 +638,7 @@ final class RoundInfo
             $named = count(array_unique(array_column($d['when'], 'state'))) > 1;
             foreach ($d['when'] as $c) {
                 [$kind, $item] = array_pad(explode('.', $c['measure'], 2), 2, '');
-                $measure = $item === '' ? $this->lang->name($kind, 'measure') : $this->lang->name($item);
+                $measure = $item === '' ? $this->kindName($kind) : $this->lang->name($item);
                 $text = (int)$c['at_most'] === 0
                     ? $this->say('round.fmt.falls_out', ['measure' => mb_strtolower($measure)])
                     : $this->say('round.fmt.falls', ['measure' => $measure, 'n' => $c['at_most']]);
