@@ -295,7 +295,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Oath of fealty") and no longer add `{term.treaty}` after it ("a Shield pact treaty"), and the Diplomacy page's offers
   and buttons do the same. For rulesets: a treaty type's name should be the full phrase (`Peace treaty`); one that
   overrode these sentences to avoid the doubling can drop its overrides. The demo ruleset is version 1.16.0: `Peace
-  treaty` and `Oath of fealty`.
+  treaty` and `Oath of fealty`. SonarQube's duplication check leaves out `config/rulesets.php`, the generated list
+  of ruleset hashes, where each version repeats the hashes of the files it did not change.
 - A resource can say `trade: false` ([#142](https://github.com/Dragonsys/realmforge/issues/142)): the world market,
   players' listings and trade deals refuse it with `not_tradable`, and the market and plans pages leave it out.
   Resources stay tradable unless they say so; a unit still needs `trade: true`, and aid is unchanged. The money
