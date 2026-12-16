@@ -73,11 +73,12 @@ final class OpService
     /**
      * Cast an op now. Returns what happened: success, exposed, lost (agents), and the effect's result (report,
      * treaties, stolen, destroyed, until, granted, dispelled, meters, unrest), or queued and due_at for a delayed op.
+     * @param ?int $charged set to the turns the op cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>
      * @throws GameError plan_orders, unknown, raiders_op, no_target, self_target, you_protected, protected_target, no_agent,
      *     not_learned, tier_locked, cannot_cast, op_limit, op_target_limit, ops_limit, not_enough, no_turns
      */
-    public function cast(int $casterId, string $op, ?int $targetId = null): array
+    public function cast(int $casterId, string $op, ?int $targetId = null, ?int &$charged = null): array
     {
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
@@ -88,9 +89,9 @@ final class OpService
         }
         $result = [];
         if ($def['target'] === 'self') {
-            $this->empires->change($casterId, function (Empire $c) use ($op, &$result): void {
+            $this->empires->change($casterId, function (Empire $c) use ($op, &$result, &$charged): void {
                 $this->prepare($c, $op, null);
-                $this->turns->pay($c, (int)($this->def($op)['turns'] ?? 1));
+                $charged = $this->turns->charge($c, self::cost($this->def($op)));
                 $result = $this->run($c, null, $op, $this->record($c, null, $op, $this->clock->now()));
             });
             return $result;
@@ -98,10 +99,10 @@ final class OpService
         if ($targetId === null) {
             throw new GameError('no_target');
         }
-        $this->empires->changeBoth($casterId, $targetId, function (Empire $c, Empire $t) use ($op, &$result): void {
+        $this->empires->changeBoth($casterId, $targetId, function (Empire $c, Empire $t) use ($op, &$result, &$charged): void {
             $this->checkTarget($c, $t, $op);
             $this->prepare($c, $op, $t->id);
-            $this->turns->pay($c, (int)($this->def($op)['turns'] ?? 1));
+            $charged = $this->turns->charge($c, self::cost($this->def($op)));
             $delay = (int)($this->def($op)['delay_minutes'] ?? 0);
             if ($delay > 0) {
                 $at = $this->clock->now() + $delay * 60;
@@ -120,10 +121,12 @@ final class OpService
      * (unless the op has `in_protection`).
      * @param string $camp the camp's name, for the news
      * @param callable(): array<string,mixed> $report what the scouts see
+     * @param ?int $charged set to the turns the op cost (a range is rolled once, when it is paid)
+     * @param-out int $charged
      * @return array{op:string, success:bool, exposed:bool, lost:int, camp:array<string,mixed>}
      * @throws GameError plan_orders, unknown, not_raiders, you_protected, and as prepare() and TurnService::pay() do
      */
-    public function scoutCamp(Empire $c, string $op, string $camp, callable $report): array
+    public function scoutCamp(Empire $c, string $op, string $camp, callable $report, ?int &$charged = null): array
     {
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
@@ -136,7 +139,7 @@ final class OpService
             throw new GameError('you_protected');
         }
         $this->prepare($c, $op, null);
-        $this->turns->pay($c, (int)($def['turns'] ?? 1));
+        $charged = $this->turns->charge($c, self::cost($def));
         $id = $this->record($c, null, $op, $this->clock->now());
         $result = ['op' => $op, 'success' => true, 'exposed' => false, 'lost' => 0, 'camp' => $report()];
         $this->db->execute(
@@ -173,6 +176,17 @@ final class OpService
     public function def(string $op): array
     {
         return $this->ruleset->ops()[$op] ?? throw new GameError('unknown', ['item' => $op]);
+    }
+
+    /**
+     * What an op costs in turns: its `turns` (1 without), a whole number or [low, high], rolled when it is paid.
+     * @param array<string,mixed> $def the op's settings
+     * @return int|array{0:int, 1:int}
+     */
+    public static function cost(array $def): int|array
+    {
+        $turns = $def['turns'] ?? 1;
+        return is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : (int)$turns;
     }
 
     /**
@@ -264,6 +278,9 @@ final class OpService
     {
         $now = $this->clock->now();
         $this->db->execute('DELETE FROM empire_effects WHERE expires_at <= :now', ['now' => $now]);
+        // ops aimed at an empire that has fallen since they were cast come to nothing
+        $this->db->execute("DELETE FROM spy_ops WHERE resolved_at IS NULL AND target_id IN
+            (SELECT empire_id FROM empires WHERE status <> 'active')");
         $due = $this->db->fetchAll(
             'SELECT op_id, caster_id, target_id, op_key FROM spy_ops
              WHERE resolved_at IS NULL AND target_id IS NOT NULL AND due_at <= :now
@@ -283,6 +300,10 @@ final class OpService
                         }
                     });
                 $done++;
+            } catch (GameError $err) {
+                if (!in_array($err->key, ['target_out', 'empire_out'], true)) {
+                    $failed[] = "op {$row['op_id']}: {$err->getMessage()}";
+                } // else an empire fell since the list was read: the next run drops the op
             } catch (\Throwable $ex) {
                 $failed[] = "op {$row['op_id']}: {$ex->getMessage()}";
             }
@@ -354,7 +375,8 @@ final class OpService
     /**
      * May $c use an op on $t? The same check for every op aimed at another empire; with $op, one that may be cast
      * under protection is allowed while $c is protected.
-     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied
+     * @throws GameError self_target, no_target, empire_out, target_out, you_protected, protected_target, treaty_peace,
+     *     allied
      */
     public function checkTarget(Empire $c, Empire $t, ?string $op = null): void
     {
@@ -363,6 +385,12 @@ final class OpService
         }
         if ($c->roundId !== $t->roundId) {
             throw new GameError('no_target');
+        }
+        if (!$c->inPlay()) {
+            throw new GameError('empire_out', ['name' => $c->name]);
+        }
+        if (!$t->inPlay()) {
+            throw new GameError('target_out', ['name' => $t->name]);
         }
         if ($this->protection->shields($c, 'ops') && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
             throw new GameError('you_protected');
@@ -535,7 +563,12 @@ final class OpService
         $c->state = $out['caster'];
         if ($t !== null) {
             $t->state = $out['target'];
+            if ($success) {
+                $t->hitBy = $c->id;
+            }
         }
+        Defeat::mark($out['defeat'] ?? null, ['caster' => $c, 'target' => $target]);
+        RoundEnd::mark($out['end_round'] ?? null, ['caster' => $c, 'target' => $target], $c);
         $now = $this->clock->now();
         foreach ((array)($out['effects'] ?? []) as $fx) {
             $fx = self::loose((array)$fx);

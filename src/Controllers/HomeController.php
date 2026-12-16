@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\Lang;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\View;
 
-/** The public pages: the front page, the rankings, the news feed, and the Hall of Fame of past rounds. */
+/** The public pages: the front page, the rankings, the news feed, the round's settings, and the Hall of Fame of past rounds. */
 class HomeController
 {
     /** @param ?FamilyGame $game null while the server's ruleset is not a whole game yet */
-    public function __construct(private View $view, private ?FamilyGame $game = null) {}
+    public function __construct(private View $view, private ?FamilyGame $game = null, private ?Lang $lang = null) {}
 
     public function index(): string
     {
@@ -20,6 +21,7 @@ class HomeController
         return $this->view->render('home', [
             'playable' => $this->game !== null,
             'round' => $round,
+            'pending' => $round !== null && $this->game->rounds()->pending($round),
             'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10, ''),
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
@@ -30,10 +32,11 @@ class HomeController
         $round = $this->game?->rounds()->current();
         $sort = (string)($_GET['sort'] ?? '');
         return $this->view->render('rankings', [
-            'title' => 'Rankings',
+            'title' => $this->lang?->page('rankings') ?? 'Rankings',
             'round' => $round,
             'sort' => $sort,
             'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
+            'fallen' => $round === null ? [] : $this->game->fallen($round['round_id']),
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
     }
@@ -44,7 +47,7 @@ class HomeController
         $past = $this->game?->rounds()->past(100) ?? [];
         $latest = $past[0] ?? null;
         return $this->view->render('hall_of_fame', [
-            'title' => 'Hall of Fame',
+            'title' => $this->lang?->page('hall_of_fame') ?? 'Hall of Fame',
             'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null,
                 'ruleset_name' => Rulesets::name($r['ruleset'])], $past),
             'latest' => $latest,
@@ -74,11 +77,22 @@ class HomeController
         ]);
     }
 
+    /** The running round's settings, in the sections its family gives (FamilyGame::roundInfo()); a note when none runs. */
+    public function round(): string
+    {
+        $round = $this->game?->rounds()->current();
+        return $this->view->render('round', [
+            'title' => $this->lang?->t('round.page_title') ?? 'Round settings',
+            'round' => $round,
+            'sections' => $round === null ? [] : $this->game->roundInfo($round['round_id']),
+        ]);
+    }
+
     public function news(): string
     {
         $round = $this->game?->rounds()->current();
         return $this->view->render('news', [
-            'title' => 'News',
+            'title' => $this->lang?->page('news') ?? 'News',
             'round' => $round,
             'items' => $round === null ? [] : $this->game->news()->feed($round['round_id'], 100),
         ]);

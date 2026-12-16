@@ -25,12 +25,14 @@ Every resolved attack is written down: who attacked whom, with which attack type
 
 ## State
 
-Version 1.0.0, shipped with RealmForge since 0.1.0 and unchanged through 0.3.0.
+Version 1.0.0, shipped with RealmForge since 0.1.0 and unchanged through 0.4.0. It stays on module API 1: the engine
+now offers API 2 as well, but a module on API 1 loads and runs exactly as before, and this one needs nothing from
+API 2.
 
 ## Installing
 
-It comes with the engine. On the admin panel's **Modules** page, **Install** it, then **Switch on**. Its tested-version entry is in
-`config/modules.php`.
+It comes with the engine. On the admin panel's **Modules** page, **Install** it, then **Switch on**. Its tested-version
+entry is in `config/modules.php`.
 
 ## Files
 

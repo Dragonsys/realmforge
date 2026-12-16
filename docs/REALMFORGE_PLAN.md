@@ -6,8 +6,8 @@ markets, rounds and admin with the module system) and 8b, the engine release: Re
 2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
 ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.4.0. 0.2.0, the hooks every ruleset needs, was released on
-2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day); 0.4.0 is
-planned.
+2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day). 0.4.0,
+pace, round shapes and module reach, on 2026-12-16.
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
@@ -65,8 +65,9 @@ public/            index.php (front controller), router.php, setup/ (installer),
 bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
 scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password
 src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
-                   NewsService, RoundService (with the Hall of Fame), modules, the game family registry, ...
-src/Shared/        shared features (Pools, Bank, Titles) and their contracts (see Shared features)
+                   NewsService, RoundService (with the Hall of Fame), modules, Navigation, Themes, Sections,
+                   PrivacyPolicy, the game family registry, ...
+src/Shared/        shared features (Pools, Bank, Titles, Offers, Events) and their contracts (see Shared features)
 src/Services/      Migrator
 src/Engine/        the empire family's services (ruleset-agnostic)
   TurnService      spends turns / runs ticks; calls the ruleset's tick hooks
@@ -84,10 +85,11 @@ src/Engine/        the empire family's services (ruleset-agnostic)
   ActionService    the ruleset's own actions
   RaiderService    raider camps
   NightlyService   the nightly run
-  Protection, Management, Treaties, Bonuses, Afford, ... (small rule helpers)
+  Protection, Management, Treaties, Bonuses, Afford, DayClock, Defeat, RoundEnd, RoundInfo, ... (small rule helpers)
   Adapters/        the empire family's adapters for the shared features
 src/Rulesets/     RulesetInterface, the contract each game implements; ConfigRuleset runs one from config,
-                  RulesetSchema checks it; TurnModel, RulesetPages, RulesetTasks
+                  RulesetSchema checks it; TurnModel, RulesetPages, RulesetTasks, RoundModifiers, RoundGoals,
+                  RoundSeasons
 src/Controllers/, src/Views/   web pages for every engine feature; a ruleset may override any view
 config/config.php              server settings (database, cron key, ruleset name)
 config/families.php, features.php, modules.php, rulesets.php   game families, shared features, tested add-ons
@@ -100,6 +102,7 @@ rulesets/<key>/                ruleset add-ons, one self-contained package each 
   ruleset.json                 manifest: key, name, tagline, version, family, engine range, author, license
   config.php                   all game numbers
   lang/en.php                  all player-facing text, so each game has its own voice
+  assets/                      an optional stylesheet and theme images the engine serves (style.css, ...)
   views/                       templates that override the engine's
   src/                         the ruleset's own classes (FalconRuleset, EyeService, PlanetEconomyService, ...)
   migrations/                  its own tables, prefixed with its key (glassfalcon_, sovereign_, shires_)
@@ -214,9 +217,16 @@ method and priority, and a handler that throws is logged and skipped. A module m
 fill or drop `mod_<name>_` tables, and is checked before any statement runs. The tested-version list is
 `config/modules.php` (file => SHA-256, printed by `scripts/module_hashes.php`); `modules.verify` turns the check off.
 A new install starts switched off, and a module whose files are a newer version than the one installed is not loaded
-until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent` and
-`empire.attack_resolved`; more are added as rulesets need them. The example module is `chronicle`. See
-[MODULES.md](MODULES.md).
+until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent`,
+`empire.attack_resolved`, `empire.defeated` and `empire.turn_ended`; more are added as rulesets need them. The example
+module is `chronicle`. See [MODULES.md](MODULES.md).
+
+**Module API 2** (0.4.0, [ENGINE_PLAN.md](ENGINE_PLAN.md#part-5-modules-that-change-an-empire-module-api-2-item-29)):
+`Modules::API` is 2 and a manifest says `api` 1 or 2; modules on API 1 keep working. A module on API 2 plays moves for
+a player through the host (`$this->module->host()->play()`: a stake, a turn cost and state kept between moves, within
+the limits of the ruleset's `modules` section) and changes an empire from `empire.turn_ended` and the core's
+`round.daily` (`ModuleContext::change()` and `host()->forEmpire()`). `empire.defeated`, `offer.posted` and
+`offer.accepted` came in API 2 as well, so a module on API 1 that names one is not loaded.
 
 ### Shared features
 
@@ -247,8 +257,14 @@ interfaces, and each family supplies an adapter for each one it supports (the em
 - `Purse`: amounts per resource key for an owner, changed only inside `change($owner, $fn)`, which runs in the family's
   own transaction with the owner's row locked (an action is still one transaction), listing a round's owners
   holding a resource (for timed tasks such as interest), and the resources the family has.
-- `Ranked`: the categories a family ranks its owners by, and a round's leader in one (for daily titles).
-- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles).
+- `Ranked`: the categories a family ranks its owners by, a round's leader in one (for daily titles) and its first or
+  last N owners (`standings()`, for the scope of a round-wide event).
+- `Boons`: timed modifiers an owner holds from a feature, granted and revoked by source (for daily titles, offers and
+  events).
+- `Roster`: who is in play in a round, whether an owner is, and the round's day number (for offers and events; `Grant`
+  is the shared helper that checks and gives resources and timed modifiers through a `Purse` and `Boons`).
+- `Strike`: an event that needs the ruleset's own code (a round-wide event with `hook: true`): the family hands it to
+  its ruleset and applies what comes back, an owner at a time; the feature only learns how many owners changed.
 - More contracts as features need them, each as small as it can be.
 
 News goes through the core's `NewsService`, dice through `Random`, time through `Clock`.
@@ -264,13 +280,13 @@ its config check (`check()`). Its service (for example `BankService`) holds the 
 service when the feature is on and supplies its pages, API actions and timed tasks. Its tables are in
 `database/migrations/shared/NNNN_<feature>.sql`; they key rows by owner key and round, since one table serves every
 family, and rows go when their round is deleted. A feature's own views live in `src/Views/shared/<feature>/` (today
-the bank's panel; simpler displays sit in the family's pages), and a family or ruleset may override them as it does
-other views. Wording lives in the engine's language files under the feature's own prefix.
+the bank's and the offers' panels; simpler displays sit in the family's pages), and a family or ruleset may override
+them as it does other views. Wording lives in the engine's language files under the feature's own prefix.
 
 **Switching a feature on.** A ruleset turns a shared feature on with a config section named after it (`bank`,
-`pools`, `daily_titles`), as it turns on family features today. The family's schema hands that section to the
-feature's own check, so a feature's rules are checked the same way in every family. A ruleset of a family the master
-config does not allow is refused when it is checked.
+`pools`, `daily_titles`, `offers`, `events`), as it turns on family features today. The family's schema hands that
+section to the feature's own check, so a feature's rules are checked the same way in every family. A ruleset of a
+family the master config does not allow is refused when it is checked.
 
 **At start-up**, the running family's game loads each feature allowed for it and switched on by the ruleset, and
 stops with a clear error if the family lacks an adapter the feature needs. Tests:
@@ -286,9 +302,9 @@ features it uses in `module.json`, and is not loaded where they are off.
 
 **Moving existing features.** Features already built in the empire family stay there until a second family needs
 them; then they move to the shared layer, keeping their config keys and API actions, so rulesets and clients do not
-change. Round pools and the bank pieces (0.3.0 part 3) and daily titles (0.3.0 part 7) were built shared from the
-start. Likely to move when Saga or Traders starts: alliances (The Clans, traders' teams), the world market
-and trade deals, turn models (Saga's DailyTurns), and ranking columns.
+change. Round pools and the bank pieces (0.3.0 part 3), daily titles (0.3.0 part 7), and offers and round events
+(0.4.0 part 4) were built shared from the start. Likely to move when Saga or Traders starts: alliances (The Clans,
+traders' teams), the world market and trade deals, turn models (Saga's DailyTurns), and ranking columns.
 
 ## Engine releases and add-ons
 
@@ -329,8 +345,8 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | Table | Holds |
 |-------|-------|
 | `users` | Login name, email, bcrypt password, ban flag with reason and time |
-| `rounds` | Ruleset, settings JSON, start/end, status (at most one active) |
-| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, ruleset-specific JSON column `extra` |
+| `rounds` | Ruleset, settings JSON (modifiers, goal, season), start/end, why it ended and who won (0.4.0), status (at most one active) |
+| `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, the daily clock's last day (0.4.0), whether it is in play, fallen or out and how often it started again (0.4.0), ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
 | `land_market` | The shared land market's stock per round |
 | `attacks` | Attacker, defender, type, result JSON, time; also used for rate limits |
@@ -342,7 +358,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `treaties`, `wars`, `aid_log`, `treaty_tribute`, `tribute_due` | Diplomacy, with each treaty's custom terms and the tribute it carries (0.3.0) |
 | `raider_camps`, `raider_battles`, `raider_intel` | Raider camps per round, raids on them, and what each empire last saw (0.3.0) |
 | `military_market`, `round_shared_tax` | The realm's daily supply of units, and a round's shared tax (0.3.0) |
-| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs` | The shared features' tables: round pools, the bank and daily titles (0.3.0) |
+| `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs`, `owner_offers`, `offer_runs`, `round_events` | The shared features' tables: round pools, the bank, daily titles, offers and round events (0.3.0; offers and events 0.4.0) |
 | `player_settings`, `api_idempotency` | A player's own page settings, and API actions kept for a repeat (0.3.0) |
 | `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
 | `world_market` | The world market's stock per good and round |
@@ -354,9 +370,10 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `hall_of_fame` | Round, category (top empires, top alliances, each ruleset honour), rank, name, player, value, details |
 | `scheduler_tasks`, `scheduler_log`, `scheduler_runner` | Timed tasks' last runs, a log of runs, and when cron last called |
 | `rate_limits` | Hits per bucket and window |
-| `settings`, `announcements`, `backup_jobs` | Admin settings, announcements, backups in progress |
+| `settings`, `announcements`, `privacy_policy`, `backup_jobs` | Admin settings, announcements, the Privacy Policy texts, backups in progress |
 | `api_tokens` | Players' API tokens, stored as hashes |
 | `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
+| `module_state` | What a module on API 2 keeps for a player between moves, and the engine's count of its moves a day (0.4.0) |
 | `schema_migrations` | Applied migration files and their checksums (made by the Migrator) |
 
 Ruleset tables are prefixed with their ruleset's key
@@ -384,7 +401,10 @@ far it has got (`ticked_at` for the economy, `world_day` for the calendar), so a
 crash or a missed cron run is caught up on the next run. The formulas are written once, in the ruleset, rather than
 again in SQL. Plain counters (turn and action-turn accrual) stay one set-based UPDATE.
 
-- **DailyTurns** pace: `turns_per_day`, `max_turns`, `start_turns`, `protection_turns`.
+- **DailyTurns** pace: `turns_per_day`, `max_turns`, `start_turns`, `protection_turns`, and an optional `clock`
+  (0.4.0): each day at `refill_hour` the turns arrive at once, `bank` false loses what is left, `tick` false runs the
+  economy only in the nightly run, `unit` shows turns as minutes and `shows_from` sets a story time. A task `clock`
+  replaces `turns` for it.
 - **ContinuousWithActions** pace: `tick_minutes` (how often the economy ticks), `turn_minutes` (how much time one turn
   of the ruleset's numbers stands for; each tick is `tick_minutes / turn_minutes` of a turn), `action_turns_per_day`,
   `max_action_turns`, `start_action_turns`, `protection_hours`. A missed run catches up at most 144 ticks per empire
@@ -453,18 +473,28 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
     expired (`listing_hours`); buyers take any part, and the seller pays a `fee`.
   - *Trade deals* offer goods for goods to one empire, held back until accepted, declined, withdrawn or expired
     (`deal_hours`).
-- **Rounds:** length from settings; end by time; Hall of Fame (top empire, top alliance, ruleset honours); reset.
+- **Rounds:** length from settings; end by time, or from play (0.4.0: an action, a goal, a set day of the month, or
+  few empires left); Hall of Fame (top empire, top alliance, ruleset honours); reset. A round may start with round
+  modifiers, a goal or a season, and the public Round page lists its settings.
 - **As built in phase 8, part 1** (decided 2026-12-10): ending a round stores every empire's final place
   (`round_results`) and the Hall of Fame (`hall_of_fame`: top empires, top alliances, and the ruleset's `honours`),
   then deletes the round's empires, alliances and markets. The next round starts by hand or on its own after a pause
   (`rounds` settings). The daily task gives the ruleset's `daily_prize`.
-- **Admin panel:** rounds, server settings, bans, announcements, backups, modules and the ruleset switch.
+- **Admin panel:** rounds, server settings, bans, announcements, backups, modules, the Navigation and Privacy Policy
+  pages (0.4.0) and the ruleset switch.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **As built in phase 8, part 2** (decided 2026-12-10): the admin panel's settings page stores an allow-list of
   server settings in the database; bans carry a reason; announcements can expire. Backups are written in the
   background by a scheduler task, a batch of rows per run, and listed only once finished. The API uses personal
   tokens (stored as hashes) with a per-token rate limit; the family lists its actions (`FamilyGame::apiActions()`).
   See [API.md](API.md).
+- **Defeat (0.4.0):** a ruleset's `defeat` section says when an empire falls (`dead` or `out`), whether it may start
+  again or give up, and when an idle one goes; a fallen empire is out of every run, the rankings and target lists, and
+  the round is told. See [ENGINE_PLAN.md](ENGINE_PLAN.md#part-2-defeat-death-and-starting-over-item-26).
+- **Look (0.4.0):** the engine's own words for what a player rules and for its pages are language keys
+  (`term.*`, `page.*`) a ruleset renames; a ruleset also sets a page layout (width, columns, section order), colours
+  and player-selectable themes, a top navigation, and may ship a stylesheet. The admin edits the navigation and the
+  Privacy Policy page.
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 
@@ -572,7 +602,8 @@ rival **street-food vendors** in one city. All names and wording are new:
 spends minutes of it: looking at a screen or walking costs 5, a casino game 5, buying permits 25, a theft 35, a police
 tip 40, asking a cook to join 40-50, sabotage 65, setting up a stand 80. At nightfall the vendor is done until
 tomorrow. In engine terms this is DailyTurns with minutes as the turns: about 540 a day, with per-action costs in
-config.
+config (some as ranges). Since 0.4.0 the engine's daily clock does this: `pace.clock` with `unit: minutes`, nothing
+banked and a story time from 1 PM.
 
 **Starting state.** $1,000, the first style item, no stand, no cooks, standing at 1st & Main.
 
@@ -608,7 +639,7 @@ The rankings show "daily profit" (cash plus asking rate × hours over all cooks)
 
 **Winning.** Hold about $5,000,000 in cash, own the top style item, have **no cooks working for you** (the owner won't
 sell to someone still running a stand), and eat at the diner. The owner then sells to you, everyone is told, and the
-round ends. The round also resets on a set day each month.
+round ends (`ActionResult::endRound()`). The round also resets on a set day each month (`round.ends_on_day`).
 
 **Engine fit.** It uses DailyTurns (minutes as turns) and these parts of the core: `users`, `news`, the scheduler and
 admin. It adds its own tables: `corner_cooks`, `corner_stands`, `corner_items` and `corner_casino_log`. It needs no
@@ -641,12 +672,13 @@ Turn model: DailyTurns, 10 actions a day (config). View, messages and quit are f
 
 **Round end.** When two gods remain, a three-day Final Battle runs (a round hook): each day both sides lose followers
 weighted by followers, respect and best miracle; the winner takes the Hall of Fame. Late joiners start with 100
-followers; joining closes when fewer than five gods remain.
+followers; joining closes when fewer than five gods remain. The engine has the hooks since 0.4.0: `round.end.remaining`
+with `fewRemain()`, `round.join.late` with `lateStart()`, `round.join.close_below` and `ActionResult::endRound()`.
 
 **Engine needs.** Resource caps; ops with unlock tiers; attack types that use no units (the ruleset supplies the
-strength); a round-end hook that can trigger on "N players left". Ruleset tables: `seventh_miracles_known` and
-`seventh_peaks` (or columns on a ruleset state table). All formulas are new (the original's are undocumented), so they
-need a bot-round balance pass.
+strength); a round-end hook that can trigger on "N players left" (all of these are in the engine as of 0.4.0). Ruleset
+tables: `seventh_miracles_known` and `seventh_peaks` (or columns on a ruleset state table). All formulas are new (the
+original's are undocumented), so they need a bot-round balance pass.
 
 A live, match-based version ("Pantheon Wars": ticks, queued actions, chat) is out of scope here; it would use
 ContinuousWithActions later.
@@ -690,7 +722,8 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
-   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are done.
+   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
+   released, and 0.4.0 followed on 2026-12-16.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.

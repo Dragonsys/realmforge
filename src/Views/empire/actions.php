@@ -5,17 +5,17 @@
  *
  * @var \RealmForge\Engine\Empire $empire @var string $page @var string $back
  * @var array<string,array<string,mixed>> $actions @var list<array<string,mixed>> $queued @var bool $protected
- * @var list<array{empire_id:int, name:string}> $others
+ * @var list<array{empire_id:int, name:string}> $others @var string $turnUnit what turns are counted in (turns or minutes)
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 include dirname(__DIR__) . '/partials/items.php';
 $names = array_column($others, 'name', 'empire_id');
-$turnWord = static fn(array $t): string => $t[0] === $t[1]
-    ? $t[0] . ' turn' . ($t[0] === 1 ? '' : 's') : $t[0] . '-' . $t[1] . ' turns';
+$turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRange($turnUnit, $t[0], $t[1]);
 ?>
 <h1><?= e($title) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
+<?php if ($actions !== []): $ui->open('actions.list', ''); ?>
 <?php foreach ($actions as $key => $a): ?>
     <?php
     $id = 'ra_' . $key;
@@ -31,16 +31,16 @@ $turnWord = static fn(array $t): string => $t[0] === $t[1]
             <?php if ($a['queue'] === 'nightly'): ?>It takes effect at the next nightly run.<?php elseif ($a['queue'] !== null): ?>It takes effect <?= e($a['queue']) ?> minutes after you give the order.<?php endif; ?>
         </p>
         <?php if ($blocked): ?>
-            <p class="muted">Not while your empire is under protection.</p>
+            <p class="muted">Not while your <?= e($lang->term('empire')) ?> is under protection.</p>
         <?php elseif ($wantsTarget && $others === []): ?>
-            <p class="muted">There is no other empire to choose.</p>
+            <p class="muted">There is no other <?= e($lang->term('empire')) ?> to choose.</p>
         <?php else: ?>
             <form method="post" action="/empire/act/act" class="row">
                 <?= $csrf->field() ?>
                 <input type="hidden" name="back" value="<?= e($back) ?>">
                 <input type="hidden" name="action" value="<?= e($key) ?>">
                 <?php if ($wantsTarget): ?>
-                    <label for="<?= e($id) ?>_target">Empire</label>
+                    <label for="<?= e($id) ?>_target"><?= e($lang->term('empire', true)) ?></label>
                     <select id="<?= e($id) ?>_target" name="target">
                         <?php foreach ($others as $o): ?><option value="<?= e($o['empire_id']) ?>"><?= e($o['name']) ?></option><?php endforeach; ?>
                     </select>
@@ -60,12 +60,13 @@ $turnWord = static fn(array $t): string => $t[0] === $t[1]
         <?php endif; ?>
     </section>
 <?php endforeach; ?>
+<?php $ui->close(); endif; ?>
 
 <?php if ($queued !== []): ?>
-<section class="card">
+<?php $ui->open('actions.waiting'); ?>
     <h2>Waiting</h2>
     <table>
-        <thead><tr><th>Action</th><th>Empire</th><th>Takes effect</th></tr></thead>
+        <thead><tr><th>Action</th><th><?= e($lang->term('empire', true)) ?></th><th>Takes effect</th></tr></thead>
         <tbody>
         <?php foreach ($queued as $q): ?>
             <tr>
@@ -76,5 +77,6 @@ $turnWord = static fn(array $t): string => $t[0] === $t[1]
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('actions') ?>

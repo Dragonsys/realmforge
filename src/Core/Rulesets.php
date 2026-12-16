@@ -30,8 +30,8 @@ final class Rulesets
      */
     public const RESERVED = ['aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup', 'bank',
         'empire', 'empires', 'hall', 'land', 'market', 'messages', 'military', 'mod', 'module', 'modules', 'news',
-        'player', 'raider', 'rate', 'round', 'rounds', 'scheduler', 'schema', 'settings', 'spy', 'title',
-        'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
+        'offer', 'owner', 'player', 'privacy', 'raider', 'rate', 'round', 'rounds', 'scheduler', 'schema', 'settings',
+        'spy', 'title', 'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
 
     /** The ruleset only tests and test servers run. */
     public const TEST = 'test';
@@ -305,6 +305,15 @@ final class Rulesets
         $config = is_file("$folder/config.php") ? require "$folder/config.php" : null;
         if (!is_array($config)) {
             $problems[] = 'config.php is missing or does not return an array';
+        } else {
+            foreach (Themes::files($config) as $file) {
+                if (!RulesetAssets::validName($file)) {
+                    $problems[] = "the theme file name \"$file\" is not usable (letters, digits, dots, dashes and underscores, one of "
+                        . implode(', ', array_keys(RulesetAssets::TYPES)) . ')';
+                } elseif (!is_file("$folder/assets/$file")) {
+                    $problems[] = "assets/$file is missing (a theme uses it)";
+                }
+            }
         }
         if ($problems !== []) {
             return [null, $problems];

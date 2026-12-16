@@ -12,17 +12,32 @@ namespace RealmForge\Core;
  * In a text, {name} is replaced by the parameter: numbers are formatted, and a key such as "plains" becomes its name.
  * A key's name is looked up as "<parameter>.<key>" (reason.max), then "name.<key>" (name.plains); without either it is
  * the key itself, capitalised, with spaces for underscores ("Plains").
+ *
+ * The engine's own names for things and pages are lang keys a ruleset renames (docs/RULESETS.md#names-for-things-and-pages):
+ * `term.<name>` (lower case, singular and plural: `term.empire`, `term.empires`) and `page.<key>` (a page or menu
+ * entry: `page.war`). A text names them with {term.empire} (as stored), {Term.empire} (first letter capital),
+ * {a_term.empire} ("an empire", "a realm"), {A_term.empire} (the same at the start of a sentence) and {page.war}, so a
+ * ruleset that renames `term.empire` renames it everywhere the engine speaks of it.
+ *
+ * {a_<param>} and {A_<param>} put "a" or "an" before a parameter's wording, rendered as {<param>} would be: a text
+ * says "struck {target} with {a_type}" and the game reads "with an Arrow storm" (the same vowel rule as {a_term.x}).
+ * A parameter that is itself called `a_<name>` is printed as it is.
  */
 final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner'];
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail'];
+
+    /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
+    private const NESTING = 2;
+
+    private int $depth = 0;
 
     /** @var array<string,string> */
     private array $strings = [];
 
-    public function __construct(string $ruleset, string $locale = 'en', ?string $dir = null)
+    public function __construct(string $ruleset, private string $locale = 'en', ?string $dir = null)
     {
         $files = $dir === null
             ? [dirname(__DIR__, 2) . "/lang/engine/$locale.php", dirname(__DIR__, 2) . "/rulesets/$ruleset/lang/$locale.php"]
@@ -37,6 +52,34 @@ final class Lang
         }
     }
 
+    /** The language this wording is in (a two-letter code). */
+    public function locale(): string
+    {
+        return $this->locale;
+    }
+
+    /**
+     * The languages a game offers: `en`, and every two-letter file in lang/engine or in the ruleset's lang folder.
+     * @return list<string>
+     */
+    public static function available(string $ruleset): array
+    {
+        $root = dirname(__DIR__, 2);
+        $found = ['en'];
+        $folders = preg_match('#^[a-z0-9]+$#', $ruleset) === 1 ? ["$root/lang/engine", "$root/rulesets/$ruleset/lang"] : ["$root/lang/engine"];
+        foreach ($folders as $folder) {
+            foreach (glob($folder . '/*.php') ?: [] as $file) {
+                $code = basename($file, '.php');
+                if (preg_match('#^[a-z]{2}$#', $code) === 1) {
+                    $found[] = $code;
+                }
+            }
+        }
+        $found = array_values(array_unique($found));
+        sort($found);
+        return $found;
+    }
+
     public function has(string $key): bool
     {
         return isset($this->strings[$key]);
@@ -45,19 +88,92 @@ final class Lang
     /** @param array<string,mixed> $params */
     public function t(string $key, array $params = []): string
     {
-        $text = $this->strings[$key] ?? $key;
-        return (string)preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($params): string {
-            if (!array_key_exists($m[1], $params)) {
-                return $m[0];
+        return $this->fill($this->strings[$key] ?? $key, $params);
+    }
+
+    /**
+     * The engine's name for a kind of thing a player rules or deals with (`term.<name>`: empire, empires, alliance,
+     * alliances, treaty, treaties), in lower case as stored, or with a capital first letter. A name the language has no
+     * word for is the name itself, with spaces for underscores.
+     */
+    public function term(string $name, bool $capital = false): string
+    {
+        $text = $this->strings["term.$name"] ?? str_replace('_', ' ', $name);
+        return $capital ? self::capital($text) : $text;
+    }
+
+    /**
+     * The name of a page or menu entry (`page.<key>`: war, diplomacy, rankings...), with the terms in it filled. A key the
+     * language has no name for is the key, capitalised, with spaces for underscores.
+     */
+    public function page(string $key): string
+    {
+        $text = $this->strings["page.$key"] ?? ucfirst(str_replace('_', ' ', $key));
+        if ($this->depth >= self::NESTING) {
+            return $text;
+        }
+        $this->depth++;
+        try {
+            return $this->fill($text, []);
+        } finally {
+            $this->depth--;
+        }
+    }
+
+    /** A term with its English article, for a sentence in a view: "an empire", "a realm" (as {a_term.<name>} does in a text). */
+    public function aTerm(string $name): string
+    {
+        return self::article($this->term($name));
+    }
+
+    /** A wording with its English article in front: "an empire", "a realm"; "An" or "A" at the start of a sentence. */
+    public static function article(string $text, bool $capital = false): string
+    {
+        return ($capital ? 'A' : 'a') . (preg_match('/^[aeiou]/i', $text) === 1 ? 'n ' : ' ') . $text;
+    }
+
+    private static function capital(string $text): string
+    {
+        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+    }
+
+    /** The text with its {term.x}, {Term.x}, {a_term.x}, {A_term.x} and {page.x} filled. */
+    private function terms(string $text): string
+    {
+        if (!str_contains($text, '{')) {
+            return $text;
+        }
+        return (string)preg_replace_callback('/\{(a_term|A_term|term|Term|page)\.([a-z_]+)\}/', function (array $m): string {
+            $term = $m[1] === 'page' ? '' : $this->term($m[2]);
+            return match ($m[1]) {
+                'term' => $term,
+                'Term' => self::capital($term),
+                'page' => $this->page($m[2]),
+                default => self::article($term, $m[1] === 'A_term'),
+            };
+        }, $text);
+    }
+
+    /** @param array<string,mixed> $params */
+    private function fill(string $text, array $params): string
+    {
+        $text = $this->terms($text);
+        return (string)preg_replace_callback('/\{([a-zA-Z_]+)\}/', function (array $m) use ($params): string {
+            if (array_key_exists($m[1], $params)) {
+                return $this->value($m[1], $params[$m[1]], $params);
             }
-            return $this->value($m[1], $params[$m[1]]);
+            // {a_type} and {A_type}: the parameter's wording with "a" or "an" before it
+            if (preg_match('/^([aA])_([a-z_]+)$/', $m[1], $x) === 1 && array_key_exists($x[2], $params)) {
+                return self::article($this->value($x[2], $params[$x[2]], $params), $x[1] === 'A');
+            }
+            return $m[0];
         }, $text);
     }
 
     /** The display name of an item key (a resource, land type, unit, building, action, race, level). */
     public function name(string $key, string $kind = 'name'): string
     {
-        return $this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key));
+        return $this->terms($this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key)));
     }
 
     /**
@@ -93,6 +209,28 @@ final class Lang
         };
     }
 
+    /**
+     * A length of time in words, for a sentence: "1 day", "6 hours", "90 minutes", "2 days" (lang duration.*). An exact
+     * number of days or of hours is given in that unit ("24 hours" is "1 day"); otherwise a length under two hours is
+     * in minutes, one of two days or more in whole days, and the rest in whole hours. Under a minute it is "under a
+     * minute". The tables and short values keep the brief span().
+     */
+    public function duration(int $seconds): string
+    {
+        $s = max(0, $seconds);
+        if ($s < 60) {
+            return $this->t('time.moment');
+        }
+        [$n, $unit] = match (true) {
+            $s % 86400 === 0 => [intdiv($s, 86400), 'day'],
+            $s % 3600 === 0 => [intdiv($s, 3600), 'hour'],
+            $s < 7200 => [intdiv($s, 60), 'minute'],
+            $s >= 172800 => [intdiv($s, 86400), 'day'],
+            default => [intdiv($s, 3600), 'hour'],
+        };
+        return $this->t($n === 1 ? "duration.$unit" : "duration.{$unit}s", ['n' => $n]);
+    }
+
     /** How long ago something was: "just now" under a minute, else "14 min ago" (lang time.ago). */
     public function ago(int $seconds): string
     {
@@ -109,7 +247,8 @@ final class Lang
      * map counts them ("10 Gold, 5 Soldier"), or is lang `word.none` when empty; their items' kind is the parameter's
      * name without a final s.
      */
-    private function value(string $param, mixed $v): string
+    /** @param array<string,mixed> $params all the parameters, for wording that names others */
+    private function value(string $param, mixed $v, array $params = []): string
     {
         if (is_array($v)) {
             if ($v === []) {
@@ -134,6 +273,18 @@ final class Lang
             return $this->number($v);
         }
         $v = (string)$v;
-        return in_array($param, self::LITERAL, true) ? $v : $this->name($v, $param);
+        if (in_array($param, self::LITERAL, true)) {
+            return $v;
+        }
+        $text = $this->name($v, $param);
+        if ($this->depth < self::NESTING && str_contains($text, '{')) {
+            $this->depth++;
+            try {
+                return $this->fill($text, $params);
+            } finally {
+                $this->depth--;
+            }
+        }
+        return $text;
     }
 }

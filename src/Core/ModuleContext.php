@@ -17,6 +17,73 @@ final class ModuleContext
         private Modules $modules,
     ) {}
 
+    /** The module API the manifest says it was written for (1 or 2). */
+    public function api(): int
+    {
+        return is_int($this->manifest['api'] ?? null) ? $this->manifest['api'] : 1;
+    }
+
+    /**
+     * The host (API 2): what the module uses to play a move for a player, bound to this module so the ruleset's limits for
+     * it apply (docs/MODULES.md#the-host).
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function host(): ModuleHost
+    {
+        if ($this->api() < 2) {
+            throw new ModuleError("{$this->name} is on module API 1, which has no host: its manifest must say \"api\": 2.");
+        }
+        return $this->game->moduleHost($this->name);
+    }
+
+    /**
+     * This module's part of the change an `empire.turn_ended` event carries (API 2): what the listener asks of the
+     * character goes through it, so the ruleset's `modules.<name>.allow` for this module is what limits it.
+     * @param array<string,mixed> $event the event the listener was given
+     * @throws ModuleError for a module on API 1, or an event that carries no change
+     */
+    public function change(array $event): EmpireChange
+    {
+        if ($this->api() < 2) {
+            throw new ModuleError("{$this->name} is on module API 1, which has no EmpireChange: its manifest must say \"api\": 2.");
+        }
+        $set = $event['change'] ?? null;
+        if (!$set instanceof EmpireChangeSet) {
+            throw new ModuleError('This event carries no change to make.');
+        }
+        return $set->by($this->name);
+    }
+
+    /**
+     * The game's dice (API 2): the same source Play::random() gives a move, so a test that fixes the game's dice fixes the
+     * numbers a listener draws too. A listener draws from it (a daily prize draw, say) instead of reaching into the engine.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function random(): Random
+    {
+        $this->needsApi2('random()');
+        return $this->game->random();
+    }
+
+    /**
+     * What the running ruleset lets this module do (API 2): its entry in the ruleset's `modules` section, read only
+     * (`resource`, `maxStake`, `maxShare`, `daily`, `turns`, `allow`, and allows() and allowsPool()); null when the ruleset
+     * has no entry for it, which is also what a module without host rights has.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function limits(): ?ModuleLimits
+    {
+        $this->needsApi2('limits()');
+        return $this->game->moduleLimits($this->name);
+    }
+
+    private function needsApi2(string $what): void
+    {
+        if ($this->api() < 2) {
+            throw new ModuleError("{$this->name} is on module API 1, which has no $what: its manifest must say \"api\": 2.");
+        }
+    }
+
     /** The module's settings: what the admin set, or the manifest's defaults. @return array<string,bool|int|string> */
     public function settings(): array
     {

@@ -58,7 +58,7 @@ final class NightlyService
         $rows = $this->db->fetchAll(
             "SELECT e.empire_id FROM empires e JOIN rounds r ON r.round_id = e.round_id
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND (e.nightly_at IS NULL OR e.nightly_at < :since)
+               AND e.status = 'active' AND (e.nightly_at IS NULL OR e.nightly_at < :since)
              ORDER BY e.empire_id LIMIT " . max(1, $limit),
             ['ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now, 'since' => $since]
         );
@@ -103,7 +103,7 @@ final class NightlyService
         $base = $this->turns->context(null, 1.0, $e, $now);
         $context = new TickContext(null, 1.0, $base->protected, $now, $base->random, $base->world, true, $base->partners);
         $report = $this->ruleset->nightly($e->state, $context);
-        $this->turns->apply($e, $report);
+        $this->turns->apply($e, $report, 'nightly');
         $e->nightlyAt = $now;
         $this->db->execute('DELETE FROM empire_reports WHERE empire_id = :e AND seen = 1', ['e' => $e->id]);
         if ($report->events() !== []) {

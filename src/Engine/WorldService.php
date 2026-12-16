@@ -36,7 +36,7 @@ final class WorldService
         $row = $this->db->fetchOne(
             'SELECT COUNT(*) AS n, COALESCE(SUM(population), 0) AS people, COALESCE(SUM(score), 0) AS score,
                     COALESCE(SUM(networth), 0) AS networth
-             FROM empires WHERE round_id = :r',
+             FROM empires WHERE round_id = :r AND status = \'active\'',
             ['r' => $roundId]
         ) ?? [];
         $totals = [];
@@ -44,7 +44,7 @@ final class WorldService
             $totals[$field] = [];
             foreach ($this->db->fetchAll(
                 "SELECT t.item_key, SUM(t.amount) AS total FROM $table t JOIN empires e ON e.empire_id = t.empire_id
-                 WHERE e.round_id = :r GROUP BY t.item_key ORDER BY t.item_key",
+                 WHERE e.round_id = :r AND e.status = 'active' GROUP BY t.item_key ORDER BY t.item_key",
                 ['r' => $roundId]
             ) as $r) {
                 $totals[$field][(string)$r['item_key']] = (int)$r['total'];

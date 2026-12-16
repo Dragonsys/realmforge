@@ -75,17 +75,39 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Rounds
 
-- At most one round is active. An admin starts one with a name and a length in days; with `rounds.auto_start`, the
-  next one starts on its own `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its
-  number) and lasting `rounds.days`. The first round is always started by hand.
-- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early.
+- At most one round is active. An admin starts one with a name and a length in days (or, when the ruleset names a set
+  end day, `round.ends_on_day`, with the date it gives); with `rounds.auto_start`, the next one starts on its own
+  `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its number) and lasting `rounds.days`
+  (or until the set end day), `rounds.modifiers` and `rounds.goal`, or, when `rounds.season` is set, that season instead
+  of these. The first round is always started by hand.
+- A round starts with a choice of the ruleset's round modifiers (none by default): the admin ticks them in the start
+  form, and `rounds.modifiers` (keys split by commas) names them for rounds that start on their own. The family checks
+  the choice as a whole before the round exists (`RoundHooks::chooseModifiers()`, refused with `bad_round_modifiers`
+  and the reason) and the core stores it in the round's `settings` (`{"modifiers": [...]}`). It is fixed for the round's
+  length. A family reads the active round's choice (`RoundService::activeSettings()`) before it builds the game, since
+  the modifiers change the ruleset itself; the empire family applies them to the config (`RoundModifiers::apply()`).
+- A round may also start with a goal and a season. The goal (`RoundHooks::chooseGoal()`, refused with `bad_round_goal`)
+  is a snapshot `{"goal": {"key", "measure", "kind", "target"}}` in the round's `settings`; the family reads it
+  (`RoundService::goal()`):
+  a first-to goal ends the round with the reason `goal` through `close()`, and a best goal changes how the family
+  ranks the end. A season (`RoundHooks::chooseSeason()`, refused with `bad_round_season`) replaces the length, modifiers
+  and goal and is stored as `{"season": {"key", "name", "tournament", "signup_hours"}}`. A tournament season creates the
+  round with `starts_at` in the future (`RoundService::signingUp()` while that is so; `pending()` for any round that has
+  not started): the family lets players found subjects in the window and starts their clocks at `starts_at`, and
+  nothing scheduled runs for the round before it (`rounds.starts_at <= now`).
+- A `rounds` task, every minute, ends rounds whose time is up; an admin can end one early. A round can also end from
+  play: `RoundService::close()` moves its end to now in the transaction of what ended it (an action, a fall that leaves
+  too few, a goal), with a reason key and an optional declared winner, and the caller runs `endDue()` after the commit,
+  since ending clears play data. The first close wins; the task is the backstop.
 - With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
   and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends (while they
   are hidden, the live rankings stay by score). Both are config-file settings, not admin-panel ones.
 - Ending a round, all in one transaction: the family gives every subject's final place, stored as the round's
   results (the archive); the family gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the
-  honours and, with daily titles, each title's longest holders), stored by category; the family clears the round's play data; the round is marked ended and the news
-  says who won. The round's row, results, Hall of Fame and news stay.
+  honours and, with daily titles, each title's longest holders), stored by category; a declared winner goes first in the
+  results and has a Hall of Fame entry in the category `winner`; the news says why it ended and who won (`round_ended`,
+  and the family notifies every player); the family clears the round's play data; the round is marked ended, with its
+  `end_reason` (`time`, `admin` or the reason that closed it). The round's row, results, Hall of Fame and news stay.
 
 ## Scheduler
 
@@ -143,6 +165,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Notices from the game have no sender: each player's gather in one thread, which can be read and deleted but not
   answered. A game family decides what becomes a notice (the empire family: `src/Engine/Notices.php`).
 - A player may send a set number of messages in any hour (`messages.per_hour`, 20 by default).
+- A family may switch off messages between players (`Messages::allowPlayers(false)`, called when the family builds
+  its game from its ruleset's `messages.players`; on by default). Starting a thread and replying are then refused
+  with `messages_off`. Notices from the game still arrive, and the mailbox, the unread count, reading and deleting
+  work as before, so the inbox is read only. The core only holds the flag; the family decides where it comes from.
 
 ## Player settings and notes
 
@@ -150,12 +176,21 @@ does, not how; class and method names are RealmForge's own public interface, whi
   across rounds in `player_settings` (`Core\PlayerSettings`), as JSON under a name the family picks.
 - A family may give a signed-in player notes shown under every page's header (`FamilyGame::notes()`), such as stored
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
-- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the
-  core's reads (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is
+  lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the core's reads
+  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+- The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
+  only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
+  `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the
+  ruleset's language, and shows only what its ruleset uses (a family with nothing to show returns an empty list, and so
+  does an unknown round). A round's own choices are stored as JSON in `rounds.settings` (`modifiers`, `goal`,
+  `season`) and read with `RoundService::settings()`, which answers an empty list for an empty or broken column;
+  `RoundService::details()` gives a round's row, active or ended.
 - A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
   (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
-- Lengths of time shown to players use `Lang::span()` ("3 h 20 min") and `Lang::ago()` ("14 min ago"), with the
-  `time.*` wording.
+- Lengths of time shown to players use `Lang::span()` ("3 h 20 min", for tables and short values), `Lang::ago()`
+  ("14 min ago") and, inside a sentence, `Lang::duration()` ("30 days", "6 hours", "90 minutes"), with the `time.*`
+  and `duration.*` wording.
 
 ## Rate limiter
 
@@ -183,14 +218,143 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin panel
 
-- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, scheduler, backups, modules, rulesets and API settings) can be
-  stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
-  the config files; resetting forgets them all except the ruleset the admin switched to. Database details, passwords and keys never go in the database.
+- **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
+  themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
+  range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
+  except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go
+  in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
+- **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in
+  `lang/engine` or the ruleset's `lang` folder), see [Privacy Policy](#privacy-policy).
 - **Rounds:** the admin can end the running round early (see [Rounds](#rounds)).
+
+## Footer
+
+- Every page ends in one small line, split by bars: `RealmForge <version>`, `© <year>`, "Source code (CC BY-NC-SA 4.0)"
+  ("Source code" links to the repository, `Version::SOURCE_URL`, the licence to its deed, `Version::LICENCE_URL`) and
+  "Privacy" (linking to `/privacy`). The year is the clock's (`Clock::now()`, UTC), never the server's date; the words
+  are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
+  installer, have no Privacy link (there is no page to go to), and a ruleset or the admin may hide the link with the
+  navigation key `privacy` (the page itself stays).
+
+## Privacy Policy
+
+- `GET /privacy` is public: signed in or not, with or without a running round, and whatever the ruleset (even one that
+  is not a whole game). It shows the stored text for the page's language (`Lang::locale()`), or, when there is none,
+  the engine's default (language key `privacy.default`, with `{name}` the game's name). It is linked from the footer and
+  the sign-up form.
+- The text is plain: `PrivacyPolicy::paragraphs()` splits it on blank lines, each paragraph is printed through `e()`
+  with a single line break kept as a break, and nothing else is formatted. A text may have `<` and `&` in it; they show
+  as typed. The page says when an edited text was saved (UTC date); the default has no date.
+- The table `privacy_policy` (`database/migrations/core/0012_privacy_policy.sql`) has `lang` (the key), `body` and
+  `updated_at`. `PrivacyPolicy::save()` trims the text and turns line breaks into `\n`. A text must be valid UTF-8 and
+  at most 60,000 bytes, and the language two lowercase letters (`bad_privacy`, `bad_language`). An empty text deletes
+  the language's row (`DELETE ... WHERE lang = ?`), so the default shows again. A language with no row shows the
+  default for that language; one language's text never stands in for another's.
+- `GET /admin/privacy` lists a form for each language the game offers, filled with the stored text, with the default
+  beside it to copy; `POST /admin/privacy/{code}` saves one. Both are admin-only like the other admin pages (a visitor
+  who is not the admin is sent to the admin sign-in and nothing is saved) and the form carries the form token.
+- The ruleset switch keeps the texts, like the announcements.
+
+## Names for things and pages
+
+- The engine's words for what a player rules and for its pages are language keys: `term.<name>` (lower case; `empire`,
+  `empires`, `alliance`, `alliances`, `treaty`, `treaties`) and `page.<key>` (a page or menu entry). `Lang` fills
+  `{term.x}`, `{Term.x}` (capital), `{a_term.x}` and `{A_term.x}` (with its article) and `{page.x}` in any text,
+  including a name looked up through `Lang::name()`, before it fills the parameters, so a name a player typed is never
+  read as one. A page's value may use terms (`page.empire` is `{Term.empire}`); two pages that name each other stop
+  after two steps. `{a_<param>}` and `{A_<param>}` put "a" or "an" before a parameter's wording (`{a_type}`: "an Arrow
+  storm"); a treaty type's name is the full phrase ("Peace treaty"), and no sentence adds `{term.treaty}` after it.
+  `Lang::term()`, `aTerm()`, `article()` and `page()` are for views; a name with no line is the key itself
+  (spaces for underscores; `page()` capitalises).
+- A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
+- The player views, the page titles in the controllers and the empire tabs use them; admin pages and the installer keep
+  the engine's own names. `NamesTest` scans every view under `src/Views` except `admin/` and `setup.php`: the text
+  between tags, the `title`, `aria-label`, `placeholder` and `alt` attributes and the string literals of its PHP must
+  not contain a `term.*` value (any letter case, whole words) or a `page.*` value (as written). Lower-case single
+  words without spaces (keys, paths, classes) are not text, and `NamesTest::ALLOWED` lists any literal that has to stay.
+
+## Navigation
+
+- `Core\Navigation` builds the top bar the layout prints, from the ruleset's `navigation` section
+  (`FamilyGame::navigation()`), the admin's override and the pages the ruleset does not use (`FamilyGame::pagesOff()`).
+  Keys: `rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
+  own link keys, and `privacy` for the footer's link (hide only). The order is the engine's, with the modules' and
+  the ruleset's links between `hall_of_fame` and `empire`, and the keys of `order` first. Audiences: `all`, `players`
+  (signed in), `empire` (signed in with an empire in the running round: `FamilyGame::hasEmpire()`, asked only when a
+  link needs it) and `admin`. A link to a path in `pagesOff()` (the path, its sub-pages, with or without a query) is
+  left out; an `https://` link is never checked against it and carries `rel="noopener noreferrer"`. The sign-in,
+  sign-out and admin controls are not links of the bar and always follow it. Nothing set: the bar the engine always had.
+- `Hooks::applyOwned('nav.links')` returns each link with the name of the module whose handler put it there; the layout
+  gets them as `[path, label, module]`.
+- The admin's Navigation page (`GET /admin/navigation`, `POST /admin/navigation`, admin-only, with the form token) lists
+  every link of the bar with a Show box and a position, plus the footer's Privacy link, and stores `hide` and `order`
+  as the server setting `navigation` (`NavigationSettings`, the `settings` table; no migration). It replaces the
+  ruleset's `hide` and `order` and keeps its links. A button deletes the setting. `Settings::reset()` keeps it; the
+  ruleset switch deletes it. The page exists only while the server runs a whole game.
+
+## Layout and sections
+
+- **Width.** `.page` fills the window with side padding (`--page-pad`, 1 to 3 rem) on player and admin pages. The
+  layout prints `<main class="page w-<width>">`: `w-full` (no limit, the default), `w-wide` (1400 pixels), `w-normal`
+  (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
+  inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
+  stop at 75 characters, and the front page's lead text at 60.
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 16 pages, 73
+  keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
+  aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
+  `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
+  `View` gives every template `$ui`, starts a page with nothing kept, and prints sections a page left unplaced after
+  its content. An unknown key, a key twice on a page, a section inside another and a close with nothing open throw
+  `LogicException`. A section that fails closes its buffer. A view that includes a partial with sections sets
+  `$sectionKey` first (the recent news and the daily titles, which two or three pages share).
+- **Placing.** With no layout the page's sections come in the order the view wrote them inside
+  `<div class="sections">`, a CSS grid in which the `panel` sections sit side by side
+  (`repeat(auto-fit, minmax(min(100%, 26rem), 1fr))`) and every other section spans the row. With a layout for the
+  page (`RulesetInterface::layout()`, passed by `View::useLayout()`) it prints `<div class="columns cols-N p-A-B">`
+  with one `<div class="column main|side|extra">` per column that holds a section: the sections the layout names for
+  `side` and `extra` in their order, and in `main` the sections it names, then every other section in the order the
+  view wrote them (or the others where its `*` stands). A named section the page does not have is skipped; a section
+  named for two columns goes in the first. The proportion class is added only when no column was dropped. Under 56 rem
+  the columns are one column of the same order. No inline style and no CSS `order`.
+- **The `layout` section** is checked by the schema (`checkLayout()`): `width` one of `Sections::WIDTHS`; `pages`
+  keys from `Sections::KEYS`; `columns` 1 to 3; `proportion` from `Sections::PROPORTIONS[columns]`; `place` columns
+  from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
+  `RulesetInterface::layout()` fills the defaults and `FamilyGame::layout()` hands it to `App`.
+- **A ruleset's stylesheet.** `Core\RulesetAssets` serves a file of the running ruleset's package at
+  `GET /ruleset/assets/{file}` (`RulesetAssetsController`). A name is 1 to 64 letters, digits, dots, dashes and
+  underscores, starts with a letter or digit, has no `..` and an extension in `RulesetAssets::TYPES` (`css`: `text/css;
+  charset=utf-8`, and the images of a theme's background: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image
+  type; no `svg`, which can carry script); the file must be inside the package's `assets/` folder after links are
+  resolved (`realpath`), or the answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`.
+  `RulesetAssets::url()` adds `?v=` and the first 12 digits of the file's SHA-256 so a cache fetches a changed file at
+  once; the layout links `assets/style.css` after `site.css` and the generated theme sheet when the package has one.
+  The test ruleset has no package and no stylesheet.
+- **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
+  the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
+  `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a
+  `font` (a key of `Themes::FONTS`), a `stylesheet` and a `background` image of the package's `assets/`; `Themes`
+  keeps only valid values, so a ruleset class that skips the schema cannot put anything else in the stylesheet. The
+  base lies under every theme; with no `themes` the base is the one theme, `default`. `Themes::css()` writes the
+  variables (and `color-scheme`, from the background's luminance, and `--on-accent`), the background as `url()` through
+  the asset route, and the swatch class of every theme. `ThemeController` serves it at `GET /theme.css?t=<theme>`
+  (`text/css`, `public, max-age=86400`, the same for every visitor with that theme; the link carries `&v=` and the
+  first 12 digits of the text's SHA-256); with no `t` the server's default, `no-cache`; an unknown theme, 404. A
+  visitor's theme is `Themes::resolve()`: the player setting `ui.theme` (`PlayerSettings`, no migration) when it is
+  offered, else the default (the admin's, the ruleset's, the first). `PreferencesController::saveTheme()`
+  (`POST /account/theme`) saves a theme that is offered, and the Preferences page shows the choice only when two or more
+  are offered. `RulesetSchema::checkThemes()` refuses a bad colour, an unknown colour key, an unknown font, a
+  `default_theme` that is not a theme, more than 12 themes and bad file names; `Rulesets::read()` refuses a package
+  that lacks a file a theme names. The settings are checked on the admin Settings page against the ruleset's theme keys.
+  `View::useTheme()` hands the links to the layout, which prints them after `site.css`: the generated `theme.css`, then
+  the ruleset's `assets/style.css`, then the theme's own sheet.
+- **Admin pages** (templates under `admin/`) always get `w-full`, no ruleset stylesheet and no theme, whatever the
+  ruleset says. Their views have no sections.
+- **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
 
 ## Backups
 
@@ -214,14 +378,44 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Modules
 
-- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended` (listen) and `nav.links`,
-  `admin.menu` (filter); each family adds its own (`FamilyGame::hooks()`). Handlers run by priority, lowest first,
-  then in the order added. A handler that throws is logged and skipped; a filter that throws leaves the value as it
-  was. Listeners run inside the action's transaction.
+- The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
+  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
+  (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
+  logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
+  (not `round.daily`, which a family fires after its daily run, outside any, and not `player.signup` and `player.login`,
+  which run after the account change is saved).
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
   preferences whose defaults fit. Every problem is listed.
+- `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
+  API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
+  `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
+- A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
+  on API 1 it throws `ModuleError`. `ModuleContext::random()` (`FamilyGame::random()`, the game's own dice, the same
+  `Random` as `Play::random()`) and `ModuleContext::limits()` (`FamilyGame::moduleLimits()`: the module's
+  `ModuleLimits`, or null with no `modules` entry) give a listener what a move gets from `Play`; both throw
+  `ModuleError` on API 1.
+  `ModuleHost::play()` runs a move (`Play`) in one transaction after checking that a
+  round is open, the player's character is in play and the ruleset has a `modules` entry for the module (`module_off`
+  without one). The ruleset's limits (`ModuleLimits`): the stake's resource, a cap (the lower of `max_stake` and
+  `max_stake_share` of the balance; `stake_too_high`), `daily` moves a UTC day per character (`daily_limit`), a default
+  turn cost and `allow` (resources, meters, `pool.<key>`; `module_not_allowed`). A move's `settle()` may not take the
+  balance below nothing (`not_enough`); a round pool pays in or out in the move's transaction and never below empty
+  (`pool_short`). Whatever fails rolls the whole move back.
+- A module changes a character from a hook through `Core\EmpireChange`, which is bound to the module so the
+  ruleset's `modules.<name>.allow` for it applies. `empire.turn_ended` (the empire family) is fired from
+  `TurnService::apply()`, so for every tick (`turn`, `economy`, `day`, `nightly`), and carries `change`, an
+  `EmpireChangeSet` (`by(module)`); the module's context gives its part (`ModuleContext::change($event)`, a
+  `ModuleError` on API 1). The engine applies all of it after the last listener, in the empire's transaction, in the
+  order asked. `ModuleHost::forEmpire($empireId, $change)` does the same for `round.daily`, one transaction for each
+  empire, refusing `no_round`, `round_closed`, `no_empire`, `empire_out` and `module_off`, and not callable inside
+  another change. Resources never go below nothing and a meter stays in its range. A change `allow` does not list (a
+  resource or meter key, `effect.<modifier>`, `notice`) is left out and logged once, never thrown. A listener that
+  throws is logged and skipped, and loses what it had asked for.
+- What a module keeps between moves is in `module_state` (module, owner key, round, name, JSON value, time), written
+  only through `Play::keep()`; names starting with `_` are the engine's (the day's move count). It is deleted with its
+  round (`RoundService::end()`, a ruleset switch) and with its module when the admin drops the module's data.
 - With `modules.verify` on, installing and switching on need every file to match a version in `config/modules.php`:
   no file changed, missing or added.
 - Module migrations run on install and upgrade, once each, recorded as `module/<name>/<file>`. Every statement is
@@ -230,8 +424,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Installed modules start off. Switched-on modules load on every request, API call and timed task, in name order; a
   module that no longer loads (files changed to another version, a hook point its game lacks, a missing method) is
   logged and left out.
-- Removing a module deletes its record, settings and preferences. Its tables are kept, or dropped together with its
-  migration records.
+- Removing a module deletes its record, settings and preferences. Its tables, and the state it kept through the host
+  (`module_state`), are kept, or dropped together with its migration records.
 - Settings and preferences are stored as JSON per module (and per player). Saving checks every field; nothing is
   stored while any is wrong. A stored value that no longer fits the manifest reads as the default.
 - See [MODULES.md](MODULES.md).
@@ -257,7 +451,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ### Migrations
 
 - SQL files live in `database/migrations/<folder>/`, and a ruleset's own in `rulesets/<key>/migrations/`. A ruleset's
-  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder, then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder,
+  then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
   `.sql`.
 - Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
   checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file
@@ -270,6 +465,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
   have no stored procedures or delimiters.)
 - The ruleset and family names must be valid ruleset keys.
 - "Installed" means the database has any table at all.
+- `hasPending()` is the cheap check made on every request: one query for the applied names compared with the files.
+  While it is true (code newer than the database), `App` does not start the game or the scheduler: the admin sign-in,
+  dashboard and apply-migrations work; other pages answer 503 "being updated" with `Retry-After: 300`, the API 503
+  `{"error":"updating"}`, and `/webcron.php` 503.
 
 ### Web installer
 

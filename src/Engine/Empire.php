@@ -8,9 +8,36 @@ namespace RealmForge\Engine;
  * One stored empire: its row in `empires` plus its game state. $turns are the model's turns: daily turns, or action
  * turns in ContinuousWithActions (WorldCalendar has none). EmpireStore loads and saves it; services change
  * $state and the bookkeeping fields, then save it inside the same transaction.
+ *
+ * An empire is `active` (in play), or out of play: `dead`, or `out` (a state the ruleset words, such as banished).
  */
 final class Empire
 {
+    public const ACTIVE = 'active';
+    public const DEAD = 'dead';
+    public const OUT = 'out';
+
+    /** The states that leave play. */
+    public const FALLEN = [self::DEAD, self::OUT];
+
+    /**
+     * Set by a service inside the empire's change to bring it down for a reason the numbers do not show (a kill): the
+     * state it falls to (`dead` or `out`), the reason key and the empire that did it (null for none). The engine acts
+     * on it when the change ends (Defeat::check()).
+     * @var ?array{state:string, reason:string, by:?int}
+     */
+    public ?array $fall = null;
+
+    /** The empire whose action this change is, set by the attack, op or action services; named in the fallen empire's notice. */
+    public ?int $hitBy = null;
+
+    /**
+     * Set by a service inside the empire's change when what it did ends the round: the declared winner (an empire id, or
+     * null for none) and the reason key. RoundEnd closes the round when the change ends.
+     * @var ?array{winner:?int, reason:string}
+     */
+    public ?array $endRound = null;
+
     public function __construct(
         public readonly int $id,
         public readonly int $roundId,
@@ -37,5 +64,18 @@ final class Empire
         public int $networth = 0,
         /** @var array<string,int|float> the ruleset's ranking columns, key => number, worked out with its score */
         public array $columns = [],
+        /** `active`, `dead` or `out` */
+        public string $status = self::ACTIVE,
+        /** When the empire left play, and why (a key of the ruleset's lang `reason.<key>`) */
+        public ?int $outAt = null,
+        public ?string $outReason = null,
+        /** How many times the empire started again in this round */
+        public int $restarts = 0,
     ) {}
+
+    /** Is the empire in play (not dead and not out)? */
+    public function inPlay(): bool
+    {
+        return $this->status === self::ACTIVE;
+    }
 }

@@ -22,17 +22,21 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** version 0.3.1. The engine is complete for the empire family and playable on the demo ruleset: accounts,
+**Status:** version 0.4.0. The engine is complete for the empire family and playable on the demo ruleset: accounts,
 empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances,
 messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API,
 and modules that add features without changing the engine. Version 0.2.0 added the hooks the game rulesets need:
 meters and bonuses, a ruleset's own actions, pages and nightly run, more kinds of attack and battle, spell books and
-tiers for ops, empire settings, and land that changes type or arrives unsettled. Version 0.3.0 adds economy,
+tiers for ops, empire settings, and land that changes type or arrives unsettled. Version 0.3.0 added economy,
 diplomacy and management: net worth and ranking columns, workers and a building queue, upkeep debt, round pools, a
 shared tax and a bank, raider camps, uneven treaties and tribute, trade carried by units, turn costs for managing an
 empire, daily titles, and player pages that warn before turns overflow, filter targets, show what can be afforded and
-the bonuses in force, and never run a form twice. Version 0.3.1 fixes the docs and one API detail. The game
-rulesets come next, one at a time, in the add-ons repository, following
+the bonuses in force, and never run a form twice. Version 0.3.1 fixed the docs and one API detail. Version 0.4.0 adds
+pace, round shapes and module reach: a daily clock, defeat and starting over, rounds that players end, a Round
+settings page with round modifiers, goals and seasons, offers and round-wide random events, a second module API in
+which modules play moves and change an empire, switches for alliances, aid and player messages, and a look a ruleset
+can shape (names for things, top navigation, a full-width layout with columns, colours and player-selectable themes,
+and a Privacy Policy page). The game rulesets come next, one at a time, in the add-ons repository, following
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements

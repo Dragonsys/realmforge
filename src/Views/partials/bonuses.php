@@ -22,6 +22,8 @@ $from = static function (array $src) use ($lang): string {
         'race' => $lang->name($key, 'race'),
         'building' => $lang->number((int)$src['count']) . ' ' . $lang->name($key, 'building'),
         'setting' => $lang->name(explode(':', $key, 2)[1] ?? $key, 'option'),
+        // a round modifier's round-wide part: `round:<key>`, named by the ruleset's own words or lang round_modifier.<key>
+        'round' => is_string($src['name'] ?? null) ? $src['name'] : $lang->name(explode(':', $key, 2)[1] ?? $key, 'round_modifier'),
         // a ruleset's own rule: lang rule.<key>, else rule.<first part> with the rest named after it
         'rule' => $lang->has("rule.$key") || !str_contains($key, ':') ? $lang->name($key, 'rule')
             : $lang->name(explode(':', $key, 2)[0], 'rule') . ' (' . $lang->name(explode(':', $key, 2)[1]) . ')',
@@ -36,10 +38,10 @@ $part = static function (array $src) use ($lang, $from, $now): string {
 $good = static fn(string $name, float $v): bool => str_starts_with($name, '+') ? $v > 0 : $v > 1;
 $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): bool => (bool)$s['hostile']));
 ?>
-<section class="card">
+<?php $ui->open('empire.bonuses'); ?>
     <h2>Bonuses in force</h2>
     <?php if ($bonuses['totals'] === []): ?>
-        <p class="muted">Nothing is boosting or hurting your empire right now.</p>
+        <p class="muted">Nothing is boosting or hurting your <?= e($lang->term('empire')) ?> right now.</p>
     <?php else: ?>
     <table>
         <thead><tr><th>Modifier</th><th class="num">Total</th><th>From</th></tr></thead>
@@ -63,4 +65,4 @@ $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): b
         <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>

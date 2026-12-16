@@ -20,7 +20,8 @@ use RealmForge\Rulesets\RulesetInterface;
  * types). With `transport`, the goods each side sends must fit in its own carrying units (unit => how much one
  * carries): the proposer's when it offers, the other side's when it accepts. The units are not used up.
  *
- * Units with `trade: true` may be offered and asked for like resources. Each side's goods reach the other through the
+ * Units with `trade: true` may be offered and asked for like resources, and a resource with `trade: false` may not
+ * (`not_tradable`). Each side's goods reach the other through the
  * ruleset's onTransfer hook (kind deal). Where `protection.blocks` has trade, an empire under protection neither offers
  * nor takes deals, nor is offered them.
  */
@@ -129,7 +130,7 @@ final class TradeService
             $from->state = Costs::arrive($this->ruleset, $wants, $paid, $from->state, 'deal');
             $this->closeDeal($dealId, 'accepted');
             $this->news->post($from->roundId, $from->id, 'deal_accepted', ['empire' => $to->name], false, $from->name);
-        });
+        }, ['actor' => $empireId]);
     }
 
     /** The other side turns the deal down; the goods go back. @throws GameError no_deal */
@@ -164,15 +165,32 @@ final class TradeService
     }
 
     /**
-     * Close deals that ran out of time, giving the goods back, each in its own transaction. One failing doesn't stop
-     * the others; the run then reports the failures.
+     * Inside the fall of a proposer (Defeat): withdraw every deal it offered, the goods back to it. Deals offered to the
+     * fallen are closed by expire(), which gives their senders the goods back in their own transactions.
+     * @return int deals withdrawn
+     */
+    public function withdrawAll(Empire $from): int
+    {
+        $rows = $this->db->fetchAll("SELECT * FROM trade_deals WHERE from_id = :f AND status = 'pending' ORDER BY deal_id FOR UPDATE",
+            ['f' => $from->id]);
+        foreach ($rows as $d) {
+            $from->state = Costs::receiveGoods($from->state, self::decode((string)$d['gives']), $this->ruleset->units());
+            $this->closeDeal((int)$d['deal_id'], 'withdrawn');
+        }
+        return count($rows);
+    }
+
+    /**
+     * Close deals that ran out of time, or were offered to an empire that has fallen since, giving the goods back, each
+     * in its own transaction. One failing doesn't stop the others; the run then reports the failures.
      * @return int deals closed
      */
     public function expire(int $limit = self::BATCH): int
     {
         $due = $this->db->fetchAll(
-            "SELECT deal_id FROM trade_deals WHERE status = 'pending' AND expires_at <= :now
-             ORDER BY expires_at, deal_id LIMIT " . max(1, min(1000, $limit)),
+            "SELECT d.deal_id FROM trade_deals d JOIN empires t ON t.empire_id = d.to_id
+             WHERE d.status = 'pending' AND (d.expires_at <= :now OR t.status <> 'active')
+             ORDER BY d.expires_at, d.deal_id LIMIT " . max(1, min(1000, $limit)),
             ['now' => $this->clock->now()]
         );
         $done = 0;
@@ -242,7 +260,7 @@ final class TradeService
     /**
      * @param array<string,mixed> $items
      * @return array<string,int> without the empty ones
-     * @throws GameError unknown, bad_count
+     * @throws GameError unknown, not_tradable, bad_count
      */
     private function goods(array $items): array
     {
@@ -254,6 +272,9 @@ final class TradeService
             }
             if (!isset($this->ruleset->resources()[$key]) && ($this->ruleset->units()[$key]['trade'] ?? false) !== true) {
                 throw new GameError('unknown', ['item' => (string)$key]);
+            }
+            if (isset($this->ruleset->resources()[$key]) && !MarketService::tradable($this->ruleset, (string)$key)) {
+                throw new GameError('not_tradable', ['item' => (string)$key]);
             }
             EmpireService::checkCount($count);
             $out[(string)$key] = $count;

@@ -10,10 +10,10 @@ $label = static function (string $category) use ($lang): string {
     $text = $lang->t('hall.' . $category);
     return $text !== 'hall.' . $category ? $text : ucfirst(str_replace('_', ' ', (string)preg_replace('/^honour\./', '', $category)));
 };
-$order = array_unique(array_merge(array_intersect(['empire', 'alliance'], array_keys($fame)), array_keys($fame)));
+$order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance'], array_keys($fame)), array_keys($fame)));
 ?>
 <?php if ($fame === []): ?>
-    <p class="muted">Nobody made the Hall of Fame in this round.</p>
+    <p class="muted">Nobody made the <?= e($lang->page('hall_of_fame')) ?> in this round.</p>
 <?php endif; ?>
 <div class="grid">
 <?php foreach ($order as $category): ?>
@@ -24,6 +24,11 @@ $order = array_unique(array_merge(array_intersect(['empire', 'alliance'], array_
                 str_starts_with($category, 'honour.') => 'Amount',
                 str_starts_with($category, 'title.') => 'Days held',
                 ($fame[$category][0]['details']['ranked_by'] ?? '') === 'points' => 'Title points',
+                // a round played for a best goal is ranked by its measure
+                ($fame[$category][0]['details']['ranked_by'] ?? '') !== '' => match ((string)$fame[$category][0]['details']['ranked_by']) {
+                    'networth' => 'Net worth', 'land' => 'Land', 'population' => 'Population',
+                    default => $lang->name((string)$fame[$category][0]['details']['ranked_by'], 'ranking'),
+                },
                 default => 'Score',
             } ?></th></tr></thead>
             <tbody>

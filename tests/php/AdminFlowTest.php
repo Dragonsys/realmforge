@@ -7,6 +7,7 @@ namespace RealmForge\Tests;
 use RealmForge\Core\Config;
 use RealmForge\Core\Database;
 use RealmForge\Core\LocalConfig;
+use RealmForge\Core\Settings;
 use RealmForge\Services\Migrator;
 
 /**
@@ -119,6 +120,26 @@ final class AdminFlowTest extends TestCase
             $page = $this->submit($http, '/admin/settings', '/admin/settings', $fields);
             $this->assertContains('Settings saved', $page['body']);
             $this->assertContains('value="Season {n}"', $page['body']);
+
+            // The page has a field for every editable setting, so sending its own form back as it stands saves.
+            $html = $http->request('GET', '/admin/settings')['body'];
+            foreach (array_keys(Settings::EDITABLE) as $name) {
+                $this->assertContains('name="' . str_replace('.', '__', $name) . '"', $html, "the form has $name");
+            }
+            $own = [];
+            preg_match_all('/<input\b[^>]*>/', $html, $inputs);
+            foreach ($inputs[0] as $input) {
+                if (preg_match('/name="([a-z_]+__[a-z_]+)"/', $input, $n) !== 1) {
+                    continue;
+                }
+                if (str_contains($input, 'type="checkbox"')) {
+                    $own[$n[1]] = str_contains($input, ' checked') ? '1' : '';
+                } else {
+                    $own[$n[1]] = preg_match('/value="([^"]*)"/', $input, $v) === 1 ? html_entity_decode($v[1]) : '';
+                }
+            }
+            $page = $this->submit($http, '/admin/settings', '/admin/settings', $own);
+            $this->assertContains('Settings saved', $page['body']);
 
             // Announcements show on every page.
             $page = $this->submit($http, '/admin/announcements', '/admin/announcements', ['message' => 'Double turns this weekend!', 'hours' => '48']);
@@ -280,6 +301,7 @@ final class AdminFlowTest extends TestCase
             $page = $http->request('GET', '/admin/modules');
             $this->assertContains('War chronicle', $page['body']);
             $this->assertContains('Matches a tested version.', $page['body']);
+            $this->assertContains('Module API 1.', $page['body'], 'chronicle stays on API 1');
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);

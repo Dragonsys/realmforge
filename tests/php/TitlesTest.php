@@ -42,6 +42,13 @@ final class MemoryRanked implements Ranked
         $id = (int)array_key_first($all);
         return ['owner' => new Owner('hero', $id, $roundId, "Hero $id"), 'value' => $all[$id]];
     }
+
+    public function standings(int $roundId, string $category, int $count, bool $lowest = false): array
+    {
+        $all = $this->numbers[$category] ?? [];
+        $lowest ? asort($all) : arsort($all);
+        return array_map(static fn(int $id): Owner => new Owner('hero', $id, $roundId, "Hero $id"), array_slice(array_keys($all), 0, $count));
+    }
 }
 
 final class MemoryBoons implements Boons

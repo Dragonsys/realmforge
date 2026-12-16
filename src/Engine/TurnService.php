@@ -37,6 +37,9 @@ final class TurnService
     /** Most economy ticks one empire catches up in one run. */
     public const MAX_CATCH_UP = 144;
 
+    /** The kinds of tick `empire.turn_ended` reports. */
+    public const TICKS = ['turn', 'economy', 'day', 'nightly'];
+
     /** Events worth keeping in the empire's own news, beyond the summary of each request. */
     public const NEWSWORTHY = ['famine', 'unpaid', 'unrest_worse', 'unrest_better'];
 
@@ -50,18 +53,50 @@ final class TurnService
         private ?Hooks $hooks = null,
         public readonly Random $random = new SystemRandom(),
         private ?WorldService $world = null,
-    ) {}
+    ) {
+        $this->dayClock = DayClock::of($ruleset);
+    }
 
     /** The round pools, when the ruleset has them (set by Game). */
     public ?PoolsService $pools = null;
 
-    /** Keep a tick's or the nightly run's new state, settle its pool payments, and pay treaty tribute from its income. */
-    public function apply(Empire $e, TickReport $report): void
+    /** The ruleset's daily clock (`pace.clock`), or null: turns then accrue through the day, as in DailyTurns. */
+    public readonly ?DayClock $dayClock;
+
+    /**
+     * Keep a tick's or the nightly run's new state, settle its pool payments, and pay treaty tribute from its income;
+     * then tell the modules that listen to `empire.turn_ended` (see turnEnded()). Every tick of every turn model goes
+     * through here: a spent turn and the plain ticks an attack, op or module move pays for (`turn`), an economy tick
+     * (`economy`), a calendar slot (`day`) and the nightly run (`nightly`).
+     *
+     * @param string $kind one of TICKS
+     * @param ?string $action the focus action the tick ran with, or null for a plain tick
+     */
+    public function apply(Empire $e, TickReport $report, string $kind = 'turn', ?string $action = null): void
     {
         $before = $e->state->resources;
         $e->state = $report->state;
         $this->settlePools($e, $report->pools());
         $this->payTribute($e, $before);
+        $this->turnEnded($e, $report, $kind, $action);
+    }
+
+    /**
+     * Fire `empire.turn_ended` with the tick's `kind`, the empire and round ids, the action and the tick's events, and
+     * a `change` (EmpireChanges) each listener adds to through its module's context. The change is applied after the
+     * last listener, on the empire's state, inside the empire's transaction: a failed turn rolls it back with the rest.
+     * A listener that throws is logged and skipped, as at every point, and what it had asked for is dropped; the turn
+     * goes on. Nothing is built unless a module listens, so a game without one pays one array lookup for each tick.
+     */
+    private function turnEnded(Empire $e, TickReport $report, string $kind, ?string $action): void
+    {
+        if ($this->hooks === null || !$this->hooks->has('empire.turn_ended')) {
+            return;
+        }
+        $change = new EmpireChanges($e, $this->ruleset, $this->db, $this->news, $this->empires, $this->clock->now());
+        $this->hooks->fire('empire.turn_ended', ['kind' => $kind, 'empire_id' => $e->id, 'round_id' => $e->roundId,
+            'action' => $action, 'events' => $report->events(), 'change' => $change], $change->discard(...));
+        $change->apply();
     }
 
     /**
@@ -126,16 +161,60 @@ final class TurnService
             $this->ruleset->treaties() === [] ? [] : $this->empires->partners($e->id));
     }
 
-    /** Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). */
+    /**
+     * Minutes between two turns handed out: a day divided by turns_per_day (or action_turns_per_day). With a daily
+     * clock, a day: its turns come together.
+     */
     public function accrualMinutes(): int
     {
-        return max(1, intdiv(1440, max(1, $this->perDay())));
+        return $this->dayClock !== null ? 1440 : max(1, intdiv(1440, max(1, $this->perDay())));
+    }
+
+    /** How many turns come with each hand-out: one, or with a daily clock a day's turns. */
+    public function turnsPerHandOut(): int
+    {
+        return $this->dayClock->perDay ?? 1;
     }
 
     /** True when this turn model hands out turns on a schedule. */
     public function accrues(): bool
     {
         return $this->ruleset->turnModel() !== TurnModel::WorldCalendar;
+    }
+
+    /** True when turns that are not spent stay in store (up to the cap): not with a daily clock whose `bank` is false. */
+    public function banks(): bool
+    {
+        return $this->accrues() && ($this->dayClock->bank ?? true);
+    }
+
+    /** False when spending a turn runs no economy tick (`pace.clock.tick`): the economy runs in the nightly run. */
+    public function ticks(): bool
+    {
+        return $this->dayClock->tick ?? true;
+    }
+
+    /** What the clock's turns are counted in, `turns` or `minutes`. */
+    public function unit(): string
+    {
+        return $this->dayClock->unit ?? 'turns';
+    }
+
+    /** Seconds until a daily clock's next refill, or null without a clock. */
+    public function refillIn(): ?int
+    {
+        $now = $this->clock->now();
+        return $this->dayClock === null ? null : max(0, $this->dayClock->nextRefill($now) - $now);
+    }
+
+    /**
+     * The empire's clock for display and the API: `unit`, `left` (its turns), `per_day`, `resets_at` and `shows_at`
+     * (DayClock::status()). Null without a daily clock.
+     * @return ?array{unit:string, left:int, per_day:int, resets_at:int, shows_at:?int}
+     */
+    public function clockStatus(int $turns): ?array
+    {
+        return $this->dayClock?->status($turns, $this->clock->now());
     }
 
     /** Most turns an empire may bank. */
@@ -158,24 +237,179 @@ final class TurnService
      */
     public function accrue(int $cycles): int
     {
-        if (!$this->accrues() || $cycles < 1) {
+        if (!$this->accrues() || $cycles < 1 || $this->dayClock !== null) {
             return 0;
         }
         $now = $this->clock->now();
-        return $this->db->execute(
+        $failed = [];
+        if ($this->ruleset->turnModel() === TurnModel::DailyTurns && $this->ruleset->hasAutoplay()) {
+            // the turns that would run over the cap are played for the empire first (#141)
+            $max = $this->maxTurns();
+            $failed = $this->playUnused($this->db->fetchAll(
+                "SELECT e.empire_id FROM empires e JOIN rounds r ON r.round_id = e.round_id
+                 WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
+                   AND e.status = 'active' AND e.turns + :cycles > :max ORDER BY e.empire_id",
+                ['ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now, 'cycles' => $cycles, 'max' => $max]
+            ), static fn(Empire $e): int => $e->turns + $cycles - $max);
+        }
+        $gained = $this->db->execute(
             "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
              SET e.turns = LEAST(:max, e.turns + :cycles)
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND e.turns < :max2",
+               AND e.status = 'active' AND e.turns < :max2",
             ['max' => $this->maxTurns(), 'cycles' => $cycles, 'ruleset' => $this->ruleset->key(),
                 'now' => $now, 'now2' => $now, 'max2' => $this->maxTurns()]
         );
+        if ($failed !== []) {
+            throw new \RuntimeException('gave turns to ' . $gained . ' empire(s), failed ' . implode('; ', $failed));
+        }
+        return $gained;
+    }
+
+    /**
+     * The daily clock's refill (the timed task `clock`, every minute): each empire of the active rounds whose
+     * `clock_day` is before today's gets its turns, in one UPDATE. Without `bank` its turns become exactly
+     * turns_per_day; with it a day's turns are added for each day missed (up to the days it takes to fill the bank),
+     * up to max_turns. `clock_day` moves to today, so a second run in the same day, or after cron was down, gives
+     * nothing twice. Turns an empire would lose are played for it first (see playUnused()).
+     * @return int empires refilled
+     */
+    public function refill(): int
+    {
+        $clock = $this->dayClock;
+        if ($clock === null) {
+            return 0;
+        }
+        $now = $this->clock->now();
+        $today = $clock->day($now);
+        // the day numbers and counts below are whole numbers made here, so they go into the SQL as they are
+        $rounds = "SELECT r.round_id FROM rounds r WHERE r.status = 'active' AND r.ruleset = :ruleset
+                   AND r.starts_at <= :now AND r.ends_at > :now2";
+        $where = ['ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now];
+        $max = $this->maxTurns();
+        $gain = $clock->perDay . ' * LEAST(' . $today . ' - e.clock_day, ' . $clock->catchUpDays() . ')';
+        $failed = [];
+        if ($clock->tick && $this->ruleset->hasAutoplay()) {
+            $due = $this->db->fetchAll(
+                "SELECT e.empire_id FROM empires e WHERE e.round_id IN ($rounds) AND e.status = 'active' AND e.clock_day < $today
+                   AND " . ($clock->bank ? "e.turns + $gain > $max" : 'e.turns > 0') . ' ORDER BY e.empire_id',
+                $where
+            );
+            $failed = $this->playUnused($due, function (Empire $e) use ($clock, $today, $max): int {
+                $day = (int)$this->db->fetchValue('SELECT clock_day FROM empires WHERE empire_id = :e', ['e' => $e->id]);
+                if ($day >= $today) {
+                    return 0; // another run refilled it since
+                }
+                return $clock->bank ? $e->turns + $clock->perDay * min($today - $day, $clock->catchUpDays()) - $max : $e->turns;
+            });
+        }
+        // clock_day is set last: an UPDATE reads a column it has not changed yet when it sets the ones before it
+        $refilled = $this->db->execute(
+            'UPDATE empires e SET e.turns = ' . ($clock->bank ? "LEAST($max, e.turns + $gain)" : (string)$clock->perDay)
+            . ", e.clock_day = $today WHERE e.round_id IN ($rounds) AND e.status = 'active' AND e.clock_day < $today",
+            $where
+        );
+        if ($failed !== []) {
+            throw new \RuntimeException('refilled ' . $refilled . ' empire(s), failed ' . implode('; ', $failed));
+        }
+        return $refilled;
+    }
+
+    /**
+     * Turns an empire would lose, played for it instead (#141): at the clock's refill without `bank`, or over
+     * max_turns when turns accrue. Each is one tick with the action the ruleset's autoAction() names, as the calendar
+     * plays a slot nothing was planned for. A ruleset with no automatic action loses them as before. Each empire is
+     * changed in its own transaction (the timed task runs outside one), and the amount is worked out again with the
+     * empire locked. One empire failing does not stop the others.
+     * @param list<array<string,mixed>> $rows empires that may lose turns (empire_id)
+     * @param callable(Empire):int $lost how many turns the locked empire would lose
+     * @return list<string> what went wrong, one line for each empire that failed
+     */
+    private function playUnused(array $rows, callable $lost): array
+    {
+        $failed = [];
+        foreach ($rows as $row) {
+            try {
+                $this->empires->change((int)$row['empire_id'], function (Empire $e) use ($lost): void {
+                    $this->playAuto($e, min($e->turns, $lost($e)));
+                });
+            } catch (\Throwable $ex) {
+                $failed[] = "empire {$row['empire_id']}: {$ex->getMessage()}";
+            }
+        }
+        return $failed;
+    }
+
+    /**
+     * Inside the empire's change: play up to $turns of its turns with the ruleset's automatic action, one tick for
+     * each use, paid for like a spent turn (the action's cost in resources and in turns; a plain tick when the empire
+     * cannot pay for the action or too few turns are left for it). The turns count as used, but not as a visit: the
+     * empire's `last_turn_at` stays, so it still looks idle. Nothing is played when autoAction() names none.
+     * @return int turns played
+     */
+    private function playAuto(Empire $e, int $turns): int
+    {
+        $now = $this->clock->now();
+        $played = 0;
+        $events = [];
+        $action = null;
+        while ($turns > 0) {
+            $action = $this->ruleset->autoAction($e->state);
+            if ($action === null || !isset($this->ruleset->actions()[$action])) {
+                break; // no automatic action: the turns are lost
+            }
+            if (!$this->canPayAction($e, $action) || $this->cost($action) > $turns) {
+                $action = null;
+            }
+            $cost = $this->cost($action);
+            $this->payAction($e, $action);
+            $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
+            $this->apply($e, $report, 'turn', $action);
+            $this->actionEffects($e, $action, $now);
+            $e->turns -= $cost;
+            $e->turnsUsed += $cost;
+            $turns -= $cost;
+            $played += $cost;
+            array_push($events, ...$report->events());
+        }
+        if ($played > 0) {
+            $this->news->post($e->roundId, $e->id, 'turns_auto', ['turns' => $played], false, $e->name);
+            $this->postNewsworthy($e, $events);
+        }
+        return $played;
     }
 
     /** Turns one use of the action costs (1 for a plain turn with no focus). */
     public function cost(?string $action): int
     {
         return $action === null ? 1 : (int)($this->ruleset->actions()[$action]['turns'] ?? 1);
+    }
+
+    /**
+     * What a cost in turns comes to this time: a whole number as it is, or a range `[low, high]` rolled once with the
+     * engine's dice (both ends can come up).
+     * @param int|array{0:int, 1:int} $turns
+     */
+    public function roll(int|array $turns): int
+    {
+        if (!is_array($turns)) {
+            return $turns;
+        }
+        [$low, $high] = $turns;
+        return $low >= $high ? $low : min($high, $low + (int)floor($this->random->between(0, $high - $low + 1)));
+    }
+
+    /**
+     * Inside an empire's change: roll a cost that may be a range and pay it (see pay()).
+     * @param int|array{0:int, 1:int} $cost
+     * @return int the turns charged
+     * @throws GameError no_turns
+     */
+    public function charge(Empire $e, int|array $cost): int
+    {
+        $turns = $this->roll($cost);
+        $this->pay($e, $turns);
+        return $turns;
     }
 
     /**
@@ -234,7 +468,7 @@ final class TurnService
             "UPDATE empires e JOIN rounds r ON r.round_id = e.round_id
              SET e.turns = LEAST(:max, GREATEST(0, e.turns + e.turn_bonus))
              WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :now AND r.ends_at > :now2
-               AND e.turn_bonus <> 0",
+               AND e.status = 'active' AND e.turn_bonus <> 0",
             ['max' => $this->maxTurns(), 'ruleset' => $this->ruleset->key(), 'now' => $now, 'now2' => $now]
         );
     }
@@ -244,12 +478,15 @@ final class TurnService
      * resource cost first and sets its timed effects after.
      *
      * @return list<array{event:string, params:array<string,int|float|string>}> the ticks' events, added up
-     * @throws GameError not_daily, unknown, bad_count, no_turns, not_enough
+     * @throws GameError not_daily, not_ticking, unknown, bad_count, no_turns, not_enough
      */
     public function spend(int $empireId, ?string $action, int $times): array
     {
         if ($this->ruleset->turnModel() !== TurnModel::DailyTurns) {
             throw new GameError('not_daily');
+        }
+        if (!$this->ticks()) {
+            throw new GameError('not_ticking');
         }
         if ($action !== null && !isset($this->ruleset->actions()[$action])) {
             throw new GameError('unknown', ['item' => $action]);
@@ -267,7 +504,7 @@ final class TurnService
             for ($i = 0; $i < $times; $i++) {
                 $this->payAction($e, $action);
                 $report = $this->ruleset->tick($e->state, $this->context($action, 1.0, $e, $now));
-                $this->apply($e, $report);
+                $this->apply($e, $report, 'turn', $action);
                 $this->actionEffects($e, $action, $now);
                 $e->turns -= $cost;
                 $e->turnsUsed += $cost;
@@ -288,8 +525,8 @@ final class TurnService
 
     /**
      * Inside an empire's change: pay $cost turns for an attack, op or order. In DailyTurns each turn runs a plain
-     * economy tick, as every spent turn does; in ContinuousWithActions they are action turns; a WorldCalendar empire
-     * pays with the day slot instead, so nothing here.
+     * economy tick, as every spent turn does (none with a daily clock whose `tick` is false); in ContinuousWithActions
+     * they are action turns; a WorldCalendar empire pays with the day slot instead, so nothing here.
      * @throws GameError no_turns
      */
     public function pay(Empire $e, int $cost): void
@@ -302,11 +539,11 @@ final class TurnService
             throw new GameError('no_turns', ['need' => $cost, 'have' => $e->turns]);
         }
         $now = $this->clock->now();
-        if ($model === TurnModel::DailyTurns) {
+        if ($model === TurnModel::DailyTurns && $this->ticks()) {
             $events = [];
             for ($i = 0; $i < $cost; $i++) {
                 $report = $this->ruleset->tick($e->state, $this->context(null, 1.0, $e, $now));
-                $this->apply($e, $report);
+                $this->apply($e, $report, 'turn');
                 array_push($events, ...$report->events());
             }
             $this->postNewsworthy($e, $events);
@@ -335,10 +572,10 @@ final class TurnService
         $now = $this->clock->now();
         $due = $this->db->fetchAll(
             "SELECT e.empire_id, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
-             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.ticked_at IS NOT NULL
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :started AND e.status = 'active' AND e.ticked_at IS NOT NULL
                AND e.ticked_at <= LEAST(:now, r.ends_at) - :tick
              ORDER BY e.ticked_at, e.empire_id LIMIT " . max(1, min(1000, $limit)),
-            ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds]
+            ['ruleset' => $this->ruleset->key(), 'now' => $now, 'tick' => $seconds, 'started' => $now]
         );
         $ticked = 0;
         $failed = [];
@@ -351,7 +588,7 @@ final class TurnService
                     for ($i = 0; $i < $ticks; $i++) {
                         $e->tickedAt = (int)$e->tickedAt + $seconds;
                         $report = $this->ruleset->tick($e->state, $this->context(null, $scale, $e, (int)$e->tickedAt));
-                        $this->apply($e, $report);
+                        $this->apply($e, $report, 'economy');
                         array_push($events, ...$report->events());
                     }
                     $this->postNewsworthy($e, $events);

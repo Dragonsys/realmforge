@@ -5,19 +5,20 @@
  * @var list<array{thread_id:int, other_id:?int, other:string, subject:string, last_at:int, count:int, unread:int,
  *     notices:bool}> $threads
  * @var array<int,string> $names user id => empire name @var list<array{empire_id:int, name:string, user_id:int}> $recipients
+ * @var bool $canWrite whether players may write to each other (messages.players); off, only the game's notices come
  * @var \RealmForge\Core\Csrf $csrf
  */
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 ?>
-<h1>Messages</h1>
+<h1><?= e($lang->page('messages')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
-<section class="card">
+<?php $ui->open('messages.list'); ?>
     <?php if ($threads === []): ?>
-        <p>No messages yet.</p>
+        <p><?= $canWrite ? 'No messages yet.' : 'Nothing has come from the realm yet.' ?></p>
     <?php else: ?>
         <table class="threads">
-            <thead><tr><th>With</th><th>Subject</th><th class="num">Messages</th><th>Last</th></tr></thead>
+            <thead><tr><th>With</th><th>Subject</th><th class="num"><?= e($lang->page('messages')) ?></th><th>Last</th></tr></thead>
             <tbody>
             <?php foreach ($threads as $t): ?>
                 <?php
@@ -35,9 +36,10 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
-<section class="card">
+<?php if ($canWrite): ?>
+<?php $ui->open('messages.new'); ?>
     <h2>New message</h2>
     <?php if ($recipients === []): ?>
         <p>There is no one else in this round to write to yet.</p>
@@ -47,7 +49,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             <input type="hidden" name="back" value="/messages">
             <label for="message-to">To</label>
             <select id="message-to" name="to" required>
-                <option value="">Choose an empire</option>
+                <option value="">Choose <?= e($lang->aTerm('empire')) ?></option>
                 <?php foreach ($recipients as $r): ?>
                     <option value="<?= e($r['user_id']) ?>"><?= e($r['name']) ?></option>
                 <?php endforeach; ?>
@@ -59,4 +61,10 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             <button type="submit">Send</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
+<?php else: ?>
+<?php $ui->open('messages.new', ''); ?>
+    <p class="muted">Players cannot write to each other in this game; what the realm tells you comes here.</p>
+<?php $ui->close(); ?>
+<?php endif; ?>
+<?= $ui->place('messages') ?>

@@ -6,10 +6,13 @@ namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
 use RealmForge\Core\Random;
+use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
+use RealmForge\Engine\Defeat;
+use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\Limits;
@@ -61,6 +64,12 @@ class ConfigRuleset implements RulesetInterface
     /** @var array<string,mixed> */
     protected readonly array $config;
 
+    /**
+     * The round modifiers in force that carry modifiers of their own, which every empire gets (RoundModifiers).
+     * @var list<array{key:string, name:?string, modifiers:array<string,float>}>
+     */
+    private array $roundWide = [];
+
     public function __construct(array $config)
     {
         $problems = (new RulesetSchema())->validate($config);
@@ -68,6 +77,15 @@ class ConfigRuleset implements RulesetInterface
             throw new InvalidRulesetException((string)($config['key'] ?? '?'), $problems);
         }
         $this->config = $config;
+        if (is_array($config['round_active'] ?? null)) {
+            $catalogue = RoundModifiers::catalogue($this->unmodified());
+            foreach ($config['round_active'] as $key) {
+                if (($catalogue[$key]['modifiers'] ?? []) !== []) {
+                    $this->roundWide[] = ['key' => (string)$key, 'name' => $catalogue[$key]['name'],
+                        'modifiers' => array_map('floatval', $catalogue[$key]['modifiers'])];
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- identity and lists
@@ -219,6 +237,7 @@ class ConfigRuleset implements RulesetInterface
                 'page' => (string)($a['page'] ?? 'actions'),
                 'kind' => isset($a['kind']) ? (string)$a['kind'] : null,
                 'requires' => isset($a['requires']) ? (string)$a['requires'] : null,
+                'on_out' => (bool)($a['on_out'] ?? false),
                 'gives' => $a['gives'] ?? [],
                 'meters' => $a['meters'] ?? [],
                 'effects' => array_values($a['effects'] ?? []),
@@ -301,7 +320,51 @@ class ConfigRuleset implements RulesetInterface
             'aid_share' => (float)($d['aid_share'] ?? 0.5),
             'alliance_size' => isset($d['alliance_size']) ? (int)$d['alliance_size'] : null,
             'max_wars' => isset($d['max_wars']) ? (int)$d['max_wars'] : null,
+            'alliances' => (bool)($d['alliances'] ?? true),
+            'aid' => (bool)($d['aid'] ?? true),
         ];
+    }
+
+    public function navigation(): array
+    {
+        $n = $this->config['navigation'] ?? [];
+        $links = [];
+        foreach ($n['links'] ?? [] as $l) {
+            $links[] = ['key' => (string)$l['key'], 'label' => (string)$l['label'], 'path' => (string)$l['path'],
+                'audience' => (string)($l['audience'] ?? 'all')];
+        }
+        return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
+    }
+
+    public function theme(): array
+    {
+        $themes = [];
+        foreach (is_array($this->config['themes'] ?? null) ? $this->config['themes'] : [] as $key => $def) {
+            $themes[(string)$key] = Themes::definition($def);
+        }
+        return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
+            'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
+    }
+
+    public function layout(): array
+    {
+        $l = $this->config['layout'] ?? [];
+        $pages = [];
+        foreach ($l['pages'] ?? [] as $page => $set) {
+            $place = [];
+            foreach ($set['place'] ?? [] as $column => $keys) {
+                $place[(string)$column] = array_map('strval', $keys);
+            }
+            $pages[(string)$page] = ['columns' => (int)($set['columns'] ?? 1),
+                'proportion' => isset($set['proportion']) ? (string)$set['proportion'] : null, 'place' => $place];
+        }
+        return ['width' => isset($l['width']) ? (string)$l['width'] : null, 'pages' => $pages];
+    }
+
+    public function messages(): array
+    {
+        $m = $this->config['messages'] ?? [];
+        return ['players' => (bool)($m['players'] ?? true)];
     }
 
     public function worldMarket(): array
@@ -338,6 +401,12 @@ class ConfigRuleset implements RulesetInterface
             'transport' => array_map('floatval', $t['transport'] ?? []),
             'withdraw' => (bool)($t['withdraw'] ?? true),
         ];
+    }
+
+    public function hasAutoplay(): bool
+    {
+        return ($this->config['autoplay'] ?? []) !== []
+            || (new \ReflectionMethod($this, 'autoAction'))->getDeclaringClass()->getName() !== self::class;
     }
 
     public function autoAction(EmpireState $state): ?string
@@ -384,6 +453,101 @@ class ConfigRuleset implements RulesetInterface
     {
         $blocks = $this->config['protection']['blocks'] ?? ['attack', 'ops'];
         return ['blocks' => array_values(array_map('strval', (array)$blocks))];
+    }
+
+    public function defeat(): array
+    {
+        $d = $this->config['defeat'] ?? [];
+        $r = $d['restart'] ?? [];
+        $when = [];
+        foreach ($d['when'] ?? [] as $c) {
+            $when[] = ['measure' => (string)$c['measure'], 'at_most' => $c['at_most'], 'state' => (string)($c['state'] ?? Empire::DEAD),
+                'reason' => (string)($c['reason'] ?? 'defeated')];
+        }
+        return [
+            'when' => $when,
+            'rankings' => (bool)($d['rankings'] ?? true),
+            'restart' => ['allowed' => (bool)($r['allowed'] ?? false), 'max' => (int)($r['max'] ?? 1),
+                'cooldown_hours' => (int)($r['cooldown_hours'] ?? 0), 'keeps' => array_map('floatval', $r['keeps'] ?? []),
+                'protection' => (bool)($r['protection'] ?? true)],
+            'abdicate' => isset($d['abdicate']) && $d['abdicate'] !== false ? (string)$d['abdicate'] : null,
+            'idle_days' => isset($d['idle_days']) ? (int)$d['idle_days'] : null,
+            'idle_action' => (string)($d['idle_action'] ?? 'dead'),
+        ];
+    }
+
+    public function roundRules(): array
+    {
+        $r = $this->config['round'] ?? [];
+        $end = $r['end'] ?? [];
+        $join = $r['join'] ?? [];
+        $late = $join['late'] ?? [];
+        return [
+            'end' => ['remaining' => isset($end['remaining']) ? (int)$end['remaining'] : null,
+                'min_started' => (int)($end['min_started'] ?? 2)],
+            'join' => ['close_below' => isset($join['close_below']) ? (int)$join['close_below'] : null,
+                'close_days_left' => isset($join['close_days_left']) ? (int)$join['close_days_left'] : null,
+                'late' => ['after_day' => (int)($late['after_day'] ?? 0), 'scale' => array_map('floatval', $late['scale'] ?? []),
+                    'floor' => (float)($late['floor'] ?? 0)]],
+            'ends_on_day' => isset($r['ends_on_day']) ? (int)$r['ends_on_day'] : null,
+            'min_days' => (int)($r['min_days'] ?? 14),
+        ];
+    }
+
+    /**
+     * An empire founded after `round.join.late.after_day` has each resource, unit and building of `scale` at its start
+     * amount times the factor once for every day after that day, and never below `floor` (a share of the start amount).
+     */
+    public function lateStart(EmpireState $state, int $day): EmpireState
+    {
+        $late = $this->roundRules()['join']['late'];
+        if ($late['after_day'] < 1 || $day <= $late['after_day'] || $late['scale'] === []) {
+            return $state;
+        }
+        $changes = ['resources' => $state->resources, 'units' => $state->units, 'buildings' => $state->buildings];
+        foreach ($late['scale'] as $key => $factor) {
+            $share = max($late['floor'], $factor ** ($day - $late['after_day']));
+            foreach ($changes as $field => $owned) {
+                if (isset($owned[$key])) {
+                    $changes[$field][$key] = (int)floor($owned[$key] * $share + 1e-9);
+                }
+            }
+        }
+        return $state->with($changes);
+    }
+
+    /** The empire with the best score among those in play wins (the older one on a tie); the reason is `remaining`. */
+    public function fewRemain(array $live, World $world, Random $random): ?array
+    {
+        $winner = null;
+        foreach ($live as $id => $e) {
+            if ($winner === null || $e['score'] > $live[$winner]['score']) {
+                $winner = $id;
+            }
+        }
+        return ['winner' => $winner, 'reason' => 'remaining'];
+    }
+
+    /** The first of `defeat.when` the empire meets (Defeat::measure() reads each number). */
+    public function defeated(EmpireState $state): ?array
+    {
+        foreach ($this->defeat()['when'] as $c) {
+            if (Defeat::measure($this, $state, $c['measure']) <= $c['at_most']) {
+                return ['state' => $c['state'], 'reason' => $c['reason']];
+            }
+        }
+        return null;
+    }
+
+    /** A new empire (newEmpire()) plus the share of each resource `defeat.restart.keeps` names, of what the old one held. */
+    public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState
+    {
+        $new = $this->newEmpire($choices);
+        $resources = $new->resources;
+        foreach ($this->defeat()['restart']['keeps'] as $resource => $share) {
+            $resources[$resource] = ($resources[$resource] ?? 0) + (int)floor(max(0, $old->resource($resource)) * $share + 1e-9);
+        }
+        return $new->with(['resources' => $resources]);
     }
 
     public function unrestLevels(): array
@@ -746,6 +910,9 @@ class ConfigRuleset implements RulesetInterface
         foreach ($this->chosen($state) as $mods) {
             $m *= $mods[$name] ?? 1.0;
         }
+        foreach ($this->roundWide as $wide) {
+            $m *= $wide['modifiers'][$name] ?? 1.0;
+        }
         return $m * ($state->effects[$name] ?? 1.0);
     }
 
@@ -767,6 +934,9 @@ class ConfigRuleset implements RulesetInterface
         }
         foreach ($this->chosen($state) as $mods) {
             $b += $mods[$name] ?? 0.0;
+        }
+        foreach ($this->roundWide as $wide) {
+            $b += $wide['modifiers'][$name] ?? 0.0;
         }
         return $b + ($state->effects[$name] ?? 0.0);
     }
@@ -798,7 +968,93 @@ class ConfigRuleset implements RulesetInterface
                 $out[] = ['kind' => 'setting', 'key' => $key . ':' . $value, 'count' => 1, 'modifiers' => array_map('floatval', $mods)];
             }
         }
+        foreach ($this->roundWide as $wide) {
+            $out[] = ['kind' => 'round', 'key' => 'round:' . $wide['key'], 'count' => 1, 'modifiers' => $wide['modifiers'],
+                'name' => $wide['name']];
+        }
         return $out;
+    }
+
+    /** The config as the package gives it: what the round modifiers were applied to, when there are any. @return array<string,mixed> */
+    private function unmodified(): array
+    {
+        return is_array($this->config['round_base'] ?? null) ? $this->config['round_base'] : $this->config;
+    }
+
+    public function roundModifiers(): array
+    {
+        return RoundModifiers::catalogue($this->unmodified());
+    }
+
+    /**
+     * The choice in the order it applies, checked by RulesetSchema and by this ruleset's own class: a class may refuse
+     * a config the schema allows (a table naming an attack type a modifier removed), and such a choice must be refused
+     * here, before a round starts with it.
+     */
+    public function chooseRoundModifiers(array $keys): array
+    {
+        $keys = RoundModifiers::choose($this->unmodified(), $keys);
+        if ($keys !== []) {
+            $this->withRoundModifiers($keys);
+        }
+        return $keys;
+    }
+
+    public function activeRoundModifiers(): array
+    {
+        $active = $this->config['round_active'] ?? [];
+        return is_array($active) ? array_values(array_map('strval', $active)) : [];
+    }
+
+    public function withRoundModifiers(array $keys): RulesetInterface
+    {
+        $config = RoundModifiers::apply($this->unmodified(), $keys);
+        return self::build(static::class, $config, $keys);
+    }
+
+    public function roundGoals(): array
+    {
+        return RoundGoals::catalogue($this->unmodified());
+    }
+
+    public function chooseRoundGoal(mixed $key, mixed $target): array
+    {
+        return RoundGoals::choose($this->unmodified(), $key, $target);
+    }
+
+    public function seasons(): array
+    {
+        return RoundSeasons::catalogue($this->unmodified());
+    }
+
+    public function chooseSeason(mixed $key): array
+    {
+        $c = $this->unmodified();
+        $def = RoundSeasons::find($c, $key);
+        return ['key' => (string)$key, 'name' => $def['name'], 'description' => $def['description'], 'days' => $def['days'],
+            'modifiers' => $this->chooseRoundModifiers($def['modifiers']),
+            'goal' => $def['goal'] === null ? null : RoundGoals::choose($c, $def['goal']['key'], $def['goal']['target']),
+            'tournament' => $def['tournament'], 'signup_hours' => $def['signup_hours']];
+    }
+
+    /**
+     * A ruleset class built with a round-modified config; the class's own refusal of it becomes InvalidRoundModifiers.
+     * @param class-string $class @param array<string,mixed> $config @param list<string> $keys
+     * @throws InvalidRoundModifiers
+     */
+    public static function build(string $class, array $config, array $keys): RulesetInterface
+    {
+        try {
+            $ruleset = new $class($config);
+        } catch (InvalidRoundModifiers $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            throw new InvalidRoundModifiers(array_values(array_map('strval', $keys)), [$e->getMessage()]);
+        }
+        if (!$ruleset instanceof RulesetInterface) {
+            throw new \LogicException("$class must implement RulesetInterface");
+        }
+        return $ruleset;
     }
 
     /**
@@ -969,7 +1225,7 @@ class ConfigRuleset implements RulesetInterface
             return $s;
         }
         $money = (string)$this->resourceWithRole('money');
-        $r->add('taxes', ['amount' => $tax]);
+        $r->add('taxes', ['amount' => $tax, 'resource' => $money]);
         $shared = $this->sharedTax();
         $cut = 0;
         if ($shared !== null && $shared['of'] === 'income') {
@@ -1292,10 +1548,22 @@ class ConfigRuleset implements RulesetInterface
                 $pools[(string)$prize['pool']] = -($resources[$res] ?? 0);
                 unset($resources[$res]);
             }
-            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1],
+            $out[] = ['event' => 'daily_prize', 'empire' => $empire, 'params' => ['rank' => $i + 1, 'empire' => $empires[$empire]['name']],
                 'resources' => $resources, 'pools' => array_filter($pools)];
         }
         return $out;
+    }
+
+    /** A config ruleset leaves the choice to each kind's own `chance`; a ruleset class overrides this for more. */
+    public function offersFor(World $world, array $empires, Random $random): array
+    {
+        return [];
+    }
+
+    /** A config ruleset has no events of its own that need code; a ruleset class overrides this for its `hook: true` events. */
+    public function worldEvent(string $key, World $world, array $empires, Random $random): array
+    {
+        return [];
     }
 
     public function nightlyHour(): ?int

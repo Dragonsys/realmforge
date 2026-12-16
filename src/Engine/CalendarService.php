@@ -171,7 +171,7 @@ final class CalendarService
     /**
      * @param array<string,mixed> $extra
      * @return array<string,mixed>
-     * @throws GameError no_trade, bad_deal
+     * @throws GameError no_trade, bad_deal, not_tradable
      */
     private function checkDeal(int $target, array $extra): array
     {
@@ -182,6 +182,11 @@ final class CalendarService
         $wants = is_array($extra['wants'] ?? null) ? array_map('intval', $extra['wants']) : [];
         if (array_filter($gives) === [] || array_filter($wants) === []) {
             throw new GameError('bad_deal');
+        }
+        foreach (array_keys(array_filter($gives) + array_filter($wants)) as $key) {
+            if (isset($this->ruleset->resources()[$key]) && !MarketService::tradable($this->ruleset, (string)$key)) {
+                throw new GameError('not_tradable', ['item' => (string)$key]);
+            }
         }
         return ['target' => $target, 'gives' => array_filter($gives), 'wants' => array_filter($wants)];
     }
@@ -251,7 +256,7 @@ final class CalendarService
         $length = $this->dayLength();
         $behind = $this->db->fetchAll(
             "SELECT e.empire_id, r.starts_at, r.ends_at FROM empires e JOIN rounds r ON r.round_id = e.round_id
-             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.world_day IS NOT NULL
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND e.status = 'active' AND e.world_day IS NOT NULL
                AND r.starts_at + (e.world_day + 2) * :len <= LEAST(:now, r.ends_at)
              ORDER BY e.world_day, e.empire_id LIMIT " . max(1, min(1000, $limit)),
             ['ruleset' => $this->ruleset->key(), 'len' => $length, 'now' => $now]
@@ -311,7 +316,7 @@ final class CalendarService
     {
         $this->turns->payAction($e, $action);
         $report = $this->ruleset->tick($e->state, $this->turns->context($action, $scale, $e, $end));
-        $this->turns->apply($e, $report);
+        $this->turns->apply($e, $report, 'day', $action);
         $this->turns->actionEffects($e, $action, $end);
         array_push($events, ...$report->events());
     }

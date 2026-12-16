@@ -202,6 +202,23 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 0; });
     }
 
+    public function testTheSwitchesForAlliancesAidAndMessages(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['diplomacy']['alliances'] = false;
+            $c['diplomacy']['aid'] = false;
+            $c['messages'] = ['players' => false];
+        }), 'true or false is good, with the rest of diplomacy kept');
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['messages'] = []; }), 'an empty section is the default');
+        $this->assertProblem('diplomacy.alliances', function (array &$c): void { $c['diplomacy']['alliances'] = 'no'; });
+        $this->assertProblem('diplomacy.alliances', function (array &$c): void { $c['diplomacy']['alliances'] = 0; });
+        $this->assertProblem('diplomacy.aid', function (array &$c): void { $c['diplomacy']['aid'] = 'off'; });
+        $this->assertProblem('messages', function (array &$c): void { $c['messages'] = false; });
+        $this->assertProblem('messages', function (array &$c): void { $c['messages'] = 'off'; });
+        $this->assertProblem('messages.players', function (array &$c): void { $c['messages'] = ['players' => 'no']; });
+        $this->assertProblem('messages.players', function (array &$c): void { $c['messages'] = ['players' => null]; });
+    }
+
     public function testLandMarket(): void
     {
         $this->assertSame([], $this->problems(function (array &$c): void { unset($c['land']['market']); }), 'the market is optional');
@@ -229,5 +246,129 @@ final class RulesetSchemaTest extends TestCase
             $c['resources']['food']['decay'] = 3;
         });
         $this->assertCount(3, $problems, implode("\n", $problems));
+    }
+
+    // ------------------------------------------------------------------ the daily clock and turn ranges
+
+    public function testTheClockSectionIsChecked(): void
+    {
+        $this->assertProblem('pace.clock', function (array &$c): void { $c['pace']['clock'] = 'daily'; });
+        $this->assertProblem('pace.clock.bogus', function (array &$c): void { $c['pace']['clock'] = ['bogus' => 1]; });
+        $this->assertProblem('pace.clock.refill_hour', function (array &$c): void { $c['pace']['clock'] = ['refill_hour' => 24]; });
+        $this->assertProblem('pace.clock.bank', function (array &$c): void { $c['pace']['clock'] = ['bank' => 'no']; });
+        $this->assertProblem('pace.clock.tick', function (array &$c): void { $c['pace']['clock'] = ['tick' => 0]; });
+        $this->assertProblem('pace.clock.unit', function (array &$c): void { $c['pace']['clock'] = ['unit' => 'hours']; });
+        $this->assertProblem('pace.clock.shows_from', function (array &$c): void {
+            $c['pace']['clock'] = ['unit' => 'minutes', 'shows_from' => 1440];
+        });
+        $this->assertProblem('pace.clock.shows_from', function (array &$c): void { $c['pace']['clock'] = ['shows_from' => 600]; });
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['pace']['clock'] = []; }), 'every setting is optional');
+    }
+
+    public function testTheDefeatSectionIsChecked(): void
+    {
+        $ok = ['when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'out', 'reason' => 'no_land']], 'rankings' => false,
+            'abdicate' => 'dead', 'idle_days' => 30, 'idle_action' => 'delete',
+            'restart' => ['allowed' => true, 'max' => 2, 'cooldown_hours' => 6, 'keeps' => ['gold' => 0.25], 'protection' => false]];
+        $this->assertSame([], $this->problems(function (array &$c) use ($ok): void { $c['defeat'] = $ok; }));
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['defeat'] = []; }), 'every setting is optional');
+        $bad = [
+            'defeat' => 'yes',
+            'defeat.bogus' => ['bogus' => 1],
+            'defeat.when' => ['when' => 'land'],
+            'defeat.when.0' => ['when' => ['land']],
+            'defeat.when.0.measure' => ['when' => [['measure' => 'acres', 'at_most' => 0]]],
+            'defeat.when.0.measure ' => ['when' => [['measure' => 'resource.mana', 'at_most' => 0]]],
+            'defeat.when.0.at_most' => ['when' => [['measure' => 'land']]],
+            'defeat.when.0.state' => ['when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'gone']]],
+            'defeat.when.0.reason' => ['when' => [['measure' => 'land', 'at_most' => 0, 'reason' => 'No Land']]],
+            'defeat.rankings' => ['rankings' => 'no'],
+            'defeat.abdicate' => ['abdicate' => 'yes'],
+            'defeat.idle_days' => ['idle_days' => 0],
+            'defeat.idle_action' => ['idle_action' => 'dead'],
+            'defeat.restart' => ['restart' => 'yes'],
+            'defeat.restart.allowed' => ['restart' => ['allowed' => 'yes']],
+            'defeat.restart.max' => ['restart' => ['max' => 0]],
+            'defeat.restart.cooldown_hours' => ['restart' => ['cooldown_hours' => -1]],
+            'defeat.restart.keeps.mana' => ['restart' => ['keeps' => ['mana' => 0.5]]],
+            'defeat.restart.keeps.gold' => ['restart' => ['keeps' => ['gold' => 1.5]]],
+            'defeat.restart.protection' => ['restart' => ['protection' => 'no']],
+        ];
+        foreach ($bad as $path => $section) {
+            $path = trim($path);
+            $this->assertProblem($path, function (array &$c) use ($section): void { $c['defeat'] = $section; });
+        }
+        $this->assertProblem('ruleset_actions.redeem.on_out', function (array &$c): void {
+            $c['ruleset_actions'] = ['redeem' => ['params' => [], 'on_out' => true]];
+        });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['ruleset_actions'] = ['redeem' => ['params' => ['target'], 'on_out' => true, 'in_protection' => true]];
+        }));
+    }
+
+    public function testAClockBelongsToDailyTurnsOnly(): void
+    {
+        $this->assertProblem('pace.clock', function (array &$c): void {
+            $c['turn_model'] = 'WorldCalendar';
+            $c['pace'] = ['day_minutes' => 120, 'actions_per_day' => 1, 'queue_days' => 3, 'protection_days' => 0, 'clock' => []];
+        });
+    }
+
+    public function testAClockThatKeepsNothingNeedsAFullDayAsItsCap(): void
+    {
+        $this->assertProblem('pace.max_turns', function (array &$c): void { $c['pace']['clock'] = ['bank' => false]; });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['pace']['clock'] = ['bank' => false];
+            $c['pace']['max_turns'] = 24;
+        }));
+    }
+
+    public function testAClockWithoutATickNeedsTheNightlyRunAndNoFocusActions(): void
+    {
+        $clockless = static function (array &$c): void {
+            $c['pace']['clock'] = ['tick' => false];
+            $c['nightly'] = ['hour' => 3];
+        };
+        $this->assertProblem('actions', $clockless);
+        $this->assertSame([], $this->problems(function (array &$c) use ($clockless): void {
+            $clockless($c);
+            unset($c['actions'], $c['autoplay']);
+        }));
+        $this->assertProblem('pace.clock.tick', function (array &$c): void {
+            $c['pace']['clock'] = ['tick' => false];
+            unset($c['actions'], $c['autoplay'], $c['nightly']);
+        });
+    }
+
+    public function testTurnCostsMayBeRanges(): void
+    {
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['attack_types']['raid']['turns'] = [1, 3];
+            $c['ops']['pilfer']['turns'] = [0, 2];
+            $c['ops']['scout']['turns'] = 1;
+        }));
+        foreach ([[3, 1], [1], [1, 2, 3], ['a', 'b'], [-1, 2], 'two'] as $bad) {
+            $this->assertProblem('attack_types.raid.turns', function (array &$c) use ($bad): void {
+                $c['attack_types']['raid']['turns'] = $bad;
+            });
+            $this->assertProblem('ops.pilfer.turns', function (array &$c) use ($bad): void { $c['ops']['pilfer']['turns'] = $bad; });
+        }
+    }
+
+    public function testACostNobodyCouldEverPayIsRefused(): void
+    {
+        $this->assertProblem('attack_types.raid.turns', function (array &$c): void { $c['attack_types']['raid']['turns'] = 101; });
+        $this->assertProblem('attack_types.raid.turns', function (array &$c): void { $c['attack_types']['raid']['turns'] = [101, 120]; });
+        $this->assertProblem('ops.pilfer.turns', function (array &$c): void { $c['ops']['pilfer']['turns'] = [150, 200]; });
+        $this->assertProblem('combat.turns', function (array &$c): void { $c['combat']['turns'] = 101; });
+        $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 101; });
+        $this->assertSame([], $this->problems(function (array &$c): void {
+            $c['attack_types']['raid']['turns'] = [50, 100];
+        }), 'a range that can be paid at its lowest');
+        $this->assertProblem('ops.scout.turns', function (array &$c): void {
+            $c['pace']['clock'] = ['bank' => false];
+            $c['pace']['max_turns'] = 24;
+            $c['ops']['scout']['turns'] = 25;
+        });
     }
 }

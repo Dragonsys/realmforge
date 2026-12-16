@@ -6,7 +6,7 @@ event, a link in the menus. Every game family shares the module system. The desi
 write them.
 
 The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
-most parts described below (not forms or the admin menu).
+most of the API 1 parts described below (not forms or the admin menu), and none of API 2.
 
 ## Contents
 
@@ -15,6 +15,9 @@ most parts described below (not forms or the admin menu).
 - [The manifest](#the-manifest)
 - [The class and its hooks](#the-class-and-its-hooks)
 - [Hook points](#hook-points)
+- [API versions](#api-versions)
+- [The host](#the-host)
+- [State between moves](#state-between-moves)
 - [Settings and preferences](#settings-and-preferences)
 - [Tables](#tables)
 - [Pages](#pages)
@@ -27,11 +30,14 @@ Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if
 folder there. The admin panel's **Modules** page then lists it:
 
 - **Install** checks the module, creates its tables and records it. A module starts switched off.
+- Each module is listed with its **module API** version, 1 or 2. A module that cannot be used, such as one on API 1
+  that names a hook point from API 2, shows the reason instead of Install.
 - **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
   whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
-  (`mod_<name>_...`) are kept, so that installing it again finds its data, or dropped, which cannot be undone.
+  (`mod_<name>_...`) and the state it kept through the host ([State between moves](#state-between-moves)) are kept, so
+  that installing it again finds its data, or dropped, which cannot be undone.
 - To **upgrade**, replace the folder with the new version's files. The page then offers "Upgrade to x.y.z", which
   runs the new version's migrations. Until then the module is not loaded, so old data never meets new code.
 
@@ -97,7 +103,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `title`, `description` | Shown in the admin panel. `description` is optional. |
 | `version` | `major.minor.patch`, with an optional `-label`. |
 | `author`, `license` | Who wrote it and its license. |
-| `api` | The module API version it was written for. This core offers version 1. |
+| `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
@@ -122,9 +128,14 @@ final class Chronicle extends Module
 
 `$this->module` is a `ModuleContext`. It gives the module:
 
-- `name` and `manifest`;
+- `name` and `manifest`, and `api()`, the module API version the manifest names;
+- `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
+- `change($event)`, this module's part of the `change` that an `empire.turn_ended` event carries, for a module on API 2
+  ([below](#changing-an-empire-from-a-hook)); on API 1 it throws a `ModuleError`;
+- `random()`, the game's dice (a `Random`), and `limits()`, the ruleset's entry for the module, for a module on API 2
+  ([Dice and limits](#dice-and-limits-for-a-listener)); on API 1 both throw a `ModuleError`;
 - `db` (the database) and `clock`;
-- `game`, the running game (`FamilyGame`);
+- `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
 - `table('battles')`, which gives `mod_chronicle_battles`;
 - `path('x')`, which gives `/m/chronicle/x`.
@@ -136,9 +147,10 @@ A hook point either lets handlers **listen** or **filter**:
 
 Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
 throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
-Listeners of game events (the family's points, `news.posted` and `round.ended`) run inside the action's database
-transaction, so what they write is kept or rolled back with the action; `player.signup` and `player.login` run after
-the account change is saved.
+Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run
+inside the action's database transaction, so what they write is kept or rolled back with the action; `player.signup`
+and `player.login` run after the account change is saved, and `round.daily` runs outside any transaction (a module
+changes each empire in a transaction of its own, [below](#changing-an-empire-from-a-hook)).
 
 ## Hook points
 
@@ -149,11 +161,22 @@ Core points, in every family:
 | `player.signup` | listen | `user_id`, `username` |
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
-| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null) |
+| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave) |
+| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. It fires outside any transaction; a module changes each empire with `host()->forEmpire()` |
+| `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
+| `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 
 Links must be paths on this site (starting with one `/`); anything else is dropped.
+
+**A module's links in the top bar.** All the links one module adds to `nav.links` share the navigation key
+`module:<name>` (the module's name), and sit after the engine's public links and before the ruleset's own links and
+My empire. The ruleset's `navigation` section and the admin's Navigation page may hide the key (all of that module's
+links at once) or move it (see [RULESETS.md](RULESETS.md#navigation)); the module does not have to do anything. A
+module still decides who sees a link, through the `player` in the hook's context. The list a handler returns is read as
+before (`[path, label]`); which handler added each entry is worked out by comparing the list before and after each
+handler, so a handler that rewrites the list takes ownership of the entries it adds or changes.
 
 The empire family's points:
 
@@ -162,9 +185,232 @@ The empire family's points:
 | `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
 | `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
 | `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
+| `empire.turn_ended` (API 2) | listen | `kind` (`turn`, `economy`, `day` or `nightly`), `empire_id`, `round_id`, `action` (the focus action the tick ran with, or null), `events` (the tick's own events, not added up) and `change` (what the listeners change the empire with: see [below](#changing-an-empire-from-a-hook)); fires once for each tick, inside the empire's transaction |
+| `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
 A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
 own points (new day, battle rounds and so on; moves, trades and port visits).
+
+## API versions
+
+A manifest's `api` says which module API the module was written for. This core offers versions 1 and 2, and a
+module on version 1 sees exactly what it saw before: nothing is taken away from it.
+
+- **API 1:** the hook points, `ModuleContext`, settings, preferences, tables and pages described above.
+- **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module,
+  [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
+  [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
+  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
+  `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
+  other point is in API 1.
+
+A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
+manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
+the module must say "api": 2 to use it`). To use the new points or the host, the module raises its `api` to 2. The
+example module, `chronicle`, stays on API 1.
+
+## The host
+
+A module on API 2 changes a player's game through the host, never by writing to the engine's tables. It reaches it
+as `$this->module->host()`, already bound to the module, and has one entry:
+
+```php
+$result = $this->module->host()->play($userId, 'slots', function (Play $play): array {
+    $roll = (int)$play->random()->between(1, 100);
+    $play->settle($roll > 90 ? $play->stake() * 5 : -$play->stake(), ['event' => 'slots', 'public' => $roll > 99]);
+    return ['roll' => $roll];
+}, ['stake' => $bet, 'turns' => 1]);
+```
+
+`play(int $userId, string $kind, callable $move, array $options = []): array` runs `$move(Play $play)` in **one
+database transaction**, after checking that
+
+- a round is running and open (`no_round`, `round_closed`),
+- the player has an empire in it, in play (`no_empire`, `empire_out`),
+- the ruleset allows the module (`module_off`, below), and that the day's count is not used up (`daily_limit`).
+
+The empire's row is locked for the whole move. A refusal, or any exception from the move, rolls back everything
+together: the turn cost, the stake, whatever the move settled, the state it kept and the day's count.
+
+`$kind` is a short lower-case word for the sort of move (`slots`, `ticket`); the move reads it as `$play->kind()`.
+The options are:
+
+| Option | What it is |
+|--------|------------|
+| `stake` | A whole number, at least 1, of the ruleset's `resource` for the module. It is refused with `stake_too_high` above the cap and with `not_enough` above the balance (`bad_stake` for anything below 1). |
+| `turns` | The turn cost: a number, or a range `[lowest, highest]` rolled once with the game's dice and paid as an action's turns are. It replaces the ruleset's default for the module. A game that does not count turns (WorldCalendar) ignores it. `no_turns` when the player cannot pay. |
+
+`play()` answers `kind`, `stake`, `resource`, `net` (what the move settled), `balance` (of `resource`, afterwards),
+`turns` (charged) and `result` (what the move returned, an array, or empty).
+Like `forEmpire()`, it starts a change of its own, so it cannot run inside another one (a `ModuleError`): call it from
+the module's own page or action, never from a listener inside a turn.
+
+### Play
+
+What `$move` gets (`RealmForge\Core\Play`):
+
+| Method | What it does |
+|--------|--------------|
+| `stake()`, `resource()`, `kind()` | What the player put up, already checked against the cap (0 when there is none); the resource the ruleset names for the module (a `ModuleError` when it names none); the kind. |
+| `balance(?string $resource = null)` | The player's balance of a resource now, with what the move has settled: the stake's resource by default. Read only. |
+| `random()` | The game's `Random`, so a test can fix the dice. |
+| `state()`, `keep(array $values)` | State between moves, below. |
+| `settle(int $net, array $notice = [])` | The one way to pay or take: the net change of the stake's resource, above 0 to pay the player and below 0 to take. Refused with `not_enough` when it would take the player below nothing. It is saved in the move's transaction. A `notice` with an `event` (a lower-case word of up to 24 characters) posts news `module.<name>.<event>`: `params` and `public` (the public feed) are the notice's, and `net`, `stake`, `kind` and `resource` are added to its parameters. The ruleset words it in its language file as `news.module.<name>.<event>`. |
+| `pool(string $key, int $amount)` | Pays a positive amount from the player into a round pool, or a negative one out of the pool to the player, in the pool's own resource, and answers what the pool holds. Neither side goes below empty: `not_enough` (the player) or `pool_short` (the pool). Only for a pool the ruleset's `allow` lists as `pool.<key>`, otherwise `module_not_allowed`. A lottery pays part of a prize from the overseer's pool this way. |
+
+Everything a move does to the player goes through `Play`, so it is applied once, with the turn cost, in the empire's
+own transaction.
+
+### Limits in the ruleset
+
+What a module may do is the ruleset's decision, not the module's: the ruleset's `modules` section
+([RULESETS.md](RULESETS.md#the-config-file)) has an entry for each module that may use the host.
+
+```php
+'modules' => [
+    'casino' => ['resource' => 'gold', 'max_stake' => 500, 'max_stake_share' => 0.025, 'daily' => 20, 'turns' => 1,
+        'allow' => ['pool.jackpot']],
+],
+```
+
+- `resource`: what the module stakes and settles in.
+- `max_stake` and `max_stake_share`: the most one move may stake, as a number and as a share of the player's balance of
+  `resource`. The cap is the lower of the two (a fortieth of the cash, and never more than 500); with neither, only
+  the balance limits a stake.
+- `daily`: moves a day for each player. A day is a UTC day; only moves that went through are counted.
+- `turns`: the default turn cost of a move, a number or a range.
+- `allow`: what the module may change besides its stake's resource: resource keys, meter keys, round pools as
+  `pool.<key>`, and for [changes from a hook](#changing-an-empire-from-a-hook) also timed effects as
+  `effect.<modifier>` and `notice`. A resource or meter listed here may be changed from a hook; the stake's resource is
+  not allowed there unless it is listed too.
+
+A module with no entry gets no host rights: every `play()` is refused with `module_off`, so rulesets and modules that
+know nothing of the host are unchanged. An entry may be empty, which allows moves with no stake and no resource.
+The schema checks the section, so a bad entry is named when the ruleset is loaded.
+
+### Changing an empire from a hook
+
+Two points let a module act on an empire when the game, not the player, moves it on: `empire.turn_ended` (after every
+tick) and `round.daily` (after the daily run). Both go through one object, an `EmpireChange`
+(`RealmForge\Core\EmpireChange`), which says what the module wants and leaves the doing to the engine.
+
+**`empire.turn_ended`.** It fires from `TurnService::apply()`, which every tick of every turn model goes through, so it
+covers each turn spent and each plain tick that an attack, op or module move pays its turns with (`kind` `turn`), each
+economy tick of a ContinuousWithActions game (`economy`), each slot of a WorldCalendar day (`day`) and the nightly run
+(`nightly`). A spend of three turns fires three times; `empire.turns_spent` is unchanged and fires once, after them.
+The event carries `change`; the listener asks its own context for the module's part of it:
+
+```php
+public function onTurnEnded(array $event): void
+{
+    $change = $this->module->change($event);          // this module's EmpireChange
+    if ($event['kind'] === 'economy' && $change->balance('gold') > 5000) {
+        $change->take('gold', 100);                    // a tax on the rich
+        $change->notice('levy', ['amount' => 100]);
+    }
+}
+```
+
+**`round.daily`.** The empire family fires it after its daily run (the daily prize, the ruleset's `daily()` items and
+the rest), only when the round is still open. The module changes each empire it chooses through
+`$this->module->host()->forEmpire(int $empireId, callable $change)`:
+
+```php
+public function onDaily(array $event): void
+{
+    $empires = $event['empires'];
+    $draw = $this->module->random()->between(0.0, 1.0);
+    $winner = $empires[min(count($empires) - 1, (int)floor($draw * count($empires)))];
+    $this->module->host()->forEmpire($winner, fn(EmpireChange $c) => $c->add('gold', 1000));
+}
+```
+
+`forEmpire()` takes the empire's row lock, runs the callable, applies what it asked for and saves, in **one transaction
+for that empire**: not one for all of them, as the daily run has none. A failure rolls back that empire only and is
+thrown again to the module, which may catch it and go on with the next empire. It refuses with `no_round`,
+`round_closed`, `no_empire`, `empire_out` and `module_off`, and cannot run inside another change (a `ModuleError`; a
+listener of `empire.turn_ended` uses the `EmpireChange` of its event instead). A module on API 1 has no host and so no
+`forEmpire()`.
+
+**What an `EmpireChange` does.** Nothing happens while the module asks. The engine applies everything after the last
+listener has run (for `forEmpire()`, after the callable returns), in the same transaction, in the order asked, so a turn
+that fails takes the changes with it.
+
+| Method | What it asks for |
+|--------|------------------|
+| `empireId()` | The empire's id. |
+| `balance($resource)`, `meterValue($meter)` | What the empire holds as the change started. Read only; not limited by `allow`. |
+| `add($resource, $amount)`, `take($resource, $amount)` | Give or take a whole number (at least 1) of a resource. A `take` is clamped to what the empire holds: a resource never goes below nothing. |
+| `moveMeter($meter, $by)` | Move a meter up or down; it stays between its lowest and highest value. |
+| `setEffect($modifier, $value, $minutes)` | A timed effect for 1 to 43200 minutes from now: a multiplier above 0 (1.1 is +10%), or for a `+` name a number to add. It is stored as source `mod:<name>` and replaces the module's earlier effect on the same modifier, so a listener that sets it every tick does not pile them up. |
+| `notice($event, $params = [], $public = false)` | News for the empire, `module.<name>.<event>` (the event is a lower-case word of up to 24 characters), worded by the ruleset as `news.module.<name>.<event>`. It is not mailed. |
+
+Each of the five asking methods answers `true` when the change will be applied and `false` when the ruleset does not
+allow it. Bad input (a resource or meter the ruleset does not have, an amount below 1, a bad event name, a number that
+is not finite) is a programming error and throws `InvalidArgumentException`.
+
+**`allow` decides.** A change is made only when the ruleset's `modules.<name>.allow` lists its key: the resource or
+meter key, `effect.<modifier>` or `notice`. A module with no entry changes nothing. What is not allowed is left out, not
+thrown: the method answers `false`, the rest of the change goes on, and the server log gets one line for each module and
+key (not one a tick), so an admin sees that the ruleset forgot it. Nothing is thrown into the turn for it.
+
+**Who made the change.** A listener only gets the event, so the module's identity comes from its context: the event's
+`change` is the set of everything every listener asks for, and `$this->module->change($event)` hands this module its own
+part, bound to its name. Calling it on API 1 is a `ModuleError`.
+
+**A listener that fails.** As at every point, a listener that throws is logged and skipped and the turn goes on.
+For this point it also loses what it had asked for in that event (changes asked before the throw would otherwise be
+half of something), while the other modules' changes are applied. A change that cannot be applied (a database error)
+is logged and the rest go on.
+
+**The cost when nobody listens.** Firing is checked first: when no module listens to `empire.turn_ended`, a tick builds
+no event and no change; it costs one array lookup. `round.daily` loads the empires' ids only when a module listens.
+
+### Dice and limits for a listener
+
+A listener has no `Play`, so its context gives it the two things a move gets from one:
+
+- `$this->module->random()` is the game's dice, the very `Random` that `Play::random()` gives a move (the one the game
+  was built with), so a test that fixes the game's dice fixes a daily draw too. A listener draws from it, not from
+  `random_int()` or the engine's internals, and so stays testable. `between($min, $max)` gives a float from `$min` to
+  `$max`, both included; to pick from a list, draw from 0 to 1 and scale it, as the example below does.
+- `$this->module->limits()` is the module's entry in the ruleset's `modules` section as a read-only `ModuleLimits`, or
+  `null` when the ruleset has none (no host rights, nothing allowed). Its fields are `module`, `resource`, `maxStake`
+  (`max_stake`), `maxShare` (`max_stake_share`), `daily`, `turns` (a number, a `[lowest, highest]` pair or null) and
+  `allow` (a list of keys); each is null (`allow` empty) when the entry leaves it out. `allows($key)`,
+  `allowsPool($pool)` and `cap($balance)` answer the common questions. A listener reads it to size a prize to the
+  `resource` or to skip a ruleset that has not allowed the change it wants.
+
+Both are API 2 only; a module on API 1 gets a `ModuleError` that says so. A context always has a game (the loader
+builds it when the game boots), so neither can fail for want of one.
+
+```php
+public function onDaily(array $event): void
+{
+    $limits = $this->module->limits();
+    if ($limits === null || !$limits->allows('gold') || $event['empires'] === []) {
+        return;
+    }
+    $n = count($event['empires']);
+    $pick = min($n - 1, (int)floor($this->module->random()->between(0.0, 1.0) * $n));
+    $this->module->host()->forEmpire($event['empires'][$pick], fn(EmpireChange $c) => $c->add('gold', 1000));
+}
+```
+
+### State between moves
+
+A move reads and keeps its own state, such as a streak or an unfinished game: `$play->state()` answers what the module
+kept for this player in this round (name => value), and `$play->keep(['streak' => 3, 'last' => null])` stores each
+name given (`null` forgets it) and leaves the rest. A name is lower-case letters, digits and `_`, starting with a
+letter, up to 64 characters; a value is plain data (up to 60,000 bytes as JSON). It lives in the core table
+`module_state` (`database/migrations/core/0011_module_state.sql`): module, owner key (`empire:12`), round, name, value
+and update time. Only `Play` reads and writes it, and a module has its own state apart from any other module's.
+
+The engine keeps its count of the day's moves in the same table, under a name that starts with `_`, out of the
+module's sight; it is saved and rolled back with the move, and the count restarts each UTC day.
+
+State goes with the round's purge when the round ends. When the admin removes a module it is dropped or kept as the
+module's tables are, and a module installed again finds the kept state.
 
 ## Settings and preferences
 
@@ -185,11 +431,14 @@ Values are checked against the type on save; nothing is saved while any value is
 ## Tables
 
 A module's migrations in `migrations/*.sql` run on install and on upgrade, in name order, once each. They are
-recorded in `schema_migrations` as `module/<name>/<file name without .sql>`. Each statement may only create, change, fill or drop the
-module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
+recorded in `schema_migrations` as `module/<name>/<file name without .sql>`. Each statement may only create, change,
+fill or drop the module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
 `CREATE INDEX`, `INSERT`, `UPDATE` and `DELETE` are allowed; anything else stops the install before any statement
-of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
-own.
+of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads
+`empires`), but should write only its own.
+
+A module on API 2 that only needs a few values per player (a streak, a half-played game) keeps them as
+[state between moves](#state-between-moves) and needs no table.
 
 ## Pages
 
@@ -205,11 +454,18 @@ public function routes(ModuleRoutes $routes, Web $web): void
 
 `$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
 session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
-`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`. The module API has no admin
-sign-in check: a page meant only for admins must do its own check.
+`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
+The module API has no admin sign-in check: a page meant only for admins must do its own check.
 The field also carries a one-time token, so a module's form runs once however often it is sent (a double click, a
 reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
 redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
+
+A module's page sits inside the site's layout, so it takes the ruleset's page width, stylesheet and the player's theme
+like every player page (see [RULESETS.md](RULESETS.md#layout-and-style) and
+[RULESETS.md](RULESETS.md#colours-and-themes)). It has no sections of its own: the section keys (`empire.stores` and
+the rest) belong to the engine's pages, a ruleset's `layout` cannot place a module's content, and a module's template
+does not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put
+it in a `.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
 
 ## Tested versions
 
@@ -226,8 +482,9 @@ publish the entry with each release, so admins can add it after reviewing the mo
 ## Trust
 
 Modules are trusted PHP, not sandboxed: a module can do anything the game can. The tested-version check makes sure
-the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a module's tables apart, but neither makes
-untrusted code safe. Install only modules you have read or whose author you trust.
+the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a
+module's tables apart, but neither makes untrusted code safe. Install only modules you have read or whose author you
+trust.
 
 Modules shipped with RealmForge are written new under its license, CC BY-NC-SA 4.0 or later. A third-party module
 states its own license in its manifest.

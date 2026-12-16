@@ -103,6 +103,25 @@ class Migrator
     }
 
     /**
+     * True when a migration is waiting. The check every page load makes: one query for the applied names, then a
+     * comparison with the files, with no checksums read.
+     */
+    public function hasPending(): bool
+    {
+        try {
+            $done = array_flip(array_map('strval', array_column($this->db->fetchAll('SELECT name FROM schema_migrations'), 'name')));
+        } catch (\PDOException) {
+            return true;   // no schema_migrations table yet: every file is waiting
+        }
+        foreach (array_keys($this->files()) as $name) {
+            if (!isset($done[$name])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Apply what is pending, in order, stopping at the first failure.
      * @return array{success:bool, applied:list<string>, error?:string}
      */

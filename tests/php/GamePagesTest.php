@@ -122,6 +122,24 @@ final class GamePagesTest extends TestCase
 
             // The tabs, and the turn form a DailyTurns game keeps.
             $empire = $ann->request('GET', '/empire')['body'];
+            // a ruleset that sets no layout or stylesheet: a full-width page, the sections in a grid in the engine's order
+            $this->assertContains('<main class="page w-full">', $empire);
+            $this->assertNotContains('/ruleset/assets/', $empire, 'the test ruleset has no package to serve a stylesheet');
+            foreach (['empire' => '/empire', 'war' => '/empire/war', 'diplomacy' => '/empire/diplomacy', 'market' => '/empire/market',
+                'messages' => '/messages'] as $page => $url) {
+                $html = $ann->request('GET', $url)['body'];
+                $this->assertContains('<div class="sections">', $html, $url);
+                $this->assertNotContains('class="columns', $html);
+                $this->assertNotContains('style=', $html, "$url has no inline style");
+                preg_match_all('/data-section="([a-z_.]+)"/', $html, $keys);
+                $at = array_map(static fn(string $k): int|false => array_search($k, \RealmForge\Core\Sections::KEYS[$page], true), $keys[1]);
+                $this->assertTrue($at !== [] && !in_array(false, $at, true), "$url has sections of its page");
+                $sorted = $at;
+                sort($sorted);
+                $this->assertSame($sorted, $at, "$url: the engine's order");
+            }
+            $this->assertContains('data-section="empire.overview"', $empire);
+            $this->assertContains('data-section="empire.buildings"', $empire);
             foreach (['/empire/war', '/empire/diplomacy', '/empire/market', '/messages'] as $tab) {
                 $this->assertContains('href="' . $tab . '"', $empire);
             }
@@ -129,7 +147,7 @@ final class GamePagesTest extends TestCase
             $this->assertContains('Spend turns', $empire);
             $this->assertContains('Bonuses in force', $empire);
             $this->assertContains('data-fill="count"', $empire, 'an up-to button beside the build and train amounts');
-            $this->assertContains('<script src="/assets/js/site.js" defer></script>', $empire);
+            $this->assertTrue(preg_match('~<script src="/assets/js/site\.js\?v=\d+" defer></script>~', $empire) === 1, 'the versioned script');
             // a form sent twice (a double click, a reload) runs once and shows the first result again
             preg_match('/name="_once" value="([0-9a-f]{32})"/', $empire, $once);
             $turns = static fn(string $html): int => preg_match('#<dt>Turns</dt><dd>(\d+) of#', $html, $t) === 1 ? (int)$t[1] : -1;
@@ -227,15 +245,15 @@ final class GamePagesTest extends TestCase
             // ... a treaty offered and accepted, after which aid can go.
             $page = $this->submit($ann, '/empire/diplomacy', '/empire/act/propose_treaty',
                 ['back' => '/empire/diplomacy', 'target' => $bobId, 'type' => 'peace']);
-            $this->assertContains('a Peace treaty', $page['body']);
+            $this->assertContains('You offered Bobshire a Peace.', $page['body']);
             $this->assertContains('offered, waiting for their answer', $page['body']);
             $this->assertNotContains('id="treaty-target"', $page['body'], 'no second offer to the same empire');
             $bobPage = $bob->request('GET', '/empire/diplomacy')['body'];
-            $this->assertContains('<strong>Annwood</strong> offers you a Peace treaty', $bobPage);
+            $this->assertContains('<strong>Annwood</strong> offers you a Peace', $bobPage);
             preg_match('/action="\/empire\/act\/accept_treaty".*?name="treaty" value="(\d+)"/s', $bobPage, $m);
             $page = $this->submit($bob, '/empire/diplomacy', '/empire/act/accept_treaty', ['back' => '/empire/diplomacy', 'treaty' => $m[1] ?? '']);
             $this->assertContains('The treaty is in force', $page['body']);
-            $this->assertContains('Bobshire accepted your Peace treaty', $ann->request('GET', '/empire/diplomacy')['body']);
+            $this->assertContains('Bobshire accepted your Peace;', $ann->request('GET', '/empire/diplomacy')['body']);
             $page = $this->submit($ann, '/empire/diplomacy', '/empire/act/send_aid',
                 ['back' => '/empire/diplomacy', 'target' => $bobId, 'resources' => ['gold' => '10', 'food' => '']]);
             $this->assertContains('Your aid is on its way to Bobshire', $page['body']);

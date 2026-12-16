@@ -39,17 +39,38 @@ class GameController
             return $this->redirect('/login');
         }
         $round = $this->game->rounds->current();
-        if ($round === null || !$this->game->rounds->isOpen($round)) {
-            return $this->view->render('empire/closed', ['title' => 'Your empire', 'round' => $round]);
+        $now = $this->game->clock->now();
+        // a tournament's sign-up window: empires are founded, and nothing else is open yet
+        $signup = $round !== null && $this->game->rounds->signingUp($round);
+        if ($round === null || (!$signup && !$this->game->rounds->isOpen($round))) {
+            return $this->view->render('empire/closed', ['title' => $this->lang->page('your_empire'), 'round' => $round, 'now' => $now]);
         }
         $empire = $this->game->store->forPlayer($round['round_id'], $player['user_id']);
         $flash = $this->session->takeFlash();
+        if ($signup && $empire !== null) {
+            return $this->view->render('empire/waiting', ['title' => $empire->name, 'flash' => $flash, 'round' => $round, 'empire' => $empire,
+                'now' => $now]);
+        }
+        if ($empire !== null && !$empire->inPlay()) {
+            return $this->view->render('empire/out', [
+                'title' => $empire->name,
+                'flash' => $flash,
+                'round' => $round,
+                'empire' => $empire,
+                'restart' => $this->game->defeat->restartInfo($empire),
+                'choices' => $this->game->ruleset->newEmpireChoices(),
+                'now' => $this->game->clock->now(),
+            ] + ($this->pages?->tabs() ?? []));
+        }
         if ($empire === null) {
+            $closed = $this->game->roundEnd->joinClosed($round['round_id']);
             return $this->view->render('empire/new', [
-                'title' => 'Found your empire',
+                'title' => $this->lang->page('found'),
                 'flash' => $flash,
                 'round' => $round,
                 'choices' => $this->game->ruleset->newEmpireChoices(),
+                'closed' => $closed === null ? null : $this->lang->t('error.join_closed', $closed),
+                'signup' => $signup,
             ]);
         }
         $report = $this->session->get('_report');
@@ -79,7 +100,29 @@ class GameController
             }
             $e = $this->game->empires->create($round['round_id'], $userId, (string)($_POST['name'] ?? ''), $choices);
             $this->session->flash("The realm of {$e->name} is founded. Spend your turns well.");
-        }, false);
+        }, false, true);
+    }
+
+    /** An empire that fell starts again as a new one (defeat.restart). */
+    public function restart(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $choices = [];
+            foreach (array_keys($this->game->ruleset->newEmpireChoices()) as $choice) {
+                $choices[$choice] = (string)($_POST[$choice] ?? '');
+            }
+            $this->game->defeat->restart($e->id, $choices);
+            $this->session->flash($this->lang->t('done.restart'));
+        });
+    }
+
+    /** The player gives the empire up (defeat.abdicate); the form has a box to confirm. */
+    public function abdicate(): string
+    {
+        return $this->act(function (array $round, int $userId, Empire $e): void {
+            $this->game->defeat->abdicate($e->id, (string)($_POST['confirm'] ?? '') === '1');
+            $this->session->flash($this->lang->t('done.abdicate'));
+        });
     }
 
     public function turns(): string
@@ -170,6 +213,9 @@ class GameController
             'empire' => $e,
             'rules' => $r,
             'turnsCap' => $this->game->turnsWarning->status($e->turns),
+            'clock' => $this->game->turns->clockStatus($e->turns),
+            'banks' => $this->game->turns->banks(),
+            'ticks' => $this->game->turns->ticks(),
             'reminder' => $this->game->turnsWarning->reminderOn($e->userId),
             'protected' => $this->game->protection->remaining($e),
             'buildable' => $buildable,
@@ -200,9 +246,9 @@ class GameController
 
     /**
      * Check the form, the player, the round and (unless founding) the empire, then run $work; a GameError becomes
-     * an error message on the empire page.
+     * an error message on the empire page. Founding (with $signup) also works in a tournament's sign-up window.
      */
-    private function act(callable $work, bool $needEmpire = true): string
+    private function act(callable $work, bool $needEmpire = true, bool $signup = false): string
     {
         $player = $this->auth->player();
         if ($player === null) {
@@ -214,7 +260,7 @@ class GameController
         }
         try {
             $round = $this->game->rounds->current() ?? throw new GameError('no_round');
-            if (!$this->game->rounds->isOpen($round)) {
+            if (!$this->game->rounds->isOpen($round) && !($signup && $this->game->rounds->signingUp($round))) {
                 throw new GameError('round_closed');
             }
             if ($needEmpire) {

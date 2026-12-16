@@ -36,12 +36,19 @@ interface RulesetInterface
 
     public function turnModel(): TurnModel;
 
-    /** @return array<string,int> the pace numbers for the turn model (TurnModel::paceKeys()) */
+    /**
+     * The pace numbers for the turn model (TurnModel::paceKeys()); for DailyTurns also an optional `clock` section
+     * (Engine\DayClock).
+     * @return array<string,mixed>
+     */
     public function pace(): array;
 
     // ---------------------------------------------------------------- what an empire is made of
 
-    /** @return array<string,array<string,mixed>> resource key => start, role (money/food), decay */
+    /**
+     * @return array<string,array<string,mixed>> resource key => start, role (money/food), decay, safe, and `trade`
+     *     (false keeps the resource off the markets and out of deals; offers and events may still give or take it)
+     */
     public function resources(): array;
 
     /** @return array<string,array<string,mixed>> land type key => start, produces, housing, upkeep */
@@ -121,11 +128,13 @@ interface RulesetInterface
      * turns ([lowest, highest]: a range is rolled with the dice), cost (resources; times the amount when there is
      * one), in_protection (may be used while either side is protected), queue (null: at once; 'nightly'; or minutes
      * to wait), page (the page it is offered on), kind (null, or a word such as research that treaty `shares` name),
-     * requires (null, or war: the target, or with no target some empire, must be at war with the actor),
+     * requires (null, or war: the target, or with no target some empire, must be at war with the actor), on_out (false;
+     * true: the target is an empire that is out of play, which the action may bring back with ActionResult::restore()),
      * and the settings ConfigRuleset::perform() reads: gives, meters,
      * effects, news and convert (land of one type turned into another: from, to, acres or share).
      * @return array<string,array{params:list<string>, items:list<string>, max_amount:int, turns:array{0:int,1:int},
-     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string, gives:array<string,int|float>,
+     *     cost:array<string,int|float>, in_protection:bool, queue:int|string|null, page:string, kind:?string, requires:?string,
+     *     on_out:bool, gives:array<string,int|float>,
      *     meters:array<string,int|float>, effects:list<array<string,mixed>>, news:bool, convert:array<string,mixed>|null}>
      */
     public function rulesetActions(): array;
@@ -159,10 +168,45 @@ interface RulesetInterface
 
     /**
      * Diplomacy settings with their defaults filled in; max_wars is the most wars an empire may have declared at once
-     * (null: no limit).
-     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int}
+     * (null: no limit). `alliances` and `aid` switch those two parts of the game off (default on; with alliances off
+     * `alliance_size` is ignored).
+     * @return array{require_war:bool, aid_turns:int, aid_daily:int, aid_share:float, alliance_size:?int, max_wars:?int,
+     *     alliances:bool, aid:bool}
      */
     public function diplomacy(): array;
+
+    /**
+     * The `navigation` section with its defaults filled in (docs/RULESETS.md#navigation): the keys of the top bar's links to
+     * hide, the keys to put first, and the ruleset's own links (a key, the language key of its label, a path on this site
+     * or an https:// address, and who sees it: all, players, empire or admin). Empty lists for a ruleset that sets nothing.
+     * @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>}
+     */
+    public function navigation(): array;
+
+    /**
+     * The `layout` section with its defaults filled in (docs/RULESETS.md#layout): the page `width` (null when the ruleset sets
+     * none: the engine's full width) and, per page with sections, its `columns`, `proportion` (null for equal columns) and
+     * `place`: column name => the keys of the sections it holds, in order. No pages for a ruleset that sets nothing.
+     * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
+     */
+    public function layout(): array;
+
+    /**
+     * The `theme` and `themes` sections with their defaults filled in (docs/RULESETS.md#colours-and-themes): `base`, the
+     * `theme` section (colours, font, stylesheet and background, each empty or null when not set; the one theme of a ruleset
+     * with no `themes`, otherwise what every theme starts from), `themes` (key => the same four, the ruleset's own changes
+     * only) and `default`, the `default_theme` key or null. Nothing set for a ruleset that sets nothing: the engine's colours.
+     * @return array{base:array{colors:array<string,string>, font:?string, stylesheet:?string, background:?string},
+     *   themes:array<string,array{colors:array<string,string>, font:?string, stylesheet:?string, background:?string}>, default:?string}
+     */
+    public function theme(): array;
+
+    /**
+     * Message settings with their defaults filled in: `players` says whether players may write to each other (default
+     * on). Off, the inbox stays for the game's own notices, read only.
+     * @return array{players:bool}
+     */
+    public function messages(): array;
 
     /**
      * Protection settings with their defaults filled in: blocks, what protection keeps an empire out of (any of attack,
@@ -170,6 +214,31 @@ interface RulesetInterface
      * @return array{blocks:list<string>}
      */
     public function protection(): array;
+
+    /**
+     * Defeat settings with their defaults filled in (docs/RULESETS.md#defeat-and-starting-over): `when` (the conditions
+     * that bring an empire down: measure, at_most, state and reason), `rankings` (the rankings page lists the fallen),
+     * `restart` (allowed, max, cooldown_hours, keeps, protection), `abdicate` (the state a player may give up to, or
+     * null), and `idle_days` with `idle_action` (dead or delete). The defaults mean nobody ever falls.
+     * @return array{when:list<array{measure:string, at_most:int|float, state:string, reason:string}>, rankings:bool,
+     *     restart:array{allowed:bool, max:int, cooldown_hours:int, keeps:array<string,float>, protection:bool},
+     *     abdicate:?string, idle_days:?int, idle_action:string}
+     */
+    public function defeat(): array;
+
+    /**
+     * The round's own rules with their defaults filled in (docs/RULESETS.md#rounds-that-end-from-play): `end`
+     * (`remaining`: the round ends when this many empires or fewer are in play, null for never; `min_started`: not
+     * unless it began with that many), `join` (`close_below`: no new empire once the round had that many and fewer are
+     * in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
+     * building => the share of its start amount kept, as a factor per day after `after_day`) and `floor`, the least share),
+     * `ends_on_day` (1 to 28: a round ends at the end of the first such day at least `min_days` after it starts, or null
+     * for a length in days). The defaults end a round only on its date, keep joining open and scale nothing.
+     * @return array{end:array{remaining:?int, min_started:int},
+     *     join:array{close_below:?int, close_days_left:?int, late:array{after_day:int, scale:array<string,float>, floor:float}},
+     *     ends_on_day:?int, min_days:int}
+     */
+    public function roundRules(): array;
 
     /**
      * The world market's goods (resource key => settings, with defaults filled in): price (money per unit at full
@@ -190,8 +259,18 @@ interface RulesetInterface
      */
     public function trade(): ?array;
 
-    /** WorldCalendar: the action to auto-play for a day slot with nothing planned, or null for a plain tick. */
+    /**
+     * The action to auto-play for a turn the empire did not spend, or null for none: a WorldCalendar day slot with
+     * nothing planned (null: a plain tick), and under DailyTurns a turn that would be lost (null: it is lost).
+     */
     public function autoAction(EmpireState $state): ?string;
+
+    /**
+     * Whether autoAction() can name an action at all. Under DailyTurns the engine looks for turns to play only when
+     * it does, so a ruleset with no automatic action costs nothing. ConfigRuleset says so when it has `autoplay`
+     * rules, or a class overrides autoAction().
+     */
+    public function hasAutoplay(): bool;
 
     /** @return array<string,array<string,mixed>> op key => family (covert/magic), agent, cost, difficulty, effect */
     public function ops(): array;
@@ -305,10 +384,82 @@ interface RulesetInterface
      * setting. A ruleset whose modifier() or bonus() adds modifiers of its own lists each of its rules as kind `rule`,
      * keyed by the rule's name (`tech`, `region:ridge`), so the player sees them and their totals. Timed effects and
      * treaties are the store's (EmpireStore::effectSources()); a turn's action boost, and modifiers that hold only
-     * during an action, are not here.
-     * @return list<array{kind:'race'|'building'|'setting'|'rule', key:string, count:int, modifiers:array<string,float>}>
+     * during an action, are not here. A round modifier's own modifiers (every empire gets them) are kind `round`, keyed
+     * `round:<key>`, with its `name` when the ruleset gives one.
+     * @return list<array{kind:'race'|'building'|'setting'|'rule'|'round', key:string, count:int,
+     *     modifiers:array<string,float>, name?:?string}>
      */
     public function modifierSources(EmpireState $state): array;
+
+    /**
+     * The round modifiers a round may be started with (Rulesets\RoundModifiers::catalogue()): key => `name` and
+     * `description` (null for a built-in, which the engine words in lang), whether it is `builtin`, and its `set`,
+     * `scale`, `off` and `modifiers`. A look at the config; whether a built-in works with it is known by trying it
+     * (chooseRoundModifiers()).
+     * @return array<string,array{name:?string, description:?string, builtin:bool, set:array<string,mixed>,
+     *     scale:array<string,int|float>, off:list<string>, modifiers:array<string,int|float>}>
+     */
+    public function roundModifiers(): array;
+
+    /**
+     * A choice of round modifiers checked as a whole against this ruleset as its package gives it, whether or not a
+     * choice is applied to it now (docs/RULESETS.md#round-modifiers): the keys, each once, in the order they apply in.
+     * @param array<int|string,mixed> $keys
+     * @return list<string>
+     * @throws InvalidRoundModifiers an unknown key, or a result that is not a good ruleset
+     */
+    public function chooseRoundModifiers(array $keys): array;
+
+    /**
+     * This ruleset with a choice of round modifiers applied (the same class, built from the changed config). The
+     * choice replaces any already applied: it is made on the ruleset as its package gives it.
+     * @param array<int|string,mixed> $keys
+     * @throws InvalidRoundModifiers
+     */
+    public function withRoundModifiers(array $keys): RulesetInterface;
+
+    /**
+     * The round modifiers already applied to this ruleset, in the order they applied in (none for the ruleset as its
+     * package gives it).
+     * @return list<string>
+     */
+    public function activeRoundModifiers(): array;
+
+    /**
+     * The round goals a round may be started with (Rulesets\RoundGoals::catalogue()): key => `name` and `description`
+     * (null for a built-in, which the engine words in lang), whether it is `builtin`, its `measure` and `kind`
+     * (`first_to` or `best`) and the default `target` of a first-to goal (null for none).
+     * @return array<string,array{name:?string, description:?string, builtin:bool, measure:string, kind:string, target:?int}>
+     */
+    public function roundGoals(): array;
+
+    /**
+     * A goal and its target checked for a round to start with (docs/RULESETS.md#round-goals): a first-to goal needs a
+     * target, the number given or the goal's default; a `best` goal has none.
+     * @return array{key:string, measure:string, kind:string, target:?int}
+     * @throws \InvalidArgumentException an unknown key, or a first-to goal without a good target
+     */
+    public function chooseRoundGoal(mixed $key, mixed $target): array;
+
+    /**
+     * The ruleset's seasons (Rulesets\RoundSeasons::catalogue()): key => `name`, `description` (or null), the round's
+     * length in `days` (null where the ruleset gives a set end day), its round `modifiers` (keys), its `goal` (a key and
+     * a target) and whether it is a `tournament` (with its `signup_hours`).
+     * @return array<string,array{name:string, description:?string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, target:?int}, tournament:bool, signup_hours:int}>
+     */
+    public function seasons(): array;
+
+    /**
+     * A season checked as a whole for a round to start with: its modifiers go through chooseRoundModifiers() (so the
+     * ruleset class's refusal of the result counts) and its goal through chooseRoundGoal(). Returns what the round gets.
+     * @return array{key:string, name:string, description:?string, days:?int, modifiers:list<string>,
+     *     goal:?array{key:string, measure:string, kind:string, target:?int}, tournament:bool, signup_hours:int}
+     * @throws InvalidRoundSeason not a season of this ruleset
+     * @throws \InvalidArgumentException a goal that does not fit
+     * @throws InvalidRoundModifiers modifiers that do not work together
+     */
+    public function chooseSeason(mixed $key): array;
 
     /**
      * The attack's power in one battle round, after the unit stats, modifiers, morale, the attack type's bonus and the
@@ -341,10 +492,12 @@ interface RulesetInterface
      * Runs after an op, worked or failed, once its built-in effect is applied. Returns caster and target (the new
      * states; for an op on the caster's own empire $target is the caster too, and the engine keeps `caster`), effects
      * (timed: side caster or target, modifier, value, minutes), notices (private news: side, event, params) and
-     * result (added to what the caster is told). ConfigRuleset changes nothing.
+     * result (added to what the caster is told). It may also return `defeat`, a fall the numbers do not show, as
+     * `['side' => 'caster'|'target', 'state' => 'dead'|'out', 'reason' => key]` (or a list of them), and `end_round`, an
+     * end of the round as `['winner' => empire id|'caster'|'target'|null, 'reason' => key]`. ConfigRuleset changes nothing.
      * @return array{caster:EmpireState, target:EmpireState, effects:list<array{side:string, modifier:string,
      *     value:float, minutes:int}>, notices:list<array{side:string, event:string, params:array<string,mixed>}>,
-     *     result:array<string,mixed>}
+     *     result:array<string,mixed>, defeat?:array<mixed>, end_round?:array<mixed>}
      */
     public function opOutcome(string $op, bool $success, float $ratio, EmpireState $caster, EmpireState $target): array;
 
@@ -380,12 +533,17 @@ interface RulesetInterface
      * - destroyed: what the defender lost without the attacker gaining it, per key.
      * - effects: timed effects for either side, stored like a spell's: side (attacker or defender), modifier, value
      *   (a multiplier) and minutes.
+     * - defeat (optional): a fall the numbers do not show, as `['side' => 'attacker'|'defender', 'state' => 'dead'|'out',
+     *   'reason' => key]` (or a list of them), such as a killed leader.
+     * - end_round (optional): the battle ends the round, as `['winner' => empire id|'attacker'|'defender'|null,
+     *   'reason' => key]`.
      *
      * @param array{won:bool, rounds:int, attack:float, defence:float, attacker_losses:array<string,int>,
      *     defender_losses:array<string,int>, defenders:array<string,int>} $battle
      * @param float $share the attack type's share after cuts for repeat attacks
      * @return array{attacker:EmpireState, defender:EmpireState, gains:array<string,int>, destroyed:array<string,int>,
-     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>}
+     *     effects:list<array{side:string, modifier:string, value:float, minutes:int}>, defeat?:array<mixed>,
+     *     end_round?:array<mixed>}
      */
     public function battleOutcome(string $type, array $battle, float $share, EmpireState $attacker, EmpireState $defender): array;
 
@@ -446,6 +604,42 @@ interface RulesetInterface
     /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
     public function newEmpireChoices(): array;
 
+    /**
+     * Whether the empire has fallen, asked after every change once its score is worked out: null to go on, or
+     * `['state' => 'dead'|'out', 'reason' => key]` to take it out of play. ConfigRuleset reads `defeat.when`; a ruleset
+     * class may judge by anything in the state. An action's result, a battle's outcome or an op's outcome may also say
+     * `defeat` for a fall the numbers do not show.
+     * @return ?array{state:string, reason:string}
+     */
+    public function defeated(EmpireState $state): ?array;
+
+    /**
+     * The state of an empire that starts again after falling (defeat.restart): $old is the state it fell with,
+     * $choices the answers to newEmpireChoices() and $restarts how many times it has started again, this one included.
+     * ConfigRuleset: newEmpire($choices) plus the share of each resource that `restart.keeps` names.
+     * @param array<string,string> $choices
+     * @throws \InvalidArgumentException when a choice is missing or not allowed
+     */
+    public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState;
+
+    /**
+     * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game
+     * days with a WorldCalendar), after newEmpire() has built $state: a late joiner may start with less. ConfigRuleset
+     * applies `round.join.late`. It runs for every new empire, not for a restart, which starts from restartState().
+     */
+    public function lateStart(EmpireState $state, int $day): EmpireState;
+
+    /**
+     * Asked when `round.end.remaining` or fewer empires are in play, after a fall and in the daily run (more than once
+     * while a ruleset goes on): `['winner' => empire id or null, 'reason' => key]` ends the round (the reason is worded in
+     * the language file as `reason.<key>`), null goes on, as a ruleset does that plays a final battle and ends the round
+     * later from daily(). $live holds the empires in play, oldest first, as daily() sees them. ConfigRuleset ends it with
+     * the best score among them as the winner and the reason `remaining`.
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $live empire id => its state
+     * @return ?array{winner:?int, reason:string}
+     */
+    public function fewRemain(array $live, World $world, Random $random): ?array;
+
     /** One tick for one empire: income, production, upkeep, food, growth, decay, meters, unrest. */
     public function tick(EmpireState $state, TickContext $context): TickReport;
 
@@ -483,11 +677,43 @@ interface RulesetInterface
      * function the engine runs on the empire's state under its lock for anything else.
      *
      * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state, oldest first
+     * An item may also say `end_round` (`['winner' => empire id|null, 'reason' => key]`) to end the round; the run stops
+     * there.
+     *
      * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
      *     resources?:array<string,int>, meters?:array<string,int|float>,
-     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState}>
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState,
+     *     end_round?:array<mixed>}>
      */
     public function daily(World $world, array $empires, Random $random): array;
+
+    /**
+     * Offers the ruleset wants to make today (shared feature `offers`), once a UTC day in the offers' own daily run,
+     * after the chance of each kind has been rolled: it chooses who gets one and what is in it. Each item names the
+     * empire (an id from $empires, which holds the empires in play, oldest first, as daily() gets them), the offer
+     * `kind` (a key of the `offers` section), its `params` for the kind's action, and optionally a `price` (resource
+     * => amount) and `hours` in place of the kind's. An empire that already has the kind's `max_open` is skipped. Use
+     * $random for any dice. The default makes none.
+     *
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state
+     * @return list<array{empire:int, kind:string, params?:array<string,mixed>, price?:?array<string,int>, hours?:?int}>
+     */
+    public function offersFor(World $world, array $empires, Random $random): array;
+
+    /**
+     * An event of the `events` section that says `hook: true` has struck (shared feature `events`): it returns what the
+     * event does, in the shape of daily()'s items (news to post, and for an empire the resources, meters, timed effects
+     * and `change` to apply, each empire in its own transaction; an item may end the round). $empires holds only the
+     * empires in the event's scope, with the numbers daily() gets; an item for any other empire is left out. The same
+     * event, with the same $random, is never asked twice for a round's year. The default returns nothing.
+     *
+     * @param array<int,array{state:EmpireState, score:int, networth:int, name:string}> $empires empire id => its state
+     * @return list<array{event:string, empire:?int, params:array<string,int|float|string>, public?:bool, mail?:bool,
+     *     resources?:array<string,int>, meters?:array<string,int|float>,
+     *     effects?:list<array{modifier:string, value:float, minutes:int}>, change?:callable(EmpireState):EmpireState,
+     *     end_round?:array<mixed>}>
+     */
+    public function worldEvent(string $key, World $world, array $empires, Random $random): array;
 
     /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
     public function nightlyHour(): ?int;

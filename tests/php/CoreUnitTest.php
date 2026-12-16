@@ -8,15 +8,19 @@ use RealmForge\Controllers\AdminController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\SetupController;
 use RealmForge\Core\AdminAuth;
+use RealmForge\Core\Clock;
 use RealmForge\Core\Config;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\Database;
+use RealmForge\Core\Lang;
 use RealmForge\Core\LocalConfig;
+use RealmForge\Core\PrivacyPolicy;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Services\Migrator;
+use RealmForge\Version;
 
 /** Unit tests for the skeleton's pieces that need no database. */
 final class CoreUnitTest extends TestCase
@@ -275,6 +279,36 @@ final class CoreUnitTest extends TestCase
         $this->assertThrows(\InvalidArgumentException::class, fn() => $view->render('../../config/config'));
     }
 
+    public function testTheFooterIsOneShortLineWithTheClocksYear(): void
+    {
+        $lang = new Lang('demo');
+        $shared = ['gameName' => 'Footer Realm', 'admin' => false, 'csrf' => new Csrf(new Session()), 'lang' => $lang,
+            'footerClock' => new Clock(gmmktime(12, 0, 0, 7, 1, 2031))];
+        $html = (new View($shared + ['privacyPage' => true]))->render('error', ['title' => 'x', 'message' => 'y']);
+        $this->assertSame(1, preg_match('#<footer class="site-footer">(.*?)</footer>#s', $html, $m));
+        $text = trim((string)preg_replace('/\s+/', ' ', strip_tags($m[1])));
+        $this->assertSame('RealmForge ' . Version::VERSION . ' | © 2031 | Source code (CC BY-NC-SA 4.0) | Privacy', $text);
+        $this->assertContains('<a href="https://github.com/Dragonsys/realmforge">Source code</a>', $m[1]);
+        $this->assertContains('<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>', $m[1]);
+        $this->assertContains('<a href="/privacy">Privacy</a>', $m[1]);
+        $this->assertNotContains('free and non-commercial', $html, 'the long footer is gone');
+        $this->assertNotContains('style=', $html);
+
+        // the year moves with the clock, and a page with no privacy page (the installer, an update) has no link
+        $shared['footerClock'] = new Clock(gmmktime(0, 0, 1, 1, 1, 2032));
+        $page = (new View($shared))->render('error', ['title' => 'x', 'message' => 'y']);
+        $this->assertContains('© 2032', $page);
+        $this->assertNotContains('/privacy', $page);
+    }
+
+    public function testPrivacyTextsArePlainParagraphs(): void
+    {
+        $this->assertSame(['One', "Two\nlines", 'Three'], PrivacyPolicy::paragraphs("  One\r\n\r\nTwo\r\nlines\n \n\n\nThree\n\n"));
+        $this->assertSame([], PrivacyPolicy::paragraphs(" \n\n "));
+        $this->assertSame(['en'], Lang::available('demo'), 'the languages the game offers: the engine and ruleset files');
+        $this->assertSame('en', (new Lang('demo'))->locale());
+    }
+
     public function testRulesetViewsOverrideEngineViews(): void
     {
         $dir = sys_get_temp_dir() . '/rf_views_' . bin2hex(random_bytes(4));
@@ -284,5 +318,12 @@ final class CoreUnitTest extends TestCase
         $this->assertSame('ruleset home', $view->render('home', [], null));
         unlink($dir . '/home.php');
         rmdir($dir);
+    }
+
+    public function testAssetUrlsCarryTheFileVersion(): void
+    {
+        $time = filemtime(dirname(__DIR__, 2) . '/public/assets/css/site.css');
+        $this->assertSame('/assets/css/site.css?v=' . $time, asset('/assets/css/site.css'), 'versioned by its change time');
+        $this->assertSame('/assets/none.css', asset('/assets/none.css'), 'a missing file keeps its plain path');
     }
 }

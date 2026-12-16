@@ -291,9 +291,10 @@ final class PlayerPagesTest extends DbTestCase
         $lang = new Lang('test');
         $bonuses = $in;
         $now = self::T0;
+        $ui = new \RealmForge\Core\Sections();
         ob_start();
         include __DIR__ . '/../../src/Views/partials/bonuses.php';
-        $html = (string)ob_get_clean();
+        $html = (string)ob_get_clean() . $ui->place('empire');
         $this->assertContains('-10%', $html);
         $this->assertContains('+50% (' . $lang->t('bonus.left', ['time' => '2 h']) . ')', $html);
         $this->assertContains('Put on you by others', $html);
@@ -328,8 +329,9 @@ final class PlayerPagesTest extends DbTestCase
         $lang = new Lang('test');
         $bonuses = $in;
         $now = self::T0;
+        $ui = new \RealmForge\Core\Sections();
         ob_start();
         include __DIR__ . '/../../src/Views/partials/bonuses.php';
-        $this->assertContains('Region (Ridge) +20%', (string)ob_get_clean());
+        $this->assertContains('Region (Ridge) +20%', (string)ob_get_clean() . $ui->place('empire'));
     }
 }

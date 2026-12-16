@@ -1,4 +1,4 @@
-<?php /** @var ?string $error @var array $old @var \RealmForge\Core\Csrf $csrf @var array $config */ ?>
+<?php /** @var ?string $error @var array $old @var \RealmForge\Core\Csrf $csrf @var array $config @var \RealmForge\Core\Lang $lang */ ?>
 <section class="card narrow">
     <h1>Sign up</h1>
     <?php if ($error !== null): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
@@ -14,5 +14,6 @@
         <input id="password_confirm" name="password_confirm" type="password" required autocomplete="new-password">
         <button type="submit">Create my account</button>
     </form>
+    <p class="muted"><a href="/privacy"><?= e($lang->t('privacy.signup_link')) ?></a></p>
     <p class="muted">Already playing? <a href="/login">Sign in</a>.</p>
 </section>

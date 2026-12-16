@@ -86,7 +86,7 @@ final class ConfigRulesetTest extends TestCase
         // produce: plains 50 x 2 = 100 food, hills 10 x 1 = 10 ore
         $this->assertSame(['target' => 'food', 'amount' => 100], $report->params('produced'));
         // tax: 100 people x 1 x 20% = 20 gold; upkeep: 10 hills + 10 soldiers = 20 gold
-        $this->assertSame(['amount' => 20], $report->params('taxes'));
+        $this->assertSame(['amount' => 20, 'resource' => 'gold'], $report->params('taxes'));
         $this->assertSame(1000, $s->resource('gold'));
         // food: 500 + 100 - (100 people + 10 soldiers x 0.5) = 495, then 10% decay (49.5 rounds to 50) = 445
         $this->assertSame(['amount' => 105], $report->params('fed'));
@@ -117,7 +117,7 @@ final class ConfigRulesetTest extends TestCase
         $this->assertSame(['target' => 'food', 'amount' => 150], $report->params('produced'));
         // tax: income x 2 = 40
         $report = $this->r->tick($this->human(), new TickContext(action: 'tax'));
-        $this->assertSame(['amount' => 40], $report->params('taxes'));
+        $this->assertSame(['amount' => 40, 'resource' => 'gold'], $report->params('taxes'));
         // explore: 5 acres of plains, which then also produce and house
         $report = $this->r->tick($this->human(), new TickContext(action: 'explore'));
         $this->assertSame(['acres' => 5, 'land_type' => 'plains'], $report->params('explored'));

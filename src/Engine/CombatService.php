@@ -69,11 +69,12 @@ final class CombatService
     /**
      * Send an attack now. Returns the battle report when it is fought at once, or null when it is on its way.
      * @param array<string,mixed> $units unit key => count
+     * @param ?int $charged set to the turns the attack cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>|null
      * @throws GameError plan_orders, unknown, bad_count, wrong_unit, too_few, no_turns, self_target, no_target,
      *     you_protected, protected_target, out_of_range, attack_limit, target_limit
      */
-    public function attack(int $attackerId, int $targetId, string $type, array $units): ?array
+    public function attack(int $attackerId, int $targetId, string $type, array $units, ?int &$charged = null): ?array
     {
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
@@ -81,10 +82,10 @@ final class CombatService
         $units = $this->checkUnits($type, $units);
         $cost = $this->cost($type);
         if ($this->travelMinutes($type) > 0) {
-            $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost): void {
+            $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost, &$charged): void {
                 $this->check($a, $this->target($targetId), $type);
                 $this->payExtras($a, $type);
-                $this->turns->pay($a, $cost);
+                $charged = $this->turns->charge($a, $cost);
                 $this->dispatch($a, $type, $units, $targetId, $this->clock->now());
             });
             return null;
@@ -94,10 +95,10 @@ final class CombatService
         }
         $report = null;
         $this->withDefenders($attackerId, $targetId, $type,
-            function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report): void {
+            function (Empire $a, Empire $d, array $helpers) use ($type, $units, $cost, &$report, &$charged): void {
                 $this->check($a, $d, $type);
                 $this->payExtras($a, $type);
-                $this->turns->pay($a, $cost);
+                $charged = $this->turns->charge($a, $cost);
                 $id = $this->dispatch($a, $type, $units, $d->id, $this->clock->now());
                 $report = $this->fight($a, $d, $id, $helpers);
             });
@@ -164,8 +165,8 @@ final class CombatService
 
     /**
      * May $a attack $d now (with $type, when it is known)? Reads the caps from `attacks`.
-     * @throws GameError self_target, no_target, you_protected, protected_target, treaty_peace, allied, no_war,
-     *     out_of_range, attack_limit, target_limit, type_limit
+     * @throws GameError self_target, no_target, empire_out, target_out, you_protected, protected_target, treaty_peace,
+     *     allied, no_war, out_of_range, attack_limit, target_limit, type_limit
      */
     public function check(Empire $a, Empire $d, ?string $type = null): void
     {
@@ -175,6 +176,12 @@ final class CombatService
         }
         if ($a->roundId !== $d->roundId) {
             throw new GameError('no_target');
+        }
+        if (!$a->inPlay()) {
+            throw new GameError('empire_out', ['name' => $a->name]);
+        }
+        if (!$d->inPlay()) {
+            throw new GameError('target_out', ['name' => $d->name]);
         }
         if (!($def['in_protection'] ?? false) && $this->protection->shields($a, 'attack')) {
             throw new GameError('you_protected');
@@ -337,12 +344,74 @@ final class CombatService
     }
 
     /**
+     * Inside the fall of an attacker (Defeat): the attacks it sent that are still on their way come home to it, their
+     * rows dropped.
+     * @return int attacks recalled
+     */
+    public function bringHome(Empire $a): int
+    {
+        $rows = $this->db->fetchAll('SELECT attack_id, units FROM attacks WHERE attacker_id = :a AND resolved_at IS NULL ORDER BY attack_id FOR UPDATE',
+            ['a' => $a->id]);
+        $home = $a->state->units;
+        foreach ($rows as $row) {
+            foreach (self::unitsOf((string)$row['units']) as $unit => $n) {
+                $home[$unit] = ($home[$unit] ?? 0) + $n;
+            }
+            $this->db->execute('DELETE FROM attacks WHERE attack_id = :id', ['id' => $row['attack_id']]);
+        }
+        $a->state = $a->state->with(['units' => $home]);
+        return count($rows);
+    }
+
+    /**
+     * Attacks still on their way to an empire that has fallen come home: each in its sender's own transaction (the
+     * units back at home, the attack dropped, the sender told), so a fall never has to lock the empires attacking it.
+     * Runs ahead of resolve(); $defenderId limits it to attacks on one empire.
+     * @return int attacks recalled
+     */
+    public function recall(?int $defenderId = null): int
+    {
+        $rows = $this->db->fetchAll(
+            "SELECT a.attack_id, a.attacker_id FROM attacks a JOIN empires d ON d.empire_id = a.defender_id
+             WHERE a.resolved_at IS NULL AND d.status <> 'active'" . ($defenderId === null ? '' : ' AND a.defender_id = ' . $defenderId)
+            . ' ORDER BY a.attack_id LIMIT ' . self::BATCH
+        );
+        $done = 0;
+        foreach ($rows as $row) {
+            try {
+                $this->empires->change((int)$row['attacker_id'], function (Empire $a) use ($row, &$done): void {
+                    $attack = $this->db->fetchOne('SELECT * FROM attacks WHERE attack_id = :id AND resolved_at IS NULL FOR UPDATE',
+                        ['id' => $row['attack_id']]);
+                    if ($attack === null) {
+                        return;
+                    }
+                    $home = $a->state->units;
+                    foreach (self::unitsOf((string)$attack['units']) as $unit => $n) {
+                        $home[$unit] = ($home[$unit] ?? 0) + $n;
+                    }
+                    $a->state = $a->state->with(['units' => $home]);
+                    $this->db->execute('DELETE FROM attacks WHERE attack_id = :id', ['id' => $row['attack_id']]);
+                    $target = $this->db->fetchValue('SELECT name FROM empires WHERE empire_id = :id', ['id' => $attack['defender_id']]);
+                    $this->news->post($a->roundId, $a->id, 'attack_recalled',
+                        ['target' => (string)$target, 'type' => (string)$attack['attack_type']], false, $a->name);
+                    $done++;
+                });
+            } catch (GameError) {
+                // the attacker fell meanwhile: its attacks came home with it
+            }
+        }
+        return $done;
+    }
+
+    /**
      * Fight the attacks that have arrived, oldest first, up to $limit, each in its own transaction with both empires
-     * locked. One failing doesn't stop the others; the run then reports the failures.
+     * locked. One failing doesn't stop the others; the run then reports the failures. Attacks on an empire that has
+     * fallen are recalled first.
      * @return int attacks fought
      */
     public function resolve(int $limit = self::BATCH): int
     {
+        $this->recall();
         $due = $this->db->fetchAll(
             'SELECT attack_id, attacker_id, defender_id, attack_type FROM attacks WHERE resolved_at IS NULL AND arrives_at <= :now
              ORDER BY arrives_at, attack_id LIMIT ' . max(1, min(1000, $limit)),
@@ -355,6 +424,10 @@ final class CombatService
                 $this->withDefenders((int)$row['attacker_id'], (int)$row['defender_id'], (string)$row['attack_type'],
                     fn(Empire $a, Empire $d, array $helpers) => $this->fight($a, $d, (int)$row['attack_id'], $helpers));
                 $done++;
+            } catch (GameError $err) {
+                if (!in_array($err->key, ['target_out', 'empire_out'], true)) {
+                    $failed[] = "attack {$row['attack_id']}: {$err->getMessage()}";
+                } // else an empire fell since the list was read: the next run recalls it
             } catch (\Throwable $ex) {
                 $failed[] = "attack {$row['attack_id']}: {$ex->getMessage()}";
             }
@@ -530,6 +603,14 @@ final class CombatService
         $out = $this->ruleset->battleOutcome($type, $battle, $share, $a->state, $d->state);
         $a->state = $out['attacker'];
         $d->state = $out['defender'];
+        // who brought whom down, should the numbers say so
+        if ($battle['won']) {
+            $d->hitBy = $a->id;
+        } else {
+            $a->hitBy = $d->id;
+        }
+        Defeat::mark($out['defeat'] ?? null, ['attacker' => $a, 'defender' => $d]);
+        RoundEnd::mark($out['end_round'] ?? null, ['attacker' => $a, 'defender' => $d], $a);
         $effects = [];
         foreach ($out['effects'] as $e) {
             $target = match ($e['side']) {
@@ -582,9 +663,14 @@ final class CombatService
         return $b;
     }
 
-    private function cost(string $type): int
+    /**
+     * What an attack of the type costs in turns: a whole number, or [low, high] (rolled when it is paid).
+     * @return int|array{0:int, 1:int}
+     */
+    public function cost(string $type): int|array
     {
-        return (int)($this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns']);
+        $turns = $this->ruleset->attackTypes()[$type]['turns'] ?? $this->ruleset->combat()['turns'];
+        return is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : (int)$turns;
     }
 
     private function travelMinutes(string $type): int

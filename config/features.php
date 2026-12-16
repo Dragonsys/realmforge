@@ -12,4 +12,6 @@ return [
     'pools' => ['class' => \RealmForge\Shared\Pools\PoolsFeature::class, 'families' => ['empire']],
     'bank' => ['class' => \RealmForge\Shared\Bank\BankFeature::class, 'families' => ['empire']],
     'daily_titles' => ['class' => \RealmForge\Shared\Titles\TitlesFeature::class, 'families' => ['empire']],
+    'offers' => ['class' => \RealmForge\Shared\Offers\OffersFeature::class, 'families' => ['empire']],
+    'events' => ['class' => \RealmForge\Shared\Events\EventsFeature::class, 'families' => ['empire']],
 ];

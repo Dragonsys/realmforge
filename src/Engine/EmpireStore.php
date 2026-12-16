@@ -52,31 +52,55 @@ final class EmpireStore
     }
 
     /**
-     * Every empire in the round, oldest first, without locks: for the daily run, which sees them all.
+     * The empires in play in the round, oldest first, without locks: for the daily run, which sees them all. An empire
+     * that is out of play is left out, as every run leaves it out ($all lists it too).
      * @return list<Empire>
      */
-    public function inRound(int $roundId): array
+    public function inRound(int $roundId, bool $all = false): array
     {
         return array_map(fn(array $row): Empire => $this->hydrate($row),
-            $this->db->fetchAll('SELECT * FROM empires WHERE round_id = :r ORDER BY empire_id', ['r' => $roundId]));
+            $this->db->fetchAll('SELECT * FROM empires WHERE round_id = :r' . ($all ? '' : " AND status = 'active'")
+                . ' ORDER BY empire_id', ['r' => $roundId]));
     }
 
     /**
-     * Every empire in the round by name, with its player: for choosing a target or a message's recipient.
+     * The empires in the round by name, with its player: for choosing a target or a message's recipient. Empires out of
+     * play are left out ($inPlay false lists them too, to name an author).
      * @return list<array{empire_id:int, name:string, user_id:int}>
      */
-    public function directory(int $roundId): array
+    public function directory(int $roundId, bool $inPlay = true): array
     {
         return array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'user_id' => (int)$r['user_id']],
-            $this->db->fetchAll('SELECT empire_id, name, user_id FROM empires WHERE round_id = :r ORDER BY name', ['r' => $roundId]));
+            $this->db->fetchAll('SELECT empire_id, name, user_id FROM empires WHERE round_id = :r'
+                . ($inPlay ? " AND status = 'active'" : '') . ' ORDER BY name', ['r' => $roundId]));
+    }
+
+    /**
+     * The empires that left play, latest to fall first, with when and why: for the rankings page.
+     * @return list<array{empire_id:int, name:string, status:string, reason:?string, at:?int, score:int, land:int,
+     *     population:int, race:?string}>
+     */
+    public function fallen(int $roundId, int $limit = 200): array
+    {
+        return array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
+            'status' => (string)$r['status'], 'reason' => $r['out_reason'] === null ? null : (string)$r['out_reason'],
+            'at' => $r['out_at'] === null ? null : (int)$r['out_at'], 'score' => (int)$r['score'], 'land' => (int)$r['land'],
+            'population' => (int)$r['population'], 'race' => $r['race'] === null ? null : (string)$r['race']],
+            $this->db->fetchAll(
+                "SELECT e.empire_id, e.name, e.status, e.out_reason, e.out_at, e.score, e.population, e.race,
+                        (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
+                 FROM empires e WHERE e.round_id = :r AND e.status <> 'active' ORDER BY e.out_at DESC, e.empire_id DESC LIMIT "
+                . max(1, min(1000, $limit)),
+                ['r' => $roundId]
+            ));
     }
 
     /** What the rankings can be sorted by besides the ruleset's ranking columns. */
     public const SORTS = ['score', 'networth', 'land', 'population'];
 
     /**
-     * The round's empires, best first: by score, or by net worth, land, population or one of the ruleset's ranking
+     * The round's empires in play, best first: by score, or by net worth, land, population or one of the ruleset's ranking
      * columns ($sort; an unknown one sorts by score). Ties go to the higher score, then the older empire.
      * @return list<array{rank:int, empire_id:int, name:string, score:int, networth:int, population:int, land:int,
      *     race:?string, columns:array<string,int|float>}>
@@ -87,9 +111,9 @@ final class EmpireStore
         $order = $sort === 'networth' ? 'e.networth DESC, e.score DESC, e.empire_id' : 'e.score DESC, e.empire_id';
         $byColumn = !in_array($sort, ['score', 'networth'], true);
         $rows = $this->db->fetchAll(
-            'SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, e.ranking_columns,
+            "SELECT e.empire_id, e.name, e.score, e.networth, e.population, e.race, e.ranking_columns,
                     (SELECT COALESCE(SUM(l.amount), 0) FROM empire_land l WHERE l.empire_id = e.empire_id) AS land
-             FROM empires e WHERE e.round_id = :round ORDER BY ' . $order . ($byColumn ? '' : ' LIMIT ' . $limit),
+             FROM empires e WHERE e.round_id = :round AND e.status = 'active' ORDER BY " . $order . ($byColumn ? '' : ' LIMIT ' . $limit),
             ['round' => $roundId]
         );
         $out = array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
@@ -119,15 +143,18 @@ final class EmpireStore
     {
         $this->db->execute(
             'INSERT INTO empires (round_id, user_id, name, race, population, unrest, tax_rate, turns, turn_bonus, score, networth,
-                                  ranking_columns, construction, debt_auto_pay, extra, created_at, ticked_at, world_day, nightly_at)
+                                  ranking_columns, construction, debt_auto_pay, extra, created_at, ticked_at, world_day, nightly_at,
+                                  clock_day)
              VALUES (:round, :user, :name, :race, :population, :unrest, :tax, :turns, :bonus, :score, :networth, :columns, :queue, :auto, :extra,
-                     :now, :ticked, :day, :nightly)',
+                     :now, :ticked, :day, :nightly, :clock_day)',
             ['round' => $roundId, 'user' => $userId, 'name' => $name, 'race' => $state->race,
                 'population' => $state->population, 'unrest' => $state->unrest, 'tax' => $state->taxRate,
                 'turns' => $turns, 'bonus' => $this->turnBonus($state), 'score' => $score,
                 'networth' => $networth, 'columns' => self::numbers($columns), 'queue' => self::queue($state->queue),
                 'auto' => $state->autoPayDebt ? 1 : 0,
-                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now]
+                'extra' => self::json($state->extra), 'now' => $now, 'ticked' => $tickedAt, 'day' => $worldDay, 'nightly' => $now,
+                // with a daily clock the new empire has today's turns already (start_turns), so it starts on today's day
+                'clock_day' => ($this->ruleset === null ? null : DayClock::of($this->ruleset))?->day($now) ?? DayClock::utcDay($now)]
         );
         $empire = new Empire($this->db->lastInsertId(), $roundId, $userId, $name, $state, $turns, 0, $score,
             createdAt: $now, tickedAt: $tickedAt, worldDay: $worldDay, nightlyAt: $now, networth: $networth, columns: $columns);
@@ -144,14 +171,15 @@ final class EmpireStore
                     ranking_columns = :columns, construction = :queue, debt_auto_pay = :auto, market_turn = :market_turn, market_bought = :market_bought,
                     starter_bought = :starter, extra = :extra, last_turn_at = :last, ticked_at = :ticked, world_day = :day,
                     nightly_at = :nightly, protection_ended_at = :unprotected, op_tier = :tier,
-                    unsettled_land = :unsettled
+                    unsettled_land = :unsettled, status = :status, out_at = :out_at, out_reason = :out_reason, restarts = :restarts
              WHERE empire_id = :id',
             ['race' => $s->race, 'population' => $s->population, 'unrest' => $s->unrest, 'tax' => $s->taxRate,
                 'turns' => $e->turns, 'used' => $e->turnsUsed, 'bonus' => $this->turnBonus($s), 'score' => $e->score,
                 'networth' => $e->networth, 'columns' => self::numbers($e->columns), 'queue' => self::queue($s->queue), 'auto' => $s->autoPayDebt ? 1 : 0, 'market_turn' => $e->marketTurn,
                 'market_bought' => $e->marketBought, 'starter' => $e->starterBought, 'extra' => self::json($s->extra),
                 'last' => $e->lastTurnAt, 'ticked' => $e->tickedAt, 'day' => $e->worldDay,
-                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled, 'id' => $e->id]
+                'nightly' => $e->nightlyAt, 'unprotected' => $e->protectionEndedAt, 'tier' => $s->opTier, 'unsettled' => $s->unsettled,
+                'status' => $e->status, 'out_at' => $e->outAt, 'out_reason' => $e->outReason, 'restarts' => $e->restarts, 'id' => $e->id]
         );
         $this->saveItems($e->id, $s);
     }
@@ -382,6 +410,10 @@ final class EmpireStore
             protectionEndedAt: $row['protection_ended_at'] === null ? null : (int)$row['protection_ended_at'],
             networth: (int)($row['networth'] ?? 0),
             columns: self::columns($row['ranking_columns'] ?? null),
+            status: (string)($row['status'] ?? Empire::ACTIVE),
+            outAt: $row['out_at'] === null ? null : (int)$row['out_at'],
+            outReason: $row['out_reason'] === null ? null : (string)$row['out_reason'],
+            restarts: (int)($row['restarts'] ?? 0),
         );
     }
 
@@ -412,7 +444,7 @@ final class EmpireStore
         $this->db->execute(
             'UPDATE empire_workers w JOIN empires e ON e.empire_id = w.empire_id
              SET w.skill = LEAST(:max, COALESCE(w.skill, :start) + :rise)
-             WHERE e.round_id = :r AND w.item_key = :job',
+             WHERE e.round_id = :r AND e.status = \'active\' AND w.item_key = :job',
             ['max' => $max, 'start' => $start, 'rise' => $rise, 'r' => $roundId, 'job' => $job]
         );
     }
@@ -423,7 +455,7 @@ final class EmpireStore
         $this->db->execute(
             'UPDATE empire_debt d JOIN empires e ON e.empire_id = d.empire_id
              SET d.amount = ROUND(d.amount * (1 + :rate))
-             WHERE e.round_id = :r',
+             WHERE e.round_id = :r AND e.status = \'active\'',
             ['rate' => $rate, 'r' => $roundId]
         );
     }

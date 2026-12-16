@@ -2,13 +2,14 @@
 /**
  * The round's daily titles and who holds each, when the game has any.
  * @var list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:?int, points:?int}> $titles
- * @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Lang $lang @var string $sectionKey the section key: home.titles or rankings.titles
  */
+$sectionKey ??= 'home.titles';
 $titles ??= [];
 $counted = array_filter($titles, static fn(array $t): bool => $t['days'] !== null) !== [];
 ?>
 <?php if ($titles !== []): ?>
-<section class="card">
+<?php $ui->open($sectionKey); ?>
     <h2>Titles of the day</h2>
     <table>
         <thead><tr><th>Title</th><th>Held by</th><?php if ($counted): ?><th class="num">Days held</th><th class="num">Points from it</th><?php endif; ?></tr></thead>
@@ -26,5 +27,5 @@ $counted = array_filter($titles, static fn(array $t): bool => $t['days'] !== nul
         </tbody>
     </table>
     <p class="muted">Titles change hands shortly after midnight UTC each day.<?= $counted ? '' : ' Days held and points stay hidden until the round ends.' ?></p>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>

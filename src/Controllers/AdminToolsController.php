@@ -8,10 +8,13 @@ use RealmForge\Core\AdminAuth;
 use RealmForge\Core\Announcements;
 use RealmForge\Core\BackupService;
 use RealmForge\Core\Csrf;
+use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Players;
+use RealmForge\Core\RoundService;
 use RealmForge\Core\Session;
 use RealmForge\Core\Settings;
+use RealmForge\Core\Themes;
 use RealmForge\Core\View;
 
 /** The admin pages besides the dashboard: players and bans, announcements, settings, and backups. */
@@ -30,6 +33,7 @@ final class AdminToolsController extends AdminPage
         private BackupService $backups,
         private array $config,
         private ?Players $players = null,
+        private ?FamilyGame $game = null,
     ) {
         parent::__construct($view, $auth, $csrf, $session);
     }
@@ -142,7 +146,8 @@ final class AdminToolsController extends AdminPage
             $this->session->flash('The stored settings are cleared; the config files apply again.');
             return $this->redirect('/admin/settings');
         }
-        $problems = $this->settings->save($_POST);
+        $problems = $this->roundChoiceProblems() + $this->themeChoiceProblems();
+        $problems = $problems !== [] ? $problems : $this->settings->save($_POST);
         if ($problems === []) {
             $this->session->flash('Settings saved.');
             return $this->redirect('/admin/settings');
@@ -155,6 +160,75 @@ final class AdminToolsController extends AdminPage
         return $this->renderSettings($values, $problems);
     }
 
+    /**
+     * The problems with the round choices of rounds that start on their own, when the game cannot start a round with what
+     * was typed: rounds.season (one of the ruleset's seasons, which replaces the modifiers and goal), otherwise
+     * rounds.modifiers and rounds.goal (a key, or `key:target`). They are checked as a whole now, so a round that
+     * starts on its own is not refused later.
+     * @return array<string,string>
+     */
+    private function roundChoiceProblems(): array
+    {
+        if ($this->game === null) {
+            return [];
+        }
+        $rounds = $this->game->rounds();
+        $problems = [];
+        $season = trim((string)($_POST['rounds__season'] ?? ''));
+        $goal = RoundService::parseGoal($_POST['rounds__goal'] ?? '');
+        $check = static function (callable $run) use (&$problems): void {
+            try {
+                $run();
+            } catch (GameError $e) {
+                $problems[$e->key === 'bad_round_season' ? 'rounds.season' : ($e->key === 'bad_round_goal' ? 'rounds.goal' : 'rounds.modifiers')]
+                    = 'cannot be used here: ' . (string)($e->params['detail'] ?? $e->key);
+            }
+        };
+        if ($season !== '') {
+            $check(static fn() => $rounds->checkSeason($season));
+            return $problems;
+        }
+        $keys = RoundService::keys($_POST['rounds__modifiers'] ?? '');
+        if ($keys !== []) {
+            $check(static fn() => $rounds->checkModifiers($keys));
+        }
+        if ($goal !== null) {
+            $check(static fn() => $rounds->checkGoal($goal['key'], $goal['target']));
+        }
+        return $problems;
+    }
+
+    /**
+     * The problems with the theme settings: every key of themes.offered and themes.default must be one of the ruleset's
+     * themes, and the default must be among those offered. A ruleset with no themes takes neither.
+     * @return array<string,string>
+     */
+    private function themeChoiceProblems(): array
+    {
+        $known = $this->themeKeys();
+        $offered = Themes::keyList($_POST['themes__offered'] ?? '');
+        $default = trim((string)($_POST['themes__default'] ?? ''));
+        $problems = [];
+        foreach ($offered as $key) {
+            if (!in_array($key, $known, true)) {
+                $problems['themes.offered'] = "$key is not a theme of this ruleset" . ($known === [] ? ' (it has none)' : ' (' . implode(', ', $known) . ')');
+                break;
+            }
+        }
+        if ($default !== '' && !in_array($default, $known, true)) {
+            $problems['themes.default'] = "$default is not a theme of this ruleset" . ($known === [] ? ' (it has none)' : ' (' . implode(', ', $known) . ')');
+        } elseif ($default !== '' && $offered !== [] && !in_array($default, $offered, true) && !isset($problems['themes.offered'])) {
+            $problems['themes.default'] = "$default is not among the offered themes";
+        }
+        return $problems;
+    }
+
+    /** The keys of the running ruleset's themes. @return list<string> */
+    private function themeKeys(): array
+    {
+        return $this->game === null ? [] : (new Themes($this->game->theme()))->keys();
+    }
+
     /** @param array<string,mixed> $values @param array<string,string> $problems */
     private function renderSettings(array $values, array $problems): string
     {
@@ -162,6 +236,7 @@ final class AdminToolsController extends AdminPage
             'title' => 'Settings',
             'flash' => $this->session->takeFlash(),
             'editable' => Settings::EDITABLE,
+            'themeKeys' => $this->themeKeys(),
             'values' => $values,
             'stored' => $this->settings->stored(),
             'problems' => $problems,

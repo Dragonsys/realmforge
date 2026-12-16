@@ -7,6 +7,23 @@ declare(strict_types=1);
  * ('name.<key>'); an item without a name here is shown as its key, capitalised.
  */
 return [
+    // names for things and pages (docs/RULESETS.md#names-for-things-and-pages): a game of realms and fellowships
+    'term.empire' => 'realm',
+    'term.empires' => 'realms',
+    'term.alliance' => 'fellowship',
+    'term.alliances' => 'fellowships',
+    'page.war' => 'Marches',
+    'page.diplomacy' => 'Embassy',
+    'page.market' => 'Market square',
+    'page.rankings' => 'Standings',
+    // the themes players may choose (the Preferences page)
+    'theme.hearth' => 'Hearth',
+    'theme.moonlit' => 'Moonlit',
+    'theme.parchment' => 'Parchment',
+    // the link the ruleset adds to the top bar
+    'nav.guide' => 'Ruleset guide',
+    // why a realm fell (defeat)
+    'reason.no_land' => 'it lost its last acre',
     // resources
     'name.gold' => 'Silver',
     'pool.temple_fund' => 'Temple fund',
@@ -68,10 +85,10 @@ return [
     'name.gloom' => 'Gloom',
     'op_group.hearth' => 'Book of the Hearth',
     'op_group.thorn' => 'Book of Thorns',
-    // treaties
-    'name.peace' => 'Peace',
+    // treaties: each type named in full, as it reads in "signed a ..." and "ended its ..."
+    'name.peace' => 'Peace treaty',
     'name.pact' => 'Shield pact',
-    'name.fealty' => 'Fealty',
+    'name.fealty' => 'Oath of fealty',
     'name.league' => 'Valley league',
     'name.forage' => 'Forage the woods',
     'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
@@ -96,6 +113,13 @@ return [
     'title.warden_of_the_marches' => 'Warden of the Marches',
     'title.marshal_of_the_vale' => 'Marshal of the Vale',
     'title.master_of_coin' => 'Master of Coin',
+    // offers
+    'offer.merchant' => 'The travelling merchant',
+    'offer.merchant.desc' => 'A merchant of the high roads has pulled his wagons up at your gate. His grain is cheap, and the people eat well on it: they multiply faster for half a day.',
+    // events
+    'event.harvest_festival' => 'The harvest festival',
+    'headline.harvest_festival' => 'The harvest festival has come to the vale: every realm\'s granaries are filled.',
+    'outcome.harvest_festival' => 'The harvest festival has come to your realm. You gained {gave} and your people multiply faster for {hours} hours.',
     // honours
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',

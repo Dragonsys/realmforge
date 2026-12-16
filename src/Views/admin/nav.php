@@ -1,9 +1,11 @@
-<?php /** The admin pages' menu. @var string $title */ ?>
+<?php /** The admin pages' menu. @var string $title */
+$adminPages = ['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements']
+    + (!empty($gameOpen) ? ['/admin/navigation' => 'Navigation'] : [])
+    + ['/admin/privacy' => 'Privacy', '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
+        '/admin/ruleset' => 'Ruleset'] + array_column($adminLinks ?? [], 1, 0);
+?>
 <nav class="admin-nav" aria-label="Admin pages">
-    <?php foreach (['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements',
-        '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
-        '/admin/ruleset' => 'Ruleset']
-        + array_column($adminLinks ?? [], 1, 0) as $href => $name): ?>
+    <?php foreach (!empty($migrating) ? ['/admin' => 'Admin'] : $adminPages as $href => $name): ?>
         <a href="<?= e($href) ?>"<?= $name === $title ? ' aria-current="page"' : '' ?>><?= e($name) ?></a>
     <?php endforeach; ?>
 </nav>

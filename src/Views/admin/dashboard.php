@@ -2,7 +2,14 @@
 /**
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
- * @var bool $playable @var ?array $round @var array $past
+ * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
+ * @var list<array{key:string, name:string, description:string}> $modifiers the round modifiers to pick from
+ * @var list<array{key:string, name:string, description:string}> $roundModifiers the running round's
+ * @var list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}> $goals the goals to pick from
+ * @var list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string, tournament:bool, signup_hours:int}> $seasons
+ * @var ?array{key:string, name:string, description:string, kind:string, measure:string, target:?int} $roundGoal the running round's goal
+ * @var ?array{key:string, name:string, description:string, tournament:bool, signup_hours:int} $roundSeason the running round's season
+ * @var int $now
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -25,11 +32,34 @@ include __DIR__ . '/nav.php';
 
 <section class="card">
     <h2>Round</h2>
-    <?php if (!$playable): ?>
+    <?php if ($pending !== []): ?>
+        <p>The round and the game's pages come back once the waiting migrations (below) are applied.</p>
+    <?php elseif (!$playable): ?>
         <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
     <?php elseif ($round !== null): ?>
-        <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
-            <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <?php if ($round['starts_at'] > $now): ?>
+            <p><strong><?= e($round['name']) ?></strong> is open for sign-up and starts <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC. It
+                ends <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC.</p>
+        <?php else: ?>
+            <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
+                <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
+        <?php endif; ?>
+        <?php if ($roundSeason !== null): ?>
+            <p>Season: <strong><?= e($roundSeason['name']) ?></strong><?= $roundSeason['tournament'] ? ' (a tournament: nobody joins after the start, nobody starts again, everyone starts equal)' : '' ?>.</p>
+        <?php endif; ?>
+        <?php if ($roundGoal !== null): ?>
+            <p>Goal: <strong><?= e($roundGoal['name']) ?></strong><?= $roundGoal['kind'] === 'first_to'
+                ? ': the first empire to reach ' . e(number_format((int)$roundGoal['target'])) . ' wins the round at once'
+                : ': the standings are ranked by it at the end' ?>.</p>
+        <?php endif; ?>
+        <?php if ($roundModifiers !== []): ?>
+            <p>Round modifiers, fixed until it ends:</p>
+            <ul>
+                <?php foreach ($roundModifiers as $m): ?>
+                    <li><strong><?= e($m['name']) ?></strong><?= $m['description'] === '' ? '' : ': ' . e($m['description']) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
         <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
             <?= $csrf->field() ?>
             <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to end it now</label>
@@ -43,8 +73,46 @@ include __DIR__ . '/nav.php';
             <?= $csrf->field() ?>
             <label for="round-name">Round name</label>
             <input id="round-name" name="name" type="text" required maxlength="64" value="Round 1">
-            <label for="round-days">Length in days</label>
-            <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php if ($plannedEnd !== null): ?>
+                <p>This game's rounds end on a set day of the month. A round started now ends
+                    <strong><?= e(gmdate('Y-m-d', $plannedEnd - 1)) ?></strong> (at <?= e(gmdate('Y-m-d H:i', $plannedEnd)) ?> UTC).</p>
+            <?php else: ?>
+                <label for="round-days">Length in days</label>
+                <input id="round-days" name="days" type="number" required min="1" max="365" value="42">
+            <?php endif; ?>
+            <?php if ($seasons !== []): ?>
+                <label for="round-season">Season (optional)</label>
+                <select id="round-season" name="season">
+                    <option value="">No season: the length, modifiers and goal below</option>
+                    <?php foreach ($seasons as $sn): ?>
+                        <option value="<?= e($sn['key']) ?>"><?= e($sn['name']) ?><?= $sn['days'] === null ? '' : ', ' . e($sn['days']) . ' days' ?><?= $sn['tournament'] ? ', tournament (sign-up ' . e($sn['signup_hours']) . ' h)' : '' ?><?= $sn['modifiers'] === [] ? '' : ', ' . e(implode(' + ', $sn['modifiers'])) ?><?= $sn['goal'] === null ? '' : ', goal: ' . e($sn['goal']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="muted">A season sets the round's length, modifiers and goal itself, and labels the round. A tournament opens its sign-up
+                    first: empires are founded then, and nothing runs until the round starts.</p>
+            <?php endif; ?>
+            <?php if ($goals !== []): ?>
+                <label for="round-goal">Goal (optional, fixed until the round ends)</label>
+                <select id="round-goal" name="goal">
+                    <option value="">No goal: the highest score at the end wins</option>
+                    <?php foreach ($goals as $g): ?>
+                        <option value="<?= e($g['key']) ?>"><?= e($g['name']) ?><?= $g['description'] === '' ? '' : ': ' . e($g['description']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <label for="round-goal-target">Target of a first-to goal</label>
+                <input id="round-goal-target" name="goal_target" type="number" min="1" step="1">
+            <?php endif; ?>
+            <?php if ($modifiers !== []): ?>
+                <fieldset>
+                    <legend>Round modifiers (optional, fixed until the round ends)</legend>
+                    <?php foreach ($modifiers as $m): ?>
+                        <label class="choice" for="round-mod-<?= e($m['key']) ?>">
+                            <input id="round-mod-<?= e($m['key']) ?>" type="checkbox" name="modifiers[]" value="<?= e($m['key']) ?>">
+                            <?= e($m['name']) ?><?= $m['description'] === '' ? '' : ': ' . e($m['description']) ?>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+            <?php endif; ?>
             <button type="submit">Start the round now</button>
         </form>
     <?php endif; ?>
@@ -68,6 +136,8 @@ include __DIR__ . '/nav.php';
         <p>Up to date: <?= count($migrations) ?> migration(s) applied.</p>
     <?php else: ?>
         <p><?= count($pending) ?> migration(s) waiting. Back up the database first.</p>
+        <p class="notice warn" role="status">Until they are applied, players and the API see "being updated" (503), and no
+            scheduled task runs. Only the admin sign-in and this page work.</p>
         <form method="post" action="/admin/migrate">
             <?= $csrf->field() ?>
             <button type="submit">Apply <?= count($pending) ?> migration(s)</button>

@@ -22,7 +22,7 @@ $planName = static function (string $key) use ($lang, $kindOf): string {
     return match ($kind) {
         'build' => 'Build: ' . $lang->name($item, 'building'),
         'train' => 'Train: ' . $lang->name($item, 'unit'),
-        'treaty' => 'Treaty: ' . $lang->name($item, 'treaty'),
+        'treaty' => $lang->term('treaty', true) . ': ' . $lang->name($item, 'treaty'),
         'deal' => 'Trade deal',
         default => $lang->name($key, $kindOf[$key] ?? 'name'),
     };
@@ -47,14 +47,14 @@ foreach ($owned as $k => $n) {
 }
 $names = array_column($others, 'name', 'empire_id');
 ?>
-<h1>Day plans</h1>
+<h1><?= e($lang->page('plans')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <p>Each in-game day gives you <?= e($slots) ?> action<?= $slots === 1 ? '' : 's' ?>. Plan them up to <?= e($queueDays) ?>
     day<?= $queueDays === 1 ? '' : 's' ?> ahead; a slot with no plan plays itself. Your next open day is day <?= e($openDay + 1) ?>.
     A plan that takes several slots starts at the slot you pick and runs on into the next day if it must; it happens in
     its last slot.</p>
 
-<section class="card">
+<?php $ui->open('plans.planned'); ?>
     <h2>Planned</h2>
     <?php if ($plans === []): ?>
         <p>Nothing is planned yet.</p>
@@ -87,9 +87,9 @@ $names = array_column($others, 'name', 'empire_id');
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
-<section class="card">
+<?php $ui->open('plans.plan'); ?>
     <h2>Plan an action</h2>
     <form method="post" action="/empire/act/plan" class="stack">
         <?= $csrf->field() ?>
@@ -115,7 +115,7 @@ $names = array_column($others, 'name', 'empire_id');
             <label for="plan-count">How many (to build or train)</label>
             <input id="plan-count" name="count" type="number" min="1" value="">
         <?php endif; ?>
-        <?php $name = 'target'; $id = 'plan-target'; $label = 'Target (for an attack, an op on another empire, a deal or a treaty)'; $optional = true; $options = $others;
+        <?php $name = 'target'; $id = 'plan-target'; $label = 'Target (for an attack, an op on another ' . $lang->term('empire') . ', a deal or ' . $lang->aTerm('treaty') . ')'; $optional = true; $options = $others;
         include dirname(__DIR__) . '/partials/empire_select.php'; ?>
         <?php if ($goodNames !== []): ?>
             <fieldset>
@@ -138,4 +138,5 @@ $names = array_column($others, 'name', 'empire_id');
         <?php endif; ?>
         <button type="submit">Plan it</button>
     </form>
-</section>
+<?php $ui->close(); ?>
+<?= $ui->place('plans') ?>

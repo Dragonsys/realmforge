@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\ModuleLimits;
+use RealmForge\Core\Navigation;
+use RealmForge\Core\Modules;
+use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
+use RealmForge\Core\Sections;
+use RealmForge\Core\Themes;
+use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Shared\Features;
 
@@ -75,6 +82,9 @@ final class RulesetSchema
     /** @var list<string> op group keys, for covert.<group> and magic.<group> */
     private array $opGroupKeys = [];
 
+    /** @var ?int the most turns an empire can hold (DailyTurns), above which a cost could never be paid */
+    private ?int $turnCap = null;
+
     /** @return list<string> problems with the identity part, which every ruleset file must have */
     public function identity(array $c): array
     {
@@ -89,8 +99,11 @@ final class RulesetSchema
         $this->errors = [];
         $this->checkIdentity($c);
         $model = TurnModel::tryFrom((string)($c['turn_model'] ?? ''));
+        $this->turnCap = null;
         if ($model !== null) {
-            $this->checkPace($c['pace'] ?? null, $model);
+            $this->checkPace($c['pace'] ?? null, $model, $c);
+            $cap = is_array($c['pace'] ?? null) ? ($c['pace']['max_turns'] ?? null) : null;
+            $this->turnCap = $model === TurnModel::DailyTurns && is_int($cap) ? $cap : null;
         }
 
         $resources = $this->section($c, 'resources', true);
@@ -214,6 +227,7 @@ final class RulesetSchema
         foreach ($actions as $k => $a) {
             $p = "actions.$k";
             $this->int($a, 'turns', $p, 1);
+            $this->turnCap($a['turns'] ?? null, "$p.turns");
             $this->modifiers($a['boost'] ?? [], "$p.boost", $producible, $resKeys);
             $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
             $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);
@@ -230,6 +244,7 @@ final class RulesetSchema
             $p = "orders.$k";
             $this->int($o, 'travel_minutes', $p, 1);
             $this->int($o, 'turns', $p, 0, false);
+            $this->turnCap($o['turns'] ?? null, "$p.turns");
             $this->unitChoice($o['units'] ?? null, "$p.units", $unitKeys);
             $this->number($o, 'loss', $p, 0, 1, false);
             if (!in_array($o['effect'] ?? null, self::ORDER_EFFECTS, true)) {
@@ -281,7 +296,7 @@ final class RulesetSchema
                 $this->error("$p.target", 'must be empires or raiders');
             }
             $this->number($a, 'share', $p, 0, 1);
-            $this->int($a, 'turns', $p, 0, false);
+            $this->turnCost($a, 'turns', $p, 0);
             $this->int($a, 'travel_minutes', $p, 0, false, 43200);
         }
 
@@ -318,7 +333,7 @@ final class RulesetSchema
                     $this->error("$p.target", 'can not be raiders in a WorldCalendar game yet');
                 }
             }
-            $this->int($o, 'turns', $p, 0, false);
+            $this->turnCost($o, 'turns', $p, 0);
             $this->number($o, 'loss', $p, 0, 1, false);
             $this->number($o, 'exposure', $p, 0, 1, false);
             $this->int($o, 'daily', $p, 1, false);
@@ -377,8 +392,14 @@ final class RulesetSchema
             $this->error('treaty_groups', 'must be a list of group => limit');
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
+        $this->checkMessages($c['messages'] ?? null);
+        $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkLayout($c['layout'] ?? null);
+        $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
+        $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
+        $this->checkRound($c['round'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         foreach (['actions', 'attack_types', 'ops'] as $section) {
             foreach (is_array($c[$section] ?? null) ? $c[$section] : [] as $k => $def) {
                 if (is_array($def) && array_key_exists('days', $def)) {
@@ -397,6 +418,10 @@ final class RulesetSchema
         }
         $this->checkTitles($c['daily_titles'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [],
             $producible, $resKeys);
+        $this->checkOffers($c['offers'] ?? null, $c, $producible, $resKeys);
+        $this->checkEvents($c['events'] ?? null, is_array($c['ranking_columns'] ?? null) ? array_keys($c['ranking_columns']) : [], $producible, $resKeys);
+        $this->checkModules($c['modules'] ?? null, array_map('strval', $resKeys), array_map('strval', $meterKeys),
+            array_map('strval', array_keys(is_array($c['pools'] ?? null) ? $c['pools'] : [])), $producible);
         $this->checkDailyPrize($c['daily_prize'] ?? null, $resKeys, is_array($c['pools'] ?? null) ? $c['pools'] : []);
         $this->checkUpkeep($c['upkeep'] ?? null);
         $military = array_keys(array_filter($units, static fn(array $u): bool => ($u['role'] ?? 'military') === 'military'));
@@ -420,6 +445,12 @@ final class RulesetSchema
         $this->checkNetworth($c['networth'] ?? null, $landKeys, $resKeys, $unitKeys, $buildingKeys, $jobKeys);
         $this->checkRankingColumns($c['ranking_columns'] ?? null, ['resources' => $resKeys, 'land' => $landKeys,
             'units' => $unitKeys, 'buildings' => $buildingKeys, 'workers' => $jobKeys, 'meters' => $meterKeys]);
+        $this->checkRoundModifiers($c['round_modifiers'] ?? null, $c, $producible, $resKeys);
+        if (!isset($c['round_active'])) {
+            // a config a round's modifiers were applied to was checked as the package gave it
+            $this->checkRoundGoals($c['round_goals'] ?? null, $c, $resKeys, $unitKeys, $buildingKeys);
+            $this->checkSeasons($c['seasons'] ?? null, $c);
+        }
         return $this->errors;
     }
 
@@ -443,7 +474,8 @@ final class RulesetSchema
         }
     }
 
-    private function checkPace(mixed $pace, TurnModel $model): void
+    /** @param array<string,mixed> $c the whole config, for the sections a clock refers to */
+    private function checkPace(mixed $pace, TurnModel $model, array $c = []): void
     {
         if (!is_array($pace)) {
             $this->error('pace', 'is missing');
@@ -460,6 +492,84 @@ final class RulesetSchema
             && $pace['tick_minutes'] > $pace['turn_minutes']) {
             $this->error('pace.tick_minutes', 'must be at most turn_minutes');
         }
+        if (array_key_exists('clock', $pace)) {
+            if ($model !== TurnModel::DailyTurns) {
+                $this->error('pace.clock', 'is for the DailyTurns turn model only');
+            } else {
+                $this->checkClock($pace['clock'], $pace, $c);
+            }
+        }
+    }
+
+    /**
+     * The daily clock (DailyTurns only): `refill_hour` (0-23, UTC), `bank` (false: turns left at the refill are lost,
+     * so max_turns must equal turns_per_day), `tick` (false: spending runs no economy tick, which needs nightly.hour,
+     * and leaves no focus actions), `unit` (turns or minutes) and `shows_from` (minutes after midnight, with minutes).
+     * @param array<string,mixed> $pace @param array<string,mixed> $c
+     */
+    private function checkClock(mixed $clock, array $pace, array $c): void
+    {
+        if (!is_array($clock) || ($clock !== [] && array_is_list($clock))) {
+            $this->error('pace.clock', 'must be a list of settings');
+            return;
+        }
+        foreach (array_diff(array_keys($clock), DayClock::KEYS) as $k) {
+            $this->error("pace.clock.$k", 'is not one of ' . implode(', ', DayClock::KEYS));
+        }
+        $this->int($clock, 'refill_hour', 'pace.clock', 0, false, 23);
+        $this->bool($clock, 'bank', 'pace.clock');
+        $this->bool($clock, 'tick', 'pace.clock');
+        if (array_key_exists('unit', $clock) && !in_array($clock['unit'], DayClock::UNITS, true)) {
+            $this->error('pace.clock.unit', 'must be one of ' . implode(', ', DayClock::UNITS));
+        }
+        $this->int($clock, 'shows_from', 'pace.clock', 0, false, 1439);
+        if (array_key_exists('shows_from', $clock) && ($clock['unit'] ?? 'turns') !== 'minutes') {
+            $this->error('pace.clock.shows_from', 'needs unit minutes: the story time moves by the minutes used');
+        }
+        if (($clock['bank'] ?? true) === false && is_int($pace['max_turns'] ?? null) && $pace['max_turns'] !== ($pace['turns_per_day'] ?? null)) {
+            $this->error('pace.max_turns', 'must equal turns_per_day when pace.clock.bank is false: nothing is stored');
+        }
+        if (($clock['tick'] ?? true) === false) {
+            if (!is_array($c['nightly'] ?? null) || !isset($c['nightly']['hour'])) {
+                $this->error('pace.clock.tick', 'is false: the economy runs in the nightly run, so nightly.hour is needed');
+            }
+            if (!empty($c['actions'])) {
+                $this->error('actions', 'must be left out when pace.clock.tick is false: no turn is spent on a focus action');
+            }
+        }
+    }
+
+    /**
+     * A cost in turns that nothing could pay: more than an empire can ever hold (pace.max_turns, which is
+     * turns_per_day when a clock keeps nothing). For a range, its lowest.
+     */
+    private function turnCap(mixed $cost, string $path): void
+    {
+        $low = is_array($cost) ? ($cost[0] ?? null) : $cost;
+        if ($this->turnCap !== null && is_int($low) && $low > $this->turnCap) {
+            $this->error($path, "must be at most {$this->turnCap}: more turns than an empire can hold could never be paid");
+        }
+    }
+
+    /**
+     * An optional cost in turns that is a whole number or a range [lowest, highest] (rolled each time it is paid).
+     * @param array<string,mixed> $a
+     */
+    private function turnCost(array $a, string $key, string $path, int $min): void
+    {
+        if (!array_key_exists($key, $a)) {
+            return;
+        }
+        $v = $a[$key];
+        if (is_array($v)) {
+            if (!array_is_list($v) || count($v) !== 2 || !is_int($v[0]) || !is_int($v[1]) || $v[0] < $min || $v[0] > $v[1]) {
+                $this->error("$path.$key", 'must be a number of turns, or [lowest, highest]');
+                return;
+            }
+        } else {
+            $this->int($a, $key, $path, $min, false);
+        }
+        $this->turnCap($v, "$path.$key");
     }
 
     private function checkResources(array $resources): void
@@ -474,6 +584,7 @@ final class RulesetSchema
             } elseif (($r['safe'] ?? false) === true) {
                 $this->safeKeys[] = (string)$k;
             }
+            $this->bool($r, 'trade', "resources.$k");
             if (isset($r['role'])) {
                 if (!in_array($r['role'], ['money', 'food'], true)) {
                     $this->error("resources.$k.role", 'must be money or food');
@@ -481,6 +592,9 @@ final class RulesetSchema
                     $this->error("resources.$k.role", "only one resource may be {$r['role']}");
                 }
                 $roles[$r['role']] = true;
+                if ($r['role'] === 'money' && ($r['trade'] ?? true) === false) {
+                    $this->error("resources.$k.trade", 'cannot be false for the money goods are paid in');
+                }
             }
         }
         if ($resources !== [] && !isset($roles['money'])) {
@@ -757,6 +871,171 @@ final class RulesetSchema
                 continue;
             }
             $this->int($m, (string)$kind, 'management', 0, true, 10);
+            $this->turnCap($turns, "management.$kind");
+        }
+    }
+
+    /**
+     * `defeat` (optional, docs/RULESETS.md#defeat-and-starting-over): `when` (a list of conditions: measure, at_most,
+     * state dead or out, reason), `rankings`, `restart` (allowed, max, cooldown_hours, keeps, protection), `abdicate`
+     * (false, dead or out), and `idle_days` with `idle_action` (dead or delete).
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkDefeat(mixed $d, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($d === null) {
+            return;
+        }
+        if (!is_array($d)) {
+            $this->error('defeat', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($d) as $k) {
+            if (!in_array($k, ['when', 'rankings', 'restart', 'abdicate', 'idle_days', 'idle_action'], true)) {
+                $this->error("defeat.$k", 'is not a known setting');
+            }
+        }
+        $when = $d['when'] ?? [];
+        if (!is_array($when) || !array_is_list($when)) {
+            $this->error('defeat.when', 'must be a list of conditions');
+            $when = [];
+        }
+        foreach ($when as $i => $c) {
+            $p = "defeat.when.$i";
+            if (!is_array($c)) {
+                $this->error($p, 'must be a list of settings: measure, at_most, state and reason');
+                continue;
+            }
+            foreach (array_keys($c) as $k) {
+                if (!in_array($k, ['measure', 'at_most', 'state', 'reason'], true)) {
+                    $this->error("$p.$k", 'is not a known setting');
+                }
+            }
+            [$kind, $item] = array_pad(explode('.', is_string($c['measure'] ?? null) ? $c['measure'] : '', 2), 2, null);
+            $ok = match ($kind) {
+                'land', 'population', 'score' => $item === null,
+                'resource' => in_array($item, $resKeys, true),
+                'unit' => in_array($item, $unitKeys, true),
+                'building' => in_array($item, $buildingKeys, true),
+                default => false,
+            };
+            if (!$ok) {
+                $this->error("$p.measure", 'must be land, population, score, resource.<key>, unit.<key> or building.<key>');
+            }
+            $this->number($c, 'at_most', $p, -1000000000000, null, true);
+            if (array_key_exists('state', $c) && !in_array($c['state'], ['dead', 'out'], true)) {
+                $this->error("$p.state", 'must be dead or out');
+            }
+            if (array_key_exists('reason', $c) && (!is_string($c['reason']) || preg_match(self::ITEM_KEY, $c['reason']) !== 1)) {
+                $this->error("$p.reason", 'must be a short lowercase key, worded in the language file as reason.<key>');
+            }
+        }
+        $this->bool($d, 'rankings', 'defeat');
+        $r = $d['restart'] ?? [];
+        if (!is_array($r)) {
+            $this->error('defeat.restart', 'must be a list of settings');
+            $r = [];
+        }
+        foreach (array_keys($r) as $k) {
+            if (!in_array($k, ['allowed', 'max', 'cooldown_hours', 'keeps', 'protection'], true)) {
+                $this->error("defeat.restart.$k", 'is not a known setting');
+            }
+        }
+        $this->bool($r, 'allowed', 'defeat.restart');
+        $this->bool($r, 'protection', 'defeat.restart');
+        $this->int($r, 'max', 'defeat.restart', 1, false, 1000);
+        $this->int($r, 'cooldown_hours', 'defeat.restart', 0, false, 720);
+        $keeps = $r['keeps'] ?? [];
+        if (!is_array($keeps)) {
+            $this->error('defeat.restart.keeps', 'must be a list of resource => share');
+            $keeps = [];
+        }
+        foreach ($keeps as $k => $share) {
+            if (!in_array($k, $resKeys, true)) {
+                $this->error("defeat.restart.keeps.$k", 'is not a resource');
+            } elseif ((!is_int($share) && !is_float($share)) || $share < 0 || $share > 1) {
+                $this->error("defeat.restart.keeps.$k", 'must be a share from 0 to 1');
+            }
+        }
+        if (array_key_exists('abdicate', $d) && !in_array($d['abdicate'], [false, 'dead', 'out'], true)) {
+            $this->error('defeat.abdicate', 'must be false, dead or out');
+        }
+        $this->int($d, 'idle_days', 'defeat', 1, false, 365);
+        if (array_key_exists('idle_action', $d)) {
+            if (!in_array($d['idle_action'], ['dead', 'delete'], true)) {
+                $this->error('defeat.idle_action', 'must be dead or delete');
+            }
+            if (!isset($d['idle_days'])) {
+                $this->error('defeat.idle_action', 'needs defeat.idle_days');
+            }
+        }
+    }
+
+    /**
+     * `round` (optional, docs/RULESETS.md#rounds-that-end-from-play): `end` (`remaining`, `min_started`), `join`
+     * (`close_below`, `close_days_left`, `late`: `after_day`, `scale`, `floor`), `ends_on_day` (1 to 28) and `min_days`.
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRound(mixed $r, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r)) {
+            $this->error('round', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($r) as $k) {
+            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days'], true)) {
+                $this->error("round.$k", 'is not a known setting');
+            }
+        }
+        $this->int($r, 'ends_on_day', 'round', 1, false, 28);
+        $this->int($r, 'min_days', 'round', 1, false, 365);
+        if (array_key_exists('min_days', $r) && !array_key_exists('ends_on_day', $r)) {
+            $this->error('round.min_days', 'needs round.ends_on_day');
+        }
+        foreach (['end' => ['remaining', 'min_started'], 'join' => ['close_below', 'close_days_left', 'late']] as $group => $keys) {
+            $g = $r[$group] ?? [];
+            if (!is_array($g)) {
+                $this->error("round.$group", 'must be a list of settings');
+                continue;
+            }
+            foreach (array_keys($g) as $k) {
+                if (!in_array($k, $keys, true)) {
+                    $this->error("round.$group.$k", 'is not a known setting');
+                }
+            }
+            foreach (array_diff($keys, ['late']) as $k) {
+                $this->int($g, $k, "round.$group", 1, false, $k === 'close_days_left' ? 365 : 100000);
+            }
+        }
+        $late = $r['join']['late'] ?? [];
+        if (!is_array($late)) {
+            $this->error('round.join.late', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($late) as $k) {
+            if (!in_array($k, ['after_day', 'scale', 'floor'], true)) {
+                $this->error("round.join.late.$k", 'is not a known setting');
+            }
+        }
+        $this->int($late, 'after_day', 'round.join.late', 0, false, 365);
+        $this->number($late, 'floor', 'round.join.late', 0, 1, false);
+        $scale = $late['scale'] ?? [];
+        if (!is_array($scale)) {
+            $this->error('round.join.late.scale', 'must be a list of resource, unit or building => factor');
+            return;
+        }
+        foreach ($scale as $k => $factor) {
+            if (!in_array($k, $resKeys, true) && !in_array($k, $unitKeys, true) && !in_array($k, $buildingKeys, true)) {
+                $this->error("round.join.late.scale.$k", 'is not a resource, unit or building');
+            } elseif ((!is_int($factor) && !is_float($factor)) || $factor <= 0 || $factor > 10) {
+                $this->error("round.join.late.scale.$k", 'must be a factor above 0, up to 10');
+            }
+        }
+        if ($scale !== [] && (int)($late['after_day'] ?? 0) < 1) {
+            $this->error('round.join.late.scale', 'needs round.join.late.after_day, from 1');
         }
     }
 
@@ -805,7 +1084,8 @@ final class RulesetSchema
 
     /**
      * Diplomacy settings (optional; defaults in ConfigRuleset::diplomacy()): require_war, aid_turns, aid_daily,
-     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit).
+     * aid_share, alliance_size, max_wars (most wars an empire may have declared at once; null for no limit), and the
+     * switches `alliances` and `aid` (true or false; on by default).
      */
     private function checkDiplomacy(mixed $d): void
     {
@@ -828,6 +1108,268 @@ final class RulesetSchema
         if (($d['alliance_size'] ?? null) !== null) {
             $this->int($d, 'alliance_size', 'diplomacy', 2);
         }
+        $this->bool($d, 'alliances', 'diplomacy');
+        $this->bool($d, 'aid', 'diplomacy');
+    }
+
+    /**
+     * The top navigation (optional): `hide` and `order` (lists of link keys: an engine key, `module:<name>`, or a key of
+     * `links`; `privacy`, the footer's link, may be hidden but not ordered) and `links`, the ruleset's own links (at most
+     * Navigation::MAX_LINKS), each with a `key` (a new short key), a `label` (a language key, which the ruleset's lang file
+     * words), a `path` (a path on this site or an https:// address) and `audience` (all, players, empire or admin; all by
+     * default).
+     */
+    private function checkNavigation(mixed $n): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n) || ($n !== [] && array_is_list($n))) {
+            $this->error('navigation', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, ['hide', 'order', 'links'], true)) {
+                $this->error("navigation.$k", 'is not a navigation setting (hide, order, links)');
+            }
+        }
+        $own = [];
+        $links = $n['links'] ?? [];
+        if (!is_array($links) || !array_is_list($links)) {
+            $this->error('navigation.links', 'must be a list of links');
+            $links = [];
+        } elseif (count($links) > Navigation::MAX_LINKS) {
+            $this->error('navigation.links', 'may hold at most ' . Navigation::MAX_LINKS . ' links');
+        }
+        foreach ($links as $i => $l) {
+            $p = "navigation.links.$i";
+            if (!is_array($l)) {
+                $this->error($p, 'must give key, label, path and maybe audience');
+                continue;
+            }
+            foreach (array_keys($l) as $k) {
+                if (!in_array($k, ['key', 'label', 'path', 'audience'], true)) {
+                    $this->error("$p.$k", 'is not a link setting (key, label, path, audience)');
+                }
+            }
+            $key = $l['key'] ?? null;
+            if (!is_string($key) || preg_match(self::ITEM_KEY, $key) !== 1) {
+                $this->error("$p.key", 'must be a short lowercase key');
+            } elseif (isset(Navigation::ENGINE[$key]) || $key === Navigation::PRIVACY || in_array($key, $own, true)) {
+                $this->error("$p.key", 'is already the key of another link');
+            } else {
+                $own[] = $key;
+            }
+            if (!is_string($l['label'] ?? null) || preg_match('/^[a-z][a-z0-9_.]{0,63}$/', $l['label']) !== 1) {
+                $this->error("$p.label", 'must be a language key (such as nav.guide), worded in the ruleset\'s lang file');
+            }
+            if (!is_string($l['path'] ?? null) || !Navigation::validPath($l['path'])) {
+                $this->error("$p.path", 'must be a path on this site (starting with /) or an https:// address');
+            }
+            if (array_key_exists('audience', $l) && !in_array($l['audience'], Navigation::AUDIENCES, true)) {
+                $this->error("$p.audience", 'must be one of ' . implode(', ', Navigation::AUDIENCES));
+            }
+        }
+        $known = array_merge(array_keys(Navigation::ENGINE), $own);
+        foreach (['hide' => [Navigation::PRIVACY], 'order' => []] as $list => $extra) {
+            if (!array_key_exists($list, $n)) {
+                continue;
+            }
+            if (!is_array($n[$list]) || !array_is_list($n[$list])) {
+                $this->error("navigation.$list", 'must be a list of link keys');
+                continue;
+            }
+            foreach ($n[$list] as $key) {
+                $ok = is_string($key) && (in_array($key, array_merge($known, $extra), true)
+                    || preg_match('/^module:[a-z][a-z0-9_]{1,31}$/', $key) === 1);
+                if (!$ok) {
+                    $this->error("navigation.$list", "names an unknown link '" . (is_scalar($key) ? $key : '?') . "'"
+                        . ($list === 'order' && $key === Navigation::PRIVACY ? ' (the Privacy link is in the footer and cannot be ordered)' : ''));
+                }
+            }
+        }
+    }
+
+
+    /**
+     * The page layout (optional): `width` (one of Sections::WIDTHS) and `pages`, a list of page => settings. A page is one
+     * with sections (a key of Sections::KEYS) and takes `columns` (1 to 3), `proportion` (one the number of columns allows,
+     * Sections::PROPORTIONS) and `place`, a list of column name => the section keys of that page it holds, in order. A
+     * column is named main, side or extra, as many as `columns` says; a section is named once on the page; the sections the
+     * layout does not name stay in `main` in the engine's order, after the named ones or where a `*` in its list stands.
+     */
+    private function checkLayout(mixed $l): void
+    {
+        if ($l === null) {
+            return;
+        }
+        if (!is_array($l) || ($l !== [] && array_is_list($l))) {
+            $this->error('layout', 'must be a list of settings (width, pages)');
+            return;
+        }
+        foreach (array_keys($l) as $k) {
+            if (!in_array($k, ['width', 'pages'], true)) {
+                $this->error("layout.$k", 'is not a layout setting (width, pages)');
+            }
+        }
+        if (array_key_exists('width', $l) && !in_array($l['width'], Sections::WIDTHS, true)) {
+            $this->error('layout.width', 'must be one of ' . implode(', ', Sections::WIDTHS));
+        }
+        $pages = $l['pages'] ?? [];
+        if (!is_array($pages) || ($pages !== [] && array_is_list($pages))) {
+            $this->error('layout.pages', 'must be a list of page => settings');
+            return;
+        }
+        foreach ($pages as $page => $set) {
+            $this->checkLayoutPage((string)$page, $set);
+        }
+    }
+
+    private function checkLayoutPage(string $page, mixed $set): void
+    {
+        $p = "layout.pages.$page";
+        if (!isset(Sections::KEYS[$page])) {
+            $this->error($p, 'is not a page with sections (' . implode(', ', array_keys(Sections::KEYS)) . ')');
+            return;
+        }
+        if (!is_array($set) || ($set !== [] && array_is_list($set))) {
+            $this->error($p, 'must be a list of settings (columns, proportion, place)');
+            return;
+        }
+        foreach (array_keys($set) as $k) {
+            if (!in_array($k, ['columns', 'proportion', 'place'], true)) {
+                $this->error("$p.$k", 'is not a page setting (columns, proportion, place)');
+            }
+        }
+        $columns = $set['columns'] ?? 1;
+        if (!is_int($columns) || $columns < 1 || $columns > count(Sections::COLUMNS)) {
+            $this->error("$p.columns", 'must be a whole number from 1 to ' . count(Sections::COLUMNS));
+            $columns = 1;
+        }
+        if (array_key_exists('proportion', $set) && (!is_string($set['proportion'])
+            || !in_array($set['proportion'], Sections::PROPORTIONS[$columns], true))) {
+            $this->error("$p.proportion", "must be one of " . implode(', ', Sections::PROPORTIONS[$columns])
+                . " for $columns column" . ($columns === 1 ? '' : 's'));
+        }
+        $place = $set['place'] ?? [];
+        if (!is_array($place) || ($place !== [] && array_is_list($place))) {
+            $this->error("$p.place", 'must be a list of column => section keys');
+            return;
+        }
+        $named = [];
+        $rest = false;
+        foreach ($place as $column => $keys) {
+            if (!in_array($column, array_slice(Sections::COLUMNS, 0, $columns), true)) {
+                $this->error("$p.place.$column", 'is not one of the page\'s columns (' . implode(', ',
+                    array_slice(Sections::COLUMNS, 0, $columns)) . ')');
+                continue;
+            }
+            if (!is_array($keys) || !array_is_list($keys)) {
+                $this->error("$p.place.$column", 'must be a list of section keys');
+                continue;
+            }
+            foreach ($keys as $key) {
+                if ($key === Sections::REST) {
+                    if ($column !== Sections::COLUMNS[0] || $rest) {
+                        $this->error("$p.place.$column", 'may hold ' . Sections::REST . ' (the sections not named) only once, in ' . Sections::COLUMNS[0]);
+                    }
+                    $rest = true;
+                } elseif (!is_string($key) || !in_array($key, Sections::KEYS[$page], true)) {
+                    $this->error("$p.place.$column", "names an unknown section '" . (is_scalar($key) ? $key : '?')
+                        . "' (the sections of $page are " . implode(', ', Sections::KEYS[$page]) . ')');
+                } elseif (in_array($key, $named, true)) {
+                    $this->error("$p.place.$column", "names the section $key twice");
+                } else {
+                    $named[] = $key;
+                }
+            }
+        }
+    }
+
+    /**
+     * The colours and themes (optional): `theme`, a theme with no key (its `colors`, a hex colour each for some of
+     * Themes::COLORS, a `font` from Themes::FONTS, a `stylesheet` (a .css file) and a `background` image of the package's
+     * assets/ folder), which is the ruleset's one theme or, with `themes`, what each of them starts from; `themes`,
+     * key => the same settings, at most Themes::MAX_THEMES; and `default_theme`, one of their keys. Whether the files
+     * exist is checked where the package is read (Rulesets::read()), since a config alone has no folder.
+     */
+    private function checkThemes(mixed $theme, mixed $themes, mixed $default): void
+    {
+        if ($theme !== null) {
+            $this->checkTheme($theme, 'theme');
+        }
+        $keys = [];
+        if ($themes !== null) {
+            if (!is_array($themes) || ($themes !== [] && array_is_list($themes))) {
+                $this->error('themes', 'must be a list of key => theme');
+            } else {
+                if (count($themes) > Themes::MAX_THEMES) {
+                    $this->error('themes', 'may hold at most ' . Themes::MAX_THEMES . ' themes');
+                }
+                foreach ($themes as $key => $def) {
+                    if (preg_match(Themes::KEY_PATTERN, (string)$key) !== 1) {
+                        $this->error("themes.$key", 'is not a short lowercase key');
+                        continue;
+                    }
+                    $keys[] = (string)$key;
+                    $this->checkTheme($def, "themes.$key");
+                }
+            }
+        }
+        if ($default !== null && (!is_string($default) || !in_array($default, $keys, true))) {
+            $this->error('default_theme', $keys === [] ? 'needs a `themes` section to name a theme of'
+                : 'must be one of the themes (' . implode(', ', $keys) . ')');
+        }
+    }
+
+    private function checkTheme(mixed $t, string $p): void
+    {
+        if (!is_array($t) || ($t !== [] && array_is_list($t))) {
+            $this->error($p, 'must be a list of settings (' . implode(', ', Themes::KEYS) . ')');
+            return;
+        }
+        foreach (array_keys($t) as $k) {
+            if (!in_array($k, Themes::KEYS, true)) {
+                $this->error("$p.$k", 'is not a theme setting (' . implode(', ', Themes::KEYS) . ')');
+            }
+        }
+        $colors = $t['colors'] ?? [];
+        if (!is_array($colors) || ($colors !== [] && array_is_list($colors))) {
+            $this->error("$p.colors", 'must be a list of colour => hex colour');
+        } else {
+            foreach ($colors as $name => $value) {
+                if (!in_array($name, Themes::COLORS, true)) {
+                    $this->error("$p.colors.$name", 'is not a colour of the page (' . implode(', ', Themes::COLORS) . ')');
+                } elseif (!is_string($value) || preg_match(Themes::COLOR_PATTERN, $value) !== 1) {
+                    $this->error("$p.colors.$name", 'must be a hex colour such as #1a2b3c or #abc');
+                }
+            }
+        }
+        if (array_key_exists('font', $t) && (!is_string($t['font']) || !isset(Themes::FONTS[$t['font']]))) {
+            $this->error("$p.font", 'must be one of ' . implode(', ', array_keys(Themes::FONTS)));
+        }
+        if (array_key_exists('stylesheet', $t)
+            && (!is_string($t['stylesheet']) || !RulesetAssets::isStylesheet($t['stylesheet']) || $t['stylesheet'] === RulesetAssets::STYLESHEET)) {
+            $this->error("$p.stylesheet", 'must be the name of a .css file in the package\'s assets folder other than '
+                . RulesetAssets::STYLESHEET . ' (which every theme already gets)');
+        }
+        if (array_key_exists('background', $t) && (!is_string($t['background']) || !RulesetAssets::isImage($t['background']))) {
+            $this->error("$p.background", 'must be the name of an image in the package\'s assets folder ('
+                . implode(', ', RulesetAssets::IMAGES) . ')');
+        }
+    }
+
+    /** Message settings (optional): `players`, true or false, whether players may write to each other (on by default). */
+    private function checkMessages(mixed $m): void
+    {
+        if ($m === null) {
+            return;
+        }
+        if (!is_array($m)) {
+            $this->error('messages', 'must be a list of settings');
+            return;
+        }
+        $this->bool($m, 'players', 'messages');
     }
 
     /**
@@ -854,6 +1396,7 @@ final class RulesetSchema
         }
         $this->number($c, 'loss_rate', 'combat', 0, 0.5, false);
         $this->int($c, 'turns', 'combat', 0, false);
+        $this->turnCap($c['turns'] ?? null, 'combat.turns');
         foreach (['max_attacks', 'max_hits'] as $cap) {
             if (($c[$cap] ?? null) !== null) {
                 $this->int($c, $cap, 'combat', 1);
@@ -953,7 +1496,7 @@ final class RulesetSchema
 
     /**
      * One ruleset action (optional section ruleset_actions): params (target, item, amount), items (when it takes an
-     * item), max_amount, turns (a number, or [lowest, highest]), cost, in_protection, queue ('nightly', which needs
+     * item), max_amount, turns (a number, or [lowest, highest]), cost, in_protection, on_out, queue ('nightly', which needs
      * nightly.hour, or minutes), page, and for ConfigRuleset::perform(): gives, meters, effects, news.
      */
     private function checkRulesetAction(array $a, string $p, array $resKeys, array $meterKeys, array $producible, bool $nightly): void
@@ -987,11 +1530,16 @@ final class RulesetSchema
         } else {
             $this->int($a, 'turns', $p, 0, false);
         }
+        $this->turnCap($turns, "$p.turns");
         $this->amounts($a['cost'] ?? [], "$p.cost", $resKeys);
         $this->amounts($a['gives'] ?? [], "$p.gives", $resKeys);
         $this->changes($a['meters'] ?? [], "$p.meters", $meterKeys);
         $this->timedEffects($a['effects'] ?? [], "$p.effects", $producible, $resKeys);
         $this->bool($a, 'in_protection', $p);
+        $this->bool($a, 'on_out', $p);
+        if (($a['on_out'] ?? false) === true && !in_array('target', $params, true)) {
+            $this->error("$p.on_out", 'needs target among the params');
+        }
         $this->bool($a, 'news', $p);
         if (array_key_exists('page', $a) && (!is_string($a['page']) || preg_match(self::ITEM_KEY, $a['page']) !== 1)) {
             $this->error("$p.page", 'must be a short lowercase word');
@@ -1692,6 +2240,444 @@ final class RulesetSchema
             if (is_array($def['modifiers'] ?? null)) {
                 $this->modifiers($def['modifiers'], "daily_titles.$key.modifiers", $producible, $resKeys);
             }
+        }
+    }
+
+    /**
+     * The empire family's side of `events` (the feature checks the rest): a scope's `by` is score, land, population,
+     * networth or a ranking column, and the timed effect's modifiers are the family's own.
+     * @param list<int|string> $columns @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkEvents(mixed $events, array $columns, array $producible, array $resKeys): void
+    {
+        $list = is_array($events) && is_array($events['list'] ?? null) ? $events['list'] : [];
+        $categories = ['score', 'land', 'population', 'networth', ...array_map('strval', $columns)];
+        foreach ($list as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            $by = is_array($def['scope'] ?? null) ? ($def['scope']['by'] ?? null) : null;
+            if (is_string($by) && !in_array($by, $categories, true)) {
+                $this->error("events.list.$key.scope.by", 'must be one of ' . implode(', ', $categories));
+            }
+            $effects = $def['effects'] ?? null;
+            if (is_array($effects) && is_array($effects['modifiers'] ?? null)) {
+                $this->modifiers($effects['modifiers'], "events.list.$key.effects.modifiers", $producible, $resKeys);
+            }
+        }
+    }
+
+    /**
+     * The `modules` section (docs/RULESETS.md): what each module on module API 2 may do through the host. Each entry
+     * is keyed by a module's name; `max_stake` and `max_stake_share` need the `resource` they are counted in, and
+     * `allow` lists resources, meters, `pool.<key>` of pools the ruleset has, `effect.<modifier>` and `notice`.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools @param list<string> $producible
+     */
+    private function checkModules(mixed $section, array $resKeys, array $meterKeys, array $pools, array $producible = []): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('modules', 'must map module names to their limits');
+            return;
+        }
+        foreach ($section as $name => $def) {
+            $p = "modules.$name";
+            if (preg_match(Modules::NAME_PATTERN, (string)$name) !== 1) {
+                $this->error($p, 'is not a module name (2 to 32 lower-case letters, digits or _, starting with a letter)');
+                continue;
+            }
+            if (!is_array($def) || ($def !== [] && array_is_list($def))) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($def), ModuleLimits::KEYS) as $x) {
+                $this->error("$p.$x", 'is not one of ' . implode(', ', ModuleLimits::KEYS));
+            }
+            if (isset($def['resource']) && (!is_string($def['resource']) || !in_array($def['resource'], $resKeys, true))) {
+                $this->error("$p.resource", 'must be one of the resources');
+            }
+            if ((array_key_exists('max_stake', $def) || array_key_exists('max_stake_share', $def)) && !isset($def['resource'])) {
+                $this->error("$p.resource", 'is needed with max_stake or max_stake_share');
+            }
+            $this->int($def, 'max_stake', $p, 1, false);
+            $this->number($def, 'max_stake_share', $p, 0.0, 1.0, false);
+            if (isset($def['max_stake_share']) && is_numeric($def['max_stake_share']) && $def['max_stake_share'] <= 0) {
+                $this->error("$p.max_stake_share", 'must be above 0, and at most 1');
+            }
+            $this->int($def, 'daily', $p, 1, false, 100000);
+            $this->turnCost($def, 'turns', $p, 0);
+            if (array_key_exists('allow', $def)) {
+                $this->checkModuleAllow($def['allow'], "$p.allow", $resKeys, $meterKeys, $pools, $producible);
+            }
+        }
+    }
+
+    /**
+     * A module's `allow` list: each entry is a resource key, a meter key, `pool.<key>`, `effect.<modifier>` (a timed
+     * effect the module may set; the modifier is one the ruleset knows) or `notice` (news for the empire), once.
+     * @param list<string> $resKeys @param list<string> $meterKeys @param list<string> $pools @param list<string> $producible
+     */
+    private function checkModuleAllow(mixed $allow, string $path, array $resKeys, array $meterKeys, array $pools, array $producible = []): void
+    {
+        if (!is_array($allow) || !array_is_list($allow)) {
+            $this->error($path, 'must be a list of resource keys, meter keys, pool.<key>, effect.<modifier> and notice');
+            return;
+        }
+        $seen = [];
+        foreach ($allow as $i => $key) {
+            if (!is_string($key)) {
+                $this->error("$path.$i", 'must be a resource key, a meter key, pool.<key>, effect.<modifier> or notice');
+            } elseif (isset($seen[$key])) {
+                $this->error("$path.$i", "names $key twice");
+            } elseif (str_starts_with($key, 'effect.')) {
+                $modifier = substr($key, 7);
+                if (preg_match(self::BONUS, $modifier) !== 1 && !$this->knownModifier($modifier, $producible, $resKeys)) {
+                    $this->error("$path.$i", "names a modifier the ruleset does not have: $key");
+                }
+            } elseif ($key === 'notice') {
+                if (in_array($key, $resKeys, true) || in_array($key, $meterKeys, true)) {
+                    $this->error("$path.$i", 'notice is also a resource or a meter, so it cannot be told apart here');
+                }
+            } elseif (str_starts_with($key, 'pool.')) {
+                if (!in_array(substr($key, 5), $pools, true)) {
+                    $this->error("$path.$i", "names a pool the ruleset does not have: $key");
+                }
+            } elseif (in_array($key, $resKeys, true) && in_array($key, $meterKeys, true)) {
+                $this->error("$path.$i", "$key is both a resource and a meter, so it cannot be told apart here");
+            } elseif (!in_array($key, $resKeys, true) && !in_array($key, $meterKeys, true)) {
+                $this->error("$path.$i", "names $key, which is no resource, meter or pool.<key>");
+            }
+            if (is_string($key)) {
+                $seen[$key] = true;
+            }
+        }
+    }
+
+    /**
+     * The empire family's side of `offers` (the feature checks the rest): the effect's modifier names, and an `action`
+     * that is one of the ruleset's own, takes no target, and is given the item and amount it asks for.
+     * @param array<string,mixed> $c @param list<string> $producible @param list<int|string> $resKeys
+     */
+    private function checkOffers(mixed $offers, array $c, array $producible, array $resKeys): void
+    {
+        if (!is_array($offers)) {
+            return;
+        }
+        $actions = is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [];
+        foreach ($offers as $key => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            $p = "offers.$key";
+            $effects = is_array($def['gives'] ?? null) ? ($def['gives']['effects'] ?? null) : null;
+            if (is_array($effects) && is_array($effects['modifiers'] ?? null)) {
+                $this->modifiers($effects['modifiers'], "$p.gives.effects.modifiers", $producible, $resKeys);
+            }
+            if (!is_string($def['action'] ?? null)) {
+                continue;
+            }
+            $action = $actions[$def['action']] ?? null;
+            if (!is_array($action)) {
+                $this->error("$p.action", 'must be one of the ruleset_actions');
+                continue;
+            }
+            $takes = is_array($action['params'] ?? null) ? $action['params'] : [];
+            if (in_array('target', $takes, true)) {
+                $this->error("$p.action", 'cannot be an action that needs a target');
+                continue;
+            }
+            $given = is_array($def['params'] ?? null) ? $def['params'] : [];
+            foreach ($given as $name => $v) {
+                if (!in_array($name, $takes, true)) {
+                    $this->error("$p.params.$name", 'is not a param of the action');
+                }
+            }
+            if (isset($given['item']) && (!is_string($given['item']) || !in_array($given['item'], (array)($action['items'] ?? []), true))) {
+                $this->error("$p.params.item", 'must be one of the action items');
+            }
+            if (isset($given['amount']) && (!is_int($given['amount']) || $given['amount'] < 1
+                || $given['amount'] > (int)($action['max_amount'] ?? 1_000_000))) {
+                $this->error("$p.params.amount", 'must be a whole number of 1 up to the action max_amount');
+            }
+            if ((float)($def['chance'] ?? 0) > 0) {
+                foreach ($takes as $name) {
+                    if (!isset($given[$name])) {
+                        $this->error("$p.params.$name", 'is needed: an offer that comes by chance has no one to ask');
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The ruleset's own round modifiers (RoundModifiers): each a `name` and `description` and any of `set`, `scale`,
+     * `off` and `modifiers`; a built-in's key may be false to hide it. When the rest of the file is good, each modifier
+     * is also tried alone: applied to the config, the result must be a good ruleset too. (A config that a round's
+     * modifiers were applied to, `round_active`, was tried when the round started.)
+     * @param array<string,mixed> $c @param list<int|string> $producible @param list<int|string> $resKeys
+     */
+    private function checkRoundModifiers(mixed $section, array $c, array $producible, array $resKeys): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('round_modifiers', 'must be a list of key => modifier');
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $p = "round_modifiers.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+            } elseif ($def === false) {
+                if (!in_array($k, RoundModifiers::BUILT_IN, true)) {
+                    $this->error($p, 'can be false (hidden) only for a built-in: ' . implode(', ', RoundModifiers::BUILT_IN));
+                }
+            } elseif (!is_array($def)) {
+                $this->error($p, 'must be a list of settings, or false to hide a built-in');
+            } else {
+                $this->checkRoundModifier($def, $p, $producible, $resKeys);
+            }
+        }
+        if ($this->errors !== [] || isset($c['round_active'])) {
+            return;
+        }
+        foreach ($section as $k => $def) {
+            if (!is_array($def)) {
+                continue;
+            }
+            try {
+                RoundModifiers::apply($c, [$k]);
+            } catch (InvalidRoundModifiers $e) {
+                $this->error("round_modifiers.$k", 'does not work on its own: ' . $e->problems[0]);
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $def @param list<int|string> $producible @param list<int|string> $resKeys */
+    private function checkRoundModifier(array $def, string $p, array $producible, array $resKeys): void
+    {
+        foreach (array_diff(array_keys($def), RoundModifiers::KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundModifiers::KEYS));
+        }
+        foreach (['name' => RoundModifiers::NAME_MAX, 'description' => RoundModifiers::DESCRIPTION_MAX] as $field => $max) {
+            if (!is_string($def[$field] ?? null) || trim($def[$field]) === '' || mb_strlen($def[$field]) > $max) {
+                $this->error("$p.$field", "must be text of 1 to $max characters");
+            }
+        }
+        if (array_intersect(RoundModifiers::PARTS, array_keys($def)) === []) {
+            $this->error($p, 'must change something: set, scale, off or modifiers');
+        }
+        $path = static fn(mixed $v): bool => is_string($v) && preg_match(RoundModifiers::PATH, $v) === 1
+            && !in_array(explode('.', $v, 2)[0], RoundModifiers::LOCKED, true);
+        foreach (['set', 'scale'] as $part) {
+            if (!array_key_exists($part, $def)) {
+                continue;
+            }
+            if (!is_array($def[$part]) || ($def[$part] !== [] && array_is_list($def[$part]))) {
+                $this->error("$p.$part", 'must map config paths to ' . ($part === 'set' ? 'values' : 'factors'));
+                continue;
+            }
+            foreach ($def[$part] as $at => $value) {
+                if (!$path((string)$at)) {
+                    $this->error("$p.$part.$at", 'is not a config path a modifier may change');
+                } elseif ($part === 'scale' && ((!is_int($value) && !is_float($value)) || $value <= 0)) {
+                    $this->error("$p.$part.$at", 'must be a factor above 0');
+                }
+            }
+        }
+        if (array_key_exists('off', $def)
+            && (!is_array($def['off']) || !array_is_list($def['off']) || count(array_filter($def['off'], $path)) !== count($def['off']))) {
+            $this->error("$p.off", 'must be a list of config paths a modifier may remove');
+        }
+        if (array_key_exists('modifiers', $def)) {
+            $this->modifiers($def['modifiers'], "$p.modifiers", $producible, $resKeys);
+        }
+    }
+
+    /**
+     * The ruleset's own round goals (RoundGoals): each a `name`, `description`, `measure` and `kind` (`first_to` with an
+     * optional default `target`, or `best`); a built-in's key may be false to hide it. A measure is score, networth (only
+     * with a `networth` section), land, population, a ranking column, or military, resource.<key>, unit.<key> or
+     * building.<key>; a `best` goal takes only what the rankings sort by (score, networth, land, population, a ranking
+     * column).
+     * @param array<string,mixed> $c
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRoundGoals(mixed $section, array $c, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('round_goals', 'must be a list of key => goal');
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $p = "round_goals.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+            } elseif ($def === false) {
+                if (!in_array($k, RoundGoals::BUILT_IN, true)) {
+                    $this->error($p, 'can be false (hidden) only for a built-in: ' . implode(', ', RoundGoals::BUILT_IN));
+                }
+            } elseif (!is_array($def)) {
+                $this->error($p, 'must be a list of settings, or false to hide a built-in');
+            } else {
+                $this->checkRoundGoal($def, $p, $c, $resKeys, $unitKeys, $buildingKeys);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $def @param array<string,mixed> $c
+     * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
+     */
+    private function checkRoundGoal(array $def, string $p, array $c, array $resKeys, array $unitKeys, array $buildingKeys): void
+    {
+        foreach (array_diff(array_keys($def), RoundGoals::KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundGoals::KEYS));
+        }
+        foreach (['name' => RoundGoals::NAME_MAX, 'description' => RoundGoals::DESCRIPTION_MAX] as $field => $max) {
+            if (!is_string($def[$field] ?? null) || trim($def[$field]) === '' || mb_strlen($def[$field]) > $max) {
+                $this->error("$p.$field", "must be text of 1 to $max characters");
+            }
+        }
+        $kind = $def['kind'] ?? null;
+        if (!in_array($kind, RoundGoals::KINDS, true)) {
+            $this->error("$p.kind", 'must be one of ' . implode(', ', RoundGoals::KINDS));
+        }
+        $columns = is_array($c['ranking_columns'] ?? null) ? array_map('strval', array_keys($c['ranking_columns'])) : [];
+        $measure = $def['measure'] ?? null;
+        [$prefix, $item] = array_pad(explode('.', is_string($measure) ? $measure : '', 2), 2, null);
+        $ok = is_string($measure) && (in_array($measure, $columns, true) || match ($prefix) {
+            'score', 'land', 'population', 'military' => $item === null,
+            'networth' => $item === null && !empty($c['networth']),
+            'resource' => in_array($item, array_map('strval', $resKeys), true),
+            'unit' => in_array($item, array_map('strval', $unitKeys), true),
+            'building' => in_array($item, array_map('strval', $buildingKeys), true),
+            default => false,
+        });
+        if (!$ok) {
+            $this->error("$p.measure", 'must be score, networth (with a networth section), land, population, a ranking column, '
+                . 'military, resource.<key>, unit.<key> or building.<key>');
+        } elseif ($kind === 'best' && !in_array($measure, RoundGoals::SORTABLE, true) && !in_array($measure, $columns, true)) {
+            $this->error("$p.measure", 'of a best goal must be score, networth, land, population or a ranking column (what the rankings sort by)');
+        }
+        if (array_key_exists('target', $def)) {
+            if ($kind !== 'first_to') {
+                $this->error("$p.target", 'belongs to a first_to goal');
+            } else {
+                $this->int($def, 'target', $p, 1, true, RoundGoals::MAX_TARGET);
+            }
+        }
+    }
+
+    /**
+     * The ruleset's seasons (RoundSeasons): each a `name`, optional `description`, `days` (unless the ruleset has a set
+     * end day), `modifiers` (keys of round modifiers), a `goal` (`key` and `target`) and, for a tournament, `tournament:
+     * true` with `signup_hours`. When the rest of the file is good, each season's modifiers are also tried together.
+     * @param array<string,mixed> $c
+     */
+    private function checkSeasons(mixed $section, array $c): void
+    {
+        if ($section === null) {
+            return;
+        }
+        if (!is_array($section) || ($section !== [] && array_is_list($section))) {
+            $this->error('seasons', 'must be a list of key => season');
+            return;
+        }
+        $modifiers = RoundModifiers::catalogue($c);
+        $goals = RoundGoals::catalogue($c);
+        $setEnd = isset($c['round']['ends_on_day']);
+        foreach ($section as $k => $def) {
+            $p = "seasons.$k";
+            if (!is_string($k) || preg_match(self::ITEM_KEY, $k) !== 1) {
+                $this->error($p, 'is not a short lowercase key');
+                continue;
+            }
+            if (!is_array($def)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_diff(array_keys($def), RoundSeasons::KEYS) as $x) {
+                $this->error("$p.$x", 'is not one of ' . implode(', ', RoundSeasons::KEYS));
+            }
+            if (!is_string($def['name'] ?? null) || trim($def['name']) === '' || mb_strlen($def['name']) > RoundGoals::NAME_MAX) {
+                $this->error("$p.name", 'must be text of 1 to ' . RoundGoals::NAME_MAX . ' characters');
+            }
+            if (array_key_exists('description', $def)
+                && (!is_string($def['description']) || trim($def['description']) === '' || mb_strlen($def['description']) > RoundGoals::DESCRIPTION_MAX)) {
+                $this->error("$p.description", 'must be text of 1 to ' . RoundGoals::DESCRIPTION_MAX . ' characters');
+            }
+            $this->int($def, 'days', $p, 1, !$setEnd, 365);
+            if (array_key_exists('modifiers', $def)) {
+                if (!is_array($def['modifiers']) || !array_is_list($def['modifiers'])) {
+                    $this->error("$p.modifiers", 'must be a list of round modifier keys');
+                } else {
+                    foreach ($def['modifiers'] as $m) {
+                        if (!is_string($m) || !isset($modifiers[$m])) {
+                            $this->error("$p.modifiers", "names '" . (is_scalar($m) ? (string)$m : '?') . "', which is not a round modifier of this ruleset");
+                        }
+                    }
+                }
+            }
+            if (array_key_exists('goal', $def)) {
+                $this->checkSeasonGoal($def['goal'], "$p.goal", $goals);
+            }
+            $tournament = $def['tournament'] ?? false;
+            if (!is_bool($tournament)) {
+                $this->error("$p.tournament", 'must be true or false');
+            } elseif ($tournament) {
+                $this->int($def, 'signup_hours', $p, 1, true, RoundSeasons::MAX_SIGNUP_HOURS);
+            } elseif (array_key_exists('signup_hours', $def)) {
+                $this->error("$p.signup_hours", 'belongs to a tournament (tournament: true)');
+            }
+        }
+        if ($this->errors !== []) {
+            return;
+        }
+        foreach ($section as $k => $def) {
+            $keys = array_values(array_filter((array)($def['modifiers'] ?? []), 'is_string'));
+            if ($keys === []) {
+                continue;
+            }
+            try {
+                RoundModifiers::choose($c, $keys);
+            } catch (InvalidRoundModifiers $e) {
+                $this->error("seasons.$k.modifiers", 'do not work together: ' . $e->problems[0]);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,array{name:?string, description:?string, builtin:bool, measure:string, kind:string, target:?int}> $goals
+     */
+    private function checkSeasonGoal(mixed $goal, string $p, array $goals): void
+    {
+        if (!is_array($goal) || array_is_list($goal)) {
+            $this->error($p, 'must give the goal key and, for a first_to goal, its target');
+            return;
+        }
+        foreach (array_diff(array_keys($goal), RoundSeasons::GOAL_KEYS) as $x) {
+            $this->error("$p.$x", 'is not one of ' . implode(', ', RoundSeasons::GOAL_KEYS));
+        }
+        $key = $goal['key'] ?? null;
+        if (!is_string($key) || !isset($goals[$key])) {
+            $this->error("$p.key", 'must be one of the ruleset\'s round goals (round_goals or a built-in)');
+            return;
+        }
+        if ($goals[$key]['kind'] === 'best') {
+            if (array_key_exists('target', $goal)) {
+                $this->error("$p.target", 'is not used by a best goal');
+            }
+        } elseif (array_key_exists('target', $goal)) {
+            $this->int($goal, 'target', $p, 1, true, RoundGoals::MAX_TARGET);
+        } elseif ($goals[$key]['target'] === null) {
+            $this->error("$p.target", 'is missing: a first_to goal needs a target');
         }
     }
 

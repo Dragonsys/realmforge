@@ -178,8 +178,8 @@ final class LandService
         return $this->db->execute(
             "UPDATE land_market lm JOIN rounds r ON r.round_id = lm.round_id
              SET lm.stock = LEAST(:max, lm.stock + :acres), lm.updated_at = :now
-             WHERE r.status = 'active' AND r.ruleset = :ruleset",
-            ['max' => (int)$m['max_stock'], 'acres' => $acres, 'now' => $now, 'ruleset' => $this->ruleset->key()]
+             WHERE r.status = 'active' AND r.ruleset = :ruleset AND r.starts_at <= :at",
+            ['max' => (int)$m['max_stock'], 'acres' => $acres, 'now' => $now, 'ruleset' => $this->ruleset->key(), 'at' => $now]
         );
     }
 

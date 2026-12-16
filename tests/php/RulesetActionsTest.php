@@ -347,7 +347,7 @@ final class RulesetActionsTest extends DbTestCase
         $ann = $this->newEmpire('ann');
         $bob = $this->newEmpire('bob');
         $api = new EmpireApi($this->game);
-        $this->assertSame(['result' => ['stolen' => 100]],
+        $this->assertSame(['result' => ['stolen' => 100], 'turns' => 1],
             ($api->actions()['act']['run'])($ann->userId, ['action' => 'pilfer', 'target' => (string)$bob->id]));
         ($api->actions()['act']['run'])($ann->userId, ['action' => 'letter', 'target' => $bob->id]);
         $this->assertCount(1, $api->state($ann->userId)['queued_actions']);

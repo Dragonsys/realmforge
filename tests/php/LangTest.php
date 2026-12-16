@@ -69,6 +69,20 @@ final class LangTest extends TestCase
         $this->assertFalse($lang->has('nothing'));
     }
 
+    public function testADurationInASentenceIsWorkedOutInFull(): void
+    {
+        $lang = new Lang('demo');
+        $cases = [0 => 'under a minute', 59 => 'under a minute', 60 => '1 minute', 120 => '2 minutes', 5400 => '90 minutes',
+            3600 => '1 hour', 6 * 3600 => '6 hours', 7199 => '119 minutes', 7260 => '2 hours', 24 * 3600 => '1 day',
+            48 * 3600 => '2 days', 25 * 3600 => '25 hours', 90000 + 60 => '25 hours', 172800 + 3599 => '2 days',
+            30 * 86400 => '30 days', 30 * 86400 - 1 => '29 days', 36 * 3600 => '36 hours', -5 => 'under a minute'];
+        foreach ($cases as $seconds => $text) {
+            $this->assertSame($text, $lang->duration($seconds), "$seconds seconds");
+        }
+        $this->assertSame('6 h', $lang->span(6 * 3600), 'the brief form is still there for tables');
+        $this->assertSame('1 d', $lang->span(86400));
+    }
+
     public function testTheShippedEngineFileCoversEveryRefusal(): void
     {
         $lang = new Lang('test');

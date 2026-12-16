@@ -20,10 +20,15 @@ final class Settings
         'rounds.pause_hours' => ['int', 0, 720, 'Hours between rounds started on their own'],
         'rounds.days' => ['int', 1, 365, 'Length in days of rounds started on their own'],
         'rounds.name' => ['string', 1, 64, 'Name of rounds started on their own ({n} is the number)'],
+        'rounds.modifiers' => ['string', 0, 200, 'Round modifiers of rounds started on their own (keys split by commas; empty for none)'],
+        'rounds.goal' => ['string', 0, 64, 'Goal of rounds started on their own (a goal key, or key:target for a first-to goal; empty for none)'],
+        'rounds.season' => ['string', 0, 32, 'Season of rounds started on their own (a season key; it replaces their length, modifiers and goal; empty for none)'],
         'rounds.hall_of_fame' => ['int', 1, 100, 'Places kept in the Hall of Fame'],
         'messages.per_hour' => ['int', 1, 1000, 'Messages one player may send in an hour'],
         'turns.warn_percent' => ['int', 1, 100, 'Warn players when stored turns reach this percent of the cap'],
         'targets.idle_hours' => ['int', 1, 8760, 'Hours without a turn spent after which the War page may hide an empire as idle'],
+        'themes.offered' => ['string', 0, 200, 'Themes players may choose from (theme keys split by commas; empty for all of the ruleset\'s)'],
+        'themes.default' => ['string', 0, 32, 'The theme players have until they choose one, and visitors not signed in see (a theme key; empty for the ruleset\'s own)'],
         'reports.stale_minutes' => ['int', 1, 43200, 'Minutes after which a report about another empire is greyed out'],
         'scheduler.run_on_page_load' => ['bool', 0, 1, 'Run due tasks during page loads'],
         'backups.enabled' => ['bool', 0, 1, 'Make backups in the background'],
@@ -148,9 +153,12 @@ final class Settings
         return [];
     }
 
-    /** Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset stays. */
+    /**
+     * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset and the navigation
+     * choices (NavigationSettings, which has its own button) stay.
+     */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings WHERE name <> :n', ['n' => self::RULESET]);
+        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav)', ['n' => self::RULESET, 'nav' => NavigationSettings::NAME]);
     }
 }

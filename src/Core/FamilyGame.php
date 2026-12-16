@@ -15,6 +15,21 @@ interface FamilyGame
     /** The hook points modules join in: the core's (Hooks::CORE) and the family's own. */
     public function hooks(): Hooks;
 
+    /**
+     * The host for a module on API 2 (docs/MODULES.md#the-host), bound to the module's name so the ruleset's limits for it
+     * apply: what lets the module play a move for a player in one transaction.
+     */
+    public function moduleHost(string $module): ModuleHost;
+
+    /** The game's dice: the one source every roll of the game goes through, so a test that fixes it fixes a module's too. */
+    public function random(): Random;
+
+    /**
+     * What the running ruleset lets a module do (its entry in the `modules` section), or null when the ruleset has no
+     * entry for it.
+     */
+    public function moduleLimits(string $module): ?ModuleLimits;
+
     public function rounds(): RoundService;
 
     public function news(): NewsService;
@@ -27,11 +42,69 @@ interface FamilyGame
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array;
 
     /**
+     * The round's fallen, latest to fall first, shown below the leaders; empty when the game has none or its ruleset
+     * hides them. Each has at least name, status, reason (a key) and at (when it fell).
+     * @return list<array<string,mixed>>
+     */
+    public function fallen(int $roundId): array;
+
+    /**
      * The round's daily titles and their holders, in the ruleset's order; empty when the game has none. Days and
      * points are null while the game hides them until the round ends.
      * @return list<array{title:string, owner:?string, name:?string, id:?int, since:?int, days:?int, points:?int}>
      */
     public function titles(int $roundId): array;
+
+    /**
+     * The round's settings for the public Round page and GET /api/v1/round, as sections the family words itself (it
+     * knows its ruleset's language): each section has a `key`, a `title`, an optional `note` and its `rows`, each with a
+     * `key`, a `label`, the `value` as text and the raw `data` behind it (null, a number, a boolean, a list or a map).
+     * A family shows only the sections its ruleset uses; one with nothing to show returns an empty list, and so does a
+     * round that does not exist.
+     * @return list<array{key:string, title:string, note:?string, rows:list<array{key:string, label:string, value:string, data:mixed}>}>
+     */
+    public function roundInfo(int $roundId): array;
+
+    /**
+     * The round modifiers an admin may start a round with, worded in the ruleset's language: the ruleset's own and the
+     * engine's that fit it, each only when it works with the ruleset's config. Empty when the game has none.
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function roundModifiers(): array;
+
+    /**
+     * The round modifiers a round was started with, worded: what the Round page's `modifiers` section and the admin
+     * dashboard list. Empty for a round without any or one that does not exist.
+     * @return list<array{key:string, name:string, description:string}>
+     */
+    public function roundModifiersOf(int $roundId): array;
+
+    /**
+     * The goals an admin may start a round with, worded: the ruleset's own and the engine's that fit it. `kind` is
+     * `first_to` or `best`; `target` is a first-to goal's default number (null for none). Empty when the game has none.
+     * @return list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}>
+     */
+    public function roundGoals(): array;
+
+    /**
+     * The goal a round was started with, worded, or null for none (and for a round that does not exist).
+     * @return array{key:string, name:string, description:string, kind:string, measure:string, target:?int}|null
+     */
+    public function roundGoalOf(int $roundId): ?array;
+
+    /**
+     * The seasons an admin may start a round with, worded: each with its length (null where the ruleset gives a set end
+     * day), the names of its modifiers and goal, and whether it is a tournament (with the hours of its sign-up).
+     * @return list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string,
+     *     tournament:bool, signup_hours:int}>
+     */
+    public function roundSeasons(): array;
+
+    /**
+     * The season a round was started with, or null for none (and for a round that does not exist).
+     * @return array{key:string, name:string, description:string, tournament:bool, signup_hours:int}|null
+     */
+    public function roundSeasonOf(int $roundId): ?array;
 
     /**
      * Notes for the player shown under every page's header, such as stored turns about to overflow; empty when there
@@ -42,6 +115,39 @@ interface FamilyGame
 
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;
+
+    /**
+     * Whether the player has an empire (a character, a ship...) in the running round, out of play or not; false with no
+     * round running. The top navigation's audience `empire` asks.
+     */
+    public function hasEmpire(int $userId): bool;
+
+    /**
+     * The ruleset's `navigation` section with its defaults filled in (Rulesets\RulesetInterface::navigation()): `hide`
+     * and `order` (lists of keys) and `links` (key, label, path and audience of the ruleset's own links), for Navigation.
+     * @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>}
+     */
+    public function navigation(): array;
+
+    /**
+     * The ruleset's `layout` section with its defaults filled in (Rulesets\RulesetInterface::layout()), for the page views.
+     * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
+     */
+    public function layout(): array;
+
+    /**
+     * The ruleset's `theme` and `themes` sections with their defaults filled in (Rulesets\RulesetInterface::theme()), for
+     * Themes.
+     * @return array{base:array<string,mixed>, themes:array<string,array<string,mixed>>, default:?string}
+     */
+    public function theme(): array;
+
+    /**
+     * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
+     * top navigation leaves out a link to one of them.
+     * @return list<string>
+     */
+    public function pagesOff(): array;
 
     /** Register the family's timed tasks. */
     public function schedule(Scheduler $scheduler): void;

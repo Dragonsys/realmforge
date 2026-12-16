@@ -6,8 +6,9 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every config
-section, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
+The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
+config section (all but `messages` and `modules`), so a fresh install has a game to play and ruleset authors have a
+working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
@@ -18,7 +19,12 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 - [A ruleset's package](#a-rulesets-package)
 - [The manifest](#the-manifest)
 - [The config file](#the-config-file)
+- [Round modifiers](#round-modifiers)
 - [Wording](#wording)
+- [Names for things and pages](#names-for-things-and-pages)
+- [Navigation](#navigation)
+- [Layout and style](#layout-and-style)
+- [Colours and themes](#colours-and-themes)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -31,7 +37,7 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.3, and this engine is 0.2.0`.
+wrong with each, for example `it needs engine ^0.5, and this engine is 0.4.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -47,10 +53,11 @@ The **Ruleset** page moves the server to another ruleset and recreates the game 
 no round is running, so every round ends with its results and Hall of Fame recorded. It asks for a confirmation and
 shows when the latest backup was made: make one first.
 
-- **Kept:** player accounts, messages, admin settings, announcements, API tokens, and every past round with its
-  results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
-- **Deleted:** what is left of every round's empires, alliances and markets, the news, and the old ruleset's own
-  tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
+- **Kept:** player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and every past
+  round with its results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
+- **Deleted:** what is left of every round's empires, alliances and markets, the news, modules' saved state for the
+  rounds, the admin's choices on the Navigation page (their link keys belong to the old ruleset), and the old
+  ruleset's own tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
 - **Modules** that do not support the new ruleset are switched off. Their data stays.
 
 Then the new ruleset's migrations run, and the server runs it from the next page load. The choice is stored in the
@@ -64,6 +71,8 @@ rulesets/<key>/
   ruleset.json      the manifest (required)
   config.php        every game number (required)
   lang/en.php       the ruleset's wording
+  assets/           style.css, loaded after the engine's (see "Layout and style"), and the files of its themes: a
+                    stylesheet and a background image each (see "Colours and themes")
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
@@ -73,7 +82,8 @@ rulesets/<key>/
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
 `round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
-package should have a README; the demo ruleset has a manifest, a config file, its wording and a README.
+package should have a README; the demo ruleset has a manifest, a config file, its wording, its assets (a stylesheet,
+and a stylesheet and an image for its themes) and a README.
 
 ## The manifest
 
@@ -84,9 +94,9 @@ package should have a README; the demo ruleset has a manifest, a config file, it
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.6.1",
+    "version": "1.17.0",
     "family": "empire",
-    "engine": "^0.3 || ^0.4",
+    "engine": "^0.4",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -116,8 +126,8 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 
 | Section | What it holds |
 |---------|---------------|
-| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead. Each model also needs the turns a new empire starts with (`start_turns` or `start_action_turns`; none for WorldCalendar) and how long its protection lasts (`protection_turns`, `protection_hours` or `protection_days`) |
-| `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn; `safe: true` keeps it out of reach of attacks that take resources, and no op may steal it |
+| `pace` | The turn model's numbers (`TurnModel::paceKeys()`): turns a day and the cap; the tick length, the time a turn stands for and the action turns; or the day length, actions a day and days to plan ahead. Each model also needs the turns a new empire starts with (`start_turns` or `start_action_turns`; none for WorldCalendar) and how long its protection lasts (`protection_turns`, `protection_hours` or `protection_days`); DailyTurns also takes an optional `clock` (see "The daily clock" below) |
+| `resources` | Each store with its `start`. One has `role` money and at most one `role` food; `decay` is the share lost each turn; `safe: true` keeps it out of reach of attacks that take resources, and no op may steal it, and `trade: false` keeps it off the markets and out of trade deals (refused with `not_tradable`, not listed; the money resource cannot say it; aid is not affected) |
 | `population` | `start`, `growth`, `food_per_person`, `tax_per_person`, `tax_rate` (min, default, max), `starvation_loss`, `overcrowd_loss`, `base_housing`. Without it there are no people: no tax, food for people or growth, and no tax rate |
 | `meters` | Optional figures each empire holds between `min` (0) and `max` (100), such as support or morale: `start`, and optionally `toward` and `drift` (moved toward `toward` by up to `drift` a turn), `hungry` and `unpaid` (the change in a turn the empire goes hungry or leaves upkeep unpaid) |
 | `land.types` | Each land type: `start`, `housing`, `produces`, `upkeep`, `release` (true: may be given up for nothing), `settle` (false: unsettled land can't be given this type, as for waste), `mix` (a shares setting that splits what it produces) |
@@ -130,12 +140,12 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `empire_settings` | Optional settings each player sets for the empire, like the tax rate, on the empire page or with the API action `set_setting`. Each has a `kind`: `shares` (`targets`, resources or units; `rest`, what gets the share left over; `start`, target => percent: whole percents adding up to at most 100), `rate` (`min`, `max`, `start`) or `choice` (`options`, option => `modifiers` that apply once it is chosen; chosen once, for good). A land type, building or job with `mix` naming a shares setting makes each target's `produces` amount times its share |
 | `races` | `modifiers`, plus the race-only `units` and `buildings` |
 | `actions` | Focus actions a turn is spent on: `turns`, `boost` (modifiers for that turn), `explore` and `land_type`, and for each use `cost` (resources), `meters` (meter => change) and `effects` (timed modifiers, each `modifier`, `value` and `minutes`), and in WorldCalendar `days` (1 to 30: slots it fills in a row, done in the last; attack types and ops take it too) |
-| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `kind` (a word such as `research`: treaty `shares` name it), `requires` (`war`: the target must be at war with the actor, either side having declared it; with no target, the actor must be in some war), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
+| `ruleset_actions` | Optional actions of the ruleset's own, offered on the Actions page and in the API (`act`): `params` (some of `target`, `item`, `amount`), `items` (the keys an item may be), `max_amount` (1,000,000), `turns` (a number, or `[lowest, highest]` rolled with the dice; default 1), `cost` (times the amount), `in_protection` (may be used under protection; default true without a target), `kind` (a word such as `research`: treaty `shares` name it), `requires` (`war`: the target must be at war with the actor, either side having declared it; with no target, the actor must be in some war), `on_out` (true: the target is an empire that is out of play, which the action may bring back with `ActionResult::restore()`; the target must be an `out` one, never a fallen `dead` one), `queue` (`nightly`, or minutes to wait), `page` (`actions`; another word gives it a page of its own at `/empire/actions/<page>`), and for actions with no class of their own: `gives` (resources, times the amount), `meters`, `effects`, `news` (true: the round hears of it) and `convert` (land changes type: `from`, `to` a land type or `item` for the one the player picks from the action's `items`, and `acres` or a `share` of the from land a use) |
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
-| `autoplay` | Optional, for WorldCalendar: rules tried in order for a day slot with nothing planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick |
-| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns`, `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
+| `autoplay` | Optional: rules tried in order for the turns nobody planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick. WorldCalendar plays a day slot with nothing planned with them. DailyTurns plays the turns an empire would lose with them: the ones over `max_turns` when turns accrue, or over the cap at a clock's refill, or, with a clock that keeps nothing (`bank` false), the ones left at the refill. Not with a clock that does not tick |
+| `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns` (a number, or `[lowest, highest]`, rolled with the dice each time), `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
 | `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), and `leave_protection` (true: an empire may give up its protection early) |
-| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self, enemy, or raiders: it scouts a camp and always works, with effect reveal, no `delay_minutes`, and not in a WorldCalendar game yet), `turns`, `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
+| `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self, enemy, or raiders: it scouts a camp and always works, with effect reveal, no `delay_minutes`, and not in a WorldCalendar game yet), `turns` (a number, or `[lowest, highest]`, rolled each time), `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
 | `op_groups` | Optional op groups, spell books: `max` (how many an empire may learn, plus its `+books` bonus) and `groups` (group key => optionally `races`, the races that may learn it). A group is learned for good on the war page |
 | `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
 | `treaties` | `limit` (null for none), `binding_hours`, `peace` (default true), `modifiers`, `defend` (a share from 0 to 1 of the partner's military units, or military unit => share) and `covert` (a share), `aid`, `group` (a group in `treaty_groups`), `requires` (another type that must be in force between the two; signing this one replaces it), `blocks_defend` (true: neither side lends help to a third empire against the other), `custom` (term => `[lowest, highest]`: the proposer sets each term within its bounds when offering, and a term left out keeps the type's own value; the terms are `defend` and `covert` (shared shares for both sides), `tribute` (a share of all the acceptor's income) and `binding_hours`, up to 720), `shares` (ruleset action kind => the share of what the partner gains from such an action that this side gets on top; it arrives at its next turn or action), and `proposer` and `acceptor`: one side's own terms, with `modifiers` (added to the shared ones), `defend`, `covert` and `shares` (in place of the shared ones) and `tribute` (a share of that side's income each tick paid to the other side: one number, or resource => share; it arrives at the partner's next turn or action) |
@@ -147,17 +157,103 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `raiders` | Optional raider camps: `camps`, key => starting `units` (military), `loot` (resources) and `land` (acres per land type), an optional `refill` (`every` so many hours, 1 to 720, it gains its `units`, `loot` and `land`) an optional `cap` on each (default: the start), and an optional `strike`: each daily run, with its `chance`, the camp strikes an empire out of protection (its last raider with the `grudge` chance, otherwise one at random) in the battle of the `attack` type (one on empires, with a battle), sending all its units; a win takes `share` of each of the empire's resources (never a `safe` one) and/or land, as `takes` lists (default `resources`), the camp keeps `keep` of that (default 1) and its units grow by `grow` (default 0). Camps are made with each round. Raided by attack types and scouted by ops with `target: raiders`; the War page lists them with what the empire last saw of each. Named by lang `camp.<key>` |
 | `bank` | Optional bank (a [shared feature](REALMFORGE_PLAN.md#shared-features)), with any of: `accounts` (key => `from` and `to` resources, `rate`, the `to` amount each `from` buys, default 1, and `fee`, 0 to 0.99, taken both ways; actions `deposit` and `withdraw`), `interest` (resource => `rate`, `every` hours and an optional `cap` per payment, paid by the bank's own timed task to every owner holding it) and `holdings` (key => `resource`, `term` in days and `rate`, with optional `floats`: `pool`, `per`, `step`, `min`, `max`, moving the rate by `step` for each `per` in the pool; actions `invest` and `cash_in`, which pays no interest before the term is over). Named by lang `account.<key>` and `holding.<key>` |
 | `daily_titles` | Optional daily titles (a [shared feature](REALMFORGE_PLAN.md#shared-features)): key => `category` (`score`, `land`, `population`, `networth` or a ranking column), `min` (the least the leader must have to take it; default 1), `points` (a day; default 1) and `modifiers` (the holder's while it holds the title). Once a UTC day each title goes to the leader of its category, or to nobody, and its modifiers move with it; the front page, the rankings and the API show the holders, days held and points, and the Hall of Fame keeps each title's longest holders. The site's `rounds.rank_by: points` ranks rounds by title points, and `rounds.hide_points` hides days and points until a round ends. Named by lang `title.<key>` |
+| `offers` | Optional offers (a [shared feature](REALMFORGE_PLAN.md#shared-features)): kind => `price` (resource => whole amount, at least 1; nothing without it), `gives` (`resources` => amounts, and `effects`: `modifiers` (name => multiplier) for `hours`; `income` raises only the taxes a turn brings in, so where money comes mostly from production use `production.<money>` too; the later offer of the same kind replaces the earlier effect), `action` and `params` (a `ruleset_actions` key with no `target`, run for free, no turns or cost, when the offer is taken; `params` set the action's parameters), `hours` (how long it stays open; 24, up to 720), `max_open` (the most open offers of the kind an empire may have; 1, up to 20) and `chance` (0 to 1, default 0: each empire's chance of getting one with the daily run, once a UTC day). A kind needs `gives` or an `action`. An action result may post offers with `ActionResult::offer(kind, params, price, hours)`, and `offersFor` posts those the ruleset picks in the daily run. A player takes or declines an offer on the Offers page (a tab with a count of those waiting) or with the API actions `offers`, `accept_offer` and `decline_offer`; taking it pays the price, gives everything and runs the action in one transaction, and an offer cannot be taken twice, after it runs out or without the price. An empire that falls loses its open offers. Named by lang `offer.<kind>` (or `name.<kind>`) and `offer.<kind>.desc` |
 | `daily_prize` | Optional: `top` empires by score (default 1) each get `resources` once a day; with `pool`, the prize's amount of that pool's resource is paid out of the pool, as far as it holds |
 | `pools` | Optional round pools (a [shared feature](REALMFORGE_PLAN.md#shared-features)): key => `resource` (the one it holds), `start` (its amount when the round begins; 0) and `collects` (shares from 0 to 1 of the empires' `upkeep` and ruleset `actions` costs in that resource, paid in by themselves). Named by lang `pool.<key>`; shown on the empire page and the API. Own rules pay in or out with `TickReport::pool()` and `ActionResult::pool()`, and daily items with `pools` |
 | `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5), `requires_treaty` (false; true: deals only between empires with a treaty in force; or a list of treaty types), `transport` (none; unit => how much one carries: the goods each side sends in a deal must fit in its own units, which are not used up), `withdraw` (true; false: a listing stays up until it sells or runs out) |
-| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once) |
+| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
+| `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
+| `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
+| `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
+| `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
+| `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
+| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
+| `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful`, `no_trade`, `no_alliances`, `no_aid` and `no_messages` to every game |
+| `round_goals` | Optional goals the admin may start a round with (see "Round goals" below): key => `name`, `description`, `measure`, `kind` (`first_to` or `best`) and, for `first_to`, a default `target`; `false` for an engine goal hides it. The engine adds `first_land`, and with a `networth` section `first_networth` and `best_networth` |
+| `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
+| `events` | Optional round-wide random events (a [shared feature](REALMFORGE_PLAN.md#shared-features)): `year_days` (the game year's length in round days, UTC days, or in-game days in a WorldCalendar game; 30, up to 3650), `per_year` (events drawn each year; 1, up to 20) and `list`, key => event. An event has a `weight` (1 to 1000; default 1), a `scope` (`'all'` by default, `['share' => 0.3]` that share of the empires in play drawn at random, at least one, or `['top' => 3]` or `['bottom' => 3]` (1 to 1000) the leaders or the laggards, ranked by `['by' => 'land']`, default `score`; `by` is score, land, population, networth or a ranking column), `resources` (resource => a whole number, above 0 gives and below 0 takes, or `['percent' => n]` of what the empire holds, from -100 to 1000; a take stops at what it has, and a resource with `trade: false` may be given or taken), `effects` (`modifiers` and `hours`, as an offer's, granted with the source `event:<key>`), `offer` (an `offers` kind posted to each empire it hits) and `hook` (true: also handed to `worldEvent()`, below). An event needs `resources`, `effects`, `offer` or `hook`. The first run in a game year draws that year's events (an event is not drawn twice in a year while others remain) and a due day for each; the task `events` strikes the ones due, once, and a year nobody ran in is not drawn later. Each empire hit gets the change, a private news item and a notice, and the round a public news item; the Round page lists the events that struck. Named by lang `event.<key>` (the name), `headline.<key>` (the public news) and `outcome.<key>` (the notice, which may use `{gave}`, `{took}`, `{event}` and, for an event with `effects`, `{effects}` and `{hours}`) |
+| `modules` | Optional limits for modules on module API 2 (see [MODULES.md](MODULES.md#the-host)): module name => `resource` (what it stakes and settles in), `max_stake` (at least 1) and `max_stake_share` (above 0, up to 1, of the player's balance of `resource`; the cap is the lower of the two, and with neither a stake is limited only by the balance), `daily` (moves a day for each player, counted in UTC days; 1 up to 100000), `turns` (the default turn cost of a move: a number or `[lowest, highest]`, rolled with the engine's dice; a WorldCalendar game ignores it) and `allow` (what the module may change besides its stake's resource: resource keys, meter keys, round pools as `pool.<key>`, and for the changes a module makes from `empire.turn_ended` and `round.daily`, [MODULES.md](MODULES.md#changing-an-empire-from-a-hook), timed effects as `effect.<modifier>` and news as `notice`; a change the list does not name is left out). `max_stake` and `max_stake_share` need a `resource`. A module with no entry gets no host rights and is refused with `module_off`; a stake over the cap is refused with `stake_too_high`, and a move past the day's count with `daily_limit`. An entry may be empty, which gives the host and nothing else |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
+
+### The daily clock
+
+A DailyTurns game may add `pace.clock`, so turns come once a day, at a fixed hour, instead of a few every hour. The
+engine's timed task `clock` (every minute) then replaces `turns`: each empire gets its turns when the day changes,
+and `empires.clock_day` makes sure it happens once for each day however often the task runs. Every key is optional,
+and a ruleset with no `clock` runs as before.
+
+| Key | Meaning |
+|-----|---------|
+| `refill_hour` | The hour (0 to 23, UTC) a day starts at. Default 0 |
+| `bank` | true (default): the day's `turns_per_day` are added to what an empire has, up to `max_turns`, for each day it missed (up to the days it takes to fill the bank). false: the empire gets exactly `turns_per_day` and what was left is lost, so `max_turns` must equal `turns_per_day` |
+| `tick` | true (default): a turn spent runs an economy tick. false: spending runs no tick, so the plain `turns` action, the API's `turns` and focus actions are refused with `not_ticking`, `actions` must be left out, and `nightly.hour` is required: the economy runs once a night |
+| `unit` | `turns` (default) or `minutes`: what a turn is called and shown as. Costs and the empire's turns are still whole numbers; `minutes` shows 90 as "1 h 30 min" |
+| `shows_from` | With `minutes`: the story's time of day (minutes after midnight, 0 to 1439) a new day starts at. The empire page shows it moving on by the minutes the empire has used |
+
+The warning that stored turns are nearly full, and its inbox reminder, apply only when turns are kept (`bank` true).
+
+Attack types and ops (and `ruleset_actions`, as before) may give `turns` as `[lowest, highest]`: the cost is rolled
+with the engine's dice each time (both ends can come up), paid like any cost, and told to the player ("It cost 90
+min") and in the API answer's `turns`. The schema refuses a cost, or a range's lowest, above `max_turns`, since no
+empire could ever pay it (with `bank` false that is `turns_per_day`).
+
+For turns an empire would otherwise lose, see `autoplay`: with `tick` true, a DailyTurns game that has an auto action
+plays them for the empire first, one tick each, as the WorldCalendar plays a day nobody planned.
+
+### Defeat and starting over
+
+An empire is in play (`active`), or out of it: `dead`, or `out`, which the ruleset words as it likes (banished,
+exiled; `status.out` in its language file). A game with no `defeat` section never lets an empire fall. Every key is
+optional.
+
+| Key | Meaning |
+|-----|---------|
+| `when` | A list of conditions; the first an empire meets brings it down, checked right after its score is worked out in every change. Each has `measure` (`land`, which counts settled and unsettled acres; `population`; `score`; `resource.<key>`; `unit.<key>`; `building.<key>`), `at_most` (the empire falls when the measure is this or lower), `state` (`dead`, the default, or `out`) and `reason` (a key, `defeated` by default, worded as `reason.<key>` in the lang file: a noun phrase such as "it lost its last acre") |
+| `rankings` | true (default): the rankings page and the API list the fallen below the live empires; false hides them |
+| `restart` | Whether a fallen empire may start again: `allowed` (default false), `max` (starts per round, 1 to 1000; default 1), `cooldown_hours` (0 to 720, from the fall; default 0), `keeps` (resource => share from 0 to 1 of what the old empire held, added to the new empire's start) and `protection` (true, the default: the new empire is protected again) |
+| `abdicate` | `dead` or `out`: the player may give the empire up, to that state, with the reason `abdicated`; false (default): no |
+| `idle_days` | Days (1 to 365) after which an empire nobody has played falls, counted from the later of its last turn (or its founding) and its player's last sign-in; checked by the daily run |
+| `idle_action` | `dead` (default): the idle empire falls with the reason `idle`; `delete`: it falls, then its row is removed with everything it owned (news `empire_removed`). Needs `idle_days` |
+
+**What a fall does,** in the transaction of the change that caused it: the status, time and reason are saved (the
+empire's state stays, for the standings); the round hears `empire_fell`, and the empire gets a private notice
+`you_fell` (also in its mailbox) saying who brought it down if one empire did, the reason, and whether and from when
+it may start again; the empire leaves its alliance, its treaties and wars end (the partners are told), its market
+listings and the trade deals it offered are withdrawn with the goods back in its state, its day plans, queued actions,
+orders and unresolved ops are dropped and the attacks it sent come home. Attacks of others on their way to it, trade
+deals offered to it and queued actions or ops aimed at it are called off by the timed tasks (`attacks`, `market`,
+`actions`, `ops`) at their next run, each in its sender's own transaction (the sender is told: `attack_recalled`,
+`action_failed` with reason `target_out`; the deal's goods go back to its sender), so a fall never has to lock the
+empires acting against it. The module hook `empire.defeated` fires with `empire_id`, `round_id`, `state`, `reason` and
+`by` (the empire that did it, or null).
+
+**Out of play,** an empire gets nothing from any run (turn accrual, the clock, the economy, the nightly run, the
+calendar, raiders, the daily run, skill and interest); `World` and the round's pools count only empires in play; it
+is left out of target lists, the directory and the daily items; and it cannot be the target of an attack, op, aid,
+trade, listing, treaty, alliance invitation or ruleset action (`target_out`), nor act itself (`empire_out`). It keeps
+its page (what happened, and the Start again button), its messages and its news. The rankings show the live first by
+score; the fallen are listed below, the latest to fall first, as the final standings do.
+
+**Starting again** is the Start again button on the fallen empire's page (`POST /empire/restart`, API action
+`restart` with `choices`), allowed by `restart.allowed` while its fresh starts (`max`) and cooldown allow. The empire
+begins again as a new one in the same row (id, name and player stay): `restartState()` builds its state (by default
+`newEmpire($choices)` plus the `keeps` shares of what it held), `restarts` goes up, its turns, clocks and creation
+time start over, and it is protected again unless `protection` is false. Its alliances and treaties are not restored.
+The round hears `empire_returned`.
+
+**Giving up** (`abdicate`) is a form with a ticked confirmation on the empire page (`POST /empire/abdicate`, API
+action `abdicate` with `confirm` true).
+
+**Wording:** `reason.<key>` for each reason (the engine words `defeated`, `abdicated` and `idle`), `status.out` (and
+`status.dead`) for the state's name, and, to change them, `news.you_fell`, `news.empire_fell` and the lines
+`fell_by.*` and `restart.*` it is built from.
+
 
 Keys inside a section are short lowercase words. Every cross-reference must name a key that exists: a cost in an
 unknown resource, a building that requires a missing one, or a race-only unit for an unknown race is an error.
@@ -189,6 +285,208 @@ pools' amounts and the shared tax's current rate), and
 Events go into the report as language keys with numbers (`famine`, `['short' => 50, 'lost' => 10]`), never as
 finished English, so each game words them in its own voice.
 
+### Rounds that end from play
+
+A game with no `round` section is as before: a round ends on its date (or when the admin ends it), anyone may join at
+any time, and every new empire starts the same. Every key is optional.
+
+| Key | Meaning |
+|-----|---------|
+| `end.remaining` | The round ends when this many empires or fewer are in play (1 to 100000; default: never). After a fall and in the daily run the engine counts the empires in play (`RoundHooks::inPlay()`); at or below the number it asks the hook `fewRemain()` |
+| `end.min_started` | The round must have had this many empires (default 2) for `remaining` to apply, so a round that began with one empire does not end at once. It also needs at least one empire out of play: a round nobody has left never ends this way |
+| `join.close_below` | No new empire once the round has had this many empires and fewer than this many are in play (a round that never filled stays open, so the first joiners are never turned away). The player gets `join_closed` (`why` `few`, `n`), and the new-empire page says why |
+| `join.close_days_left` | No new empire in the last days: when this many days (1 to 365) or fewer are left. `join_closed` with `why` `days_left` |
+| `join.late` | An empire founded on day `d` of the round, after `after_day` (default 0, which is off), starts with `scale` (resource, unit or building => a factor from above 0 to 10) applied once for each day after `after_day`: `start x factor^(d - after_day)`, never below `floor` (a share of the start amount from 0 to 1; default 0). The round's day is 1 on the day it starts (in-game days in a WorldCalendar game). A restart (`defeat.restart`) is not a late join |
+| `ends_on_day` | 1 to 28: the round ends at the end of that day of a month (UTC; days 29 to 31 do not exist in every month). A round starting at time T ends on the first such day at least `min_days` after T, so the end moves a month on when the day is too near. `RoundService::start()` takes the length from it and ignores a number of days: the admin's start form shows the date instead of a number of days, and a round that starts on its own (`rounds.auto_start`) ends the same way |
+| `min_days` | 1 to 365 (default 14): the least length of a round with `ends_on_day`. Needs `ends_on_day` |
+
+**Ending a round from play.** An action's `ActionResult::endRound($winner, $reason)` ends the round, and so may an
+`end_round` key (`['winner' => ..., 'reason' => ...]`) in an item of `daily()` and in the array `battleOutcome()` or
+`opOutcome()` returns. `$winner` is an empire's id, `self` or `target` for the empires of an action (`attacker` and
+`defender`, or `caster` and `target`, in an outcome), or null for no winner; `$reason` is a key worded as `reason.<key>`
+in the ruleset's lang file ("the diner was bought"). Ending clears the round's play data, so it cannot happen inside
+the action's transaction. The engine instead sets the round's end to now, with the reason and the winner, in that
+transaction (so the round is closed at once: it is no longer open, and nothing else can be played), and ends it right
+after the commit. The `rounds` timed task is the backstop, and the first end wins: a second one is ignored. A daily item
+that ends the round stops the daily run there.
+
+**However a round ends** (its date, an action, too few left, or the admin) the engine stores the final standings with
+the declared winner first, adds a Hall of Fame entry in the category `winner` (only when a winner was declared), posts
+the news `round_ended` (`round`, `reason`, `winner` and `placed`: `declared`, `first` or `none`) and sends every
+player who had an empire in the round a notice with the same words, in their mailbox. The reason is kept: `end_reason`
+in the API's `rounds` list is `time`, `admin`, `remaining`, `goal` (a first-to goal was reached) or the ruleset's own
+key. Words: `news.round_ended`, `placed.*` and `reason.<key>` (the engine words `time`, `admin`, `remaining` and
+`goal`).
+
+**N or fewer remain.** `fewRemain(array $live, World $world, Random $random): ?array` returns `['winner' => id|null,
+'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it there and ends the
+round later with `end_round` from `daily()`). It is asked after every fall that leaves `remaining` or fewer and again
+in each daily run while they stay at or below the number, so it must give the same answer for the same state.
+`$live` is every empire in play, oldest first, as `daily()` gets them (id => `state`, `score`, `networth`, `name`).
+`ConfigRuleset` ends the round at once with the best score among them as the winner (the older empire on a tie) and the
+reason `remaining`; with none left, with no winner.
+
+**Late joiners.** `lateStart(EmpireState $state, int $day): EmpireState` runs after `newEmpire()` for every new empire
+(not for a restart, which uses `restartState()`), so a ruleset sees the round's day without `newEmpire()` changing its
+signature. `ConfigRuleset` applies `join.late`; a class may start a late empire with more land, a smaller army or
+anything else the state holds.
+
+**Wording:** `reason.<key>` for each reason a round ends for, `news.round_ended` (with `placed.declared`, `placed.first`
+and `placed.none`), `error.join_closed` with `why.few`, `why.days_left` and `why.started`, and `hall.winner`.
+
+**The Round page.** `/round` and `GET /api/v1/round` show the running round's settings, built from your config, so a
+ruleset writes nothing for them beyond wording. A section is shown only when the ruleset uses its feature: `round` and
+`pace` always, `season` for a round started with a season, `modifiers` for a round started with round modifiers,
+`limits` when it sets attack, op, alliance or war limits, `features` always (each part of the game as on or off),
+`events` with an `events` section, `join` with a `round.join` rule or in a tournament, `end` with `round.ends_on_day`,
+`round.end.remaining` or a round goal, and `defeat` with a way to fall. The sections come in that order, `season` first.
+Every line is a language key a ruleset may override: a section's title `round.section.<key>`, an optional
+note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
+`round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks
+`round.block.<key>`. Item names (a resource, an attack type, an op) come from the usual `name.<key>`,
+`attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with, the
+`season` section (first on the page) the season, the `events` section the game year and the events that have struck
+(the `events` section above), and the `end` section the goal (see below).
+
+### Switching off alliances, aid and messages
+
+Three parts of the game are on unless a ruleset says otherwise. A game for solo racers may turn them all off; a
+street-food game has no alliances; a game of gods has no aid.
+
+```php
+'diplomacy' => ['alliances' => false, 'aid' => false],
+'messages'  => ['players' => false],
+```
+
+| Setting | Off means |
+|---------|-----------|
+| `diplomacy.alliances` | No alliances. The Alliance section of the Diplomacy page (founding, invitations, members and the alliance table) is gone, and so are the forms; a post to one of their actions is a 404. `AllianceService` refuses every action with `alliances_off`, as do the API's `create_alliance`, `invite`, `join_alliance`, `decline_invite`, `leave_alliance` and `remove_member`. `GET /api/v1/me` leaves out `alliance`. No alliance is ever seen: nobody is allied, so the ally rules (no attacks, no hostile ops, no war on an ally) do not apply, the target list marks no ally, and the Hall of Fame and the final standings have no alliance category, no tag and no Alliance column. `diplomacy.alliance_size` is ignored, and the Round page shows no alliance size. An alliance an earlier setting left in the database is hidden and not used, and returns if the switch goes back on |
+| `diplomacy.aid` | No aid. The Send aid section of the Diplomacy page is gone and so is its form (a post is a 404). `DiplomacyService::sendAid()` and the API's `send_aid` refuse with `aid_off`, before anything else is checked. Treaties still work, and a treaty type's own `aid` flag then means nothing |
+| `messages.players` | Players cannot write to each other. `Core\Messages::send()` and `reply()` refuse with `messages_off`, as do the API's `send_message` and `reply_message`; the Messages page has no New message form and a conversation no Reply form (a post to either is a 404). What is not between players stays: the game's own notices (and system mail such as a round ending) still arrive, the inbox, the unread count and `unread_messages` in `me` work as before, and a conversation from before the switch can be read and deleted. The setting is read by the family's game, which gives it to the family-neutral `Core\Messages` with `allowPlayers(bool)`, so a Saga or Traders game may turn it off the same way |
+
+The pages and the API show it: the Round page's Features list has a row each for Alliances, Aid between partners
+(on only while a treaty type allows aid too) and Messages between players, each On or Off, and wording keys
+`round.feature.alliances`, `round.feature.aid` and `round.feature.messages`. The API keeps the actions in its list and
+answers them with the error key and `error.<key>` wording (`alliances_off`, `aid_off`, `messages_off`). Each switch is
+also a round modifier: `no_alliances`, `no_aid` and `no_messages` (see below) turn it off for one round.
+
+**Views.** The Messages page (`empire/messages`) and a conversation (`empire/message`) get `$canWrite`, false when
+players may not write; a ruleset that replaces either view should hide its compose and reply forms when it is false.
+The Diplomacy view gets `$alliancesOn`, and `$aidTypes` is empty while aid is off.
+
+### Round modifiers
+
+A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
+that starts on its own takes the ones named in the server's `rounds.modifiers` setting (keys split by commas, in
+`config/local.php` or on the admin Settings page, which checks them). The choice is stored with the round
+(`rounds.settings`, `{"modifiers": ["harvest", "fast"]}`, in the order they apply) and holds until it ends. A ruleset's
+own are its `round_modifiers` section: key (a short lowercase word) => a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name`, `description` | Required: what the admin and the Round page show (1 to 64 and 1 to 300 characters) |
+| `set` | Config path => the value to put there. The path must exist (a typo is refused, not added; the engine's own `no_alliances`, `no_aid` and `no_messages` are the exception, since a switch that is on is usually left out of the config), and a number, text or flag stays one, a list stays a list |
+| `scale` | Config path => a factor above 0 for a number there: a whole number stays whole (rounded), any other is rounded to six places |
+| `off` | A list of optional sections or keys to remove (`bank.interest`, `ops`, `autoplay.0`). The path must exist |
+| `modifiers` | Round-wide modifiers every empire gets: multipliers (`production.food` => 1.5) that multiply with the race's and the buildings', and `+` bonuses (`+turns` => 2) that add. They are in `modifier()` and `bonus()` and shown on the bonuses list (the empire page and the API's `modifiers`) as the source `round:<key>`: kind `round`, key `round:<key>`, with the modifier's `name` |
+
+A path is dotted keys from the top of the config (`pace.turns_per_day`, `units.knight.cost.gold`); a key that holds a
+dot, a modifier such as `decay.food`, is found as it is (`races.elf.modifiers.production.food`). A list entry is its
+number (`autoplay.0`). `key`, `name`, `tagline`, `family`, `version`, `class`, `turn_model`, `round_modifiers`,
+`round_goals` and `seasons` are not paths a modifier may change. One modifier applies its `set` first, then its
+`scale`, then its `off`; several apply in the order they are listed in (the ruleset's own first, then the engine's).
+
+**Checks.** The engine's `RoundModifiers::apply()` puts the choice on the config before the ruleset is built, so a
+ruleset's own classes, which read their config, see it too; the result goes through the same `RulesetSchema` as the
+package's config, and a modifier may not add or remove an item key, a key in `resources`, `land.types`, `units`,
+`buildings`, `jobs`, `meters`, `races` or `empire_settings` (an empire's stored state is keyed by them). Each
+modifier of a ruleset's own is applied to the config alone when the ruleset loads and the ruleset is refused when one
+does not work (`round_modifiers.harvest does not work on its own: ...`); the set the admin chooses is applied
+together when the round starts, so two that fit alone but not together (turns a day scaled past its limit) are
+refused before the round begins, with the reason. The applied config lists the choice as `round_active` and keeps the
+package's config as `round_base`, so a running round's ruleset still knows what a round could start with.
+`ConfigRuleset::withRoundModifiers()` is the same for a ruleset object.
+
+**The engine's own** are in every game, where they make sense and work with the config (one that does not is not
+offered). Their words are lang `round_modifier.<key>` (the name) and `round_modifier_desc.<key>` (for `fast` and
+`slow`, `round_modifier_desc.<key>.<turn model>` first), which a ruleset words in its own lang file.
+
+| Key | Effect |
+|-----|--------|
+| `fast`, `slow` | The pace twice as quick or half as quick; the two together are refused. DailyTurns: `turns_per_day` and `max_turns` x2 (x0.5), so turns come twice as often and twice as many are kept. ContinuousWithActions: `tick_minutes` and `turn_minutes` x0.5 (x2), the same production in each tick and twice as many ticks, and `action_turns_per_day` and `max_action_turns` x2 (x0.5). WorldCalendar: `day_minutes` x0.5 (x2), so a game day passes twice as fast and each empire still plans `actions_per_day` in it. Starting turns and protection are not scaled |
+| `peaceful` | Attacks, ops and raiders off: `attack_types`, `ops`, `op_limits`, `op_groups` and `raiders` are removed, with the `against.<type>`, `covert.<group>` and `magic.<group>` modifiers that named them. Offered where the ruleset has attack types, ops or raiders |
+| `no_trade` | Trade and markets off: `trade` (player listings and deals) and `market` (the world market). The land market stays. Offered where the ruleset has either |
+| `no_alliances` | Alliances off: sets `diplomacy.alliances` to false (the key is made when the config leaves it out). Offered while alliances are on |
+| `no_aid` | Aid off: sets `diplomacy.aid` to false. Offered while aid is on and a treaty type allows it (`aid`) |
+| `no_messages` | Messages between players off: sets `messages.players` to false. Offered while players may write to each other |
+
+A ruleset takes one away by setting its key to `false` (`'round_modifiers' => ['fast' => false]`), and changes one by
+defining a modifier of the same key (its own words and its own `set`, `scale` and `off`; the engine's is then not
+used): the same way a ruleset's lang and views override the engine's. Add-ons that need a built-in to fit better
+(say `peaceful` leaving ops for a ruleset whose raids are an op) define their own `peaceful`.
+
+**The Round page** lists the round's modifiers in a `modifiers` section after `pace`, each with its name and
+description (`round.section.modifiers` and `round.note.modifiers` word the section); every other section already
+shows the modified numbers. The admin dashboard lists them for the running round.
+
+### Round goals
+
+A goal gives a round a way to be won besides the highest score at the date. The admin picks one when starting a round
+(with its number, for a first-to goal); a round that starts on its own takes the server's `rounds.goal` setting
+(`key`, or `key:target` for a first-to goal). The choice is stored with the round (`rounds.settings`,
+`{"goal": {"key": "hoard", "measure": "resource.gold", "kind": "first_to", "target": 5000}}`, a copy, so the round keeps
+its goal if the ruleset changes later). A ruleset's own are its `round_goals` section: key (a short lowercase word) =>
+a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name`, `description` | Required: what the admin and the Round page show (1 to 64 and 1 to 300 characters) |
+| `measure` | What is counted: `score`, `networth` (needs a `networth` section), `land`, `population`, `military`, `resource.<key>`, `unit.<key>`, `building.<key>` (a key of the ruleset) or a key of `ranking_columns` |
+| `kind` | `first_to`: the round ends at once when an empire reaches the target, and that empire wins. `best`: the round runs to its date and the standings are ranked by the measure instead of score |
+| `target` | A first-to goal's default number (the admin may change it; a whole number from 1 to 1000000000000). A `best` goal has none |
+
+A first-to goal takes any measure. A `best` goal takes only what the rankings can sort by: `score`, `networth`, `land`,
+`population` or a ranking column. A first-to goal is checked for the saving empire after each save (one comparison); an
+empire that reaches the target ends the round with the reason `goal` and is its winner, in the news, the Hall of Fame
+(category `winner`, with `details.goal`) and the results. When two empires reach it in one save, the one furthest past
+it wins. A `best` goal also sets the default order of the rankings and the Hall of Fame's `empire` category
+(`ranked_by` names the measure); each standing's `details.goal` has `key`, `kind`, `measure`, `target` and `value`.
+
+**The engine's own** are `first_land` (land, first to a number the admin sets) and, in a ruleset with a `networth`
+section, `first_networth` and `best_networth`. Their words are lang `round_goal.<key>` and `round_goal_desc.<key>`,
+which a ruleset words in its own lang file. A ruleset replaces one by defining a goal of the same key and hides one
+with `false`. The ruleset is checked when it loads (`round_goals.hoard.measure ...`).
+
+### Seasons and tournaments
+
+A season is a ready-made round: its length, its modifiers and its goal, with a name. The admin picks one on the start
+form, or the server's `rounds.season` setting does for rounds that start on their own. A season replaces the length,
+modifiers and goal the admin or `rounds.days`, `rounds.modifiers` and `rounds.goal` would give, and a round started
+without a name takes the season's. The round is labelled with it (`rounds.settings`, `{"season": {"key": "cup",
+"name": "The cup", "tournament": true, "signup_hours": 6}}`). A ruleset's own are its `seasons` section: key =>
+a definition.
+
+| Key | Meaning |
+|-----|---------|
+| `name` | Required, 1 to 64 characters; `description` is optional (up to 300) |
+| `days` | The round's length (1 to 365). Required unless the ruleset sets `round.ends_on_day` |
+| `modifiers` | The keys of the round modifiers the season uses (the engine's too). Checked together, so `fast` and `slow` are refused, and the ruleset class may refuse them |
+| `goal` | `key` (a round goal) and `target` (a first-to goal's number; the goal's own default when left out) |
+| `tournament`, `signup_hours` | `tournament` => true makes the round a tournament, with a sign-up window of `signup_hours` (1 to 720). `signup_hours` needs `tournament`, and a tournament needs it |
+
+**A tournament** is created to start `signup_hours` from now, and ends `days` after that start. During the sign-up
+window players found their empires, and nothing else runs: the pages and actions stay closed, no turns, ticks, nightly
+runs or markets run, and no clock or protection starts. An empire's clocks, turns and protection begin at the start, so
+everyone starts equal (a ruleset's `lateStart()` and `round.join.late` are not applied). Nobody joins after the start
+(`join_closed`, the reason `started`), and nobody starts again after a fall (`restart_off`). A tournament ends like any
+round: at its date, by a first-to goal or a declared winner. Brackets and leagues are not built.
+
+**Checks.** The ruleset is checked when it loads (`seasons.cup.goal.target ...`): each season's modifiers, together,
+and its goal. The season is checked again when the round starts, through `chooseRoundModifiers()`, so a ruleset class
+that refuses a set of modifiers (`bad_round_modifiers`) refuses a season that uses them, and a season it refuses is
+not offered on the start form. `chooseRoundGoal($key, $target)` and `chooseSeason($key)` return what the round will
+store, or throw `InvalidArgumentException` (`InvalidRoundSeason` for a season).
+
 ## Wording
 
 Pages never print English the engine made up: tick events, news and refusals are language keys, worded in
@@ -197,11 +495,279 @@ items, so each game speaks in its own voice. An item's name is looked up as `<ki
 `building.farm`), then `name.<key>`; without either it shows as its key, capitalised. The demo ruleset's
 [`lang/en.php`](../rulesets/demo/lang/en.php) names every item it has.
 
+## Names for things and pages
+
+The engine's own words for the things a player rules and for its pages are language keys too, so each ruleset can call
+them what its game calls them. Admin pages keep the engine's own names; a ruleset that renames nothing reads exactly as
+before. A name is a line in the ruleset's `lang/en.php` (or any other language's file); a line it leaves out keeps the
+engine's word.
+
+| Key | Engine's word | Where it shows |
+|-----|---------------|----------------|
+| `term.empire`, `term.empires` | empire, empires | what a player rules: headings, labels, buttons and the sentences of pages, news and refusals |
+| `term.alliance`, `term.alliances` | alliance, alliances | the alliance sections of the Diplomacy page, the Hall of Fame, news and refusals |
+| `term.treaty`, `term.treaties` | treaty, treaties | the treaty sections, the Day plans page, news and refusals |
+| `page.empire` | `{Term.empire}` | the Empire tab and the page's name |
+| `page.my_empire` | My `{term.empire}` | the top bar's link to the empire page |
+| `page.your_empire` | Your `{term.empire}` | the title of the page while no round runs, and the tabs' label for screen readers |
+| `page.found` | Found your `{term.empire}` | the sign-up form's title |
+| `page.war`, `page.plans`, `page.diplomacy`, `page.market`, `page.bank`, `page.offers`, `page.messages` | War, Day plans, Diplomacy, Market, Bank, Offers, Messages | the tabs, the page titles and headings, and where one page names another |
+| `page.actions` | Actions | the ruleset's own actions page; a ruleset's other action pages are `page.<page key>` too |
+| `page.rankings`, `page.news`, `page.round`, `page.hall_of_fame` | Rankings, News, Round, Hall of Fame | the top bar, the page titles and the places that name them |
+| `page.tokens`, `page.preferences`, `page.privacy` | API tokens, Preferences, Privacy | the top bar, the page titles, and the footer's Privacy link |
+
+Terms are lower case, singular and plural, as they stand in a sentence ("realm", "realms"). A text names one with
+`{term.empire}` (as written), `{Term.empire}` (first letter a capital), `{a_term.empire}` ("a realm", "an empire": the
+article follows the word) or `{A_term.empire}` (the same at the start of a sentence), and a page with `{page.war}`. The
+engine's sentences already do, so renaming `term.empire` to "realm" turns "You have no empire in this round yet."
+into "You have no realm in this round yet.", and `page.empire` and `page.my_empire`, which are built from it, follow
+("Realm", "My realm"). A ruleset's own lines may use the same names. A name a player typed (an empire's name, a
+message) is never read as one.
+
+A parameter's wording takes an article the same way: `{a_type}` and `{A_type}` (at the start of a sentence) put "a" or
+"an" before what `{type}` would print, name lookup included, so "struck {target} with {a_type}" reads "with an
+Arrow storm". `{a_<param>}` works for any parameter a sentence has, unless a parameter is itself called `a_<name>`,
+which is printed as it is.
+
+**Treaty types are named in full.** The engine's treaty sentences print a type's name on its own, with the article
+where the sentence had one ("signed {a_type}", "ended its {type} with {other}"), and add no `{term.treaty}` after
+it. A ruleset therefore names each type as it should read: `name.peace` => `Peace treaty`, `name.pact` => `Shield
+pact`, `name.fealty` => `Oath of fealty`. Where a sentence names the treaty on its own ("End the treaty first") it
+still says `{term.treaty}`. A ruleset that overrode those sentences to stop the name and the word doubling can drop its
+overrides.
+
+What stays as it is: the engine's wording is English, so a language with different grammar words its own sentences in
+its own file; the names of the ruleset's own items (`name.<key>`) are worded as before; and words the engine does not
+rename (round, turn, land, score) are the engine's.
+
+The player views never say one of these names as plain text: a test (`NamesTest`) reads the engine's values for
+`term.*` and `page.*` and fails when a view under `src/Views` (the admin pages and the installer excepted) prints one
+as a literal, so a new view cannot bring a hard-coded one back. A ruleset's own template that replaces an engine one
+should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')` and `$lang->page('war')`
+the same way.
+
+## Navigation
+
+The top bar of the player pages is built by `Core\Navigation`. Each link has a key, which is how a ruleset or the admin
+hides, orders and (for its own links) adds it:
+
+| Key | Link | Seen by |
+|-----|------|---------|
+| `rankings`, `news`, `round`, `hall_of_fame` | Rankings, News, Round, Hall of Fame | everyone |
+| `module:<name>` | the links a module adds with the `nav.links` hook (see [MODULES.md](MODULES.md)); all of one module's links share the key | everyone, unless the module decides otherwise |
+| the key of a link the ruleset adds | see `links` below | its `audience` |
+| `empire` | My empire (`/empire`) | signed-in players |
+| `tokens`, `preferences` | API tokens, Preferences | signed-in players |
+| `privacy` | the footer's Privacy link | everyone; it can be hidden but has no place in the bar, so `order` refuses it |
+
+The engine's order is the one in the table, with the modules' and the ruleset's links between `hall_of_fame` and
+`empire`. The sign-in, sign-out and admin controls are not links of the bar: they always follow it. A ruleset's
+`navigation` section:
+
+| Key | Meaning |
+|-----|---------|
+| `hide` | A list of keys left out of the bar |
+| `order` | A list of keys that come first, in this order; the links it does not name follow in the engine's order. A key with no link (a module that is not installed) is ignored |
+| `links` | The ruleset's own links, at most 12, each with `key` (a new short lowercase key, not an engine key), `label` (a language key, worded in the ruleset's lang file; without a line there it shows as the capitalised key), `path` (a path on this site starting with one `/`, or an `https://` address with a host, no sign-in details, no spaces or quotes, up to 255 characters) and `audience` |
+| `links[].audience` | Who sees the link: `all` (the default), `players` (signed in), `empire` (signed in, with an empire in the running round: `FamilyGame::hasEmpire()`) or `admin` (the admin signed in) |
+
+An `https://` link has `rel="noopener noreferrer"` and opens in the same window, like the others. A link to a page of
+the game the ruleset does not use is left out whatever the section says: that is a path in `FamilyGame::pagesOff()`,
+which for the empire family is the War page without attacks, covert ops or orders, Day plans without a calendar, the
+Market without a world market or player trade, the Bank and Offers without those features, and Actions with no
+action of the ruleset's own (these have no tab either). The Diplomacy and Messages pages are never off: turning off alliances, aid or player
+messages (see "Switching off alliances, aid and messages") takes sections and forms off them, not the pages. The schema
+refuses an unknown key, a `hide` or `order` that names a key that does not exist (`module:<name>` only needs a module's
+name), a duplicate or engine-named link key, a bad label, a path that is not a path of this site or an `https://`
+address, and a bad audience.
+
+The admin may override the ruleset's `hide` and `order` on the Navigation page (`/admin/navigation`, in the admin menu):
+every link with a Show box and a position, and the footer's Privacy link. It is stored as the server setting
+`navigation` (JSON, `hide` and `order`, in the `settings` table), wins over the ruleset's choices (both lists are
+replaced; the ruleset's own links stay and can be hidden or moved) and can be undone with one button. The
+Settings page's reset leaves it alone; switching to another ruleset deletes it, since its keys belong to the old
+one. The form takes the admin's session and the form token like every admin form.
+
+```php
+'navigation' => [
+    'hide' => ['tokens'],
+    'order' => ['round', 'rankings'],
+    'links' => [
+        ['key' => 'guide', 'label' => 'nav.guide', 'path' => 'https://example.org/guide', 'audience' => 'all'],
+        ['key' => 'rites', 'label' => 'nav.rites', 'path' => '/empire/actions/rites', 'audience' => 'empire'],
+    ],
+],
+```
+
+## Layout and style
+
+Every page is full width by default: the content fills the window with side padding, small panels sit side by side
+in a grid, tables and forms take a row of their own, and running text (help, news, messages, the Privacy Policy) keeps a
+readable line length. Phones get one column. A ruleset may change the width, arrange a page's sections in columns, and
+ship a stylesheet. Admin pages ignore all of it and keep the engine's own width, layout and style.
+
+### Sections
+
+Each player page is made of sections with a stable key, `<page>.<section>`. A view wraps a section in
+`$ui->open('empire.stores')` ... `$ui->close()` and prints the page's sections with `$ui->place('empire')`, which writes
+each as `<section class="card" data-section="empire.stores">` (a small panel also has the class `panel`).
+`Core\Sections::KEYS` is the list, and a test compares it
+with the views, so a section cannot go missing from it:
+
+| Page | Sections, in the engine's order |
+|------|---------------------------------|
+| `home` | `hero`, `titles`, `top` |
+| `rankings` | `table`, `fallen`, `titles` |
+| `news` | `list` |
+| `round` | `season`, `round`, `pace`, `modifiers`, `limits`, `features`, `events`, `join`, `end`, `defeat` |
+| `hall_of_fame` | `latest`, `past` |
+| `past_round` | `fame`, `standings` |
+| `empire` | `since`, `report`, `overview`, `settings`, `settle`, `stores`, `pools`, `turns`, `bonuses`, `land`, `buildings`, `debt`, `workers`, `forces`, `news`, `abdicate` |
+| `war` | `outcome`, `recent`, `reports`, `targets`, `calendar`, `attack`, `outgoing`, `camps`, `ops`, `books`, `expeditions` |
+| `diplomacy` | `waiting`, `recent`, `alliance`, `treaties`, `wars`, `aid` |
+| `market` | `waiting`, `recent`, `world`, `players`, `deals` |
+| `bank` | `accounts`, `holdings` |
+| `offers` | `list` |
+| `actions` | `list`, `waiting` |
+| `messages` | `list`, `new` (the inbox), `thread`, `reply`, `delete` (one conversation) |
+| `plans` | `planned`, `plan` |
+| `tokens` | `new`, `list` |
+
+A section appears only when the page has something to show there (a game with no pools has no `empire.pools`). The
+page's heading, its tabs and the outcome of the last action stay above the sections. The pages for founding an empire,
+sign-in and sign-up, the Privacy Policy, errors and the admin pages have no sections.
+
+### The `layout` section
+
+```php
+'layout' => [
+    'width' => 'wide',
+    'pages' => [
+        'empire' => [
+            'columns' => 2,
+            'proportion' => '2:1',
+            'place' => [
+                'main' => ['empire.since', 'empire.report', 'empire.overview', 'empire.land', '*'],
+                'side' => ['empire.stores', 'empire.pools', 'empire.bonuses'],
+            ],
+        ],
+    ],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `width` | `narrow` (48 rem, for a text-heavy game), `normal` (1000 pixels, the old width), `wide` (1400 pixels) or `full` (the whole window, the default). Each is a class of the engine's stylesheet (`w-narrow`...), not an inline value |
+| `pages` | Page => settings, for a page with sections (the first column of the table above). A page not named keeps the engine's grid |
+| `pages.<page>.columns` | 1 to 3 (default 1). On a phone the columns stack into one, in the order below |
+| `pages.<page>.proportion` | The columns' widths, from a fixed set: for 1 column `1`; for 2: `1:1` (the default), `2:1`, `1:2`, `3:1`, `1:3`; for 3: `1:1:1` (the default), `2:1:1`, `1:2:1`, `1:1:2` |
+| `pages.<page>.place` | Column => the section keys of that page it holds, in order. The columns are named `main`, `side` and `extra`, as many as `columns` says |
+
+A section the layout does not name goes in `main`, in the engine's order. The sections named for `main` come first, in
+the order written, then the others; put `*` in the list (once, only in `main`) where the others should go instead, as
+above, so notices stay at the top. A section a later engine release adds is not named by any layout written before it,
+so it appears in `main` and never goes missing. A named section the page does not have (a game with no pools) is
+skipped, and a column with nothing in it is left out. A section is named once on a page.
+
+The engine does the arranging on the server: the sections are printed in their final order inside
+`<div class="columns cols-2 p-2-1"><div class="column main">...</div><div class="column side">...</div></div>`. No
+inline style and no CSS `order` is involved, so the Content-Security-Policy still forbids inline styles and a phone,
+whose CSS makes one column of it, shows the sections in the order of the page: `main`, then `side`, then `extra`. The
+schema refuses an unknown key (`layout.colour`), a width that is not one of the four, a page with no sections,
+`columns` outside 1 to 3, a proportion the number of columns does not allow, a column the page does not have, a
+section key that is not a section of that page, a section named twice, and a `*` anywhere but once in `main`.
+
+### Its own stylesheet
+
+A package may hold `assets/style.css`. The engine serves it at `/ruleset/assets/style.css?v=<hash>`, where the hash
+is the first 12 hex digits of the file's SHA-256, so a cache in front of the site (Cloudflare keeps files for hours)
+fetches it again as soon as the file changes, and the layout links it after the engine's `site.css` on every player
+page (never on an admin page). The route serves one file per name from the running ruleset's `assets/` folder:
+letters, digits, dots, dashes and underscores, no sub-folders, and only the extensions the engine knows: `.css`
+(`text/css`) and the images a theme's background may be, `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif`, each with its
+own image type (never `.svg`: it is a document that can carry script, which would run on the site's own origin if
+someone opened its address). The engine adds `X-Content-Type-Options: nosniff` to every answer. Any other name, a file
+that is not there and anything that leads out of the folder is a 404. The file is part of the package, so
+`config/rulesets.php` lists its hash with the others (`php scripts/ruleset_hashes.php rulesets/<key>`). Because the
+policy allows only `'self'` styles, a stylesheet works with no inline styles, and it should not use `@import` or `url()`
+to other sites. A theme's stylesheet and background image come through the same route ("Colours and themes" below).
+
+## Colours and themes
+
+A ruleset may give the game its own colours, and offer players a choice of looks. The engine's stylesheet already
+reads its colours from CSS variables (`--bg`, `--panel`, `--line`, `--text`, `--muted`, `--accent`, `--ok`, `--bad`
+and `--warn`) and its font from `--font`; a theme sets some of them. Everything is data in `config.php` and the
+package: there is no class to write and no inline style, so the Content-Security-Policy still forbids inline styles.
+Admin pages ignore all of it and keep the engine's own colours.
+
+```php
+'theme' => ['font' => 'humanist'],                 // what every theme starts from (or the one theme, with no `themes`)
+'themes' => [
+    'hearth' => ['colors' => ['bg' => '#1b1612', 'panel' => '#2a221b', 'text' => '#efe6d6', 'accent' => '#e0a23a']],
+    'moonlit' => ['colors' => ['bg' => '#0d1424', 'accent' => '#8fb4ff'], 'background' => 'moonlit.png'],
+    'parchment' => ['colors' => ['bg' => '#f2e8d5', 'text' => '#2b2118'], 'font' => 'serif',
+        'stylesheet' => 'parchment.css'],
+],
+'default_theme' => 'hearth',
+```
+
+A theme (the `theme` section, or one entry of `themes`) takes four settings, all optional:
+
+| Key | Meaning |
+|-----|---------|
+| `colors` | Colour => a hex colour, `#rgb` or `#rrggbb`. The colours are `bg` (the page), `panel` (cards and forms), `line` (borders), `text`, `muted` (secondary text), `accent` (links and buttons), `ok`, `bad` and `warn` (messages). A colour left out is the engine's. The engine sets `color-scheme` to light or dark from `bg`, and the text of a button from `accent` |
+| `font` | One of four stacks of fonts every system has: `system` (the engine's own), `humanist`, `serif` and `mono` |
+| `stylesheet` | The name of a `.css` file in the package's `assets/`, linked after the ruleset's own `style.css` when this theme is in use. Not `style.css` itself |
+| `background` | The name of an image in the package's `assets/` (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`), the page's background, covering the window and fixed |
+
+- **One theme.** With `theme` and no `themes`, the colours are the game's own and there is nothing to choose.
+- **Several themes.** `themes` is key => theme (a lower-case key, at most 12 themes), and `default_theme` names the one
+  new players and visitors who are not signed in get (the first when it is left out). `theme`, when set, is what each
+  theme starts from: a theme's colours go over its colours, and its font, stylesheet and background replace its ones.
+  A theme's name for the choice is the language key `theme.<key>` (`'theme.moonlit' => 'Moonlit'` in `lang/en.php`; with
+  none, the key with a capital).
+- **Nothing set.** A ruleset with neither `theme` nor `themes` looks exactly as before, and the page links no extra
+  stylesheet.
+
+### What the engine writes
+
+The engine writes a theme's colours and font as the variables of its stylesheet in a generated stylesheet, served at
+`/theme.css?t=<theme>&v=<version>` and linked on player pages after `site.css` (then the ruleset's `style.css`, then the
+theme's own stylesheet). `t` is the theme's key and `v` the first 12 hex digits of the SHA-256 of the text. What the
+page links depends on the player, but the file behind one address is the same for everyone with that theme, so it is
+served with `Cache-Control: public, max-age=86400` and a cache in front of the site (Cloudflare keeps files for hours)
+may keep it; a changed colour is a new version and a new address. Without `t` the server's default theme is served and
+marked `no-cache`, since the admin may change the default; a name that is not a theme is a 404. The stylesheet also
+holds the swatch class of every theme (`swatch-<key>`, three of its colours side by side) for the Preferences page.
+The background image is written as `url("/ruleset/assets/<file>?v=<version>")` and the images come through the same
+route as a ruleset's stylesheet, so they are part of the package's hashes in `config/rulesets.php`. The schema refuses a
+colour that is not a hex colour, a colour or font that is not in the lists, a `default_theme` that is not a theme, a
+file name that is not a plain name with one of the served extensions, and a package that does not hold a file a theme
+names (the package is not offered until it does).
+
+### The player's choice
+
+With two or more themes offered, the Preferences page shows them, a small swatch each, and a **Save theme** button. The
+choice is saved with the account (the player setting `ui.theme`), so it follows the player to every device. A visitor
+who is not signed in sees the default. A choice that no longer exists or is no longer offered (the ruleset dropped the
+theme, or the admin did) falls back to the default and is kept: when the theme is offered again, it is theirs again.
+With one theme offered there is no choice to show.
+
+### The admin's limits
+
+Two server settings, on the admin **Settings** page under "Themes": `themes.offered` (theme keys split by commas; empty
+for all of the ruleset's) and `themes.default` (a theme key; empty for the ruleset's own `default_theme`). Each key must
+be one of the ruleset's themes, and the default must be among those offered. A ruleset with no themes has none to
+choose.
+
 ## Templates
 
 A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces
 `src/Views/empire/show.php`). Templates escape every printed value with `e()`, and the pages' Content-Security-Policy
-allows no inline scripts or styles.
+allows no inline scripts or styles. A template that replaces a page keeps its sections by wrapping each in
+`$ui->open('<key>')` ... `$ui->close()` and
+printing them with `$ui->place('<page>')` (see "Layout and style"); one that does not still works, since sections it
+leaves unplaced are printed after its content, but the ruleset's `layout` can only move the sections it wraps.
 
 ## Own rules
 
@@ -255,6 +821,23 @@ lock. `ConfigRuleset::daily()` hands out `daily_prize`. With `nightly.hour` set,
 every empire once a day at that hour, after its actions queued for the night; what it reports is shown on the empire
 page at the player's next visit, under "Since your last visit".
 
+**Offers.** `offersFor(World $world, array $empires, Random $random)` runs with the daily run when the ruleset has
+an `offers` section, after each kind's `chance` has been rolled. It returns items `['empire' => id, 'kind' => key,
+'params' => [...], 'price' => [...], 'hours' => n]` (only `empire` and `kind` are needed; the rest default to the
+kind's own); an empire out of play or a kind the ruleset does not have is skipped, and an empire that already has the
+kind's `max_open` gets nothing. `ConfigRuleset::offersFor()` returns none. An action posts an offer with
+`ActionResult::offer($kind, $params = [], $price = null, $hours = null)`. A class that extends `ConfigRuleset` needs
+nothing more; only a ruleset that implements `RulesetInterface` itself must add `offersFor()`.
+
+**Events.** `worldEvent(string $key, World $world, array $empires, Random $random)` runs when an event of the
+`events` section that says `hook: true` strikes. $empires holds only the empires in the event's scope, with the numbers
+`daily()` gets. It returns items in `daily()`'s shape (news, and for an empire `resources`, `meters`, timed `effects`
+and `change`, an item may also end the round), which are applied by the same code, an empire in its own transaction; an
+item for an empire outside the scope, or out of play, is left out, and an item that names no empire is public news. An
+event that has only `hook` posts no notice of its own (its items carry their news); one with `resources`, `effects` or
+`offer` as well changes the empires in scope first. `ConfigRuleset::worldEvent()` returns none, so a class that extends
+`ConfigRuleset` needs no change; only a ruleset that implements the interface itself must add it.
+
 **Pages and timed tasks.** A class that implements `Rulesets\RulesetPages` adds pages of its own under `/r/<key>/`
 (`routes(ModuleRoutes $routes, Web $web)`, as a module does) and timed tasks (`tasks(RulesetTasks $tasks)`, each
 named `<key>_<name>` on the admin page). Its templates live in `views/`. A page of actions needs none of this:
@@ -266,7 +849,11 @@ Battles, ops and settings that the config cannot describe use these hooks:
   `excludes`, `max`), or null; `mayTrain($state, $unit)` says whether the empire's race may train a unit.
 - `newEmpire($choices)` and `newEmpireChoices()` build a new empire from the sign-up choices (its race).
 - `score($state)` is the ranking score; `ConfigRuleset` uses the `score` weights.
-- `autoAction($state)` picks the action for a WorldCalendar day slot with no plan; `ConfigRuleset` reads `autoplay`.
+- `autoAction($state)` picks the action for a WorldCalendar day slot with no plan, and for each turn a DailyTurns
+  empire would lose (see `autoplay`); `ConfigRuleset` reads `autoplay`. `hasAutoplay()` says whether there is any
+  such action at all, so the engine does no work for a game that has none; `ConfigRuleset` is true when `autoplay`
+  has rules or a subclass overrides `autoAction()`. A class that overrides `autoAction()` without extending
+  `ConfigRuleset` answers `hasAutoplay()` itself.
 - `attackPower($type, $power, $attacker, $defender)` gets each battle round's attack power, after the units, the
   modifiers, morale, the type's bonus and the dice, and returns it, changed or not. A guerrilla strike might multiply
   it by the size of the defender's army.
@@ -279,6 +866,17 @@ Battles, ops and settings that the config cannot describe use these hooks:
   `caster` and `target` (new states), `effects` (timed: `side` caster or target, `modifier`, `value`, `minutes`),
   `notices` (private news: `side`, `event`, `params`) and `result` (added to what the caster is told).
   `ConfigRuleset`'s changes nothing. For an op on the caster's own empire, the engine keeps `caster`.
+- `defeated($state)` says whether an empire has fallen, asked after every change once its score is worked out: null,
+  or `['state' => 'dead'|'out', 'reason' => key]`. `ConfigRuleset` reads `defeat.when`; a class may judge by anything.
+  `defeat()` gives the settings with their defaults filled in, and `restartState($old, $choices, $restarts)` builds the
+  state of an empire that starts again (by default `newEmpire($choices)` plus `defeat.restart.keeps`).
+- `roundRules()` gives the `round` section with its defaults filled in; `lateStart($state, $day)` and
+  `fewRemain($live, $world, $random)` are the hooks of "Rounds that end from play".
+- `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):
+  `['side' => 'attacker'|'defender', 'state' => 'dead'|'out', 'reason' => key]` (`caster` or `target` for an op), or a
+  list of them. An `ActionResult` does the same with `defeat('target', 'out', 'exiled')`, and
+  `restore()` brings an `on_out` action's target, an empire that is `out`, back into play. When an attack, op or action
+  is what takes an empire below a `when` condition, the empire that did it is named in the notice.
 - `setting($state, $key)` is an empire setting's value, the player's or the default. `validateSetting($key, $value,
   $state)` may refuse a new value with a language error key, after the engine's own checks.
 - `mayCast($state, $op)` says whether the empire may cast an op at all, beyond its group and tier (raise or lower
@@ -292,7 +890,18 @@ Battles, ops and settings that the config cannot describe use these hooks:
   option. A ruleset that overrides `modifier()` or `bonus()` with modifiers of its own lists each of its rules here
   too, as kind `rule` keyed by the rule's name (`tech`, `region:ridge`): the panel names it by lang `rule.<key>`, or
   else `rule.<first part>` with the rest named after it ("Region (Ridge)"). The totals shown are always `modifier()` and
-  `bonus()` themselves, for every modifier a source lists; modifiers that hold only during an action stay out.
+  `bonus()` themselves, for every modifier a source lists; modifiers that hold only during an action stay out. The
+  round's own modifiers (`round_modifiers`) list themselves, as kind `round` keyed `round:<key>`.
+- `roundModifiers()`, `chooseRoundModifiers($keys)`, `withRoundModifiers($keys)` and `activeRoundModifiers()` are the
+  round modifiers of the config (see "Round modifiers"): `ConfigRuleset` implements them, and a ruleset class
+  keeps them.
+- `roundGoals()`, `chooseRoundGoal($key, $target)`, `seasons()` and `chooseSeason($key)` are the goals and seasons of
+  the config (see "Round goals" and "Seasons and tournaments"): `ConfigRuleset` implements them, and a ruleset class
+  keeps them. A class that refuses a combination does it in its constructor, as for modifiers.
+- `navigation()`, `layout()`, `theme()`, `messages()` and `diplomacy()` give the config sections of that name with
+  their defaults filled in (see "Navigation", "Layout and style", "Colours and themes" and "Switching off alliances,
+  aid and messages"). `ConfigRuleset` reads the config, so a class that extends it needs nothing; only a ruleset that
+  implements `RulesetInterface` itself must add them.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
   an item arrive than was sent) and `to` (the receiver's state, changed if the goods do more than add up). Goods lost
@@ -336,10 +945,11 @@ admins can add it after reviewing the package.
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
 under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
-raiders, debt, net worth and others) add theirs to its config themselves. `tests/rulesets/bare.php` has no land,
-units or buildings, the shape of `cornerkings` and `seventh`. When you add to the schema, test the new setting either
-way and work the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
-the `test` ruleset: set `'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
+raiders, debt, net worth, offers, events and others) add theirs to its config themselves. `tests/rulesets/bare.php` has
+no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
+ruleset on a daily clock. When you add to the schema, test the new setting either way and work the expected numbers
+out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play the `test` ruleset: set
+`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
 
 A ruleset package is checked by loading it: `new ConfigRuleset($config)` (or the ruleset's own class) lists every
 problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the

@@ -71,6 +71,16 @@ return [
         // Length in days and name of rounds started on their own; {n} is the round's number.
         'days' => 42,
         'name' => 'Round {n}',
+        // Round modifiers of rounds started on their own: the keys of the ruleset's round_modifiers (or the engine's fast,
+        // slow, peaceful, no_trade, no_alliances, no_aid, no_messages), split by commas, e.g. 'fast, no_trade'.
+        // Empty: none. A round started by hand in the admin panel picks its own.
+        'modifiers' => '',
+        // The goal of rounds started on their own: a key of the ruleset's round_goals (or the engine's first_land,
+        // first_networth, best_networth), with a target for a first-to goal as key:target, e.g. 'first_land:5000'. Empty: none.
+        'goal' => '',
+        // A season of the ruleset's seasons section for rounds started on their own: it replaces their length, modifiers and
+        // goal, and labels the round. A tournament season opens its sign-up first. Empty: none.
+        'season' => '',
         // Places kept in the Hall of Fame for empires and for alliances.
         'hall_of_fame' => 10,
         // With daily titles: 'points' ranks a round's end by title points instead of score, and hide_points keeps

@@ -34,7 +34,8 @@ use RealmForge\Rulesets\TurnModel;
  * - **Limits**: a type's `limit` counts its own treaties; a type in a `group` also counts against the group's limit
  *   (treatyGroups()), with every type in the group.
  * - **Aid**: resources or units sent to a partner whose treaty has aid, for diplomacy.aid_turns, at most
- *   diplomacy.aid_daily times a day, each item at most diplomacy.aid_share of what the sender holds.
+ *   diplomacy.aid_daily times a day, each item at most diplomacy.aid_share of what the sender holds. With
+ *   diplomacy.aid off, sending aid is refused with `aid_off`.
  */
 final class DiplomacyService
 {
@@ -54,6 +55,12 @@ final class DiplomacyService
     public function enabled(): bool
     {
         return $this->ruleset->treaties() !== [];
+    }
+
+    /** Is sending aid part of this game (`diplomacy.aid`; a treaty must still allow it between the two)? */
+    public function aidOn(): bool
+    {
+        return $this->ruleset->diplomacy()['aid'];
     }
 
     /**
@@ -125,7 +132,7 @@ final class DiplomacyService
         $this->empires->changeBoth($proposer, $empireId, function (Empire $a, Empire $b) use ($treatyId): void {
             $this->management?->charge($b, 'treaty', false);
             $this->acceptNow($b->id, $treatyId);
-        });
+        }, ['actor' => $empireId]);
     }
 
     /** accept() without the turns. @throws GameError no_treaty, treaty_limit */
@@ -418,10 +425,14 @@ final class DiplomacyService
      * Send resources and units to a partner whose treaty allows aid.
      * @param array<string,mixed> $resources
      * @param array<string,mixed> $units
-     * @throws GameError plan_orders, self_target, no_target, no_aid, aid_limit, aid_share, bad_count, unknown, no_turns
+     * @throws GameError aid_off, plan_orders, self_target, no_target, no_aid, aid_limit, aid_share, bad_count, unknown,
+     *     no_turns
      */
     public function sendAid(int $senderId, int $recipientId, array $resources, array $units): void
     {
+        if (!$this->aidOn()) {
+            throw new GameError('aid_off');
+        }
         if ($this->ruleset->turnModel() === TurnModel::WorldCalendar) {
             throw new GameError('plan_orders');
         }
@@ -511,7 +522,7 @@ final class DiplomacyService
     /**
      * Both empires, the first locked, for a proposal or declaration.
      * @return array{Empire, Empire}
-     * @throws GameError self_target, no_target
+     * @throws GameError self_target, no_target, empire_out, target_out
      */
     private function pair(int $empireId, int $targetId): array
     {
@@ -522,6 +533,12 @@ final class DiplomacyService
         $b = $this->store->load($targetId);
         if ($b === null || $b->roundId !== $a->roundId) {
             throw new GameError('no_target');
+        }
+        if (!$a->inPlay()) {
+            throw new GameError('empire_out', ['name' => $a->name]);
+        }
+        if (!$b->inPlay()) {
+            throw new GameError('target_out', ['name' => $b->name]);
         }
         return [$a, $b];
     }

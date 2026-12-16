@@ -44,14 +44,18 @@ final class ApiController
         $router->get($base, [$this, 'index']);
         $router->get("$base/me", $this->guarded(fn(): array => ['player' => ['user_id' => $this->caller['user_id'] ?? 0,
             'username' => $this->caller['username'] ?? '']] + $this->game->apiState($this->caller['user_id'] ?? 0)));
-        $router->get("$base/round", $this->guarded(fn(): array => ['round' => $this->game->rounds()->current()]));
+        $router->get("$base/round", $this->guarded(function (): array {
+            $round = $this->game->rounds()->current();
+            return ['round' => $round, 'sections' => $round === null ? [] : $this->game->roundInfo($round['round_id'])];
+        }));
         $router->get("$base/rounds", $this->guarded(fn(): array => ['rounds' => $this->game->rounds()->past()]));
         $router->get("$base/rounds/{id}/results", $this->guarded(fn(string $id): array =>
             ['results' => $this->game->rounds()->results(self::id($id), 1000)]));
         $router->get("$base/rounds/{id}/hall-of-fame", $this->guarded(fn(string $id): array =>
             ['hall_of_fame' => $this->game->rounds()->hallOfFame(self::id($id))]));
         $router->get("$base/rankings", $this->guarded(fn(): array => ['rankings' => $this->currentRound(
-            fn(int $r): array => $this->game->rankings($r, 500, (string)($_GET['sort'] ?? '')))]));
+            fn(int $r): array => $this->game->rankings($r, 500, (string)($_GET['sort'] ?? ''))),
+            'fallen' => $this->currentRound(fn(int $r): array => $this->game->fallen($r))]));
         $router->get("$base/news", $this->guarded(fn(): array => ['news' => $this->currentRound(
             fn(int $r): array => $this->game->news()->feed($r, 100))]));
         $router->get("$base/actions", $this->guarded(fn(): array => ['actions' => array_map(

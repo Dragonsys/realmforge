@@ -151,7 +151,8 @@ return [
             'acres_per_unit' => 0.5, 'land_type' => 'plains'],
     ],
 
-    // Under the WorldCalendar turn model, idle empires farm while food is short and otherwise tax.
+    // Turns an empire does not spend play themselves: farm while food is short, otherwise tax. Under DailyTurns these
+    // are the turns that would be lost over the cap; under WorldCalendar, a day slot with nothing planned.
     'autoplay' => [
         ['action' => 'farm', 'below' => ['food' => 300]],
         ['action' => 'tax'],
@@ -204,8 +205,9 @@ return [
             'in_protection' => true],
         'scout' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 1, 'target' => 'enemy', 'effect' => 'reveal',
             'in_protection' => true],
+        // pilfering takes one turn or two, rolled each time
         'pilfer' => ['family' => 'covert', 'agent' => 'spy', 'difficulty' => 2, 'target' => 'enemy', 'effect' => 'steal',
-            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => 1],
+            'resource' => 'gold', 'share' => 0.1, 'loss' => 0.2, 'exposure' => 0.5, 'daily' => 2, 'turns' => [1, 2]],
         'bless' => ['family' => 'magic', 'agent' => 'mage', 'cost' => ['gold' => 100], 'difficulty' => 0.5,
             'target' => 'self', 'effect' => 'modifier', 'modifiers' => ['growth' => 1.5], 'minutes' => 720,
             'repeat_cost' => 2, 'group' => 'hearth'],
@@ -290,6 +292,42 @@ return [
     // a newcomer under protection can't be attacked, spied on or sent aid, and can't send any
     'protection' => ['blocks' => ['attack', 'ops', 'aid']],
 
+    // a realm with no acre left falls; it may give itself up, and a fallen one may start again once, keeping a quarter
+    // of the silver it had (and its protection comes back)
+    'defeat' => [
+        'when' => [['measure' => 'land', 'at_most' => 0, 'state' => 'dead', 'reason' => 'no_land']],
+        'abdicate' => 'dead',
+        'restart' => ['allowed' => true, 'max' => 1, 'cooldown_hours' => 0, 'keeps' => ['gold' => 0.25], 'protection' => true],
+    ],
+
+    // a realm founded after the first week starts a little poorer: 2% less silver and grain for each day after the
+    // seventh, never below three quarters of the start (day 8 keeps 98%)
+    'round' => ['join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]]],
+
+    // Round modifiers the admin may start a round with (the engine adds fast, slow, peaceful and no_trade): a harvest
+    // round gives every realm half again as much food, and lean times halve the silver a new realm starts with and the
+    // acres the land market opens with
+    'round_modifiers' => [
+        'harvest' => ['name' => 'A bountiful harvest', 'description' => 'Every farm and field yields half again as much food.',
+            'modifiers' => ['production.food' => 1.5]],
+        'lean' => ['name' => 'Lean times', 'description' => 'A new realm starts with half the silver, and only half the acres are for sale at first.',
+            'scale' => ['resources.gold.start' => 0.5, 'land.market.stock' => 0.5]],
+    ],
+
+    // Round goals the admin may start a round with (the engine adds first_land, first_networth and best_networth): the
+    // first realm to hold a hoard of silver wins the round at once
+    'round_goals' => [
+        'hoard' => ['name' => 'The silver hoard', 'description' => 'The first realm to hold the silver you set wins the round at once.',
+            'measure' => 'resource.gold', 'kind' => 'first_to', 'target' => 5000],
+    ],
+
+    // Seasons: a tournament of three days with an hour of sign-up before it. Realms are founded in that hour, nothing runs
+    // until it ends, nobody joins or starts again after, and the first to a hoard of 5,000 silver wins. It runs fast.
+    'seasons' => [
+        'skirmish' => ['name' => 'The Hearthvale skirmish', 'description' => 'A short tournament: everyone starts equal, and the first to a hoard of silver wins.',
+            'days' => 3, 'modifiers' => ['fast'], 'goal' => ['key' => 'hoard', 'target' => 5000], 'tournament' => true, 'signup_hours' => 1],
+    ],
+
     'unrest' => ['levels' => ['calm', 'uneasy', 'angry', 'revolt']],
 
     // Hall of Fame honours, and a daily prize of 100 gold for the top two empires
@@ -336,6 +374,64 @@ return [
     ],
     // the rankings also show each realm's whole muster and its gold
     'ranking_columns' => ['muster' => 'units', 'gold' => 'resources.gold'],
+
+    // a travelling merchant calls on every realm each day and stays twenty hours: 300 grain for 100 silver, and the
+    // grain speeds growth by a tenth for twelve hours
+    'offers' => [
+        'merchant' => ['price' => ['gold' => 100], 'gives' => ['resources' => ['food' => 300],
+            'effects' => ['modifiers' => ['growth' => 1.1], 'hours' => 12]], 'hours' => 20, 'max_open' => 1, 'chance' => 1],
+    ],
+
+    // a game year is a week in the vale, and each year a harvest festival falls on one of its days: every realm gets
+    // 400 grain and its people multiply a tenth faster for a day
+    'events' => [
+        'year_days' => 7,
+        'per_year' => 1,
+        'list' => [
+            'harvest_festival' => ['scope' => 'all', 'resources' => ['food' => 400],
+                'effects' => ['modifiers' => ['growth' => 1.1], 'hours' => 24]],
+        ],
+    ],
+
+    // the top bar: the Round link first, and a link to the ruleset guide (an address on another site)
+    'navigation' => [
+        'order' => ['round'],
+        'links' => [
+            ['key' => 'guide', 'label' => 'nav.guide', 'path' => 'https://github.com/Dragonsys/realmforge/blob/main/docs/RULESETS.md',
+                'audience' => 'all'],
+        ],
+    ],
+
+    // the page layout (docs/RULESETS.md#layout): a wide page, and the empire page in two columns with what the realm holds
+    // beside the rest; `*` is where every section not named goes, in the engine's order
+    'layout' => [
+        'width' => 'wide',
+        'pages' => [
+            'empire' => [
+                'columns' => 2,
+                'proportion' => '2:1',
+                'place' => [
+                    'main' => ['empire.since', 'empire.report', 'empire.overview', 'empire.land', 'empire.buildings', '*'],
+                    'side' => ['empire.stores', 'empire.pools', 'empire.bonuses', 'empire.news'],
+                ],
+            ],
+        ],
+    ],
+
+    // colours and themes (docs/RULESETS.md#colours-and-themes): `theme` is what every theme starts from (here a font), each
+    // entry of `themes` changes some of it; players pick one on the Preferences page. Hearth is the default.
+    'theme' => ['font' => 'humanist'],
+    'themes' => [
+        'hearth' => ['colors' => ['bg' => '#1b1612', 'panel' => '#2a221b', 'line' => '#4a3b2d', 'text' => '#efe6d6',
+            'muted' => '#a89a86', 'accent' => '#e0a23a', 'ok' => '#7fbf6f', 'bad' => '#e0705a', 'warn' => '#e6b24a']],
+        'moonlit' => ['colors' => ['bg' => '#0d1424', 'panel' => '#162038', 'line' => '#2b3a5e', 'text' => '#dfe6f5',
+            'muted' => '#98a6c4', 'accent' => '#8fb4ff', 'ok' => '#7fd6a0', 'bad' => '#ff8a7a', 'warn' => '#f2c36b'],
+            'background' => 'moonlit.png'],
+        'parchment' => ['colors' => ['bg' => '#f2e8d5', 'panel' => '#fbf5e8', 'line' => '#cdbb9a', 'text' => '#2b2118',
+            'muted' => '#6d5f4c', 'accent' => '#8a4b12', 'ok' => '#2f6b2f', 'bad' => '#a32a1a', 'warn' => '#8a5a00'],
+            'font' => 'serif', 'stylesheet' => 'parchment.css'],
+    ],
+    'default_theme' => 'hearth',
 
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [

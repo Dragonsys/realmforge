@@ -1,0 +1,5 @@
+/* Hearthvale's own touches, loaded after the engine's stylesheet (docs/RULESETS.md#its-own-stylesheet). It changes
+   shapes and spacing only; the colours come from the themes in config.php. */
+.site-header .brand { letter-spacing: 0.08em; }
+.card h2 { margin-top: 0; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
+.card h2 .muted { font-weight: normal; }

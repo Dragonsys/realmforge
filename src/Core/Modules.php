@@ -14,8 +14,11 @@ namespace RealmForge\Core;
  */
 final class Modules
 {
-    /** The module API this core offers; a manifest's "api" must be between 1 and this. */
-    public const API = 1;
+    /**
+     * The module API this core offers; a manifest's "api" must be between 1 and this. Version 1 modules still load and see
+     * what they always saw; version 2 adds the host (ModuleHost, Play) and the points Hooks::SINCE lists.
+     */
+    public const API = 2;
     public const NAME_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/';
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
 
@@ -129,7 +132,8 @@ final class Modules
                 $problems[] = "it does not support this server's " . ($k === 'families' ? "family ($here)" : "ruleset ($here)");
             }
         }
-        $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? []), ...self::fieldProblems($m, 'settings'),
+        $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? [], is_int($m['api'] ?? null) ? $m['api'] : 1),
+            ...self::fieldProblems($m, 'settings'),
             ...self::fieldProblems($m, 'preferences')];
         return [$problems === [] ? $m : null, $problems];
     }
@@ -179,8 +183,8 @@ final class Modules
     }
 
     /**
-     * Remove a module: its record, settings and preferences go. With $keepData its tables stay (and installing it
-     * again finds them); otherwise they are dropped.
+     * Remove a module: its record, settings and preferences go. With $keepData its tables and the state it kept through
+     * the host (module_state) stay, and installing it again finds them; otherwise both are dropped.
      */
     public function uninstall(string $name, bool $keepData): void
     {
@@ -191,6 +195,7 @@ final class Modules
         if ($keepData) {
             return;
         }
+        ModuleState::purgeModule($this->db, $name);
         $tables = $this->db->fetchAll(
             "SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE :p",
             ['p' => 'mod\\_' . str_replace('_', '\\_', $name) . '\\_%']
@@ -415,7 +420,7 @@ final class Modules
     }
 
     /** @return list<string> */
-    private function hookProblems(mixed $hooks): array
+    private function hookProblems(mixed $hooks, int $api): array
     {
         if (!is_array($hooks) || !array_is_list($hooks)) {
             return ['hooks must be a list of {"hook", "method", "priority"}'];
@@ -426,6 +431,9 @@ final class Modules
                 || !is_string($h['method'] ?? null) || preg_match('/^[a-z][A-Za-z0-9]{0,63}$/', $h['method']) !== 1
                 || (isset($h['priority']) && !is_int($h['priority']))) {
                 $problems[] = "hooks[$i] needs a hook point, a method name and maybe a whole-number priority";
+            } elseif (Hooks::since($h['hook']) > $api) {
+                $since = Hooks::since($h['hook']);
+                $problems[] = "hooks[$i]: {$h['hook']} came in module API $since, so the module must say \"api\": $since to use it";
             }
         }
         return $problems;

@@ -10,9 +10,13 @@ use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\ModulesController;
+use RealmForge\Controllers\NavigationController;
 use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
+use RealmForge\Controllers\PrivacyController;
 use RealmForge\Controllers\RulesetController;
+use RealmForge\Controllers\RulesetAssetsController;
+use RealmForge\Controllers\ThemeController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
 
@@ -21,10 +25,12 @@ use RealmForge\Services\Migrator;
  *
  * 1. sends a server with no database settings, or an empty database, to the installer at /setup/;
  * 2. lays the settings stored from the admin panel over the config, and builds the shared objects;
- * 3. answers /webcron.php before anything else;
- * 4. runs due scheduler tasks on page loads when that is on;
- * 5. answers the JSON API under /api/ (no session, no cookies);
- * 6. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
+ * 3. while migrations are waiting (the code is newer than the database), answers only the admin sign-in and dashboard,
+ *    so the admin can apply them; game pages, the API and /webcron.php say the game is being updated (whileMigrating);
+ * 4. answers /webcron.php;
+ * 5. runs due scheduler tasks on page loads when that is on;
+ * 6. answers the JSON API under /api/ (no session, no cookies);
+ * 7. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
  *    ruleset's family (GameFamily) builds the game and adds its own pages.
  */
 final class App
@@ -50,6 +56,7 @@ final class App
                 $this->toSetup();
                 return;
             }
+            $waiting = $migrator->hasPending();
         } catch (\Throwable $e) {
             $this->unavailable($e);
             return;
@@ -57,6 +64,10 @@ final class App
 
         $clock = new Clock();
         $this->config = (new Settings($db, $clock))->apply($this->config);
+        if ($waiting) {
+            $this->whileMigrating($db, $ruleset, $family, $migrator, $method, $uri, $path);
+            return;
+        }
         $game = $family->start($db, $ruleset, $this->config);
         $modules = GameFamilies::modules($db, $this->config, $ruleset, $family, $clock);
         $loaded = $game === null ? [] : $modules->boot($game);
@@ -101,25 +112,51 @@ final class App
             'player' => $playerAuth?->player(),
             'gameOpen' => $game !== null,
             'announcements' => (new Announcements($db, $clock))->active(),
+            'footerClock' => $clock,
+            'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
-        $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
+        $view->useLayout($game?->layout() ?? [], RulesetAssets::url((string)$ruleset['key']));
+        $themes = $game === null ? null : new Themes($game->theme(), (string)$ruleset['key'], $this->config);
+        $playerSettings = new PlayerSettings($db);
+        if ($themes !== null) {
+            // the player's saved theme (it follows the account to every device); a visitor not signed in, or a choice that is
+            // gone or no longer offered, gets the server's default
+            $me = $playerAuth->player();
+            $chosen = $me === null ? null : $playerSettings->get((int)$me['user_id'], Themes::SETTING);
+            $links = $themes->links($themes->resolve($chosen));
+            $view->useTheme($links['style'], $links['sheet']);
+        }
+        $navSettings = new NavigationSettings($db, $clock);
+        $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
+            $game->pagesOff()));
+        $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
+            && $game->hasEmpire((int)$playerAuth->player()['user_id']));
+        $view->share('moduleLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('nav.links', [],
             ['player' => $playerAuth->player()])));
         $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
-        $home = new HomeController($view, $game);
+        $home = new HomeController($view, $game, $lang);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
         $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
             new Announcements($db, $clock), new BackupService($db, $clock, (array)($this->config['backups'] ?? [])),
-            $this->config, $game?->players());
+            $this->config, $game?->players(), $game);
 
         $router = new Router();
         $router->get('/', [$home, 'index']);
+        $privacy = new PrivacyController($view, $auth, $csrf, $session, new PrivacyPolicy($db, $clock), $lang,
+            (string)$ruleset['key'], (string)$ruleset['name']);
+        $router->get('/privacy', [$privacy, 'show']);
+        $router->get(RulesetAssets::ROUTE . '{file}', [new RulesetAssetsController((string)$ruleset['key']), 'show']);
+        if ($themes !== null) {
+            $router->get(Themes::ROUTE, [new ThemeController($themes), 'show']);
+        }
         if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
                 $game->homePath(), $game->hooks());
             $router->get('/rankings', [$home, 'rankings']);
             $router->get('/news', [$home, 'news']);
+            $router->get('/round', [$home, 'round']);
             $router->get('/hall-of-fame', [$home, 'hallOfFame']);
             $router->get('/hall-of-fame/{id}', [$home, 'pastRound']);
             $tokens = new TokenController($view, $playerAuth, new ApiTokens($db, $clock), $csrf, $session, $lang);
@@ -133,8 +170,9 @@ final class App
             $router->post('/logout', [$players, 'logout']);
             $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
             $game->routes($router, $web);
-            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session);
+            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session, $lang, $themes, $playerSettings);
             $router->get('/account/preferences', [$prefs, 'index']);
+            $router->post('/account/theme', [$prefs, 'saveTheme']);
             $router->post('/account/preferences/{name}', [$prefs, 'save']);
             Modules::routes($loaded, $router, $web);
         }
@@ -152,6 +190,14 @@ final class App
         $router->get('/admin/announcements', [$tools, 'announcements']);
         $router->post('/admin/announcements', [$tools, 'postAnnouncement']);
         $router->post('/admin/announcements/{id}/delete', [$tools, 'deleteAnnouncement']);
+        $router->get('/admin/privacy', [$privacy, 'form']);
+        if ($game !== null) {
+            $navPage = new NavigationController($view, $auth, $csrf, $session, $navSettings, $lang, $game->navigation(),
+                $game->pagesOff(), $game->hooks()->owners('nav.links'));
+            $router->get('/admin/navigation', [$navPage, 'form']);
+            $router->post('/admin/navigation', [$navPage, 'save']);
+        }
+        $router->post('/admin/privacy/{code}', [$privacy, 'save']);
         $router->get('/admin/settings', [$tools, 'settingsForm']);
         $router->post('/admin/settings', [$tools, 'saveSettings']);
         $router->get('/admin/backups', [$tools, 'backups']);
@@ -180,6 +226,62 @@ final class App
             ])));
     }
 
+    /** How long (seconds) visitors are told to wait while migrations are applied. */
+    private const UPDATING_RETRY = 300;
+
+    /**
+     * A request while migrations are waiting: the code is newer than the database, so the game's own queries could
+     * fail. The game is not started, no module boots and no scheduled task runs. The admin sign-in, the dashboard
+     * and "apply waiting migrations" work; every other page, the API and the cron URL answer 503 "being updated".
+     */
+    private function whileMigrating(Database $db, array $ruleset, GameFamily $family, Migrator $migrator, string $method,
+        string $uri, string $path): void
+    {
+        $lang = new Lang($ruleset['key']);
+        header('Retry-After: ' . self::UPDATING_RETRY);
+        if ($path === '/webcron.php' || $path === '/cron') {
+            http_response_code(503);
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo "No tasks ran: migrations are waiting. Apply them in the admin panel.\n";
+            return;
+        }
+        if ($path === '/api' || str_starts_with($path, '/api/')) {
+            http_response_code(503);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'updating', 'message' => $lang->t('updating.message')]);
+            return;
+        }
+
+        $session = Session::fromConfig($this->config);
+        $csrf = new Csrf($session);
+        $auth = new AdminAuth($session, $this->config, new RateLimiter($db));
+        $view = new View([
+            'config' => $this->config,
+            'csrf' => $csrf,
+            'ruleset' => $ruleset,
+            'gameName' => (string)$ruleset['name'],
+            'admin' => $auth->isAuthenticated(),
+            'lang' => $lang,
+            'player' => null,
+            'gameOpen' => false,
+            'announcements' => [],
+            'migrating' => true,
+        ], $family->viewDir($ruleset['key']));
+        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, new Scheduler($db), $this->config);
+        $router = new Router();
+        $router->get('/admin/login', [$admin, 'loginForm']);
+        $router->post('/admin/login', [$admin, 'login']);
+        $router->post('/admin/logout', [$admin, 'logout']);
+        $router->get('/admin', [$admin, 'dashboard']);
+        $router->post('/admin/migrate', [$admin, 'migrate']);
+        (new OnceForms($session, $lang))->handle($method, static fn() => $router->dispatch($method, $uri,
+            static function () use ($view, $lang): string {
+                http_response_code(503);
+                return $view->render('updating', ['title' => $lang->t('updating.title'), 'message' => $lang->t('updating.message')]);
+            }));
+    }
+
     /**
      * The family's notes for the signed-in player; none when the game's tables are not ready yet (before migrations).
      * @return list<string>
@@ -191,6 +293,23 @@ final class App
         } catch (\PDOException) {
             return [];
         }
+    }
+
+    /**
+     * The links modules added to the top bar (Hooks::applyOwned()), kept only when they are [local path, label] pairs, each
+     * with the name of the module that added it.
+     * @param list<array{0:mixed,1:string}> $owned
+     * @return list<array{0:string,1:string,2:string}>
+     */
+    private static function moduleLinks(array $owned): array
+    {
+        $out = [];
+        foreach ($owned as [$link, $owner]) {
+            foreach (self::links([$link]) as [$href, $label]) {
+                $out[] = [$href, $label, $owner];
+            }
+        }
+        return $out;
     }
 
     /**

@@ -19,7 +19,7 @@ $head = static function (string $key, string $label) use ($sort): string {
 };
 ?>
 <table>
-    <thead><tr><th>#</th><th>Empire</th><th class="num"><?= $head('land', 'Land') ?></th><th class="num"><?= $head('population', 'Population') ?></th>
+    <thead><tr><th>#</th><th><?= e($lang->term('empire', true)) ?></th><th class="num"><?= $head('land', 'Land') ?></th><th class="num"><?= $head('population', 'Population') ?></th>
         <?php foreach (array_keys($cols) as $k): ?><th class="num"><?= $head((string)$k, $lang->name((string)$k, 'ranking')) ?></th><?php endforeach; ?>
         <?php if ($worth): ?><th class="num"><?= $head('networth', 'Net worth') ?></th><?php endif; ?>
         <?php if ($titled): ?><th class="num"><?= $head('points', 'Title points') ?></th><?php endif; ?>

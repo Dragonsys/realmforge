@@ -11,11 +11,18 @@ namespace RealmForge\Core;
  *
  * Notices from the game (an attack, a treaty, a deal) have no sender; each player's notices gather in one thread,
  * which can be read and deleted but not answered.
+ *
+ * A family may switch off messages between players (allowPlayers(false), from its ruleset's `messages.players`):
+ * send() and reply() are then refused with `messages_off`. What is not between players stays: notify() still adds to
+ * the notices thread, and the inbox, threads, unread count, reading and deleting work as before, so earlier messages
+ * can still be read.
  */
 final class Messages
 {
     public const MAX_SUBJECT = 100;
     public const MAX_BODY = 5000;
+
+    private bool $players = true;
 
     public function __construct(
         private Database $db,
@@ -23,13 +30,26 @@ final class Messages
         private int $perHour = 20,
     ) {}
 
+    /** Whether players may write to each other (the family sets it when it builds the game; on by default). */
+    public function allowPlayers(bool $on): void
+    {
+        $this->players = $on;
+    }
+
+    /** Can players write to each other? */
+    public function playersAllowed(): bool
+    {
+        return $this->players;
+    }
+
     /**
      * Start a thread with another player.
      * @return int the message's id, which is also the thread's
-     * @throws GameError no_recipient, message_self, bad_message, message_limit
+     * @throws GameError messages_off, no_recipient, message_self, bad_message, message_limit
      */
     public function send(int $senderId, int $recipientId, string $subject, string $body): int
     {
+        $this->needPlayers();
         $subject = trim($subject);
         if ($subject === '' || mb_strlen($subject) > self::MAX_SUBJECT) {
             throw new GameError('bad_message', ['subject' => self::MAX_SUBJECT, 'body' => self::MAX_BODY]);
@@ -42,10 +62,11 @@ final class Messages
     /**
      * Answer a thread: the message goes to the other player in it.
      * @return int the message's id
-     * @throws GameError no_message, no_reply, no_recipient, bad_message, message_limit
+     * @throws GameError messages_off, no_message, no_reply, no_recipient, bad_message, message_limit
      */
     public function reply(int $userId, int $threadId, string $body): int
     {
+        $this->needPlayers();
         $last = $this->lastOf($userId, $threadId) ?? throw new GameError('no_message');
         if ($last['sender_id'] === null) {
             throw new GameError('no_reply');
@@ -237,6 +258,14 @@ final class Messages
             'SELECT COUNT(*) FROM messages WHERE recipient_id = :id AND recipient_deleted = 0 AND read_at IS NULL',
             ['id' => $userId]
         );
+    }
+
+    /** @throws GameError messages_off */
+    private function needPlayers(): void
+    {
+        if (!$this->players) {
+            throw new GameError('messages_off');
+        }
     }
 
     /**
