@@ -40,6 +40,10 @@ use RealmForge\Version;
  */
 final class RoundInfo
 {
+    /** The sections of the page in order (each a key of `round.<key>` in Sections::KEYS). */
+    public const SECTION_KEYS = ['season', 'round', 'pace', 'modifiers', 'limits', 'features', 'events', 'join', 'end',
+        'defeat'];
+
     public function __construct(
         private Database $db,
         private RulesetInterface $ruleset,
@@ -82,8 +86,8 @@ final class RoundInfo
             'defeat' => fn(): array => $this->defeat((int)$round['round_id']),
         ];
         $out = [];
-        foreach ($builders as $key => $build) {
-            $rows = $build();
+        foreach (self::SECTION_KEYS as $key) {
+            $rows = $builders[$key]();
             if ($rows !== []) {
                 $out[] = ['key' => $key, 'title' => $this->lang->t("round.section.$key"),
                     'note' => $this->lang->has("round.note.$key") ? $this->lang->t("round.note.$key") : null, 'rows' => $rows];

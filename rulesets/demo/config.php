@@ -402,6 +402,22 @@ return [
         ],
     ],
 
+    // the page layout (docs/RULESETS.md#layout): a wide page, and the empire page in two columns with what the realm holds
+    // beside the rest; `*` is where every section not named goes, in the engine's order
+    'layout' => [
+        'width' => 'wide',
+        'pages' => [
+            'empire' => [
+                'columns' => 2,
+                'proportion' => '2:1',
+                'place' => [
+                    'main' => ['empire.since', 'empire.report', 'empire.overview', 'empire.land', 'empire.buildings', '*'],
+                    'side' => ['empire.stores', 'empire.pools', 'empire.bonuses', 'empire.news'],
+                ],
+            ],
+        ],
+    ],
+
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [
         'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],

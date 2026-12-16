@@ -42,7 +42,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?php $offered = array_filter($deals, static fn(array $d): bool => !$d['mine']); ?>
 <?php if ($offered !== []): ?>
-<section class="card waiting">
+<?php $ui->open('market.waiting', 'card waiting'); ?>
     <h2>Waiting for your answer</h2>
     <ul>
         <?php foreach ($offered as $d): ?>
@@ -52,13 +52,13 @@ $button = static function (string $action, array $fields, string $label, bool $s
                 <?= $button('decline_deal', ['deal' => $d['deal_id']], 'Decline', true) ?></li>
         <?php endforeach; ?>
     </ul>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
-<?php include dirname(__DIR__) . '/partials/recent.php'; ?>
+<?php $sectionKey = 'market.recent'; include dirname(__DIR__) . '/partials/recent.php'; ?>
 <p>You have <?= e($lang->number($s->resource((string)$money))) ?> <?= e($moneyName) ?>.</p>
 
 <?php if ($prices !== []): ?>
-<section class="card">
+<?php $ui->open('market.world'); ?>
     <h2>World market</h2>
     <p class="muted">Prices are in <?= e($moneyName) ?> a unit. They rise as stock runs low and fall as it refills.</p>
     <table>
@@ -97,11 +97,11 @@ $button = static function (string $action, array $fields, string $label, bool $s
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($trade !== null): ?>
-<section class="card">
+<?php $ui->open('market.players'); ?>
     <h2>Players' market</h2>
     <p class="muted">Listings stay up for <?= e($trade['listing_hours']) ?> hours; you may have <?= e($trade['max_listings']) ?> at a time.
         The seller pays a fee of <?= e(round($trade['fee'] * 100)) ?>%.<?= $trade['withdraw'] ? '' : ' A listing stays up until it sells or runs out.' ?></p>
@@ -149,9 +149,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <button type="submit" class="small">List</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
-<section class="card">
+<?php $ui->open('market.deals'); ?>
     <h2>Trade deals</h2>
     <p class="muted">Offer goods for goods to one <?= e($lang->term('empire')) ?>. What you give is held until the deal is taken, declined or runs
         out after <?= e($trade['deal_hours']) ?> hours. You may have <?= e($trade['max_deals']) ?> offers out at a time.</p>
@@ -189,5 +189,6 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <button type="submit">Offer the deal</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('market') ?>

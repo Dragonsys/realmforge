@@ -243,9 +243,38 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `RulesetInterface` gains `navigation()` (a ruleset class that extends `ConfigRuleset` needs nothing), and
   `Hooks::applyOwned()` and `owners()` tell which module added which link. The demo puts the Round link first and adds a
   link to the ruleset guide. RULESETS.md and MODULES.md describe it. Closes #71.
+- A full-width page ([#75](https://github.com/Dragonsys/realmforge/issues/75)): `.page` fills the window with side
+  padding (`--page-pad`) on player and admin pages instead of a 1000-pixel column, small panels sit side by side in a
+  grid
+  and every other section, table or form takes a row of its own, direct paragraphs and lists in a card stop at 75
+  characters, and a phone keeps one column. A page may put its sections in columns (`.columns` with `main`, `side` and
+  `extra`, in a fixed set of proportions), which stack on a phone in the same order. Closes #75.
+- A ruleset's own layout and style ([#100](https://github.com/Dragonsys/realmforge/issues/100)): the player pages are
+  made of sections with stable keys (`empire.stores`, `war.targets`, `market.deals`, ...: 73 keys on 16 pages,
+  `Core\Sections::KEYS`, which `SectionsTest` compares with the views); a view wraps each in `$ui->open()` and
+  `$ui->close()` and prints the page with `$ui->place()`, each as `<section data-section="...">`. A `layout` section in
+  the ruleset sets the page `width` (`narrow`, `normal`, `wide`, `full`: classes `w-*`), and per page `columns` (1 to
+  3),
+  a `proportion` from a fixed set and `place` (the section keys of each column, in order; `*` marks where the sections
+  it
+  does not name go; those stay in `main` in the engine's order, so a section a later release adds never goes missing).
+  The sections are printed in their final order on the server, so there is no inline style and a phone's single column
+  follows the ruleset's order. The schema refuses unknown keys, widths, pages, columns, proportions and sections, a
+  section named twice and a misplaced `*`. A package may ship `assets/style.css`: the engine serves it at
+  `/ruleset/assets/style.css?v=<hash of the file>` (`Core\RulesetAssets`, a route per file of the package's `assets/`
+  folder, `.css` only, 404 for any other name, extension or path outside the folder) and the layout links it after the
+  engine's stylesheet on player pages. Admin pages keep the engine's own width, layout and style. New
+  `RulesetInterface::layout()` and `FamilyGame::layout()` (a ruleset class that extends `ConfigRuleset` needs nothing);
+  a ruleset's own view of a page keeps working but is arranged by the layout only when it wraps its sections the same
+  way. The demo ruleset is version 1.15.0: a wide page, the empire page in two columns and a small stylesheet.
+  RULESETS.md, CORE_SPEC.md, DEVELOPMENT.md and MODULES.md describe it. Closes #100.
 
 ### Changed
 
+- The pages are full width ([#75](https://github.com/Dragonsys/realmforge/issues/75)): the 1000-pixel column is now the
+  `normal` width a ruleset may choose, and the default is the whole window. The empire page's first cards are no
+  longer a
+  fixed grid of their own: the page's small panels share the new section grid, in the same order.
 - The language key `round.menu` is now `page.round`, and `footer.privacy` is `page.privacy`; a ruleset or language file
   that set the old keys sets the new ones ([#59](https://github.com/Dragonsys/realmforge/issues/59)). The top bar and
   the footer print the same words as before.

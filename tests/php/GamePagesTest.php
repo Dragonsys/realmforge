@@ -122,6 +122,24 @@ final class GamePagesTest extends TestCase
 
             // The tabs, and the turn form a DailyTurns game keeps.
             $empire = $ann->request('GET', '/empire')['body'];
+            // a ruleset that sets no layout or stylesheet: a full-width page, the sections in a grid in the engine's order
+            $this->assertContains('<main class="page w-full">', $empire);
+            $this->assertNotContains('/ruleset/assets/', $empire, 'the test ruleset has no package to serve a stylesheet');
+            foreach (['empire' => '/empire', 'war' => '/empire/war', 'diplomacy' => '/empire/diplomacy', 'market' => '/empire/market',
+                'messages' => '/messages'] as $page => $url) {
+                $html = $ann->request('GET', $url)['body'];
+                $this->assertContains('<div class="sections">', $html, $url);
+                $this->assertNotContains('class="columns', $html);
+                $this->assertNotContains('style=', $html, "$url has no inline style");
+                preg_match_all('/data-section="([a-z_.]+)"/', $html, $keys);
+                $at = array_map(static fn(string $k): int|false => array_search($k, \RealmForge\Core\Sections::KEYS[$page], true), $keys[1]);
+                $this->assertTrue($at !== [] && !in_array(false, $at, true), "$url has sections of its page");
+                $sorted = $at;
+                sort($sorted);
+                $this->assertSame($sorted, $at, "$url: the engine's order");
+            }
+            $this->assertContains('data-section="empire.overview"', $empire);
+            $this->assertContains('data-section="empire.buildings"', $empire);
             foreach (['/empire/war', '/empire/diplomacy', '/empire/market', '/messages'] as $tab) {
                 $this->assertContains('href="' . $tab . '"', $empire);
             }

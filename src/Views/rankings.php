@@ -5,12 +5,12 @@
 <?php elseif ($rows === [] && $fallen === []): ?>
     <p class="muted">No <?= e($lang->term('empires')) ?> yet in <?= e($round['name']) ?>.</p>
 <?php else: ?>
-    <section class="card">
+    <?php $ui->open('rankings.table'); ?>
         <h2><?= e($round['name']) ?></h2>
         <?php include __DIR__ . '/partials/ranking_table.php'; ?>
-    </section>
+    <?php $ui->close(); ?>
     <?php if ($fallen !== []): ?>
-    <section class="card">
+    <?php $ui->open('rankings.fallen'); ?>
         <h2>Fallen</h2>
         <table>
             <thead><tr><th><?= e($lang->term('empire', true)) ?></th><th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th></tr></thead>
@@ -26,7 +26,8 @@
             <?php endforeach; ?>
             </tbody>
         </table>
-    </section>
+    <?php $ui->close(); ?>
     <?php endif; ?>
-    <?php include __DIR__ . '/partials/titles.php'; ?>
+    <?php $sectionKey = 'rankings.titles'; include __DIR__ . '/partials/titles.php'; ?>
 <?php endif; ?>
+<?= $ui->place('rankings') ?>

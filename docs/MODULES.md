@@ -422,6 +422,13 @@ The field also carries a one-time token, so a module's form runs once however of
 reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
 redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
 
+A module's page sits inside the site's layout, so it takes the ruleset's page width and stylesheet like every player
+page
+(see [RULESETS.md](RULESETS.md#layout-and-style)). It has no sections of its own: the section keys (`empire.stores` and
+the rest) belong to the engine's pages, a ruleset's `layout` cannot place a module's content, and a module's template
+does
+not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put it in a
+`.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
 ## Tested versions
 
 `config/modules.php` lists the tested module versions: for each, every file's SHA-256. When a version has been

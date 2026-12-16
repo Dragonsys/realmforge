@@ -4,7 +4,7 @@
  * @var ?array $player @var bool $pending the round has not started yet (a tournament's sign-up) @var \RealmForge\Core\Lang $lang
  */
 ?>
-<section class="hero">
+<?php $ui->open('home.hero', 'hero'); ?>
     <h1><?= e($gameName) ?></h1>
     <p class="lead"><?= e($ruleset['tagline'] ?? '') ?></p>
     <?php if (!$playable): ?>
@@ -24,14 +24,15 @@
             <p><a class="button" href="/empire">Go to your <?= e($lang->term('empire')) ?></a></p>
         <?php endif; ?>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
-<?php include __DIR__ . '/partials/titles.php'; ?>
+<?php $sectionKey = 'home.titles'; include __DIR__ . '/partials/titles.php'; ?>
 
 <?php if ($top !== []): ?>
-<section class="card">
+<?php $ui->open('home.top'); ?>
     <h2>Top <?= e($lang->term('empires')) ?></h2>
     <?php $rows = $top; include __DIR__ . '/partials/ranking_table.php'; ?>
     <p><a href="/rankings">All <?= e(mb_strtolower($lang->page('rankings'))) ?></a> · <a href="/news"><?= e($lang->page('news')) ?></a></p>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('home') ?>

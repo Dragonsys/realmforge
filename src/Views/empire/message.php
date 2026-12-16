@@ -14,17 +14,17 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
 <p class="muted"><?= $thread['notices'] ? 'What happened to your ' . e($lang->term('empire')) . ' that needs your eye.' : 'A conversation with ' . e($other) . '.' ?>
     <a href="/messages">Back to messages</a></p>
 
-<section class="thread">
+<?php $ui->open('messages.thread', 'thread'); ?>
     <?php foreach ($thread['messages'] as $m): ?>
         <article class="card message<?= $m['mine'] ? ' mine' : '' ?>">
             <p class="muted"><?= e($m['mine'] ? 'You' : $other) ?>, <?= e(gmdate('j M Y H:i', $m['sent_at'])) ?> UTC</p>
             <div class="message-body"><?= nl2br(e($m['body'])) ?></div>
         </article>
     <?php endforeach; ?>
-</section>
+<?php $ui->close(); ?>
 
 <?php if (!$thread['notices'] && $canWrite): ?>
-<section class="card">
+<?php $ui->open('messages.reply'); ?>
     <form method="post" action="/empire/act/reply_message" class="stack wide">
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/messages/<?= e($thread['thread_id']) ?>">
@@ -33,12 +33,15 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
         <textarea id="reply-body" name="body" rows="8" maxlength="5000" required></textarea>
         <button type="submit">Send</button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
+<?php $ui->open('messages.delete', ''); ?>
 <form method="post" action="/empire/act/delete_thread">
     <?= $csrf->field() ?>
     <input type="hidden" name="back" value="/messages">
     <input type="hidden" name="thread" value="<?= e($thread['thread_id']) ?>">
     <button type="submit" class="small secondary">Delete this conversation</button>
 </form>
+<?php $ui->close(); ?>
+<?= $ui->place('messages') ?>

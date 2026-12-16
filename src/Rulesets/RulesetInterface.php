@@ -184,6 +184,14 @@ interface RulesetInterface
     public function navigation(): array;
 
     /**
+     * The `layout` section with its defaults filled in (docs/RULESETS.md#layout): the page `width` (null when the ruleset sets
+     * none: the engine's full width) and, per page with sections, its `columns`, `proportion` (null for equal columns) and
+     * `place`: column name => the keys of the sections it holds, in order. No pages for a ruleset that sets nothing.
+     * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
+     */
+    public function layout(): array;
+
+    /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default
      * on). Off, the inbox stays for the game's own notices, read only.
      * @return array{players:bool}

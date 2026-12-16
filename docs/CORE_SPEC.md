@@ -286,6 +286,51 @@ does, not how; class and method names are RealmForge's own public interface, whi
   as the server setting `navigation` (`NavigationSettings`, the `settings` table; no migration). It replaces the
   ruleset's `hide` and `order` and keeps its links. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
+
+## Layout and sections
+
+- **Width.** `.page` fills the window with side padding (`--page-pad`, 1 to 3 rem) on player and admin pages. The
+  layout prints `<main class="page w-<width>">`: `w-full` (no limit, the default), `w-wide` (1400 pixels), `w-normal`
+  (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
+  inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
+  stop at 75 characters, and the front page's lead text at 60.
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 16 pages, 73
+  keys).
+  A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept aside and
+  becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class `panel`, an
+  `$id`
+  becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them. `View` gives every
+  template `$ui`, starts a page with nothing kept, and prints sections a page left unplaced after its content. An
+  unknown
+  key, a key twice on a page, a section inside another and a close with nothing open throw `LogicException`. A section
+  that fails closes its buffer. A view that includes a partial with sections sets `$sectionKey` first (the recent news
+  and the daily titles, which two or three pages share).
+- **Placing.** With no layout the page's sections come in the order the view wrote them inside
+  `<div class="sections">`, a
+  CSS grid in which the `panel` sections sit side by side (`repeat(auto-fit, minmax(26rem, 1fr))`) and every other
+  section
+  spans the row. With a layout for the page (`RulesetInterface::layout()`, passed by `View::useLayout()`) it prints
+  `<div class="columns cols-N p-A-B">` with one `<div class="column main|side|extra">` per column that holds a section:
+  the sections the layout names for `side` and `extra` in their order, and in `main` the sections it names, then every
+  other section in the order the view wrote them (or the others where its `*` stands). A named section the page does not
+  have is skipped; a section named for two columns goes in the first. The proportion class is added only when no
+  column was dropped. Under 56 rem the columns are one column of the same order. No inline style and no CSS `order`.
+- **The `layout` section** is checked by the schema (`checkLayout()`): `width` one of `Sections::WIDTHS`; `pages`
+  keys from `Sections::KEYS`; `columns` 1 to 3; `proportion` from `Sections::PROPORTIONS[columns]`; `place` columns
+  from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
+  `RulesetInterface::layout()` fills the defaults and `FamilyGame::layout()` hands it to `App`.
+- **A ruleset's stylesheet.** `Core\RulesetAssets` serves a file of the running ruleset's package at
+  `GET /ruleset/assets/{file}` (`RulesetAssetsController`). A name is 1 to 64 letters, digits, dots, dashes and
+  underscores, starts with a letter or digit, has no `..` and an extension in `RulesetAssets::TYPES` (`css`: `text/css;
+  charset=utf-8`); the file must be inside the package's `assets/` folder after links are resolved (`realpath`), or the
+  answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`. `RulesetAssets::url()` adds `?v=`
+  and
+  the first 12 digits of the file's SHA-256 so a cache fetches a changed file at once; the layout links
+  `assets/style.css` after `site.css` when the package has one. The test ruleset has no package and no stylesheet.
+- **Admin pages** (templates under `admin/`) always get `w-full` and no ruleset stylesheet, whatever the ruleset says.
+  Their views have no sections.
+- **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
+
 ## Backups
 
 - The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when

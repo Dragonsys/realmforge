@@ -10,6 +10,7 @@
  */
 include dirname(__DIR__, 2) . '/partials/items.php';
 ?>
+<?php $ui->open('offers.list', ''); ?>
 <?php if ($open === []): ?>
     <p>Nothing is on offer to you now.</p>
 <?php endif; ?>
@@ -52,3 +53,4 @@ include dirname(__DIR__, 2) . '/partials/items.php';
     <?php endif; ?>
 </section>
 <?php endforeach; ?>
+<?php $ui->close(); ?>

@@ -13,7 +13,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 <h1><?= e($lang->page('messages')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
-<section class="card">
+<?php $ui->open('messages.list'); ?>
     <?php if ($threads === []): ?>
         <p><?= $canWrite ? 'No messages yet.' : 'Nothing has come from the realm yet.' ?></p>
     <?php else: ?>
@@ -36,10 +36,10 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
 <?php if ($canWrite): ?>
-<section class="card">
+<?php $ui->open('messages.new'); ?>
     <h2>New message</h2>
     <?php if ($recipients === []): ?>
         <p>There is no one else in this round to write to yet.</p>
@@ -61,7 +61,10 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             <button type="submit">Send</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php else: ?>
-<p class="muted">Players cannot write to each other in this game; what the realm tells you comes here.</p>
+<?php $ui->open('messages.new', ''); ?>
+    <p class="muted">Players cannot write to each other in this game; what the realm tells you comes here.</p>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('messages') ?>

@@ -45,7 +45,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
 <?php if ($invitations !== [] || $offers !== []): ?>
-<section class="card waiting">
+<?php $ui->open('diplomacy.waiting', 'card waiting'); ?>
     <h2>Waiting for your answer</h2>
     <ul>
         <?php foreach ($invitations as $i): ?>
@@ -60,13 +60,13 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                 <?= $button('decline_treaty', ['treaty' => $t['treaty_id']], 'Decline', true) ?></li>
         <?php endforeach; ?>
     </ul>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
-<?php include dirname(__DIR__) . '/partials/recent.php'; ?>
+<?php $sectionKey = 'diplomacy.recent'; include dirname(__DIR__) . '/partials/recent.php'; ?>
 
 <?php if ($alliancesOn): ?>
-<section class="card">
+<?php $ui->open('diplomacy.alliance'); ?>
     <h2><?= e($lang->term('alliance', true)) ?></h2>
     <?php if ($alliance !== null): ?>
         <?php $leader = $alliance['leader_id'] === $empire->id; ?>
@@ -120,11 +120,11 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($treatyTypes !== []): ?>
-<section class="card">
+<?php $ui->open('diplomacy.treaties'); ?>
     <h2><?= e($lang->term('treaties', true)) ?></h2>
     <?php $mineOrActive = array_filter($treaties, static fn(array $t): bool => $t['status'] === 'active' || $t['proposed_by_me']); ?>
     <?php if ($mineOrActive !== []): ?>
@@ -187,10 +187,10 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             </form>
         <?php endforeach; ?>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
-<section class="card">
+<?php $ui->open('diplomacy.wars'); ?>
     <h2>Wars</h2>
     <?php if ($wars === []): ?>
         <p>You are at war with no one.</p>
@@ -212,10 +212,10 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <button type="submit" class="small">Declare war</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
 <?php if ($aidTypes !== [] && !$calendar && $others !== []): ?>
-<section class="card">
+<?php $ui->open('diplomacy.aid'); ?>
     <h2>Send aid</h2>
     <p class="muted">Aid goes to <?= e($lang->aTerm('empire')) ?> whose <?= e($lang->term('treaty')) ?> with you allows it (<?= e(implode(', ', array_map(fn(string $k): string => $lang->name($k, 'treaty'), array_keys($aidTypes)))) ?>).
         It costs <?= e($rules->diplomacy()['aid_turns']) ?> turn<?= $rules->diplomacy()['aid_turns'] === 1 ? '' : 's' ?>.</p>
@@ -242,5 +242,6 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         </form>
     <?php endif; ?>
     <?php $skipped = $aidSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('diplomacy') ?>

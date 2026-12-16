@@ -335,6 +335,21 @@ class ConfigRuleset implements RulesetInterface
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
     }
 
+    public function layout(): array
+    {
+        $l = $this->config['layout'] ?? [];
+        $pages = [];
+        foreach ($l['pages'] ?? [] as $page => $set) {
+            $place = [];
+            foreach ($set['place'] ?? [] as $column => $keys) {
+                $place[(string)$column] = array_map('strval', $keys);
+            }
+            $pages[(string)$page] = ['columns' => (int)($set['columns'] ?? 1),
+                'proportion' => isset($set['proportion']) ? (string)$set['proportion'] : null, 'place' => $place];
+        }
+        return ['width' => isset($l['width']) ? (string)$l['width'] : null, 'pages' => $pages];
+    }
+
     public function messages(): array
     {
         $m = $this->config['messages'] ?? [];

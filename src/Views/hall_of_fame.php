@@ -3,13 +3,13 @@
 <?php if ($past === []): ?>
     <p class="muted">No round has ended yet. The best <?= e($lang->term('empires')) ?> of each round are remembered here.</p>
 <?php else: ?>
-    <section class="card">
+    <?php $ui->open('hall_of_fame.latest'); ?>
         <h2><?= e($latest['name']) ?> <span class="muted">(<?= e($past[0]['ruleset_name']) ?>)</span></h2>
         <p class="muted">Ended <?= e(gmdate('Y-m-d', $latest['ended_at'])) ?>.
             <a href="/hall-of-fame/<?= e($latest['round_id']) ?>">Final standings</a></p>
         <?php include __DIR__ . '/partials/fame.php'; ?>
-    </section>
-    <section class="card">
+    <?php $ui->close(); ?>
+    <?php $ui->open('hall_of_fame.past'); ?>
         <h2>Past rounds</h2>
         <table>
             <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num">Score</th></tr></thead>
@@ -26,5 +26,6 @@
             <?php endforeach; ?>
             </tbody>
         </table>
-    </section>
+    <?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('hall_of_fame') ?>

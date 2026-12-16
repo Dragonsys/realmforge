@@ -184,9 +184,10 @@ final class RoundModifiersGameTest extends DbTestCase
             'hostile' => false, 'expires_at' => null, 'partner' => null, 'partner_name' => null, 'name' => 'A bountiful harvest']], $bonuses['sources']);
         $now = self::T0;
         $lang = new Lang('demo');
+        $ui = new \RealmForge\Core\Sections();
         ob_start();
         include dirname(__DIR__, 2) . '/src/Views/partials/bonuses.php';
-        $html = (string)ob_get_clean();
+        $html = (string)ob_get_clean() . $ui->place('empire');
         $this->assertContains('Production (Grain)', $html);
         $this->assertContains('A bountiful harvest +50%', $html);
         // the engine's own are worded in lang; a modifier without modifiers adds nothing to the list
