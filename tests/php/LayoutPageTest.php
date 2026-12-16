@@ -132,8 +132,9 @@ final class LayoutPageTest extends TestCase
             $this->assertNotContains('style=', $home['body']);
             $this->assertNotContains('<style', $home['body']);
 
-            // loaded after the engine's, with a version made from the file's content
+            // loaded after the engine's (and the theme's generated sheet), with a version made from the file's content
             $this->assertSame(1, preg_match('#<link rel="stylesheet" href="(/assets/css/site\.css\?v=\d+)">\s*<link rel="stylesheet" '
+                . 'href="/theme\.css\?t=hearth&amp;v=[0-9a-f]{12}">\s*<link rel="stylesheet" '
                 . 'href="(/ruleset/assets/style\.css\?v=([0-9a-f]{12}))">#', $home['body'], $m), 'the ruleset\'s sheet follows the engine\'s');
             $file = (string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/style.css');
             $this->assertSame(substr(hash('sha256', $file), 0, 12), $m[3], 'the version is a hash of the file');

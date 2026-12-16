@@ -1009,9 +1009,9 @@ unchanged. Choices where this plan was silent:
 Four batches, in this order, since each uses the one before: the footer and the Privacy Policy; names and navigation;
 layout and sections; colours and themes. Admin pages keep the engine's own colours, layout and names throughout, and a
 ruleset that sets nothing looks as it does today. A ruleset's stylesheet and themes are served from its package by the
-engine (a route per file in the package's `assets/` folder, `.css` only), so they work under the strict
+engine (a route per file in the package's `assets/` folder: `.css` and raster images), so they work under the strict
 Content-Security-Policy with no inline styles. Colours reach the page as a generated stylesheet (`/theme.css`), not as
-style attributes.
+style attributes. All four batches are built.
 
 - **A shorter footer** ([#61](https://github.com/Dragonsys/realmforge/issues/61)). One small line: the version, the
   copyright sign with the year, and "Source code" with the licence, split by bars. The year comes from the clock and
@@ -1145,6 +1145,49 @@ prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. 
   layout, other than the full width.
 - The demo is version 1.16.0: a wide page, the empire page in two columns (2:1) with the stores, pools, bonuses and
   news beside the rest, a small `assets/style.css` (all 1.15.0), and its treaty types named in full (1.16.0).
+
+**Built in batch 4** (a ruleset's colours,
+[#58](https://github.com/Dragonsys/realmforge/issues/58), and player-selectable themes,
+[#74](https://github.com/Dragonsys/realmforge/issues/74)). `Core\Themes`, `Controllers\ThemeController`
+(`GET /theme.css`) and `PreferencesController::saveTheme()` (`POST /account/theme`). New interface methods:
+`RulesetInterface::theme()` and `FamilyGame::theme()`. No migration: the choice is the player setting `ui.theme`.
+Choices where this plan was silent:
+
+- **The sections.** `theme` and each entry of `themes` take the same four settings: `colors`, `font`, `stylesheet`
+  and `background`. With `themes`, `theme` is what each of them starts from (their colours go over its colours, their
+  other settings replace its ones); without, it is the one theme, key `default`, and there is no choice. `default_theme`
+  is a top-level key naming one of `themes` (the first when it is left out). A theme's name is the language key
+  `theme.<key>` (an item name, like a unit's), so it translates; there is no `name` setting.
+- **`/theme.css` and caching.** The page links `/theme.css?t=<theme>&v=<hash of the text>`: the file behind an address
+  is the same for everyone with that theme, so it is cacheable (`public, max-age=86400`, and a changed theme is a new
+  address); only the address depends on the player, and the page that carries it is never shared. Without `t`, the
+  server's default is served with `no-cache`. The generated sheet also holds a swatch class for every theme, so the
+  Preferences page needs no style attribute; it is not linked when a theme sets nothing and there is nothing to
+  choose, so a ruleset that sets nothing is unchanged. It is linked after `site.css`, then the ruleset's `style.css`,
+  then the theme's own stylesheet, on player pages only (`View::useTheme()`).
+- **Fonts.** `system` (the engine's own, `--font` in `site.css`), `humanist`, `serif` and `mono`: stacks of fonts every
+  system has, so nothing is downloaded and the policy needs no change. The page's font is the new variable `--font`.
+- **Derived values.** `color-scheme` is light or dark from the background colour's luminance, and the text of a button
+  (`--on-accent`, new in `site.css`) is dark or white from the accent's, so a light theme or a dark accent stays
+  readable with no more settings.
+- **Images.** `RulesetAssets::TYPES` gains `png`, `jpg`, `jpeg`, `webp` and `gif`, each with its own type. SVG stays
+  out: it is a document that can carry script, which would run on the site's own origin if its address were opened, and
+  the policy should not be the only thing standing in the way. A theme's `background` is written as `url()` through the
+  asset route with the same content version, and covers the window (`cover`, fixed). The package hashes already cover
+  every file of `assets/`.
+- **Files.** The schema checks the names (one plain name, a `.css` for `stylesheet` other than `style.css`, an image for
+  `background`); `Rulesets::read()` checks that the files exist, and a package that lacks one is not offered, with the
+  file named.
+- **The player's choice.** On the Preferences page, only with two or more themes offered, as radio buttons with a swatch
+  each. A visitor not signed in, and a player whose saved choice is gone or not offered, gets the default; the saved
+  choice is kept, so it works again if the theme is offered again.
+- **The admin's limits.** `themes.offered` and `themes.default` are text settings on the Settings page, under "Themes",
+  with the ruleset's theme keys listed there; the page checks them against the ruleset (unknown keys, a default that is
+  not offered). The settings reset clears them with the rest.
+- **Add-on rulesets.** Nothing changes for one that extends `ConfigRuleset`, and none that sets nothing looks different.
+  The pages now read their font from `--font`, and a ruleset's own `style.css` that sets `font` on `body` still wins.
+- The demo is version 1.17.0: the `theme` section sets a humanist font, and three themes: Hearth (the default), Moonlit
+  (with a background image generated for it) and Parchment (light, serif, with its own stylesheet).
 
 **With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its

@@ -14,6 +14,7 @@ use RealmForge\Core\Players;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Session;
 use RealmForge\Core\Settings;
+use RealmForge\Core\Themes;
 use RealmForge\Core\View;
 
 /** The admin pages besides the dashboard: players and bans, announcements, settings, and backups. */
@@ -145,7 +146,7 @@ final class AdminToolsController extends AdminPage
             $this->session->flash('The stored settings are cleared; the config files apply again.');
             return $this->redirect('/admin/settings');
         }
-        $problems = $this->roundChoiceProblems();
+        $problems = $this->roundChoiceProblems() + $this->themeChoiceProblems();
         $problems = $problems !== [] ? $problems : $this->settings->save($_POST);
         if ($problems === []) {
             $this->session->flash('Settings saved.');
@@ -197,6 +198,37 @@ final class AdminToolsController extends AdminPage
         return $problems;
     }
 
+    /**
+     * The problems with the theme settings: every key of themes.offered and themes.default must be one of the ruleset's
+     * themes, and the default must be among those offered. A ruleset with no themes takes neither.
+     * @return array<string,string>
+     */
+    private function themeChoiceProblems(): array
+    {
+        $known = $this->themeKeys();
+        $offered = Themes::keyList($_POST['themes__offered'] ?? '');
+        $default = trim((string)($_POST['themes__default'] ?? ''));
+        $problems = [];
+        foreach ($offered as $key) {
+            if (!in_array($key, $known, true)) {
+                $problems['themes.offered'] = "$key is not a theme of this ruleset" . ($known === [] ? ' (it has none)' : ' (' . implode(', ', $known) . ')');
+                break;
+            }
+        }
+        if ($default !== '' && !in_array($default, $known, true)) {
+            $problems['themes.default'] = "$default is not a theme of this ruleset" . ($known === [] ? ' (it has none)' : ' (' . implode(', ', $known) . ')');
+        } elseif ($default !== '' && $offered !== [] && !in_array($default, $offered, true) && !isset($problems['themes.offered'])) {
+            $problems['themes.default'] = "$default is not among the offered themes";
+        }
+        return $problems;
+    }
+
+    /** The keys of the running ruleset's themes. @return list<string> */
+    private function themeKeys(): array
+    {
+        return $this->game === null ? [] : (new Themes($this->game->theme()))->keys();
+    }
+
     /** @param array<string,mixed> $values @param array<string,string> $problems */
     private function renderSettings(array $values, array $problems): string
     {
@@ -204,6 +236,7 @@ final class AdminToolsController extends AdminPage
             'title' => 'Settings',
             'flash' => $this->session->takeFlash(),
             'editable' => Settings::EDITABLE,
+            'themeKeys' => $this->themeKeys(),
             'values' => $values,
             'stored' => $this->settings->stored(),
             'problems' => $problems,

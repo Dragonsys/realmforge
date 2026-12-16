@@ -274,6 +274,24 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a ruleset's own view of a page keeps working but is arranged by the layout only when it wraps its sections the same
   way. The demo ruleset is version 1.15.0: a wide page, the empire page in two columns and a small stylesheet.
   RULESETS.md, CORE_SPEC.md, DEVELOPMENT.md and MODULES.md describe it. Closes #100.
+- A ruleset's colours and player-selectable themes
+  ([#58](https://github.com/Dragonsys/realmforge/issues/58),
+  [#74](https://github.com/Dragonsys/realmforge/issues/74)). A `theme` section sets `colors` (a hex colour for any
+  of `bg`, `panel`, `line`, `text`, `muted`, `accent`, `ok`, `bad`, `warn`), a `font` (`system`, `humanist`, `serif`
+  or `mono`) and optionally a `stylesheet` and a `background` image from the package's `assets/`; a `themes` section
+  offers several (key => the same settings, at most 12), with `default_theme`, and `theme` is what each starts from.
+  The engine writes them as the variables of its stylesheet in a generated `/theme.css?t=<theme>&v=<hash>`, linked
+  after `site.css` on player pages only: no inline style, the policy is unchanged, and the file is the same for
+  everyone with that theme, so it is cached for a day. A ruleset that sets nothing looks as before. With two or more
+  themes the Preferences page shows them with a swatch each, and the choice is kept with the account (player setting
+  `ui.theme`) for every device; a visitor not signed in, or a player whose theme is gone or not offered, gets the
+  default. The admin may offer fewer themes and change the default (`themes.offered` and `themes.default` on the
+  Settings page). `RulesetAssets` now serves `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif` too (never `.svg`, which can
+  carry script). The schema refuses a bad colour, an unknown colour or font, a `default_theme` that is no theme and bad
+  file names, and a package is not offered when a file a theme names is missing. New `RulesetInterface::theme()` and
+  `FamilyGame::theme()` (a ruleset class that extends `ConfigRuleset` needs nothing). The page's font now comes from
+  the CSS variable `--font`, and a button's text from `--on-accent`. The demo ruleset is version 1.17.0: three themes,
+  Hearth, Moonlit and Parchment. RULESETS.md, CORE_SPEC.md and DEVELOPMENT.md describe it. Closes #58, closes #74.
 
 ### Changed
 
@@ -294,6 +312,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The admin Settings page saves again ([#167](https://github.com/Dragonsys/realmforge/issues/167)). Four settings had
+  no field on it (`turns.warn_percent`, `targets.idle_hours`, `reports.stale_minutes` and `rulesets.verify`), so every
+  save sent them empty and was refused with nothing marked. The page now makes a section for every setting's prefix,
+  with new Turns, War page, Reports and Rulesets sections.
 - Treaty and battle sentences no longer double the treaty word or always say "a"
   ([#164](https://github.com/Dragonsys/realmforge/issues/164)). A text may say `{a_<param>}` or `{A_<param>}`
   (`Lang::article()` does the same for a view) to put "a" or "an" before a parameter's wording: battles read "with an

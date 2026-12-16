@@ -23,6 +23,7 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 - [Names for things and pages](#names-for-things-and-pages)
 - [Navigation](#navigation)
 - [Layout and style](#layout-and-style)
+- [Colours and themes](#colours-and-themes)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -68,7 +69,8 @@ rulesets/<key>/
   ruleset.json      the manifest (required)
   config.php        every game number (required)
   lang/en.php       the ruleset's wording
-  assets/style.css  a stylesheet loaded after the engine's (see "Layout and style")
+  assets/           style.css, loaded after the engine's (see "Layout and style"), and the files of its themes: a
+                    stylesheet and a background image each (see "Colours and themes")
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
@@ -78,7 +80,8 @@ rulesets/<key>/
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
 `round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
-package should have a README; the demo ruleset has a manifest, a config file, its wording, a stylesheet and a README.
+package should have a README; the demo ruleset has a manifest, a config file, its wording, its assets (a stylesheet,
+and a stylesheet and an image for its themes) and a README.
 
 ## The manifest
 
@@ -160,6 +163,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
+| `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
@@ -676,13 +680,83 @@ the
 first 12 hex digits of the file's SHA-256, so a cache in front of the site (Cloudflare keeps files for hours) fetches it
 again as soon as the file changes, and the layout links it after the engine's `site.css` on every player page (never on
 an admin page). The route serves one file per name from the running ruleset's `assets/` folder: letters, digits, dots,
-dashes and underscores, no sub-folders, and only the extensions the engine knows, which for now is `.css`
-(`text/css`); any other name, a file that is not there and anything that leads out of the folder is a 404. The file is
+dashes and underscores, no sub-folders, and only the extensions the engine knows: `.css` (`text/css`) and the images a
+theme's background may be, `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif`, each with its own image type (never `.svg`:
+it is a document that can carry script, which would run on the site's own origin if someone opened its address). The
+engine adds `X-Content-Type-Options: nosniff` to every answer. Any other name, a file that is not there and anything
+that leads out of the folder is a 404. The file is
 part of the package, so `config/rulesets.php` lists its hash with the others (`php scripts/ruleset_hashes.php
 rulesets/<key>`). Because the policy allows only `'self'` styles, a stylesheet works with no inline styles, and
-it should not use `@import` or `url()` to other sites. Colours and themes (a later part of 0.4.0) will arrive
-through the same route.
+it should not use `@import` or `url()` to other sites. A theme's stylesheet and background image come through the same
+route ("Colours and themes" below).
 
+## Colours and themes
+
+A ruleset may give the game its own colours, and offer players a choice of looks. The engine's stylesheet already
+reads its colours from CSS variables (`--bg`, `--panel`, `--line`, `--text`, `--muted`, `--accent`, `--ok`, `--bad`
+and `--warn`) and its font from `--font`; a theme sets some of them. Everything is data in `config.php` and the
+package: there is no class to write and no inline style, so the Content-Security-Policy still forbids inline styles.
+Admin pages ignore all of it and keep the engine's own colours.
+
+```php
+'theme' => ['font' => 'humanist'],                 // what every theme starts from (or the one theme, with no `themes`)
+'themes' => [
+    'hearth' => ['colors' => ['bg' => '#1b1612', 'panel' => '#2a221b', 'text' => '#efe6d6', 'accent' => '#e0a23a']],
+    'moonlit' => ['colors' => ['bg' => '#0d1424', 'accent' => '#8fb4ff'], 'background' => 'moonlit.png'],
+    'parchment' => ['colors' => ['bg' => '#f2e8d5', 'text' => '#2b2118'], 'font' => 'serif',
+        'stylesheet' => 'parchment.css'],
+],
+'default_theme' => 'hearth',
+```
+
+A theme (the `theme` section, or one entry of `themes`) takes four settings, all optional:
+
+| Key | Meaning |
+|-----|---------|
+| `colors` | Colour => a hex colour, `#rgb` or `#rrggbb`. The colours are `bg` (the page), `panel` (cards and forms), `line` (borders), `text`, `muted` (secondary text), `accent` (links and buttons), `ok`, `bad` and `warn` (messages). A colour left out is the engine's. The engine sets `color-scheme` to light or dark from `bg`, and the text of a button from `accent` |
+| `font` | One of four stacks of fonts every system has: `system` (the engine's own), `humanist`, `serif` and `mono` |
+| `stylesheet` | The name of a `.css` file in the package's `assets/`, linked after the ruleset's own `style.css` when this theme is in use. Not `style.css` itself |
+| `background` | The name of an image in the package's `assets/` (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`), the page's background, covering the window and fixed |
+
+- **One theme.** With `theme` and no `themes`, the colours are the game's own and there is nothing to choose.
+- **Several themes.** `themes` is key => theme (a lower-case key, at most 12 themes), and `default_theme` names the one
+  new players and visitors who are not signed in get (the first when it is left out). `theme`, when set, is what each
+  theme starts from: a theme's colours go over its colours, and its font, stylesheet and background replace its ones.
+  A theme's name for the choice is the language key `theme.<key>` (`'theme.moonlit' => 'Moonlit'` in `lang/en.php`; with
+  none, the key with a capital).
+- **Nothing set.** A ruleset with neither `theme` nor `themes` looks exactly as before, and the page links no extra
+  stylesheet.
+
+### What the engine writes
+
+The engine writes a theme's colours and font as the variables of its stylesheet in a generated stylesheet, served at
+`/theme.css?t=<theme>&v=<version>` and linked on player pages after `site.css` (then the ruleset's `style.css`, then the
+theme's own stylesheet). `t` is the theme's key and `v` the first 12 hex digits of the SHA-256 of the text. What the
+page links depends on the player, but the file behind one address is the same for everyone with that theme, so it is
+served with `Cache-Control: public, max-age=86400` and a cache in front of the site (Cloudflare keeps files for hours)
+may keep it; a changed colour is a new version and a new address. Without `t` the server's default theme is served and
+marked `no-cache`, since the admin may change the default; a name that is not a theme is a 404. The stylesheet also
+holds the swatch class of every theme (`swatch-<key>`, three of its colours side by side) for the Preferences page.
+The background image is written as `url("/ruleset/assets/<file>?v=<version>")` and the images come through the same
+route as a ruleset's stylesheet, so they are part of the package's hashes in `config/rulesets.php`. The schema refuses a
+colour that is not a hex colour, a colour or font that is not in the lists, a `default_theme` that is not a theme, a
+file name that is not a plain name with one of the served extensions, and a package that does not hold a file a theme
+names (the package is not offered until it does).
+
+### The player's choice
+
+With two or more themes offered, the Preferences page shows them, a small swatch each, and a **Save theme** button. The
+choice is saved with the account (the player setting `ui.theme`), so it follows the player to every device. A visitor
+who is not signed in sees the default. A choice that no longer exists or is no longer offered (the ruleset dropped the
+theme, or the admin did) falls back to the default and is kept: when the theme is offered again, it is theirs again.
+With one theme offered there is no choice to show.
+
+### The admin's limits
+
+Two server settings, on the admin **Settings** page under "Themes": `themes.offered` (theme keys split by commas; empty
+for all of the ruleset's) and `themes.default` (a theme key; empty for the ruleset's own `default_theme`). Each key must
+be one of the ruleset's themes, and the default must be among those offered. A ruleset with no themes has none to
+choose.
 ## Templates
 
 A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces

@@ -418,6 +418,21 @@ return [
         ],
     ],
 
+    // colours and themes (docs/RULESETS.md#colours-and-themes): `theme` is what every theme starts from (here a font), each
+    // entry of `themes` changes some of it; players pick one on the Preferences page. Hearth is the default.
+    'theme' => ['font' => 'humanist'],
+    'themes' => [
+        'hearth' => ['colors' => ['bg' => '#1b1612', 'panel' => '#2a221b', 'line' => '#4a3b2d', 'text' => '#efe6d6',
+            'muted' => '#a89a86', 'accent' => '#e0a23a', 'ok' => '#7fbf6f', 'bad' => '#e0705a', 'warn' => '#e6b24a']],
+        'moonlit' => ['colors' => ['bg' => '#0d1424', 'panel' => '#162038', 'line' => '#2b3a5e', 'text' => '#dfe6f5',
+            'muted' => '#98a6c4', 'accent' => '#8fb4ff', 'ok' => '#7fd6a0', 'bad' => '#ff8a7a', 'warn' => '#f2c36b'],
+            'background' => 'moonlit.png'],
+        'parchment' => ['colors' => ['bg' => '#f2e8d5', 'panel' => '#fbf5e8', 'line' => '#cdbb9a', 'text' => '#2b2118',
+            'muted' => '#6d5f4c', 'accent' => '#8a4b12', 'ok' => '#2f6b2f', 'bad' => '#a32a1a', 'warn' => '#8a5a00'],
+            'font' => 'serif', 'stylesheet' => 'parchment.css'],
+    ],
+    'default_theme' => 'hearth',
+
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [
         'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],

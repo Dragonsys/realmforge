@@ -8,6 +8,7 @@
  * @var ?callable $hasEmpire whether the signed-in player has an empire in the running round
  * @var bool $adminPage true for an admin template, which always gets the engine's own width and style
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
+ * @var ?string $themeStyle URL of the generated theme stylesheet @var ?string $themeSheet URL of the theme's own stylesheet
  */
 $player ??= null;
 $lang ??= new \RealmForge\Core\Lang('engine');
@@ -16,6 +17,8 @@ $navLinks = empty($gameOpen) ? [] : $navigation->links($lang, $player, $hasEmpir
     $moduleLinks ?? []);
 $pageWidth ??= \RealmForge\Core\Sections::DEFAULT_WIDTH;
 $rulesetStyle ??= null;
+$themeStyle ??= null;
+$themeSheet ??= null;
 $announcements ??= [];
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
@@ -25,8 +28,14 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
     <link rel="stylesheet" href="<?= e(asset('/assets/css/site.css')) ?>">
+<?php if ($themeStyle !== null): ?>
+    <link rel="stylesheet" href="<?= e($themeStyle) ?>">
+<?php endif; ?>
 <?php if ($rulesetStyle !== null): ?>
     <link rel="stylesheet" href="<?= e($rulesetStyle) ?>">
+<?php endif; ?>
+<?php if ($themeSheet !== null): ?>
+    <link rel="stylesheet" href="<?= e($themeSheet) ?>">
 <?php endif; ?>
     <script src="<?= e(asset('/assets/js/site.js')) ?>" defer></script>
 </head>

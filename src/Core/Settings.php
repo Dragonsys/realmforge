@@ -27,6 +27,8 @@ final class Settings
         'messages.per_hour' => ['int', 1, 1000, 'Messages one player may send in an hour'],
         'turns.warn_percent' => ['int', 1, 100, 'Warn players when stored turns reach this percent of the cap'],
         'targets.idle_hours' => ['int', 1, 8760, 'Hours without a turn spent after which the War page may hide an empire as idle'],
+        'themes.offered' => ['string', 0, 200, 'Themes players may choose from (theme keys split by commas; empty for all of the ruleset\'s)'],
+        'themes.default' => ['string', 0, 32, 'The theme players have until they choose one, and visitors not signed in see (a theme key; empty for the ruleset\'s own)'],
         'reports.stale_minutes' => ['int', 1, 43200, 'Minutes after which a report about another empire is greyed out'],
         'scheduler.run_on_page_load' => ['bool', 0, 1, 'Run due tasks during page loads'],
         'backups.enabled' => ['bool', 0, 1, 'Make backups in the background'],

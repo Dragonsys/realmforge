@@ -1,0 +1,4 @@
+/* The Parchment theme's own touches (docs/RULESETS.md#colours-and-themes), loaded after the ruleset's style.css when a
+   player picks that theme. Colours come from the theme's settings; this sheet only changes shapes. */
+.site-header .brand { font-variant: small-caps; }
+.card { box-shadow: 0 1px 0 var(--line); }

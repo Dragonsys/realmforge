@@ -305,6 +305,15 @@ final class Rulesets
         $config = is_file("$folder/config.php") ? require "$folder/config.php" : null;
         if (!is_array($config)) {
             $problems[] = 'config.php is missing or does not return an array';
+        } else {
+            foreach (Themes::files($config) as $file) {
+                if (!RulesetAssets::validName($file)) {
+                    $problems[] = "the theme file name \"$file\" is not usable (letters, digits, dots, dashes and underscores, one of "
+                        . implode(', ', array_keys(RulesetAssets::TYPES)) . ')';
+                } elseif (!is_file("$folder/assets/$file")) {
+                    $problems[] = "assets/$file is missing (a theme uses it)";
+                }
+            }
         }
         if ($problems !== []) {
             return [null, $problems];

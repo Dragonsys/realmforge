@@ -136,6 +136,13 @@ interface FamilyGame
     public function layout(): array;
 
     /**
+     * The ruleset's `theme` and `themes` sections with their defaults filled in (Rulesets\RulesetInterface::theme()), for
+     * Themes.
+     * @return array{base:array<string,mixed>, themes:array<string,array<string,mixed>>, default:?string}
+     */
+    public function theme(): array;
+
+    /**
      * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
      * top navigation leaves out a link to one of them.
      * @return list<string>

@@ -8,10 +8,12 @@ use RealmForge\Core\Csrf;
 use RealmForge\Core\Lang;
 use RealmForge\Core\Modules;
 use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\PlayerSettings;
 use RealmForge\Core\Session;
+use RealmForge\Core\Themes;
 use RealmForge\Core\View;
 
-/** The player's preferences for each switched-on module that has any. */
+/** The player's preferences: the theme to see the game in, and each switched-on module's that has any. */
 final class PreferencesController
 {
     public function __construct(
@@ -21,6 +23,8 @@ final class PreferencesController
         private Csrf $csrf,
         private Session $session,
         private ?Lang $lang = null,
+        private ?Themes $themes = null,
+        private ?PlayerSettings $settings = null,
     ) {}
 
     public function index(): string
@@ -30,6 +34,25 @@ final class PreferencesController
             return $this->redirect('/login');
         }
         return $this->page($id, [], [], 200);
+    }
+
+    /** Save the theme the player chose, when it is one of those offered; it is kept with the account (player setting `ui.theme`). */
+    public function saveTheme(): string
+    {
+        $id = $this->auth->id();
+        if ($id === null) {
+            return $this->redirect('/login');
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash('The form expired. Please try again.', 'error');
+        } elseif ($this->themes === null || $this->settings === null || !$this->themes->hasChoice()
+            || !is_string($_POST['theme'] ?? null) || !in_array($_POST['theme'], $this->themes->offered(), true)) {
+            $this->session->flash('Pick one of the themes shown.', 'error');
+        } else {
+            $this->settings->set($id, Themes::SETTING, $_POST['theme']);
+            $this->session->flash('Saved your theme.');
+        }
+        return $this->redirect('/account/preferences');
     }
 
     public function save(string $name): string
@@ -70,6 +93,8 @@ final class PreferencesController
             'flash' => $this->session->takeFlash(),
             'sections' => $sections,
             'problems' => $problems,
+            'themes' => $this->themes !== null && $this->themes->hasChoice() ? $this->themes->offered() : [],
+            'theme' => $this->themes?->resolve($this->settings?->get($id, Themes::SETTING)),
         ]);
     }
 
