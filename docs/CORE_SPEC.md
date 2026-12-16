@@ -368,7 +368,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
   `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
 - A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
-  on API 1 it throws `ModuleError`. `ModuleHost::play()` runs a move (`Play`) in one transaction after checking that a
+  on API 1 it throws `ModuleError`. `ModuleContext::random()` (`FamilyGame::random()`, the game's own dice, the same
+  `Random` as `Play::random()`) and `ModuleContext::limits()` (`FamilyGame::moduleLimits()`: the module's
+  `ModuleLimits`, or null with no `modules` entry) give a listener what a move gets from `Play`; both throw
+  `ModuleError` on API 1.
+  `ModuleHost::play()` runs a move (`Play`) in one transaction after checking that a
   round is open, the player's character is in play and the ruleset has a `modules` entry for the module (`module_off`
   without one). The ruleset's limits (`ModuleLimits`): the stake's resource, a cap (the lower of `max_stake` and
   `max_stake_share` of the balance; `stake_too_high`), `daily` moves a UTC day per character (`daily_limit`), a default

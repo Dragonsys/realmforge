@@ -21,6 +21,15 @@ interface FamilyGame
      */
     public function moduleHost(string $module): ModuleHost;
 
+    /** The game's dice: the one source every roll of the game goes through, so a test that fixes it fixes a module's too. */
+    public function random(): Random;
+
+    /**
+     * What the running ruleset lets a module do (its entry in the `modules` section), or null when the ruleset has no
+     * entry for it.
+     */
+    public function moduleLimits(string $module): ?ModuleLimits;
+
     public function rounds(): RoundService;
 
     public function news(): NewsService;

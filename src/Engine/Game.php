@@ -13,6 +13,7 @@ use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleHost;
+use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
@@ -448,6 +449,16 @@ final class Game implements FamilyGame, RoundHooks
     public function moduleHost(string $module): ModuleHost
     {
         return new EmpireModuleHost($this, $module);
+    }
+
+    public function random(): Random
+    {
+        return $this->random;
+    }
+
+    public function moduleLimits(string $module): ?ModuleLimits
+    {
+        return ModuleLimits::of($module, $this->ruleset->feature('modules'));
     }
 
     public function players(): Players

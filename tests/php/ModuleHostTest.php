@@ -174,6 +174,8 @@ final class ModuleHostTest extends DbTestCase
         $context = new ModuleContext('chronicle', $manifest, $this->db(), $this->clock, $this->game, $this->modules());
         $this->assertSame(1, $context->api());
         $this->assertThrows(ModuleError::class, fn() => $context->host());
+        $this->assertThrows(ModuleError::class, fn() => $context->random());
+        $this->assertThrows(ModuleError::class, fn() => $context->limits());
     }
 
     public function testAnApi1ModuleNamingAnApi2PointIsNotLoadedAndTheReasonIsShown(): void
@@ -545,6 +547,17 @@ final class ModuleHostTest extends DbTestCase
         $this->assertSame(['roll' => 7.0, 'first' => 1000, 'now' => 1025, 'food' => 500, 'resource' => 'gold', 'kind' => 'roll',
             'stake' => 0], $out['result']);
         $this->assertThrows(\InvalidArgumentException::class, fn() => $this->bettor->run($a->userId, 'roll', fn(Play $p) => $p->balance('mithril')));
+    }
+
+    public function testAMovesDiceAreTheOnesAListenersContextGives(): void
+    {
+        $this->play(self::config(['bettor' => ['resource' => 'gold']]));
+        $a = $this->newEmpire('alice');
+        $same = null;
+        $this->bettor->run($a->userId, 'roll', function (Play $p) use (&$same): void {
+            $same = $p->random() === $this->dice && $p->random() === $this->game->random();
+        });
+        $this->assertTrue($same, 'Play::random() is the game\'s Random, the one ModuleContext::random() gives');
     }
 
     // ------------------------------------------------------------------ the schema

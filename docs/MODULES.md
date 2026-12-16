@@ -130,6 +130,8 @@ final class Chronicle extends Module
 
 - `name` and `manifest`, and `api()`, the module API version the manifest names;
 - `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
+- `random()`, the game's dice (a `Random`), and `limits()`, the ruleset's entry for the module, for a module on API 2
+  ([Dice and limits](#dice-and-limits-for-a-listener)); on API 1 both throw a `ModuleError`;
 - `db` (the database) and `clock`;
 - `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
@@ -193,7 +195,8 @@ A manifest's `api` says which module API the module was written for. This core o
 module on version 1 sees exactly what it saw before: nothing is taken away from it.
 
 - **API 1:** the hook points, `ModuleContext`, settings, preferences, tables and pages described above.
-- **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module and
+- **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module,
+  [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
   the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
   `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
@@ -313,7 +316,9 @@ the rest), only when the round is still open. The module changes each empire it 
 ```php
 public function onDaily(array $event): void
 {
-    $winner = $event['empires'][random_int(0, count($event['empires']) - 1)];
+    $empires = $event['empires'];
+    $draw = $this->module->random()->between(0.0, 1.0);
+    $winner = $empires[min(count($empires) - 1, (int)floor($draw * count($empires)))];
     $this->module->host()->forEmpire($winner, fn(EmpireChange $c) => $c->add('gold', 1000));
 }
 ```
@@ -358,6 +363,37 @@ is logged and the rest go on.
 
 **The cost when nobody listens.** Firing is checked first: when no module listens to `empire.turn_ended`, a tick builds
 no event and no change; it costs one array lookup. `round.daily` loads the empires' ids only when a module listens.
+
+### Dice and limits for a listener
+
+A listener has no `Play`, so its context gives it the two things a move gets from one:
+
+- `$this->module->random()` is the game's dice, the very `Random` that `Play::random()` gives a move (the one the game
+  was built with), so a test that fixes the game's dice fixes a daily draw too. A listener draws from it, not from
+  `random_int()` or the engine's internals, and so stays testable. `between($min, $max)` gives a float from `$min` to
+  `$max`, both included; to pick from a list, draw from 0 to 1 and scale it, as the example below does.
+- `$this->module->limits()` is the module's entry in the ruleset's `modules` section as a read-only `ModuleLimits`, or
+  `null` when the ruleset has none (no host rights, nothing allowed). Its fields are `module`, `resource`, `maxStake`
+  (`max_stake`), `maxShare` (`max_stake_share`), `daily`, `turns` (a number, a `[lowest, highest]` pair or null) and
+  `allow` (a list of keys); each is null (`allow` empty) when the entry leaves it out. `allows($key)`,
+  `allowsPool($pool)` and `cap($balance)` answer the common questions. A listener reads it to size a prize to the
+  `resource` or to skip a ruleset that has not allowed the change it wants.
+
+Both are API 2 only; a module on API 1 gets a `ModuleError` that says so. A context always has a game (the loader
+builds it when the game boots), so neither can fail for want of one.
+
+```php
+public function onDaily(array $event): void
+{
+    $limits = $this->module->limits();
+    if ($limits === null || !$limits->allows('gold') || $event['empires'] === []) {
+        return;
+    }
+    $n = count($event['empires']);
+    $pick = min($n - 1, (int)floor($this->module->random()->between(0.0, 1.0) * $n));
+    $this->module->host()->forEmpire($event['empires'][$pick], fn(EmpireChange $c) => $c->add('gold', 1000));
+}
+```
 
 ### State between moves
 

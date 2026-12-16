@@ -229,12 +229,18 @@ final class ModuleChangeTest extends DbTestCase
         $this->assertContains('module API 1', $e->getMessage());
         $e = $this->assertThrows(ModuleError::class, fn() => $context->change(['change' => new \stdClass()]));
         $this->assertContains('module API 1', $e->getMessage());
+        $e = $this->assertThrows(ModuleError::class, fn() => $context->random());
+        $this->assertContains('module API 1, which has no random()', $e->getMessage());
+        $e = $this->assertThrows(ModuleError::class, fn() => $context->limits());
+        $this->assertContains('module API 1, which has no limits()', $e->getMessage());
 
         // on API 2 the event must carry a change
         $manifest['api'] = 2;
         $context = new ModuleContext('watcher', $manifest, $this->db(), $this->clock, $this->game, $m);
         $e = $this->assertThrows(ModuleError::class, fn() => $context->change(['kind' => 'turn']));
         $this->assertContains('carries no change', $e->getMessage());
+        $this->assertSame($this->dice, $context->random(), 'on API 2 both work');
+        $this->assertSame(['gold'], $context->limits()?->allow, 'the game\'s modules.watcher entry');
     }
 
     // ------------------------------------------------------------------ empire.turn_ended
@@ -689,6 +695,73 @@ final class ModuleChangeTest extends DbTestCase
         $this->assertSame([$ga, $gb, $gc], $r['committed'][$a->id]);
         $this->assertSame([$ga + 10, $gb, $gc], $r['committed'][$b->id]);
         $this->assertSame([$ga + 10, $gb, $gc], $r['committed'][$c->id]);
+    }
+
+    public function testAListenerDrawsFromTheGamesDiceAndReadsItsLimits(): void
+    {
+        $config = self::config(['watcher' => ['resource' => 'gold', 'max_stake' => 300, 'max_stake_share' => 0.05, 'daily' => 4,
+            'turns' => [1, 3], 'allow' => ['gold', 'pool.jackpot']]]);
+        $config['pools'] = ['jackpot' => ['resource' => 'gold', 'start' => 0]];
+        unset($config['daily_prize']);
+        $this->play($config);
+        $a = $this->newEmpire('alice');
+        $b = $this->newEmpire('bob');
+        $c = $this->newEmpire('carol');
+        $r = ['same' => [], 'limits' => []];
+        $this->onDay(function (array $event, ModuleContext $ctx) use (&$r, $a, $b, $c): void {
+            $r['same'][] = $ctx->random() === $this->dice && $ctx->random() === $this->game->random()
+                && $ctx->random() === $this->game->turns->random;
+            $limits = $ctx->limits();
+            $r['limits'][] = $limits;
+            $n = count($event['empires']);
+            $pick = min($n - 1, (int)floor($ctx->random()->between(0.0, 1.0) * $n));
+            $r['pick'][] = $event['empires'][$pick];
+            if ($limits !== null && $limits->allows('gold')) {
+                $ctx->host()->forEmpire($event['empires'][$pick], static fn(EmpireChange $ch) => $ch->add('gold', 1000));
+            }
+        });
+        $goldBefore = [$this->gold($a), $this->gold($b), $this->gold($c)];
+
+        // fixed dice give the listener fixed numbers: 0.0 is the first empire, 0.5 the middle one, 1.0 the last
+        foreach ([0.0, 0.5, 1.0] as $i => $draw) {
+            $this->clock->set(self::T0 + $i * 86400);
+            $this->dice->queue($draw);
+            $this->game->daily();
+        }
+        $this->assertSame([true, true, true], $r['same']);
+        $this->assertSame([$a->id, $b->id, $c->id], $r['pick']);
+        $limits = $r['limits'][0];
+        $this->assertTrue($limits instanceof \RealmForge\Core\ModuleLimits);
+        $this->assertSame(['watcher', 'gold', 300, 0.05, 4, [1, 3], ['gold', 'pool.jackpot']],
+            [$limits->module, $limits->resource, $limits->maxStake, $limits->maxShare, $limits->daily, $limits->turns, $limits->allow]);
+        $this->assertTrue($limits->allows('gold') && !$limits->allows('food'));
+        $this->assertTrue($limits->allowsPool('jackpot') && !$limits->allowsPool('bank'));
+        $this->assertSame(50, $limits->cap(1000), 'the lower of 300 and 5% of the balance');
+        $this->assertSame([$goldBefore[0] + 1000, $goldBefore[1] + 1000, $goldBefore[2] + 1000],
+            [$this->gold($a), $this->gold($b), $this->gold($c)], 'each draw paid the empire the dice chose');
+    }
+
+    public function testLimitsAreNullWithNoEntryAndAnEntryForAnotherModuleIsNotTheirs(): void
+    {
+        $this->play(self::config(['casino' => ['resource' => 'gold']]));
+        $this->newEmpire();
+        $seen = [];
+        $this->onDay(function (array $event, ModuleContext $ctx) use (&$seen): void {
+            $seen[] = $ctx->limits();
+        });
+        $this->game->daily();
+        $this->assertSame([null], $seen);
+
+        // an entry that lists nothing is still an entry, with every field empty
+        $this->play(self::config(['watcher' => []]));
+        $this->newEmpire();
+        $this->game->daily();
+        $this->assertCount(2, $seen);
+        $empty = $seen[1];
+        $this->assertTrue($empty instanceof \RealmForge\Core\ModuleLimits);
+        $this->assertSame(['watcher', null, null, null, null, null, []],
+            [$empty->module, $empty->resource, $empty->maxStake, $empty->maxShare, $empty->daily, $empty->turns, $empty->allow]);
+        $this->assertSame(null, $empty->cap(1000));
     }
 
     public function testForEmpireRefusals(): void

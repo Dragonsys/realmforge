@@ -187,6 +187,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and also loses what it had asked for in that event (`Hooks::fire()` takes an optional callback for the failing
   owner). With no module listening, a tick builds no event and no change. The demo ruleset needs no change. Part of #138
   (batch 2), which completes part 5.
+- A module's listener can reach the game's dice and its ruleset entry
+  ([#166](https://github.com/Dragonsys/realmforge/issues/166)): `ModuleContext::random()` gives the game's `Random`,
+  the same instance `Play::random()` gives a move (so a test that fixes the game's dice fixes a daily draw), and
+  `ModuleContext::limits()` gives the module's `ModuleLimits` from the ruleset's `modules` section, or null when it
+  has no entry. Both are API 2 only and throw a `ModuleError` on API 1. `FamilyGame` gains `random()` and
+  `moduleLimits()`, which the empire family's `Game` implements. Closes #166.
 - Switching off alliances, aid and messages ([#92](https://github.com/Dragonsys/realmforge/issues/92), part 6): three
   settings, all on by default. `diplomacy.alliances` false takes alliances out: the Diplomacy page loses its Alliance
   section and forms, `AllianceService` refuses every action with `alliances_off` (so do the API's six alliance actions),
