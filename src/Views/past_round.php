@@ -6,16 +6,16 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
 <p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
 <section class="card">
-    <h2>Hall of Fame</h2>
+    <h2><?= e($lang->page('hall_of_fame')) ?></h2>
     <?php include __DIR__ . '/partials/fame.php'; ?>
 </section>
 <section class="card">
     <h2>Final standings</h2>
     <?php if ($results === []): ?>
-        <p class="muted">No empires took part.</p>
+        <p class="muted">No <?= e($lang->term('empires')) ?> took part.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>#</th><th>Empire</th><th>Player</th><?php if ($allied): ?><th>Alliance</th><?php endif; ?><th class="num">Land</th><?php if ($pointed): ?><th class="num">Title points</th><?php endif; ?><th class="num">Score</th></tr></thead>
+        <thead><tr><th>#</th><th><?= e($lang->term('empire', true)) ?></th><th>Player</th><?php if ($allied): ?><th><?= e($lang->term('alliance', true)) ?></th><?php endif; ?><th class="num">Land</th><?php if ($pointed): ?><th class="num">Title points</th><?php endif; ?><th class="num">Score</th></tr></thead>
         <tbody>
         <?php foreach ($results as $r): ?>
             <tr>

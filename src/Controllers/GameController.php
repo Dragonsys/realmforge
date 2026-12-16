@@ -43,7 +43,7 @@ class GameController
         // a tournament's sign-up window: empires are founded, and nothing else is open yet
         $signup = $round !== null && $this->game->rounds->signingUp($round);
         if ($round === null || (!$signup && !$this->game->rounds->isOpen($round))) {
-            return $this->view->render('empire/closed', ['title' => 'Your empire', 'round' => $round, 'now' => $now]);
+            return $this->view->render('empire/closed', ['title' => $this->lang->page('your_empire'), 'round' => $round, 'now' => $now]);
         }
         $empire = $this->game->store->forPlayer($round['round_id'], $player['user_id']);
         $flash = $this->session->takeFlash();
@@ -65,7 +65,7 @@ class GameController
         if ($empire === null) {
             $closed = $this->game->roundEnd->joinClosed($round['round_id']);
             return $this->view->render('empire/new', [
-                'title' => 'Found your empire',
+                'title' => $this->lang->page('found'),
                 'flash' => $flash,
                 'round' => $round,
                 'choices' => $this->game->ruleset->newEmpireChoices(),

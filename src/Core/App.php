@@ -10,6 +10,7 @@ use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\ModulesController;
+use RealmForge\Controllers\NavigationController;
 use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
 use RealmForge\Controllers\PrivacyController;
@@ -112,7 +113,12 @@ final class App
             'footerClock' => $clock,
             'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
-        $view->share('moduleLinks', $game === null ? [] : self::links($game->hooks()->apply('nav.links', [],
+        $navSettings = new NavigationSettings($db, $clock);
+        $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
+            $game->pagesOff()));
+        $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
+            && $game->hasEmpire((int)$playerAuth->player()['user_id']));
+        $view->share('moduleLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('nav.links', [],
             ['player' => $playerAuth->player()])));
         $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
@@ -147,7 +153,7 @@ final class App
             $router->post('/logout', [$players, 'logout']);
             $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
             $game->routes($router, $web);
-            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session);
+            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session, $lang);
             $router->get('/account/preferences', [$prefs, 'index']);
             $router->post('/account/preferences/{name}', [$prefs, 'save']);
             Modules::routes($loaded, $router, $web);
@@ -167,6 +173,12 @@ final class App
         $router->post('/admin/announcements', [$tools, 'postAnnouncement']);
         $router->post('/admin/announcements/{id}/delete', [$tools, 'deleteAnnouncement']);
         $router->get('/admin/privacy', [$privacy, 'form']);
+        if ($game !== null) {
+            $navPage = new NavigationController($view, $auth, $csrf, $session, $navSettings, $lang, $game->navigation(),
+                $game->pagesOff(), $game->hooks()->owners('nav.links'));
+            $router->get('/admin/navigation', [$navPage, 'form']);
+            $router->post('/admin/navigation', [$navPage, 'save']);
+        }
         $router->post('/admin/privacy/{code}', [$privacy, 'save']);
         $router->get('/admin/settings', [$tools, 'settingsForm']);
         $router->post('/admin/settings', [$tools, 'saveSettings']);
@@ -263,6 +275,23 @@ final class App
         } catch (\PDOException) {
             return [];
         }
+    }
+
+    /**
+     * The links modules added to the top bar (Hooks::applyOwned()), kept only when they are [local path, label] pairs, each
+     * with the name of the module that added it.
+     * @param list<array{0:mixed,1:string}> $owned
+     * @return list<array{0:string,1:string,2:string}>
+     */
+    private static function moduleLinks(array $owned): array
+    {
+        $out = [];
+        foreach ($owned as [$link, $owner]) {
+            foreach (self::links([$link]) as [$href, $label]) {
+                $out[] = [$href, $label, $owner];
+            }
+        }
+        return $out;
     }
 
     /**

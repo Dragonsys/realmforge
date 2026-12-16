@@ -30,16 +30,16 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
             <?php if ($a['queue'] === 'nightly'): ?>It takes effect at the next nightly run.<?php elseif ($a['queue'] !== null): ?>It takes effect <?= e($a['queue']) ?> minutes after you give the order.<?php endif; ?>
         </p>
         <?php if ($blocked): ?>
-            <p class="muted">Not while your empire is under protection.</p>
+            <p class="muted">Not while your <?= e($lang->term('empire')) ?> is under protection.</p>
         <?php elseif ($wantsTarget && $others === []): ?>
-            <p class="muted">There is no other empire to choose.</p>
+            <p class="muted">There is no other <?= e($lang->term('empire')) ?> to choose.</p>
         <?php else: ?>
             <form method="post" action="/empire/act/act" class="row">
                 <?= $csrf->field() ?>
                 <input type="hidden" name="back" value="<?= e($back) ?>">
                 <input type="hidden" name="action" value="<?= e($key) ?>">
                 <?php if ($wantsTarget): ?>
-                    <label for="<?= e($id) ?>_target">Empire</label>
+                    <label for="<?= e($id) ?>_target"><?= e($lang->term('empire', true)) ?></label>
                     <select id="<?= e($id) ?>_target" name="target">
                         <?php foreach ($others as $o): ?><option value="<?= e($o['empire_id']) ?>"><?= e($o['name']) ?></option><?php endforeach; ?>
                     </select>
@@ -64,7 +64,7 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
 <section class="card">
     <h2>Waiting</h2>
     <table>
-        <thead><tr><th>Action</th><th>Empire</th><th>Takes effect</th></tr></thead>
+        <thead><tr><th>Action</th><th><?= e($lang->term('empire', true)) ?></th><th>Takes effect</th></tr></thead>
         <tbody>
         <?php foreach ($queued as $q): ?>
             <tr>

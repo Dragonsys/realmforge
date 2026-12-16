@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\ModuleLimits;
+use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\DayClock;
@@ -389,6 +390,7 @@ final class RulesetSchema
         }
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
+        $this->checkNavigation($c['navigation'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1103,6 +1105,84 @@ final class RulesetSchema
         }
         $this->bool($d, 'alliances', 'diplomacy');
         $this->bool($d, 'aid', 'diplomacy');
+    }
+
+    /**
+     * The top navigation (optional): `hide` and `order` (lists of link keys: an engine key, `module:<name>`, or a key of
+     * `links`; `privacy`, the footer's link, may be hidden but not ordered) and `links`, the ruleset's own links (at most
+     * Navigation::MAX_LINKS), each with a `key` (a new short key), a `label` (a language key, which the ruleset's lang file
+     * words), a `path` (a path on this site or an https:// address) and `audience` (all, players, empire or admin; all by
+     * default).
+     */
+    private function checkNavigation(mixed $n): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n) || ($n !== [] && array_is_list($n))) {
+            $this->error('navigation', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, ['hide', 'order', 'links'], true)) {
+                $this->error("navigation.$k", 'is not a navigation setting (hide, order, links)');
+            }
+        }
+        $own = [];
+        $links = $n['links'] ?? [];
+        if (!is_array($links) || !array_is_list($links)) {
+            $this->error('navigation.links', 'must be a list of links');
+            $links = [];
+        } elseif (count($links) > Navigation::MAX_LINKS) {
+            $this->error('navigation.links', 'may hold at most ' . Navigation::MAX_LINKS . ' links');
+        }
+        foreach ($links as $i => $l) {
+            $p = "navigation.links.$i";
+            if (!is_array($l)) {
+                $this->error($p, 'must give key, label, path and maybe audience');
+                continue;
+            }
+            foreach (array_keys($l) as $k) {
+                if (!in_array($k, ['key', 'label', 'path', 'audience'], true)) {
+                    $this->error("$p.$k", 'is not a link setting (key, label, path, audience)');
+                }
+            }
+            $key = $l['key'] ?? null;
+            if (!is_string($key) || preg_match(self::ITEM_KEY, $key) !== 1) {
+                $this->error("$p.key", 'must be a short lowercase key');
+            } elseif (isset(Navigation::ENGINE[$key]) || $key === Navigation::PRIVACY || in_array($key, $own, true)) {
+                $this->error("$p.key", 'is already the key of another link');
+            } else {
+                $own[] = $key;
+            }
+            if (!is_string($l['label'] ?? null) || preg_match('/^[a-z][a-z0-9_.]{0,63}$/', $l['label']) !== 1) {
+                $this->error("$p.label", 'must be a language key (such as nav.guide), worded in the ruleset\'s lang file');
+            }
+            if (!is_string($l['path'] ?? null) || !Navigation::validPath($l['path'])) {
+                $this->error("$p.path", 'must be a path on this site (starting with /) or an https:// address');
+            }
+            if (array_key_exists('audience', $l) && !in_array($l['audience'], Navigation::AUDIENCES, true)) {
+                $this->error("$p.audience", 'must be one of ' . implode(', ', Navigation::AUDIENCES));
+            }
+        }
+        $known = array_merge(array_keys(Navigation::ENGINE), $own);
+        foreach (['hide' => [Navigation::PRIVACY], 'order' => []] as $list => $extra) {
+            if (!array_key_exists($list, $n)) {
+                continue;
+            }
+            if (!is_array($n[$list]) || !array_is_list($n[$list])) {
+                $this->error("navigation.$list", 'must be a list of link keys');
+                continue;
+            }
+            foreach ($n[$list] as $key) {
+                $ok = is_string($key) && (in_array($key, array_merge($known, $extra), true)
+                    || preg_match('/^module:[a-z][a-z0-9_]{1,31}$/', $key) === 1);
+                if (!$ok) {
+                    $this->error("navigation.$list", "names an unknown link '" . (is_scalar($key) ? $key : '?') . "'"
+                        . ($list === 'order' && $key === Navigation::PRIVACY ? ' (the Privacy link is in the footer and cannot be ordered)' : ''));
+                }
+            }
+        }
     }
 
     /** Message settings (optional): `players`, true or false, whether players may write to each other (on by default). */

@@ -33,7 +33,7 @@ final class TokenController
         $new = $this->session->get('_new_token');
         $this->session->remove('_new_token');
         return $this->view->render('player/tokens', [
-            'title' => 'API tokens',
+            'title' => $this->lang->page('tokens'),
             'flash' => $this->session->takeFlash(),
             'tokens' => $this->tokens->list($player['user_id']),
             'newToken' => is_string($new) ? $new : null,

@@ -114,6 +114,58 @@ final class Hooks
         return $value;
     }
 
+    /**
+     * Pass a list through every filter of $point, as apply() does, and say which handler's owner (a module's name; empty
+     * for a handler added without one) put each item of the result in: an item a handler leaves in the list keeps its
+     * owner, a new or changed one belongs to the handler that returned it. For lists such as `nav.links`.
+     * @param list<mixed> $list @param array<string,mixed> $context
+     * @return list<array{0:mixed,1:string}> item and owner
+     */
+    public function applyOwned(string $point, array $list, array $context = []): array
+    {
+        $owned = array_map(static fn(mixed $item): array => [$item, ''], $list);
+        foreach ($this->handlers[$point] ?? [] as [, , $handler, $owner]) {
+            try {
+                $result = $handler(array_column($owned, 0), $context);
+            } catch (\Throwable $e) {
+                self::log($point, $owner, $e);
+                continue;
+            }
+            if (!is_array($result)) {
+                continue;
+            }
+            $before = $owned;
+            $owned = [];
+            foreach ($result as $item) {
+                $kept = null;
+                foreach ($before as $i => [$old, $oldOwner]) {
+                    if ($old === $item) {
+                        $kept = $oldOwner;
+                        unset($before[$i]);
+                        break;
+                    }
+                }
+                $owned[] = [$item, $kept ?? $owner];
+            }
+        }
+        return $owned;
+    }
+
+    /**
+     * The owners of the handlers of $point, each once, in the order they run (handlers added without an owner are left out).
+     * @return list<string>
+     */
+    public function owners(string $point): array
+    {
+        $out = [];
+        foreach ($this->handlers[$point] ?? [] as [, , , $owner]) {
+            if ($owner !== '' && !in_array($owner, $out, true)) {
+                $out[] = $owner;
+            }
+        }
+        return $out;
+    }
+
     /** True when anything listens to or filters $point. */
     public function has(string $point): bool
     {

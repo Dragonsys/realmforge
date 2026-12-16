@@ -393,6 +393,15 @@ return [
         ],
     ],
 
+    // the top bar: the Round link first, and a link to the ruleset guide (an address on another site)
+    'navigation' => [
+        'order' => ['round'],
+        'links' => [
+            ['key' => 'guide', 'label' => 'nav.guide', 'path' => 'https://github.com/Dragonsys/realmforge/blob/main/docs/RULESETS.md',
+                'audience' => 'all'],
+        ],
+    ],
+
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers
     'daily_titles' => [
         'warden_of_the_marches' => ['category' => 'land', 'min' => 1, 'points' => 2, 'modifiers' => ['growth' => 1.1]],

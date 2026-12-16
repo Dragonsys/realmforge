@@ -1,6 +1,6 @@
 <?php /** @var ?array $round @var int $now */ $now ??= 0; ?>
 <section class="card narrow">
-    <h1>Your empire</h1>
+    <h1><?= e($lang->page('your_empire')) ?></h1>
     <?php if ($round === null): ?>
         <p>No round is running right now. Check back soon.</p>
     <?php elseif ($round['starts_at'] > $now): ?>

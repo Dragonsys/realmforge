@@ -324,6 +324,17 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function navigation(): array
+    {
+        $n = $this->config['navigation'] ?? [];
+        $links = [];
+        foreach ($n['links'] ?? [] as $l) {
+            $links[] = ['key' => (string)$l['key'], 'label' => (string)$l['label'], 'path' => (string)$l['path'],
+                'audience' => (string)($l['audience'] ?? 'all')];
+        }
+        return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
+    }
+
     public function messages(): array
     {
         $m = $this->config['messages'] ?? [];

@@ -52,7 +52,7 @@ final class EmpirePagesController
             return $this->redirect('/empire');
         }
         $template = $this->view->has('empire/actions-' . $page) ? 'actions-' . $page : 'actions';
-        return $this->page($template, $this->lang->has('page.' . $page) ? $this->lang->t('page.' . $page) : 'Actions',
+        return $this->page($template, $this->lang->has('page.' . $page) ? $this->lang->page($page) : $this->lang->page('actions'),
             fn(Empire $e): array => [
                 'page' => $page,
                 'actions' => $list,
@@ -64,7 +64,7 @@ final class EmpirePagesController
 
     public function war(): string
     {
-        return $this->page('war', 'War', function (Empire $e): array {
+        return $this->page('war', $this->lang->page('war'), function (Empire $e): array {
             $g = $this->game;
             $calendar = $g->calendar->enabled();
             $attack = $g->combat->enabled() && !$calendar
@@ -111,7 +111,7 @@ final class EmpirePagesController
         if (!$this->game->calendar->enabled()) {
             return $this->redirect('/empire');
         }
-        return $this->page('plans', 'Day plans', function (Empire $e): array {
+        return $this->page('plans', $this->lang->page('plans'), function (Empire $e): array {
             $g = $this->game;
             $pace = $g->ruleset->pace();
             $costs = $g->ruleset->management();
@@ -146,7 +146,7 @@ final class EmpirePagesController
 
     public function diplomacy(): string
     {
-        return $this->page('diplomacy', 'Diplomacy', function (Empire $e): array {
+        return $this->page('diplomacy', $this->lang->page('diplomacy'), function (Empire $e): array {
             $g = $this->game;
             $alliance = $g->alliances->of($e->id);
             $treaties = $g->diplomacy->enabled() ? $g->diplomacy->treaties($e->id) : [];
@@ -214,7 +214,7 @@ final class EmpirePagesController
         if ($bank === null) {
             return $this->redirect('/empire');
         }
-        return $this->page('bank', 'Bank', fn(Empire $e): array => [
+        return $this->page('bank', $this->lang->page('bank'), fn(Empire $e): array => [
             'bank' => $bank,
             'holdings' => $bank->holdings(EmpirePurse::owner($e)),
             'rates' => array_map(static fn(string $k): float => $bank->holdingRate($e->roundId, $k),
@@ -230,7 +230,7 @@ final class EmpirePagesController
         if ($offers === null) {
             return $this->redirect('/empire');
         }
-        return $this->page('offers', 'Offers', fn(Empire $e): array => [
+        return $this->page('offers', $this->lang->page('offers'), fn(Empire $e): array => [
             'offers' => $offers,
             'open' => $offers->open(EmpirePurse::owner($e)),
             'now' => $this->game->clock->now(),
@@ -254,7 +254,7 @@ final class EmpirePagesController
         if (!$this->game->market->enabled()) {
             return $this->redirect('/empire');
         }
-        return $this->page('market', 'Market', function (Empire $e): array {
+        return $this->page('market', $this->lang->page('market'), function (Empire $e): array {
             $g = $this->game;
             $trade = $g->ruleset->trade();
             return [
@@ -277,7 +277,7 @@ final class EmpirePagesController
         }
         $userId = $player['user_id'];
         return $this->view->render('empire/messages', [
-            'title' => 'Messages',
+            'title' => $this->lang->page('messages'),
             'flash' => $this->session->takeFlash(),
             'threads' => $this->game->messages->threads($userId),
             'names' => $this->names(),
@@ -438,30 +438,18 @@ final class EmpirePagesController
         $e = $round === null ? null : $g->store->forPlayer($round['round_id'], (int)$id);
         if ($e !== null && !$e->inPlay()) {
             // an empire out of play has its page and its messages
-            return ['tabs' => ['/empire' => 'Empire', '/messages' => 'Messages'],
+            return ['tabs' => ['/empire' => $this->lang->page('empire'), '/messages' => $this->lang->page('messages')],
                 'counts' => ['/messages' => $g->messages->unread((int)$id)]];
         }
-        $tabs = ['/empire' => 'Empire'];
-        if ($g->combat->enabled() || $g->ops->enabled() || $g->orders->enabled()) {
-            $tabs['/empire/war'] = 'War';
+        $off = $g->pagesOff();
+        $tabs = [];
+        foreach (['/empire' => 'empire', '/empire/war' => 'war', '/empire/plans' => 'plans', '/empire/diplomacy' => 'diplomacy',
+            '/empire/market' => 'market', '/empire/bank' => 'bank', '/empire/offers' => 'offers', '/empire/actions' => 'actions',
+            '/messages' => 'messages'] as $path => $page) {
+            if (!in_array($path, $off, true)) {
+                $tabs[$path] = $this->lang->page($page);
+            }
         }
-        if ($g->calendar->enabled()) {
-            $tabs['/empire/plans'] = 'Day plans';
-        }
-        $tabs['/empire/diplomacy'] = 'Diplomacy';
-        if ($g->market->enabled()) {
-            $tabs['/empire/market'] = 'Market';
-        }
-        if ($g->bank !== null) {
-            $tabs['/empire/bank'] = 'Bank';
-        }
-        if ($g->offers !== null) {
-            $tabs['/empire/offers'] = 'Offers';
-        }
-        if ($g->actions->list('actions') !== []) {
-            $tabs['/empire/actions'] = 'Actions';
-        }
-        $tabs['/messages'] = 'Messages';
         $counts = ['/messages' => $id === null ? 0 : $g->messages->unread($id)];
         if ($e !== null) {
             $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(

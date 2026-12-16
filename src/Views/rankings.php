@@ -1,9 +1,9 @@
 <?php /** @var ?array $round @var array $rows @var array $fallen the empires out of play, latest first @var string $sort @var array $titles @var \RealmForge\Core\Lang $lang */ ?>
-<h1>Rankings</h1>
+<h1><?= e($lang->page('rankings')) ?></h1>
 <?php if ($round === null): ?>
     <p class="muted">No round is running.</p>
 <?php elseif ($rows === [] && $fallen === []): ?>
-    <p class="muted">No empires yet in <?= e($round['name']) ?>.</p>
+    <p class="muted">No <?= e($lang->term('empires')) ?> yet in <?= e($round['name']) ?>.</p>
 <?php else: ?>
     <section class="card">
         <h2><?= e($round['name']) ?></h2>
@@ -13,7 +13,7 @@
     <section class="card">
         <h2>Fallen</h2>
         <table>
-            <thead><tr><th>Empire</th><th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th></tr></thead>
+            <thead><tr><th><?= e($lang->term('empire', true)) ?></th><th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th></tr></thead>
             <tbody>
             <?php foreach ($fallen as $f): ?>
                 <tr>

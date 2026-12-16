@@ -217,9 +217,38 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   character is escaped, so tags show as typed. A language with no text of its own, and an empty save, show the default.
   `privacy` joins the reserved ruleset keys (the table prefix). The release review in DEVELOPMENT.md now reads the
   default text too. Closes #81.
+- Names for things and pages ([#59](https://github.com/Dragonsys/realmforge/issues/59)): the engine's own words for what
+  a player rules and for its pages are language keys a ruleset renames: `term.empire` and `term.empires`,
+  `term.alliance(s)` and `term.treaty`/`term.treaties` (lower case, as they stand in a sentence), and `page.<key>` for
+  every page and menu entry (`empire`, `my_empire`, `your_empire`, `found`, `war`, `plans`, `diplomacy`, `market`,
+  `bank`, `offers`, `actions`, `messages`, `rankings`, `news`, `round`, `hall_of_fame`, `tokens`, `preferences`,
+  `privacy`). A text says `{term.empire}`, `{Term.empire}` (capital), `{a_term.empire}` ("an empire", "a realm") or
+  `{A_term.empire}`, and `{page.war}`; the engine's own sentences (news, refusals, the Round page, the default
+  Privacy Policy) do, so a ruleset that sets `term.empire` to "realm" says realm everywhere, and the pages built from
+  it (`page.empire`, `page.my_empire`) follow. New `Lang::term()`, `aTerm()` and `page()` for views. Every player view
+  and page title now takes its names from them, and `NamesTest` scans the views so that none can hard-code one again
+  (admin pages and the installer keep the engine's names). English output is unchanged for a ruleset that renames
+  nothing. The demo ruleset is version 1.14.0: realms and fellowships, the Marches, the Embassy, the Market square and
+  the Standings. RULESETS.md lists the keys. Closes #59.
+- Top navigation ([#71](https://github.com/Dragonsys/realmforge/issues/71)): `Core\Navigation` builds the bar the
+  layout prints. Every link has a key: `rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`,
+  `module:<name>` for what a module adds through `nav.links`, and the footer's `privacy` (hide only). A ruleset's
+  `navigation` section sets `hide` and `order` (the rest follow in the engine's order) and its own `links` (a key, a
+  label from its lang file, a path on this site or an `https://` address, and an audience: `all`, `players`, `empire`
+  or `admin`); an `https://` link carries `rel="noopener noreferrer"`. The schema refuses unknown keys, bad
+  audiences and paths that are not a path of this site or an `https://` address. A link to a page of the game the
+  ruleset does not use (`FamilyGame::pagesOff()`) is left out. A new **Navigation** admin page (`/admin/navigation`)
+  hides and orders links; its choices are the server setting `navigation` (in `settings`, no migration), win over the
+  ruleset's, and can be undone. `FamilyGame` gains `hasEmpire(int $userId)`, `navigation()` and `pagesOff()`,
+  `RulesetInterface` gains `navigation()` (a ruleset class that extends `ConfigRuleset` needs nothing), and
+  `Hooks::applyOwned()` and `owners()` tell which module added which link. The demo puts the Round link first and adds a
+  link to the ruleset guide. RULESETS.md and MODULES.md describe it. Closes #71.
 
 ### Changed
 
+- The language key `round.menu` is now `page.round`, and `footer.privacy` is `page.privacy`; a ruleset or language file
+  that set the old keys sets the new ones ([#59](https://github.com/Dragonsys/realmforge/issues/59)). The top bar and
+  the footer print the same words as before.
 - The footer is one small line ([#61](https://github.com/Dragonsys/realmforge/issues/61)): `RealmForge <version> |
   © <year> | Source code (CC BY-NC-SA 4.0) | Privacy`, in language keys `footer.*`. The year comes from the clock,
   "Source code" links to the repository and the licence to its deed (`Version::SOURCE_URL` and `Version::LICENCE_URL`),

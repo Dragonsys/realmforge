@@ -1,5 +1,5 @@
 <?php /** @var ?array $flash @var array $tokens @var ?string $newToken @var int $max @var \RealmForge\Core\Csrf $csrf */ ?>
-<h1>API tokens</h1>
+<h1><?= e($lang->page('tokens')) ?></h1>
 <?php if ($flash !== null): ?>
     <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
 <?php endif; ?>

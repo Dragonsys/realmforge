@@ -123,7 +123,13 @@ final class RulesetSwitchTest extends TestCase
             $this->assertContains('Tick the box', $unconfirmed['body']);
             $this->assertSame(1, $this->count('empires'), 'nothing happened yet');
 
+            // the admin's top bar choices name the old ruleset's links: the switch drops them
+            $nav = new \RealmForge\Core\NavigationSettings(self::$db, new \RealmForge\Core\Clock());
+            $nav->save(['news', 'oldlink'], ['oldlink', 'round']);
+            $this->assertSame(['hide' => ['news', 'oldlink'], 'order' => ['oldlink', 'round']], $nav->get());
+
             $done = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'demo', 'confirm' => '1']);
+            $this->assertNull($nav->get(), 'the navigation choices went with the old ruleset');
             $this->assertContains('The server now runs Hearthvale', $done['body']);
             $this->assertSame('demo', (new Settings(self::$db, new \RealmForge\Core\Clock()))->ruleset());
             $this->assertSame(0, $this->count('empires'));

@@ -41,7 +41,7 @@ $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): b
 <section class="card">
     <h2>Bonuses in force</h2>
     <?php if ($bonuses['totals'] === []): ?>
-        <p class="muted">Nothing is boosting or hurting your empire right now.</p>
+        <p class="muted">Nothing is boosting or hurting your <?= e($lang->term('empire')) ?> right now.</p>
     <?php else: ?>
     <table>
         <thead><tr><th>Modifier</th><th class="num">Total</th><th>From</th></tr></thead>

@@ -893,6 +893,42 @@ final class Game implements FamilyGame, RoundHooks
         return '/empire';
     }
 
+    public function hasEmpire(int $userId): bool
+    {
+        $round = $this->rounds->current();
+        return $round !== null && $this->store->forPlayer($round['round_id'], $userId) !== null;
+    }
+
+    public function navigation(): array
+    {
+        return $this->ruleset->navigation();
+    }
+
+    /**
+     * The empire pages this ruleset has no use for, which have no tab and which a navigation link leaves out: the War
+     * page without attacks, covert ops or orders, Day plans without a calendar, the Market without one, the Bank and the
+     * Offers without their features, and Actions with no action of the ruleset's own to show. The Diplomacy and Messages
+     * pages always stay: switching off alliances, aid or player messages (part 6) takes sections and forms off them, not
+     * the pages, since treaties, wars and the game's notices still come there.
+     */
+    public function pagesOff(): array
+    {
+        $off = [];
+        foreach ([
+            '/empire/war' => $this->combat->enabled() || $this->ops->enabled() || $this->orders->enabled(),
+            '/empire/plans' => $this->calendar->enabled(),
+            '/empire/market' => $this->market->enabled(),
+            '/empire/bank' => $this->bank !== null,
+            '/empire/offers' => $this->offers !== null,
+            '/empire/actions' => $this->actions->list('actions') !== [],
+        ] as $path => $on) {
+            if (!$on) {
+                $off[] = $path;
+            }
+        }
+        return $off;
+    }
+
     /**
      * - turns (DailyTurns and ContinuousWithActions): one turn (or action turn) for every empire each day / turns per
      *   day, up to the cap; with a daily clock (`pace.clock`) the task is `clock` instead (below).

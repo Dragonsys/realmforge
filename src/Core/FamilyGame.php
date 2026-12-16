@@ -107,6 +107,26 @@ interface FamilyGame
     /** The page a signed-in player starts from, for example /empire. */
     public function homePath(): string;
 
+    /**
+     * Whether the player has an empire (a character, a ship...) in the running round, out of play or not; false with no
+     * round running. The top navigation's audience `empire` asks.
+     */
+    public function hasEmpire(int $userId): bool;
+
+    /**
+     * The ruleset's `navigation` section with its defaults filled in (Rulesets\RulesetInterface::navigation()): `hide`
+     * and `order` (lists of keys) and `links` (key, label, path and audience of the ruleset's own links), for Navigation.
+     * @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>}
+     */
+    public function navigation(): array;
+
+    /**
+     * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
+     * top navigation leaves out a link to one of them.
+     * @return list<string>
+     */
+    public function pagesOff(): array;
+
     /** Register the family's timed tasks. */
     public function schedule(Scheduler $scheduler): void;
 
