@@ -70,7 +70,7 @@ From `install/prom.mysql`. All integer keys, times stored as Unix seconds in `in
 | Table | Holds | Notes |
 |-------|-------|-------|
 | `user` | Account: username, bcrypt password, flags, email, preferences, last IP, career stats (kills, deaths, attacks, `u_numplays`, `u_avgrank`, `u_bestrank`). | Survives round resets. |
-| `empire` | One wide row per empire: ~75 columns. Owner `u_id` (0 = unlinked/dead) and `u_oldid`; name, race, era, rank, clan; turns, stored turns, turns used; networth, cash, food, peasants; units `e_trparm/lnd/fly/sea/wiz`; health, runes; industry split `e_indarm/lnd/fly/sea` (%); land, the seven building counts and freeland; tax; bank, loan; private-market stock `e_mkt*` and sell counters `e_mktper*`; attack counter `e_attacks`, sharing `e_sharing`, vacation, idle time, score, validation code. | RealmForge splits this into `empires` plus `empire_land`, `empire_units`, `empire_buildings` (plan, "Shared data model"). |
+| `empire` | One wide row per empire: ~75 columns. Owner `u_id` (0 = unlinked/dead) and `u_oldid`; name, race, era, rank, clan; turns, stored turns, turns used; networth, cash, food, peasants; units `e_trparm/lnd/fly/sea/wiz`; health, runes; industry split `e_indarm/lnd/fly/sea` (%); land, the seven building counts and freeland; tax; bank, loan; private-market stock `e_mkt*` and sell counters `e_mktper*`; attack counter `e_attacks`, sharing `e_sharing`, vacation, idle time, score, validation code. | RealmForge splits this into `empires` plus `empire_resources`, `empire_land`, `empire_units`, `empire_buildings` (plan, "Shared data model"). |
 | `empire_effect` | `(e_id, ef_name, ef_value)`: timers and counters, name prefix gives the kind. | Keep the idea. |
 | `empire_news` | Event log per empire: source and target empire and clan, `n_event`, nine numeric data slots `n_d0..n_d8`, flags READ/LOCK/GOTTEN. | Also carries "attachments" (goods to credit). |
 | `empire_message` | Private messages, with reply reference and flags. | |
@@ -587,7 +587,8 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 **Keep (as concepts, rewritten):**
 
 - The **per-turn tick** of §5 as the `baronies` ruleset's `tick()`: savings and loan interest, income, upkeep, factory
-  output, food, health, population, the trouble penalty. Every number moves to `rulesets/baronies/config.php`.
+  output, food, health, population, the trouble penalty. Every number moves to the ruleset's `config.php` (the
+  `baronies` package lives in the add-ons repository, Dragonsys/rf-modules, not in this one).
 - **Networth** and the **size factor** as the shared score and the brake on big empires.
 - The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. RealmForge
   already has this (`src/Core/Scheduler.php`); the normal, hourly and daily jobs become tasks.
@@ -597,7 +598,8 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   land and building capture by type, attack counters, networth range and desertion.
 - **Markets**: the private market with per-empire stock and sell limits, and the public market with delayed arrival,
   expiry with loss, and a tax feeding the jackpot.
-- **Clans** as the base for alliances (plan open question: keep the clan model or switch to treaties).
+- **Clans** as the base for alliances (decided 2026-12-10: treaties replace clans; the engine has both treaties, in
+  `DiplomacyService`, and alliances, in `AllianceService`, and a ruleset may switch alliances off).
 - **Round phases** including the closing week, unlinking idle empires, the graveyard, and the history tables.
 - **Page-wide transaction with lock rows**: RealmForge's `Database::transaction()` plus `SELECT ... FOR UPDATE` on
   the empire rows gives the same guarantee.
@@ -609,8 +611,8 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 - Make bank interest time-based or say plainly that it is per turn; settle or ignore the bank at the round end on
   purpose.
 - Fix the bugs in §18.
-- One `empires` row plus `empire_land`, `empire_units` and `empire_buildings` rows instead of 75 columns, so each
-  ruleset can name its own land, units and buildings.
+- One `empires` row plus `empire_resources`, `empire_land`, `empire_units` and `empire_buildings` rows instead of 75
+  columns, so each ruleset can name its own land, units and buildings.
 - News as typed events with a JSON payload instead of nine numeric slots.
 - Real CSRF tokens, escaping on output, `password_hash`, `random_bytes` codes with `hash_equals`, session ID change at
   login, rate-limited login and actions (RealmForge's phase 1 already provides most of this).

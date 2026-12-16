@@ -6,7 +6,7 @@ event, a link in the menus. Every game family shares the module system. The desi
 write them.
 
 The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
-most parts described below (not forms or the admin menu).
+most of the API 1 parts described below (not forms or the admin menu), and none of API 2.
 
 ## Contents
 
@@ -130,6 +130,8 @@ final class Chronicle extends Module
 
 - `name` and `manifest`, and `api()`, the module API version the manifest names;
 - `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
+- `change($event)`, this module's part of the `change` that an `empire.turn_ended` event carries, for a module on API 2
+  ([below](#changing-an-empire-from-a-hook)); on API 1 it throws a `ModuleError`;
 - `random()`, the game's dice (a `Random`), and `limits()`, the ruleset's entry for the module, for a module on API 2
   ([Dice and limits](#dice-and-limits-for-a-listener)); on API 1 both throw a `ModuleError`;
 - `db` (the database) and `clock`;
@@ -145,10 +147,10 @@ A hook point either lets handlers **listen** or **filter**:
 
 Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
 throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
-Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run inside the action's database
-transaction, so what they write is kept or rolled back with the action; `player.signup` and `player.login` run after
-the account change is saved, and `round.daily` runs outside any transaction (a module changes each empire in a
-transaction of its own, [below](#changing-an-empire-from-a-hook)).
+Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run
+inside the action's database transaction, so what they write is kept or rolled back with the action; `player.signup`
+and `player.login` run after the account change is saved, and `round.daily` runs outside any transaction (a module
+changes each empire in a transaction of its own, [below](#changing-an-empire-from-a-hook)).
 
 ## Hook points
 
@@ -159,7 +161,7 @@ Core points, in every family:
 | `player.signup` | listen | `user_id`, `username` |
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
-| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining` or the key the game gave) |
+| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave) |
 | `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. It fires outside any transaction; a module changes each empire with `host()->forEmpire()` |
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
@@ -214,7 +216,7 @@ as `$this->module->host()`, already bound to the module, and has one entry:
 
 ```php
 $result = $this->module->host()->play($userId, 'slots', function (Play $play): array {
-    $roll = $play->random()->between(1, 100);
+    $roll = (int)$play->random()->between(1, 100);
     $play->settle($roll > 90 ? $play->stake() * 5 : -$play->stake(), ['event' => 'slots', 'public' => $roll > 99]);
     return ['roll' => $roll];
 }, ['stake' => $bet, 'turns' => 1]);
@@ -429,11 +431,11 @@ Values are checked against the type on save; nothing is saved while any value is
 ## Tables
 
 A module's migrations in `migrations/*.sql` run on install and on upgrade, in name order, once each. They are
-recorded in `schema_migrations` as `module/<name>/<file name without .sql>`. Each statement may only create, change, fill or drop the
-module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
+recorded in `schema_migrations` as `module/<name>/<file name without .sql>`. Each statement may only create, change,
+fill or drop the module's own tables, named `mod_<name>_...`. `CREATE TABLE`, `ALTER TABLE` (no renames), `DROP TABLE`,
 `CREATE INDEX`, `INSERT`, `UPDATE` and `DELETE` are allowed; anything else stops the install before any statement
-of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads `empires`), but should write only its
-own.
+of that file runs (earlier files stay applied). A module's PHP code may read the engine's tables (the chronicle reads
+`empires`), but should write only its own.
 
 A module on API 2 that only needs a few values per player (a streak, a half-played game) keeps them as
 [state between moves](#state-between-moves) and needs no table.
@@ -452,19 +454,19 @@ public function routes(ModuleRoutes $routes, Web $web): void
 
 `$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
 session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
-`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`. The module API has no admin
-sign-in check: a page meant only for admins must do its own check.
+`$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
+The module API has no admin sign-in check: a page meant only for admins must do its own check.
 The field also carries a one-time token, so a module's form runs once however often it is sent (a double click, a
 reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
 redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
 
-A module's page sits inside the site's layout, so it takes the ruleset's page width and stylesheet like every player
-page
-(see [RULESETS.md](RULESETS.md#layout-and-style)). It has no sections of its own: the section keys (`empire.stores` and
+A module's page sits inside the site's layout, so it takes the ruleset's page width, stylesheet and the player's theme
+like every player page (see [RULESETS.md](RULESETS.md#layout-and-style) and
+[RULESETS.md](RULESETS.md#colours-and-themes)). It has no sections of its own: the section keys (`empire.stores` and
 the rest) belong to the engine's pages, a ruleset's `layout` cannot place a module's content, and a module's template
-does
-not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put it in a
-`.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
+does not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put
+it in a `.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
+
 ## Tested versions
 
 `config/modules.php` lists the tested module versions: for each, every file's SHA-256. When a version has been
@@ -480,8 +482,9 @@ publish the entry with each release, so admins can add it after reviewing the mo
 ## Trust
 
 Modules are trusted PHP, not sandboxed: a module can do anything the game can. The tested-version check makes sure
-the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a module's tables apart, but neither makes
-untrusted code safe. Install only modules you have read or whose author you trust.
+the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a
+module's tables apart, but neither makes untrusted code safe. Install only modules you have read or whose author you
+trust.
 
 Modules shipped with RealmForge are written new under its license, CC BY-NC-SA 4.0 or later. A third-party module
 states its own license in its manifest.

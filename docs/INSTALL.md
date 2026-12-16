@@ -47,6 +47,11 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 If the web server cannot write `config/local.php`, the installer shows the file's contents so you can create it
 yourself and run the installer again.
 
+After the install, look at the **Privacy** page in the admin menu. Until you write a Privacy Policy there, the game
+shows the engine's default text at `/privacy` (linked from the footer and the sign-up form), which says what the engine
+itself stores. If your server, a module or a ruleset keeps anything more, write your own text there, one for each
+language the game offers. The **Navigation** page next to it hides and reorders the links of the top bar.
+
 ## Web server setup
 
 Point the document root at `public/`. Requests for anything that is not a real file go to `public/index.php`.
@@ -79,7 +84,8 @@ real visitor addresses. Leave it empty without a proxy: anyone can send that hea
 
 ## Timed tasks
 
-The game runs timed tasks (turn accrual, the daily and nightly runs, battles, ops and housekeeping). Run them every minute in one of two ways:
+The game runs timed tasks (turn accrual or the daily clock, the daily and nightly runs, offers and events, battles,
+ops and housekeeping). Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
   User-defined script):
@@ -106,9 +112,10 @@ last run and the latest results.
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
-changes the round, message, turns warning, report, target list, scheduler, backup, tested-version (modules and
-rulesets) and API settings in the database. Saving that page stores all of them, and from then on they override both
-files: change those settings there, or use **Go back to the config files** to forget the stored values.
+changes the round (including the modifiers, goal and season of rounds that start on their own), message, turns
+warning, report, target list, theme, scheduler, backup, tested-version (modules and rulesets) and API settings in the
+database. Saving that page stores all of them, and from then on they override both files: change those settings there,
+or use **Go back to the config files** to forget the stored values.
 Environment variables override the files:
 
 | Variable | Setting |

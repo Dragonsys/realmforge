@@ -10,7 +10,7 @@ declare(strict_types=1);
 return [
     'demo' => [
         '1.17.0' => [
-            'README.md' => 'e513ccdb59fec09b8af705112a1dce37765ffcc72bbe6a2d02c0a69c1d12cd7a',
+            'README.md' => '9c95a967d906a1d9cdecac39faa6f65b79177f13fd0746bfa989280062a4e1f3',
             'assets/moonlit.png' => 'c2fdb8b9d9c677a67f4b43d5afc7f2635a251cc92edb6f4ee0d54665d7cb8688',
             'assets/parchment.css' => '2123051e60df0dad779ddff5ee7eb751c9d3dac44932cbb17662bb084dc12588',
             'assets/style.css' => '337216ac068e5d3289b6c62c36f9b15b0c856e3b62881b0c77abe6bcf87210ba',

@@ -2,9 +2,9 @@
 
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
-fixes) the same day. 0.4.0 is next, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)); parts 1 to 5 are built. RealmForge 0.1.0 ships a complete
-empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
+fixes) the same day. 0.4.0, designed in seven parts
+([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16.
+RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
 parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
@@ -88,7 +88,8 @@ Done in [#54](https://github.com/Dragonsys/realmforge/issues/54). Where it diffe
   `empire/actions-<page>` replaces the engine's form for that page.
 - Actions from config alone (`gives`, `meters`, `effects`, `news`) need no class.
 - `daily()` also gets the dice, and the engine runs each of its items in its own transaction. Its world is the same
-  `World` as the tick's. Total net worth came with 0.3.0 part 1 and the round pools with part 3; the round end comes with 0.4.0.
+  `World` as the tick's. Total net worth came with 0.3.0 part 1 and the round pools with part 3; the round end came
+  with 0.4.0.
 - Pages and timed tasks come through an optional interface, `RulesetPages`. Timed tasks are new for modules as well
   as rulesets, so the module system has none to share yet.
 
@@ -437,12 +438,13 @@ Where each part sits:
   navigation (7) is core pages plus ruleset config.
 
 Every new setting defaults to today's behaviour, so a ruleset that sets none plays as on 0.3. Every new
-`RulesetInterface` method has a default in `ConfigRuleset`. Migrations continue each folder's numbering; the numbers
-below are the ones each part gets if the parts merge in order.
+`RulesetInterface` method has a default in `ConfigRuleset`. Migrations continue each folder's numbering: `empire/0020`
+and `empire/0021`, `core/0010` to `core/0012` and `shared/0004` and `shared/0005`, as each part names them.
 
 ### Part 1: a daily clock (item 12)
 
-Tracked in [#134](https://github.com/Dragonsys/realmforge/issues/134).
+Tracked in [#134](https://github.com/Dragonsys/realmforge/issues/134). Built; the notes below are the design, and the
+built behaviour matches them (the `clock` task also sends the stored-turns reminder after a refill).
 
 Pace options on DailyTurns, not a fourth turn model. A fourth model would touch every `match` on `TurnModel` (about two
 dozen places), while everything a clock game needs (spending, protection by turns used, the turn warning, the API)
@@ -476,11 +478,12 @@ already reads DailyTurns.
   when `shows_from` is set. The API's `me` gains `clock` (`unit`, `left`, `per_day`, `resets_at`, `shows_at`). The
   stored-turns warning and inbox reminder (`turns.warn_percent`, 0.3.0) apply only when `bank` is true: with nothing
   banked there is nothing to overflow.
-- **Unused turns** ([#141](https://github.com/Dragonsys/realmforge/issues/141)). Today a ruleset's `autoAction()` runs
-  only under WorldCalendar, so DailyTurns never plays an empire's unused turns. Under DailyTurns, the turns an empire
-  would lose (at the clock's refill with `bank: false`, or over `max_turns` when turns accrue) are first played for it
-  with the action `autoAction()` names, one tick each, as the calendar does with an unplanned slot. A ruleset with no
-  automatic action loses them as before.
+- **Unused turns** ([#141](https://github.com/Dragonsys/realmforge/issues/141)). Before 0.4.0 a ruleset's
+  `autoAction()` ran only under WorldCalendar, so DailyTurns never played an empire's unused turns. Under DailyTurns,
+  the turns an empire would lose (at the clock's refill with `bank: false`, or over `max_turns` when turns accrue) are
+  first played for it with the action `autoAction()` names, one tick each, as the calendar does with an unplanned
+  slot, and the player is told. A ruleset with no automatic action (`RulesetInterface::hasAutoplay()`) loses them as
+  before.
 - **Protection** stays `protection_turns`, counted in the clock's unit (a 540-minute day with `protection_turns: 540` is
   one day).
 - **Migration** `empire/0020_daily_clock.sql`: `empires.clock_day`.
@@ -495,7 +498,9 @@ already reads DailyTurns.
 
 ### Part 2: defeat, death and starting over (item 26)
 
-Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135).
+Tracked in [#135](https://github.com/Dragonsys/realmforge/issues/135). Built; the notes below are the design, and the
+built behaviour matches them. The rankings answer of the API gains `fallen`, and `me` gains `status`, `out_at`,
+`out_reason`, `restarts`, `restart` and `abdicate`.
 
 - **States.** `empires.status` (default `active`), `out_at`, `out_reason` and `restarts` (migration
   `empire/0021_defeat.sql`, with an index on `round_id, status`). Two states leave play: `dead`, and `out`, whose
@@ -564,13 +569,14 @@ modifiers; goals, seasons and tournaments. All four batches are built.
   `target` (`attacker`, `defender`, `caster`), since a ruleset's action does not know empire ids; the notice goes out
   from the `news.posted` listener while the round's empires still exist, so no `RoundHooks` method was added.
 - **N or fewer remain.** `round.end.remaining` (a number) and `round.end.min_started` (default 2: a round that began
-  with one empire does not end at once, and a round nobody has left never ends this way). After a fall and in the daily
-  run, the engine counts live empires through `RoundHooks::inPlay()`. At or below the number it calls a hook
-  `fewRemain(array $live, World $world, Random $random): ?array`, which returns `['winner' => id|null, 'reason' =>
-  key]` to end the round, or null to go on (a ruleset that plays a final battle starts it here and ends the round later
-  from `daily()`). The default ends it with the best score among the live empires as the winner.
-- **Closing joining.** `round.join.close_below` (no new empire once the round has had that many and fewer are in
-  play, so an empty round can still be joined) and `round.join.close_days_left` (none in the last days).
+  with one empire does not end at once, and a round in which nobody has left play never ends this way). After a fall
+  and in the daily run, the engine counts live empires through `RoundHooks::inPlay()`. At or below the number it calls
+  a hook `fewRemain(array $live, World $world, Random $random): ?array`, which returns `['winner' => id|null,
+  'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it here and ends the
+  round later from `daily()`). The default ends it with the best score among the live empires as the winner.
+- **Closing joining.** `round.join.close_below` (no new empire once the round has held that many empires and fewer
+  than that many are in play, so a round that has not filled can still be joined) and `round.join.close_days_left`
+  (none in the last days).
   `EmpireService::create()` refuses with `join_closed`; the new empire page and the Round page say why.
 - **Late joiners.** `round.join.late`: `after_day` (default 0: off) and `scale` (resource, unit or building => the share
   of the start amount an empire founded on day d gets, as a factor per day after `after_day`, with a `floor`). A hook
@@ -587,8 +593,8 @@ modifiers; goals, seasons and tournaments. All four batches are built.
   switched on or off, the join rules and the modifiers and goal below. It shows only what the ruleset uses. The core
   renders it from rows the family supplies (`FamilyGame::roundInfo(int $roundId)`); the empire family builds them in
   `Engine\RoundInfo`, one section per feature with a test of whether the ruleset uses it. A round's own choices live in
-  `rounds.settings` (JSON; the column has existed since the core migration and is empty today): `modifiers`, `goal`,
-  `season`.
+  `rounds.settings` (JSON; the column came with `core/0002_players.sql` and stays empty for a round started with no
+  choices): `modifiers`, `goal`, `season`.
   Built in batch 2 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): sections `round`, `pace`, `limits`,
   `features` (each part of the game as on or off, so a modifier that switches one off shows), `join`, `end` (a set end
   day and "N or fewer remain") and `defeat`; `round`, `pace` and `features` always show, the others only when the
@@ -646,12 +652,12 @@ modifiers; goals, seasons and tournaments. All four batches are built.
   and with a `networth` section `first_networth` and `best_networth`; a ruleset replaces one by the same key or hides it
   with `false`. The server setting `rounds.goal` (`key` or `key:target`) is the goal of rounds that start on their own.
   `RoundService::parseGoal()` lives in the core, since the core may not name the engine's classes.
-- **Seasons and tournaments.** A `seasons` section: key => `name`, `days`, `modifiers`, `goal`, and for a tournament
-  `tournament: true` with `signup_hours`. Choosing a season fills the round's choices, and the round is labelled with
-  its name. A tournament round is created with `starts_at` in the future: empires may be founded in the sign-up window,
-  but nothing ticks and no clock or protection starts before `starts_at` (every scheduled query already requires
-  `starts_at <= now`; founding uses `max(now, starts_at)` for clocks). Nobody joins after the start, nobody starts
-  again, and everyone starts equal. A declared winner closes it. Brackets and leagues wait.
+- **Seasons and tournaments.** A `seasons` section: key => `name`, `description`, `days`, `modifiers`, `goal`, and for a
+  tournament `tournament: true` with `signup_hours`. Choosing a season fills the round's choices, and the round is
+  labelled with its name. A tournament round is created with `starts_at` in the future: empires may be founded in the
+  sign-up window, but nothing ticks and no clock or protection starts before `starts_at` (every scheduled query already
+  requires `starts_at <= now`; founding uses `max(now, starts_at)` for clocks). Nobody joins after the start, nobody
+  starts again, and everyone starts equal. A declared winner closes it. Brackets and leagues wait.
   Built in batch 4 ([#136](https://github.com/Dragonsys/realmforge/issues/136)): `RoundService::start()` takes an
   optional season key. A season's `days`, `modifiers` and `goal` replace the admin's (the season is checked as a whole
   by `ConfigRuleset::chooseSeason()`, which runs its modifiers through `chooseRoundModifiers()` so the ruleset class
@@ -1041,7 +1047,7 @@ style attributes. All four batches are built.
 - **A full-width layout with columns** ([#75](https://github.com/Dragonsys/realmforge/issues/75)). `.page` fills the
   window with side padding on player and admin pages; running text (help, news, messages) keeps a readable line length;
   tables and panels use the room (panels side by side in a grid); and a family or ruleset may place panels in columns
-  (`.columns` with `main` and `side`), which stack into one column on phones.
+  (`.columns` with `main`, `side` and `extra`), which stack into one column on phones.
 - **A ruleset's own style and layout** ([#100](https://github.com/Dragonsys/realmforge/issues/100)). Page sections get
   stable keys: a partial wraps each section of the empire page, the war page and the others in `<section
   data-section="empire.stores">` and so on (`empire.stores`, `empire.pools`, `empire.debt`, `empire.buildings`, ...),
@@ -1055,12 +1061,13 @@ style attributes. All four batches are built.
   `panel`, `line`, `text`, `muted`, `accent`, `ok`, `bad`, `warn`, each a hex colour the schema checks). The engine
   writes them as the CSS variables the stylesheet already uses, in `/theme.css`. None set: the engine's colours.
 - **Player-selectable themes** ([#74](https://github.com/Dragonsys/realmforge/issues/74)). A `themes` section: key =>
-  `name`, `colors`, a `font` from a fixed list of safe stacks, and an optional stylesheet or background image in the
-  package, with `default_theme`. The player picks one on the Preferences page, with a small swatch each (a class in the
-  generated stylesheet, not a style attribute); it is saved with the account (`player_settings`, `ui.theme`) and follows
-  them to every device. The admin may limit the offered themes and change the default (server settings `themes.offered`
-  and `themes.default`). With one theme the choice is hidden, and visitors who are not signed in see the default. The
-  `theme` section above is the ruleset's single default theme.
+  `colors`, a `font` from a fixed list of safe stacks, and an optional stylesheet or background image in the
+  package (the theme's name is the language key `theme.<key>`), with `default_theme`. The player picks one on the
+  Preferences page, with a small swatch each (a class in the generated stylesheet, not a style attribute); it is saved
+  with the account (`player_settings`, `ui.theme`) and follows them to every device. The admin may limit the offered
+  themes and change the default (server settings `themes.offered` and `themes.default`). With one theme the choice is
+  hidden, and visitors who are not signed in see the default. The `theme` section above is the ruleset's single default
+  theme.
 - **Rulesets.** All of it is data in the ruleset's config and package. Each ruleset gives itself its own colours, names
   and layout; none needs a class.
 - **Tests.** The footer's text and year; the privacy page's default, an admin edit, and its escaping; term overrides and
