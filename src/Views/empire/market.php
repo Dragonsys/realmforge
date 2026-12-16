@@ -6,7 +6,7 @@
  * @var array<string,array{each:array<string,int>, max:int, short:array<string,int>}> $afford the goods the empire can buy (Engine\Afford)
  * @var ?array $trade @var array $listings @var array $myListings @var array $deals @var ?string $money
  * @var list<array{empire_id:int, name:string}> $others @var list<array{text:string, at:int}> $recent
- * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 include dirname(__DIR__) . '/partials/items.php';
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
@@ -28,6 +28,8 @@ foreach ($rules->units() as $k => $u) {
     }
 }
 $tradeable = array_diff_key($goods, [(string)$money => true]);
+// the picture beside a good's name: a unit's, or a resource's
+$pic = static fn(string $k): string => isset($rules->units()[$k]) ? $img->tag('units', $k) : $img->tag('resources', $k);
 $button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
     $hidden = '';
     foreach ($fields as $k => $v) {
@@ -66,7 +68,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
         <tbody>
         <?php foreach ($prices as $k => $p): ?>
             <tr>
-                <td><?= e($goods[$k] ?? $k) ?></td>
+                <td><?= $pic((string)$k) ?><?= e($goods[$k] ?? $k) ?></td>
                 <td class="num"><?= e($lang->number($p['stock'])) ?> / <?= e($lang->number($p['max_stock'])) ?></td>
                 <td class="num"><?= e($lang->number($s->resource($k))) ?></td>
                 <td class="num"><?= e($lang->number($p['buy'])) ?></td>
@@ -113,7 +115,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <tbody>
             <?php foreach ($listings as $l): ?>
                 <tr>
-                    <td><?= e($l['seller']) ?></td><td><?= e($goods[$l['resource']] ?? $l['resource']) ?></td>
+                    <td><?= e($l['seller']) ?></td><td><?= $pic((string)$l['resource']) ?><?= e($goods[$l['resource']] ?? $l['resource']) ?></td>
                     <td class="num"><?= e($lang->number($l['amount'])) ?></td><td class="num"><?= e($lang->number($l['price'])) ?></td>
                     <td><?= e($when($l['expires_at'])) ?></td>
                     <td>

@@ -18,6 +18,8 @@ class View
     /** The visitor's theme: the generated stylesheet (/theme.css) and the theme's own sheet from the package; player pages only. */
     private ?string $themeStyle = null;
     private ?string $themeSheet = null;
+    /** The ruleset's pictures, which every player template gets as $img (admin templates get none). */
+    private ?Images $images = null;
 
     /** @param array<string,mixed> $shared variables every template gets (config, csrf, ruleset, ...) */
     public function __construct(private array $shared = [], ?string $rulesetViews = null)
@@ -46,6 +48,12 @@ class View
     {
         $this->themeStyle = $style;
         $this->themeSheet = $sheet;
+    }
+
+    /** The ruleset's pictures (Images), which player templates use as $img. */
+    public function useImages(Images $images): void
+    {
+        $this->images = $images;
     }
 
     /** A copy that looks in $dir first: a module's own views. */
@@ -80,17 +88,17 @@ class View
         if ($layout !== null) {
             $this->sections->reset();
         }
-        $content = $this->renderFile($this->find($template), $data);
+        $admin = str_starts_with($template, 'admin/');
+        $content = $this->renderFile($this->find($template), $data, $admin);
         if ($layout === null) {
             return $content;
         }
         // sections a template kept aside and never placed still print, in the engine's order
         $content .= $this->sections->rest();
-        $admin = str_starts_with($template, 'admin/');
         return $this->renderFile($this->find($layout), ['content' => $content, 'adminPage' => $admin,
             'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(),
             'rulesetStyle' => $admin ? null : $this->style, 'themeStyle' => $admin ? null : $this->themeStyle,
-            'themeSheet' => $admin ? null : $this->themeSheet] + $data);
+            'themeSheet' => $admin ? null : $this->themeSheet] + $data, $admin);
     }
 
     private function find(string $template): string
@@ -107,11 +115,12 @@ class View
         throw new \RuntimeException("Template not found: $template");
     }
 
-    private function renderFile(string $__file, array $__data): string
+    private function renderFile(string $__file, array $__data, bool $__admin = false): string
     {
         extract($this->shared + $__data, EXTR_SKIP);
         extract($__data, EXTR_OVERWRITE);
         $ui = $this->sections;
+        $img = $__admin || $this->images === null ? Images::none() : $this->images;
         $__level = ob_get_level();
         ob_start();
         try {

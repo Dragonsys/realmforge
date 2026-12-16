@@ -4,6 +4,7 @@
  * @var array<string,array<string,mixed>> $others rulesets the server could switch to
  * @var array<string,list<string>> $problems packages that cannot be used, and why
  * @var list<string> $ownProblems what is wrong with the running ruleset's package now
+ * @var list<string> $imageWarnings what is amiss with its pictures (missing, unreadable or over the limits); it still runs
  * @var bool $roundRunning @var ?array{name:string, size:int, created_at:int} $lastBackup
  * @var array $config @var \RealmForge\Core\Csrf $csrf
  */
@@ -22,6 +23,10 @@ $verify = (bool)($config['rulesets']['verify'] ?? true);
     <p>This is the ruleset the server runs.</p>
     <?php if ($ownProblems !== []): ?>
         <p class="notice error">Its package has a problem: <?= e(implode('; ', $ownProblems)) ?>.</p>
+    <?php endif; ?>
+    <?php if ($imageWarnings !== []): ?>
+        <p class="notice warn" role="status">Its pictures: <?= e(implode('; ', $imageWarnings)) ?>. The game runs anyway, and shows the text where a
+            picture is missing.</p>
     <?php endif; ?>
 </section>
 

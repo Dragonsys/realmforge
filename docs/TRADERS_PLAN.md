@@ -123,7 +123,9 @@ the next round starts on Traders. bnt-enhanced keeps running, under its AGPL lic
 ## Build phases
 
 1. **Parity checklist and specs** (spec work): `docs/TRADERS_PARITY.md` from bnt-enhanced's docs and play.
-2. **Universe:** sectors, layouts, travel, the map.
+2. **Universe:** sectors, layouts, travel, the map. Sectors use the core's map, in its `graph` kind (named places with
+   weighted links, [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)), so Traders does not build a second map
+   store; a layout generator may fill it through the map's class hook.
 3. **Ships, ports and trade**; the Purse adapter for the shared bank.
 4. **Planets** and the planet economy.
 5. **Combat**, defences, salvage.

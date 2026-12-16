@@ -327,15 +327,31 @@ does, not how; class and method names are RealmForge's own public interface, whi
   keys from `Sections::KEYS`; `columns` 1 to 3; `proportion` from `Sections::PROPORTIONS[columns]`; `place` columns
   from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
   `RulesetInterface::layout()` fills the defaults and `FamilyGame::layout()` hands it to `App`.
-- **A ruleset's stylesheet.** `Core\RulesetAssets` serves a file of the running ruleset's package at
-  `GET /ruleset/assets/{file}` (`RulesetAssetsController`). A name is 1 to 64 letters, digits, dots, dashes and
-  underscores, starts with a letter or digit, has no `..` and an extension in `RulesetAssets::TYPES` (`css`: `text/css;
-  charset=utf-8`, and the images of a theme's background: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image
-  type; no `svg`, which can carry script); the file must be inside the package's `assets/` folder after links are
-  resolved (`realpath`), or the answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`.
-  `RulesetAssets::url()` adds `?v=` and the first 12 digits of the file's SHA-256 so a cache fetches a changed file at
-  once; the layout links `assets/style.css` after `site.css` and the generated theme sheet when the package has one.
+- **A package's files.** `Core\AssetFiles` holds the rules for serving files out of a package's `assets/` folder, so
+  every package type shares them (a module's, in 0.5.0's batch 2): a name is 1 to 64 letters, digits, dots, dashes and
+  underscores, starts with a letter or digit, has no `..` and an extension in `AssetFiles::TYPES` (`css`: `text/css;
+  charset=utf-8`, and the images: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image type; no `svg`, which can
+  carry script); `path()` finds the file inside the folder after links are resolved (`realpath`), or null; `version()`
+  is the first 12 digits of the file's SHA-256, `url()` adds it as `?v=` so a cache fetches a changed file at once;
+  `cacheControl()` is `public, max-age=31536000, immutable` for an image (its URL changes with the file) and `public,
+  max-age=86400` for a stylesheet; `send()` writes the type, the cache header, the length and the file.
+- **A ruleset's stylesheet and pictures.** `Core\RulesetAssets` applies those rules to the running ruleset's package and
+  keeps its public methods: `GET /ruleset/assets/{file}` (`RulesetAssetsController`) answers with `AssetFiles::send()`,
+  or a plain 404 for a name that is not a served file of the package. The layout links `assets/style.css` after
+  `site.css` and the generated theme sheet when the package has one; the `images` section's pictures use the same route.
+  The test ruleset has no package, so no stylesheet and no pictures.
   The test ruleset has no package and no stylesheet.
+- **Pictures.** `Core\Images` writes the `<img>` tags of the ruleset's `images` section (`RulesetInterface::images()`,
+  `FamilyGame::images()`; the schema's `checkImages()` refuses an unknown kind, a key the matching section lacks, a bad
+  name and any extension but the image types). `View` hands the views one as `$img`, the way it hands them `$ui`
+  (`View::useImages()`); an admin template gets an empty one, so admin pages show none. `$img->tag($kind, $key, $size,
+  $named)` gives an `<img>` with the class `img-icon`, `img-card` or `img-banner` (`site.css`), the versioned asset URL,
+  the file's own width and height (`getimagesize()`, once a request per file), `loading="lazy"` and no `style`
+  attribute, with the alt text empty when `$named` (the view prints the name beside it) and else the thing's name from
+  `Lang::name()` (the banner's is the game's name). No picture for a thing, a missing file or an unreadable one gives an
+  empty string, so the text stays. `Images::warnings()` is the package check the admin Ruleset page shows (a missing or
+  unreadable file, over 512 KB, over 1024 pixels a side or 2400 for the banner, over 300 files): warnings, never a
+  refusal.
 - **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
   the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
   `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a

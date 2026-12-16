@@ -43,7 +43,8 @@ realmforge/
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
-├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php
+├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
+│                          #   make_demo_art.php (generates the demo ruleset's pictures)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, and asset(), a public file's URL with its version
@@ -56,7 +57,8 @@ realmforge/
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
 │   │                      #   Navigation and NavigationSettings (the top bar), Sections (page sections, layout),
-│   │                      #   RulesetAssets (a package's files), Themes (colours and themes), BackupService,
+│   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
+│   │                      #   `$img` in the views), Themes (colours and themes), BackupService,
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
@@ -199,7 +201,8 @@ every family shares:
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
 | `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
 | `Navigation`, `Lang` | The top bar (keys, hide, order, audience, the ruleset's links and the admin's override), and the engine's words: `term.*` and `page.*` names a ruleset renames (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)) |
-| `Sections`, `RulesetAssets` | The page sections with stable keys (`$ui->open()`, `close()`, `place()`; `Sections::KEYS` is the list) and the ruleset's `layout` (columns, order, width); the files a ruleset package serves from `assets/`: stylesheets and the raster images of a theme's background (see [RULESETS.md](RULESETS.md#layout-and-style)) |
+| `Sections`, `RulesetAssets`, `AssetFiles` | The page sections with stable keys (`$ui->open()`, `close()`, `place()`; `Sections::KEYS` is the list) and the ruleset's `layout` (columns, order, width); the files a ruleset package serves from `assets/`: stylesheets and raster images, with their content-hash version and cache headers (`AssetFiles` holds the rules, `RulesetAssets` finds the package; see [RULESETS.md](RULESETS.md#layout-and-style)) |
+| `Images` | The ruleset's pictures: `$img->tag()` in the views writes an `<img>` for the logo, the banner or a thing's icon, and `Images::warnings()` is the package check for the admin Ruleset page (see [RULESETS.md](RULESETS.md#images)) |
 | `Themes` | A ruleset's colours and themes: the generated `/theme.css` (`ThemeController`), which theme a visitor gets (their saved choice, the admin's `themes.offered` and `themes.default`, the ruleset's default) and the swatches (see [RULESETS.md](RULESETS.md#colours-and-themes)) |
 | `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |

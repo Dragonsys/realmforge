@@ -1,9 +1,10 @@
 <?php
 /**
  * @var ?array $round the running round, or null @var list<array{key:string, title:string, note:?string, rows:list<array>}> $sections
- * @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 ?>
+<?= $img->tag('banner', null, 'banner') ?>
 <h1><?= e($lang->t('round.page_title')) ?></h1>
 <?php if ($round === null): ?>
     <p class="muted"><?= e($lang->t('round.none')) ?> <a href="/hall-of-fame"><?= e($lang->t('round.past_link')) ?></a></p>

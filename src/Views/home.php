@@ -2,9 +2,11 @@
 /**
  * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var array $titles
  * @var ?array $player @var bool $pending the round has not started yet (a tournament's sign-up) @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Images $img
  */
 ?>
 <?php $ui->open('home.hero', 'hero'); ?>
+    <?= $img->tag('banner', null, 'banner') ?>
     <h1><?= e($gameName) ?></h1>
     <p class="lead"><?= e($ruleset['tagline'] ?? '') ?></p>
     <?php if (!$playable): ?>

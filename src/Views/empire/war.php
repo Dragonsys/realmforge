@@ -17,7 +17,7 @@
  * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
  *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes)
- * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 include dirname(__DIR__) . '/partials/items.php';
 // a cost in turns, a whole number or [lowest, highest], in the unit the game counts them in
@@ -50,7 +50,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <h2>Raid report <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
-            Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
+            Your <?= $img->tag('attack_types', (string)$b['type']) ?><?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
             <?= e($lang->number((float)$b['attack'])) ?> against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
         <dl class="facts">
             <dt>You sent</dt><dd><?= e($items($b['sent'], 'unit')) ?></dd>
@@ -73,20 +73,20 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
     <?php $r = $outcome['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
         <p>Your chance: <strong><?= e($lang->t('op_band.' . (int)$r['band'])) ?></strong>.</p>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && isset($outcome['result']['result']['queued'])): ?>
     <?php $r = $outcome['result']['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
         <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
     <?php $r = $outcome['result']['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/op_report.php'; ?>
     <?php $ui->close(); ?>
@@ -102,8 +102,8 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php foreach ($reports as $rep): ?>
         <details class="report-entry<?= $rep['stale'] ? ' stale' : '' ?>">
             <summary><?= $rep['kind'] === 'battle'
-                ? e($lang->name((string)($rep['report']['type'] ?? ''), 'attack_type')) . ' on ' . e($rep['target'])
-                : e($lang->name((string)($rep['report']['op'] ?? ''), 'op')) . ' on ' . e($rep['target']) ?>
+                ? $img->tag('attack_types', (string)($rep['report']['type'] ?? '')) . e($lang->name((string)($rep['report']['type'] ?? ''), 'attack_type')) . ' on ' . e($rep['target'])
+                : $img->tag('ops', (string)($rep['report']['op'] ?? '')) . e($lang->name((string)($rep['report']['op'] ?? ''), 'op')) . ' on ' . e($rep['target']) ?>
                 <span class="age"><?= e($lang->ago($rep['age'])) ?></span></summary>
             <?php if ($rep['kind'] === 'battle') { $b = $rep['report']; include dirname(__DIR__) . '/partials/battle_report.php'; }
             else { $r = $rep['report']; include dirname(__DIR__) . '/partials/op_report.php'; } ?>
@@ -200,7 +200,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <thead><tr><th>Attack</th><th>Target</th><th>Forces</th><th>Strikes</th></tr></thead>
         <tbody>
         <?php foreach ($outgoing as $a): ?>
-            <tr><td><?= e($lang->name($a['type'], 'attack_type')) ?></td>
+            <tr><td><?= $img->tag('attack_types', $a['type']) ?><?= e($lang->name($a['type'], 'attack_type')) ?></td>
                 <td><?= e(array_column($others, 'name', 'empire_id')[$a['target']] ?? '?') ?></td>
                 <td><?= e($items($a['units'], 'unit')) ?></td><td><?= e($when($a['arrives_at'])) ?></td></tr>
         <?php endforeach; ?>
@@ -298,7 +298,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php foreach ($opGroups['groups'] as $g => $gdef):
         $spells = array_keys(array_filter($ops, static fn(array $d): bool => ($d['group'] ?? null) === $g)); ?>
         <li><strong><?= e($lang->name((string)$g, 'op_group')) ?></strong>:
-            <?= e(implode(', ', array_map(fn($k) => $lang->name((string)$k, 'op'), $spells))) ?>
+            <?= implode(', ', array_map(fn($k) => $img->tag('ops', (string)$k) . e($lang->name((string)$k, 'op')), $spells)) ?>
             <?php if (in_array($g, $learned, true)): ?> (learned)
             <?php elseif ($gdef['races'] !== [] && !in_array($s->race, $gdef['races'], true)): ?> (not for your people)
             <?php elseif (count($learned) < $maxGroups): ?>

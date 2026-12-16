@@ -1,4 +1,4 @@
-<?php /** @var ?array $flash @var array $round @var array $choices @var ?string $closed @var bool $signup a tournament's sign-up window @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var ?array $flash @var array $round @var array $choices @var ?string $closed @var bool $signup a tournament's sign-up window @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img */ ?>
 <section class="card narrow">
     <h1><?= e($lang->page('found')) ?></h1>
     <?php if ($flash !== null): ?><p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p><?php endif; ?>
@@ -22,7 +22,7 @@
                 <?php foreach ($options as $i => $option): ?>
                     <label class="choice">
                         <input type="radio" name="<?= e($choice) ?>" value="<?= e($option) ?>" <?= $i === 0 ? 'required' : '' ?>>
-                        <?= e($lang->name($option, $choice)) ?>
+                        <?= $choice === 'race' ? $img->tag('races', $option, 'icon') : '' ?><?= e($lang->name($option, $choice)) ?>
                     </label>
                 <?php endforeach; ?>
             </fieldset>

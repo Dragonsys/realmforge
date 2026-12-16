@@ -25,6 +25,7 @@ working example. The game rulesets
 - [Navigation](#navigation)
 - [Layout and style](#layout-and-style)
 - [Colours and themes](#colours-and-themes)
+- [Images](#images)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -72,7 +73,8 @@ rulesets/<key>/
   config.php        every game number (required)
   lang/en.php       the ruleset's wording
   assets/           style.css, loaded after the engine's (see "Layout and style"), and the files of its themes: a
-                    stylesheet and a background image each (see "Colours and themes")
+                    stylesheet and a background image each (see "Colours and themes"), and its pictures (see
+                    "Images")
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
@@ -83,7 +85,7 @@ The key is 2 to 20 lower-case letters or digits, starting with a letter, and is 
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
 `round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
 package should have a README; the demo ruleset has a manifest, a config file, its wording, its assets (a stylesheet,
-and a stylesheet and an image for its themes) and a README.
+a stylesheet and an image for its themes, and its pictures) and a README.
 
 ## The manifest
 
@@ -94,9 +96,9 @@ and a stylesheet and an image for its themes) and a README.
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.17.0",
+    "version": "1.18.0",
     "family": "empire",
-    "engine": "^0.4",
+    "engine": "^0.5",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -166,6 +168,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
+| `images` | Optional pictures (see "Images" below): `logo`, `banner` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
@@ -771,6 +774,72 @@ Two server settings, on the admin **Settings** page under "Themes": `themes.offe
 for all of the ruleset's) and `themes.default` (a theme key; empty for the ruleset's own `default_theme`). Each key must
 be one of the ruleset's themes, and the default must be among those offered. A ruleset with no themes has none to
 choose.
+
+## Images
+
+A ruleset may show pictures: a logo, a banner, and a small picture beside a race, a land type, a building, a unit, an
+op, an attack type or a resource. Everything is data: files in the package's `assets/` folder and an `images` section in
+`config.php`. A picture sits beside the text and never replaces it, so a ruleset with no `images` section looks exactly
+as before.
+
+```php
+'images' => [
+    'logo' => 'logo.png',                          // in the header, beside the game's name
+    'banner' => 'banner.png',                      // on the front page and the Round page
+    'races' => ['human' => 'race-human.png', 'elf' => 'race-elf.png'],
+    'units' => ['soldier' => 'unit-soldier.png'],
+    'buildings' => ['farm' => 'building-farm.png'],
+    'resources' => ['gold' => 'resource-gold.png'],
+],
+```
+
+| Key | Meaning | Shown |
+|-----|---------|-------|
+| `logo` | A file name | In the header, before the game's name |
+| `banner` | A file name | At the top of the front page and the Round page |
+| `races` | race key => file name | On the founding form (beside each choice of a race) and the overview |
+| `land_types` | land type key => file name | In the land table and the settle form |
+| `buildings` | building key => file name | In the buildings table and the queue |
+| `units` | unit key => file name | In the forces table, the unit pickers of the War page and the market's goods |
+| `ops` | op key => file name | In the War page's books, reports and outcomes |
+| `attack_types` | attack type key => file name | In the War page's reports, outcomes and outgoing attacks |
+| `resources` | resource key => file name | In the stores, the round pools and the market's goods |
+| `terrain` | terrain key => file name | The map's terrain, from 0.5.0's map batch; any short lowercase key is accepted until then |
+
+- **Files.** A file is a plain name (letters, digits, dots, dashes and underscores) in the package's `assets/` folder,
+  ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not accepted: it is a document that can carry script.
+  The same file may be used for several keys. Admin pages show no pictures.
+- **Schema.** The schema refuses an `images` section that is not a list, a kind that is not in the table, a key that is
+  not one of the matching section's (an unknown race, unit, building, land type, op, attack type or resource) and a name
+  that is not a plain image file name.
+- **Limits.** At most 300 images in a package, each at most 512 KB and at most 1024 pixels on a side (2400 for the
+  banner). A small icon is 32 to 64 pixels. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
+  missing file, a file that is not a readable image and a limit passed for the running ruleset, and the game runs
+  anyway.
+- **Fallback.** A thing with no entry, a file that is not in the folder and a file that cannot be read are shown by
+  their text alone, as if the ruleset had no picture for it. The page still renders.
+- **Size and style.** The engine's stylesheet has three size classes: `img-icon` (beside a name, as tall as the line),
+  `img-card` (in a card) and `img-banner` (across the page). The tag carries the file's own width and height, so the
+  page does not jump while it loads, `loading="lazy"` and no inline style (the Content-Security-Policy forbids one). A
+  ruleset's own `assets/style.css` may restyle the classes.
+- **Alt text.** The picture's alt text is the thing's name (the language file's `race.<key>`, `unit.<key>` and so on,
+  which the pages' own text uses), or empty where the page prints the name beside the picture, so a screen reader does
+  not read it twice. The banner's is the game's name. An `<option>` of a select cannot hold a picture, so the War
+  page's attack type and op selects stay text.
+- **Serving and caching.** The files come through the same route as a ruleset's stylesheet
+  (`/ruleset/assets/<file>?v=<hash>`, "Its own stylesheet"), so they are part of the package's hashes in
+  `config/rulesets.php`, and the Content-Security-Policy (`img-src 'self'`) is unchanged. The URL carries the first 12
+  hex digits of the file's SHA-256, so an image is served with `Cache-Control: public, max-age=31536000, immutable`:
+  a changed file has a new address. A stylesheet keeps `max-age=86400`.
+- **In a ruleset's own view.** A template of a ruleset's `views/` gets the pictures as `$img`:
+  `<?= $img->tag('units', $key, 'icon') ?>` writes the tag for a kind and a key (or `$img->tag('banner')`), the size
+  `icon`, `card` or `banner`; a fourth argument, `false`, says the page does not print the thing's name beside it, so
+  the alt text is the name. It writes nothing when there is no picture.
+- **Art.** Pictures are generated, never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The demo's
+  are generated by `scripts/make_demo_art.php` (PHP's GD, no source art), so anyone can generate them again.
+
+The demo ruleset sets a logo, a banner, and pictures for its three races, three land types, seven buildings, four units,
+three ops, two attack types and four resources.
 
 ## Templates
 
