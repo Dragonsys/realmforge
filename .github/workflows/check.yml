@@ -60,14 +60,14 @@ jobs:
         include:
           # the oldest supported PHP against the oldest supported servers
           - php: '8.4'
-            db: { name: 'MariaDB 10.11', image: 'mariadb:10.11', health: 'healthcheck.sh --connect --innodb_initialized' }
+            db: { name: 'MariaDB 10.11', image: 'public.ecr.aws/docker/library/mariadb:10.11', health: 'healthcheck.sh --connect --innodb_initialized' }
           - php: '8.4'
-            db: { name: 'MySQL 8.4', image: 'mysql:8.4', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
+            db: { name: 'MySQL 8.4', image: 'public.ecr.aws/docker/library/mysql:8.4', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
           # the newest PHP against the newest LTS servers
           - php: '8.6'
-            db: { name: 'MariaDB 12.3', image: 'mariadb:12.3', health: 'healthcheck.sh --connect --innodb_initialized' }
+            db: { name: 'MariaDB 12.3', image: 'public.ecr.aws/docker/library/mariadb:12.3', health: 'healthcheck.sh --connect --innodb_initialized' }
           - php: '8.6'
-            db: { name: 'MySQL 9.7', image: 'mysql:9.7', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
+            db: { name: 'MySQL 9.7', image: 'public.ecr.aws/docker/library/mysql:9.7', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
     services:
       db:
         image: ${{ matrix.db.image }}
