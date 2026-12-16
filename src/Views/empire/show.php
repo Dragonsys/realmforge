@@ -17,7 +17,7 @@
  * @var ?array{unit:string, left:int, per_day:int, resets_at:int, shows_at:?int} $clock the daily clock (null without one)
  * @var bool $banks whether unspent turns are kept (false: a clock whose turns are lost at the refill) @var bool $ticks
  * whether spending a turn runs an economy tick (false: the economy runs in the nightly run)
- * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 $s = $empire->state;
 $fmt = static fn(int $n): string => \RealmForge\Engine\DayClock::format($clock['unit'] ?? 'turns', $n);
@@ -91,7 +91,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                     <button type="submit" class="small secondary">Leave protection now</button>
                 </form>
             <?php endif; ?></dd>
-        <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
+        <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= $img->tag('races', $s->race) ?><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
         <?php if ($tax !== null): ?><dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd><?php endif; ?>
         <dt><?= e($lang->term('land', true)) ?></dt><dd><?= e($lang->counted($s->totalLand(), 'acre')) ?></dd>
         <?php if ($rules->unrestLevels() !== []): ?><dt>Mood</dt><dd><?= e($lang->name($s->unrest, 'level')) ?></dd><?php endif; ?>
@@ -154,7 +154,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/empire">
         <?php foreach ($settleable as $t): ?>
-            <label for="settle-<?= e((string)$t) ?>"><?= e($lang->name((string)$t, 'land_type')) ?></label>
+            <label for="settle-<?= e((string)$t) ?>"><?= $img->tag('land_types', (string)$t) ?><?= e($lang->name((string)$t, 'land_type')) ?></label>
             <input id="settle-<?= e((string)$t) ?>" name="land[<?= e((string)$t) ?>]" type="number" min="0" max="<?= e($s->unsettled) ?>" value="0">
         <?php endforeach; ?>
         <button type="submit">Settle</button>
@@ -167,7 +167,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <table>
         <tbody>
         <?php foreach ($rules->resources() as $k => $def): ?>
-            <tr><th><?= e($lang->name($k, 'resource')) ?></th><td class="num"><?= e($lang->number($s->resource($k))) ?></td></tr>
+            <tr><th><?= $img->tag('resources', $k) ?><?= e($lang->name($k, 'resource')) ?></th><td class="num"><?= e($lang->number($s->resource($k))) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -179,7 +179,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <tbody>
         <?php foreach ($pools as $k => $n): ?>
             <tr><th><?= e($lang->name($k, 'pool')) ?></th>
-                <td class="num"><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
+                <td class="num"><?= $img->tag('resources', (string)$poolDefs[$k]['resource']) ?><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -232,7 +232,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <thead><tr><th>Type</th><th class="num"><?= e($lang->term('acres', true)) ?></th></tr></thead>
         <tbody>
         <?php foreach ($rules->landTypes() as $k => $def): ?>
-            <tr><td><?= e($lang->name($k, 'land_type')) ?></td><td class="num"><?= e($lang->number($s->land[$k] ?? 0)) ?></td></tr>
+            <tr><td><?= $img->tag('land_types', $k) ?><?= e($lang->name($k, 'land_type')) ?></td><td class="num"><?= e($lang->number($s->land[$k] ?? 0)) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -284,7 +284,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <tbody>
         <?php foreach ($rules->buildings() as $k => $def): ?>
             <tr>
-                <td><?= e($lang->name($k, 'building')) ?><?php
+                <td><?= $img->tag('buildings', $k) ?><?= e($lang->name($k, 'building')) ?><?php
                     $notes = [];
                     if (($def['build_turns'] ?? 0) > 0) { $notes[] = $def['build_turns'] . ' turn' . ($def['build_turns'] === 1 ? '' : 's'); }
                     if (($def['acres'] ?? 0) > 0) { $notes[] = $lang->counted($def['acres'], 'acre') . (isset($def['land']) ? ' of ' . $lang->name($def['land'], 'land_type') : ''); }
@@ -324,7 +324,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <tbody>
             <?php foreach ($s->queue as $q): ?>
                 <tr>
-                    <td><?= e($lang->name($q['building'], 'building')) ?></td>
+                    <td><?= $img->tag('buildings', $q['building']) ?><?= e($lang->name($q['building'], 'building')) ?></td>
                     <td class="num"><?= e($lang->number($q['count'])) ?></td>
                     <td class="num"><?= e($lang->number(round($q['left'], 2))) ?></td>
                     <td>
@@ -431,7 +431,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php foreach ($rules->units() as $k => $def): ?>
             <?php if (!$trainable[$k] && ($s->units[$k] ?? 0) === 0) { continue; } ?>
             <tr>
-                <td><?= e($lang->name($k, 'unit')) ?></td>
+                <td><?= $img->tag('units', $k) ?><?= e($lang->name($k, 'unit')) ?></td>
                 <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
                 <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
                 <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>

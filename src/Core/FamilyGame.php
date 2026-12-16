@@ -143,6 +143,15 @@ interface FamilyGame
     public function theme(): array;
 
     /**
+     * The ruleset's `images` section with its defaults filled in (Rulesets\RulesetInterface::images()): the logo, the banner
+     * and a picture per race, unit, building and so on, as file names in the package's assets folder, for Images.
+     * @return array{logo:?string, banner:?string, races:array<string,string>, units:array<string,string>,
+     *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
+     *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
+     */
+    public function images(): array;
+
+    /**
      * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
      * top navigation leaves out a link to one of them.
      * @return list<string>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\Images;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
@@ -396,6 +397,15 @@ final class RulesetSchema
         $this->checkNavigation($c['navigation'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
+        $this->checkImages($c['images'] ?? null, [
+            'races' => $raceKeys,
+            'units' => $unitKeys,
+            'buildings' => $buildingKeys,
+            'land_types' => $landKeys,
+            'ops' => is_array($c['ops'] ?? null) ? array_keys($c['ops']) : [],
+            'attack_types' => $this->attackTypeKeys,
+            'resources' => $resKeys,
+        ]);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1356,6 +1366,63 @@ final class RulesetSchema
         if (array_key_exists('background', $t) && (!is_string($t['background']) || !RulesetAssets::isImage($t['background']))) {
             $this->error("$p.background", 'must be the name of an image in the package\'s assets folder ('
                 . implode(', ', RulesetAssets::IMAGES) . ')');
+        }
+    }
+
+    /**
+     * The pictures (optional): `logo` and `banner`, each the name of an image in the package's assets/ folder, and per
+     * kind (Images::KEYED) a list of key => file name, where the key is one of the section the kind belongs to (races,
+     * units, buildings, land types, ops, attack types, resources; `terrain` takes any short lowercase key until the map
+     * names its terrain types). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
+     * jpeg, webp or gif: never SVG, which can carry script. Whether the files exist and how big they are is not
+     * refused here but warned about where the package is read (Images::warnings()); a picture that is missing leaves the
+     * text.
+     *
+     * @param array<string,list<int|string>> $keys the keys of each section a kind belongs to
+     */
+    private function checkImages(mixed $images, array $keys): void
+    {
+        if ($images === null) {
+            return;
+        }
+        if (!is_array($images) || ($images !== [] && array_is_list($images))) {
+            $this->error('images', 'must be a list of kind => pictures (' . implode(', ', [...Images::SINGLE, ...array_keys(Images::KEYED)]) . ')');
+            return;
+        }
+        foreach ($images as $kind => $value) {
+            $p = "images.$kind";
+            if (in_array($kind, Images::SINGLE, true)) {
+                $this->imageFile($value, $p);
+                continue;
+            }
+            if (!isset(Images::KEYED[$kind])) {
+                $this->error($p, 'is not a kind of picture (' . implode(', ', [...Images::SINGLE, ...array_keys(Images::KEYED)]) . ')');
+                continue;
+            }
+            if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+                $this->error($p, 'must be a list of key => file name');
+                continue;
+            }
+            foreach ($value as $key => $file) {
+                if (!isset($keys[$kind])) {
+                    // terrain: the map defines the keys
+                    if (preg_match(self::ITEM_KEY, (string)$key) !== 1) {
+                        $this->error("$p.$key", 'is not a short lowercase key');
+                    }
+                } elseif (!in_array((string)$key, array_map('strval', $keys[$kind]), true)) {
+                    $this->error("$p.$key", 'is not one of the ' . str_replace('_', ' ', $kind) . ' this ruleset defines');
+                }
+                $this->imageFile($file, "$p.$key");
+            }
+        }
+    }
+
+    /** A picture's file name: a plain name with one of the image extensions (not SVG). */
+    private function imageFile(mixed $file, string $p): void
+    {
+        if (!is_string($file) || !RulesetAssets::isImage($file)) {
+            $this->error($p, 'must be the name of an image file in the package\'s assets folder (' . implode(', ', RulesetAssets::IMAGES)
+                . '; SVG is not accepted)');
         }
     }
 

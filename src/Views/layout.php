@@ -9,6 +9,7 @@
  * @var bool $adminPage true for an admin template, which always gets the engine's own width and style
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
  * @var ?string $themeStyle URL of the generated theme stylesheet @var ?string $themeSheet URL of the theme's own stylesheet
+ * @var \RealmForge\Core\Images $img the ruleset's pictures (none on admin pages)
  */
 $player ??= null;
 $lang ??= new \RealmForge\Core\Lang('engine');
@@ -41,7 +42,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 </head>
 <body>
 <header class="site-header">
-    <a class="brand" href="/"><?= e($gameName) ?></a>
+    <a class="brand" href="/"><?= $img->tag('logo') ?><?= e($gameName) ?></a>
     <nav>
         <?php if (!empty($gameOpen)): ?>
         <?php foreach ($navLinks as $link): ?>

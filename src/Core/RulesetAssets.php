@@ -7,10 +7,9 @@ namespace RealmForge\Core;
 /**
  * The files a ruleset package ships in its `assets/` folder, which the engine serves (docs/RULESETS.md#its-own-stylesheet).
  * A file is served at /ruleset/assets/<name> for the running ruleset only, so a page under the strict
- * Content-Security-Policy can load it. One folder, no sub-folders, and only the types in TYPES: stylesheets (`.css`: the
- * ruleset's own sheet and a theme's) and the raster images a theme's background may be. The route, the name check and the
- * cache-busting version below are the same for every type. SVG is left out on purpose: it is a document that can carry
- * script, which would run on this site's own origin if someone opened the file's address; a raster image cannot.
+ * Content-Security-Policy can load it: stylesheets (`.css`: the ruleset's own sheet and a theme's) and raster images (a
+ * theme's background, and the pictures of the `images` section). The name check, the types, the cache headers and the
+ * content-hash version in the URL are AssetFiles', the same for every package; this class finds the package of a ruleset.
  *
  * The files are part of the package, so config/rulesets.php hashes them with the rest (Modules::hashes()).
  */
@@ -20,17 +19,10 @@ final class RulesetAssets
     public const ROUTE = '/ruleset/assets/';
 
     /** @var array<string,string> the extension => the Content-Type it is served with */
-    public const TYPES = [
-        'css' => 'text/css; charset=utf-8',
-        'png' => 'image/png',
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'webp' => 'image/webp',
-        'gif' => 'image/gif',
-    ];
+    public const TYPES = AssetFiles::TYPES;
 
     /** @var list<string> the extensions of TYPES that are images, which a theme may use as its background */
-    public const IMAGES = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+    public const IMAGES = AssetFiles::IMAGES;
 
     /** The package's stylesheet, loaded after the engine's. */
     public const STYLESHEET = 'style.css';
@@ -38,26 +30,25 @@ final class RulesetAssets
     /** A file name: letters, digits, dots, dashes and underscores, one of the served extensions, no `..`. */
     public static function validName(string $name): bool
     {
-        return preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $name) === 1 && !str_contains($name, '..')
-            && isset(self::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))]);
+        return AssetFiles::validName($name);
     }
 
     /** Whether a valid name is a stylesheet. */
     public static function isStylesheet(string $name): bool
     {
-        return self::validName($name) && strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'css';
+        return AssetFiles::isStylesheet($name);
     }
 
     /** Whether a valid name is one of the image types. */
     public static function isImage(string $name): bool
     {
-        return self::validName($name) && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), self::IMAGES, true);
+        return AssetFiles::isImage($name);
     }
 
     /** The Content-Type of a valid name. */
     public static function type(string $name): string
     {
-        return self::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+        return AssetFiles::type($name);
     }
 
     /**
@@ -67,15 +58,7 @@ final class RulesetAssets
     public static function path(string $ruleset, string $name, ?string $dir = null): ?string
     {
         $package = Rulesets::path($ruleset, $dir);
-        if ($package === null || !self::validName($name)) {
-            return null;
-        }
-        $root = realpath($package . '/assets');
-        $file = $root === false ? false : realpath($root . '/' . $name);
-        if ($file === false || !is_file($file) || !str_starts_with($file, $root . DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-        return $file;
+        return $package === null ? null : AssetFiles::path($package, $name);
     }
 
     /**
@@ -84,7 +67,7 @@ final class RulesetAssets
      */
     public static function url(string $ruleset, string $name = self::STYLESHEET, ?string $dir = null): ?string
     {
-        $file = self::path($ruleset, $name, $dir);
-        return $file === null ? null : self::ROUTE . $name . '?v=' . substr((string)hash_file('sha256', $file), 0, 12);
+        $package = Rulesets::path($ruleset, $dir);
+        return $package === null ? null : AssetFiles::url(self::ROUTE, $package, $name);
     }
 }

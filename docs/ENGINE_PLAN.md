@@ -3,7 +3,9 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16.
+([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16. 0.5.0 is in progress: land and
+acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) are built; maps and images
+([#70](https://github.com/Dragonsys/realmforge/issues/70)) are designed in four batches below.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -14,6 +16,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 - [0.2.0: the hooks every ruleset needs](#020-the-hooks-every-ruleset-needs)
 - [0.3.0: economy, diplomacy and management](#030-economy-diplomacy-and-management)
 - [0.4.0: pace, round shapes and module reach](#040-pace-round-shapes-and-module-reach)
+- [0.5.0: names, images and maps](#050-names-images-and-maps)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -42,6 +45,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
+| **0.5.0** | Names, images and maps (in progress) | issues #171, #70 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -1200,10 +1204,131 @@ Choices where this plan was silent:
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
 own look, names and navigation.
 
+## 0.5.0: names, images and maps
+
+0.5.0 is in progress. Two items so far: **land and acre names**
+([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, and **images and maps**
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches. Every new setting defaults
+to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method has a
+default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
+
+### Part 1: land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171))
+
+A ruleset may rename the land and the acre, as it can the empire and the alliance: `term.land`, `term.acre` and
+`term.acres` in its language file, so a space game can say "planets". Every player page, news line and refusal uses
+them, and a count takes the singular for exactly one. **Built** (see the changelog); a test scans the views for a bare
+"land" or "acre".
+
+### Part 2: images and maps ([#70](https://github.com/Dragonsys/realmforge/issues/70))
+
+Four batches, one issue and one PR each, in this order:
+
+| Batch | Content | Needs |
+|-------|---------|-------|
+| 1 | Images for rulesets: the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
+| 2 | Images for modules: a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
+| 3 | The map: storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
+| 4 | Map rules: reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
+
+Images come first: they are the smaller change, and the map's terrain art reuses them. The map is core and
+family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLAN.md)) and Saga for its tile maps.
+
+**Images** (batches 1 and 2).
+
+- **Config.** A top-level `images` section, kind to key to file, the file being one in the package's `assets/` folder.
+  The kinds are `logo` and `banner` (one file each) and, each a list of key => file, `races`, `units`, `buildings`,
+  `land_types`, `ops`, `attack_types`, `resources` and `terrain` (the map's, used from batch 3). The schema refuses an
+  unknown kind, a key the matching section does not have, a name that is not a plain file name, and any extension but
+  `png`, `jpg`, `jpeg`, `webp` and `gif`. SVG is not accepted, for now: it is a document that can carry script.
+- **Serving.** The existing `/ruleset/assets/{file}` route serves them. The shared code moves to `Core\AssetFiles`, so
+  modules can use it in batch 2. The URL carries a version taken from the file's content, and an image is served with
+  `Cache-Control: public, max-age=31536000, immutable`, since the URL changes with the file (a stylesheet keeps its
+  day). The package hashes already cover every file of `assets/`. The Content-Security-Policy already allows `img-src
+  'self'` and stays as it is.
+- **In the views.** `Core\Images` builds the `<img>` tags, and the views get it as `$img`, the way they get `$ui`. A tag
+  has a size class (`img-icon`, `img-card` or `img-banner`, defined in `site.css`), never an inline style, the file's
+  own width and height, `loading="lazy"`, and an alt text that is the thing's name or empty when the page prints the
+  name beside the picture. A picture sits beside the text and never replaces it. A thing with no picture, a file that is
+  missing and an admin page all give no tag, and the page reads as it did.
+- **Where.** The header (logo), the front page and the Round page (banner), the founding form and the overview (race),
+  land, buildings, forces, the War page (the unit picker, ops and attack types), the market, and the stores and pools.
+  Admin pages show none.
+- **Limits and warnings.** At most 300 images a package, 512 KB each, 1024 pixels a side (2400 for the banner). A
+  package check reports a missing file, an unreadable image or a limit passed as a warning on the admin Ruleset page,
+  not a refusal: the game runs, and the text shows where a picture is missing.
+- **Art.** Generated, never taken from an original game. The engine's `scripts/make_demo_art.php` generates the demo's
+  pictures with PHP's GD: about 25 small icons, a logo and a banner.
+- **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
+  installed, enabled and verified module only, and name pictures in `module.json` (`images`). The chronicle module gets
+  a banner.
+
+**Maps** (batches 3 and 4).
+
+- **Storage.** Core and family-neutral: places and occupants, never empires. Tables `maps`, `map_places`, `map_links`
+  and `map_occupants` (migration `core/0013_maps.sql`), all per round and cleared with the round.
+- **Kinds.** `grid` (4 or 8 neighbours), `hex` (axial coordinates, 6 neighbours) and `graph` (named places and weighted
+  links: sectors, planets, counties). The layout is fixed in the config, or generated at the round's start by a built-in
+  generator (terrain weights, then smoothing) that uses the game's dice, with a ruleset class hook as the escape hatch.
+  Limits: 2,500 cells, 500 places and 5,000 occupants.
+- **Placement.** At founding: spread out, random, fixed, or by a class hook. A full map refuses with `map_full`, and a
+  restart places the empire anew. The empire family places `empire`, `camp` (raider camps) and `item` (with an owner: a
+  holding) occupants.
+- **The page.** `/map` renders the map on the server as an inline SVG, with every position an attribute so the policy
+  holds, every place a link with a title, and a plain list of the places below as the text version. `?place=` shows a
+  place's details with no script. It has its own layout page.
+- **The API.** `GET /api/v1/map` is built from the same view as the page, so fog cannot leak through it. `me` gains
+  `empire.place`. The admin's `/admin/map` shows the whole map, and "regenerate" works only before the first empire
+  exists.
+- **Rules (batch 4).** As data: `rules.attack.max_distance`, `adjacent_only` and a `range` per attack type (refusal
+  `out_of_reach`), `rules.travel` (minutes per step, or a cost), targets gain `distance` and `reach`, a filter and a
+  sort, and fog is `none`, `radius` or `explored`, applied to the page, the API and the target list alike. Class hooks
+  `mayReach()`, `travelMinutes()` and `sight()` are the escape hatch, and a round modifier may change `map.rules.*`.
+  Rankings are unchanged.
+
+**Decided** (2026-12-16):
+
+1. A missing image falls back to the text, with a warning on the admin Ruleset page, not a refusal.
+2. No SVG in packages for now.
+3. An image is cached for a year as immutable, since its URL changes with the file.
+4. The limits are 300 images a package and 512 KB each, 1024 pixels a side (2400 for the banner).
+5. The map is rendered as inline SVG with a text list below it: a CSS grid cannot place hexes or graphs without inline
+   style.
+6. A map is optional for a ruleset, and nothing changes without one.
+7. The generator is data first, with a class hook as the escape hatch.
+8. A past round does not keep its map in 0.5.0 (a snapshot for the Hall of Fame may come later).
+9. Modules get read-only map hooks now; writes later.
+10. Fog applies to the target list as well, as a ruleset setting; the rankings do not change.
+11. A fixed map names its places with language keys, a generated one with name templates.
+12. The admin changes the map only before the first empire exists, with a regenerate button.
+
+**Built in batch 1** (images for rulesets). One change, no migration. `Core\AssetFiles` holds what the asset route
+needs (names, types, the path inside the folder, the content version and the cache header); `RulesetAssets` keeps its
+public behaviour and finds the package of a ruleset. `Core\Images` is `$img` in every player template: `View` gives
+admin templates an empty one, so they show nothing. Choices where this plan was silent:
+
+- *The tag.* `$img->tag($kind, $key, $size, $named)`: `$named` says the page prints the name beside the picture (the
+  default), which gives `alt=""`; with `false` the alt text is the name from `Lang`. The banner's alt text is the game's
+  name, and so is the logo's when `$named` is false. The width and height come from `getimagesize()`, read once a
+  request. A file that cannot be read gives no tag.
+- *The section.* `RulesetInterface::images()` returns every kind with its defaults: `logo` and `banner` as a file name
+  or null, each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` is accepted
+  with any short lowercase key until the map names its terrain types.
+- *Checks.* The schema checks names, kinds and keys. `Images::warnings()` is the package check (a missing or unreadable
+  file, 512 KB, 1024 pixels a side, 2400 for a file used only as the banner, 300 distinct files); the admin Ruleset page
+  shows what it finds for the running ruleset in a notice.
+- *Where a picture cannot go.* An `<option>` cannot hold an image, so the War page's attack-type and op selects keep
+  their text; the pictures show in the unit picker, the books list, the reports, the outgoing attacks and the outcome
+  headings. The market shows one beside each good, a unit's or a resource's.
+- *Art.* 26 icons, a logo and a banner, generated from shapes by `scripts/make_demo_art.php`, all under 16 KB.
+- *Round modifiers.* `peaceful` takes the attack types and ops out of the config, so `RoundModifiers::apply()` takes their
+  pictures out of `images` too; the schema would refuse a picture for something the ruleset no longer defines.
+- *The demo* is version 1.18.0, which needs 0.5 (`^0.5`).
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `images` section looks exactly as before; one that wants
+  pictures adds the section and the files, and needs `^0.5`.
+
 ## Later
 
-- **Bigger engine features** from the engine's own issues: maps and images
-  ([#70](https://github.com/Dragonsys/realmforge/issues/70)), the Game Link List
+- **Bigger engine features** from the engine's own issues: the Game Link List
   ([#72](https://github.com/Dragonsys/realmforge/issues/72)), computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
   ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes.

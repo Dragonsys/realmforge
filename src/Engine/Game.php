@@ -925,6 +925,11 @@ final class Game implements FamilyGame, RoundHooks
         return $this->ruleset->theme();
     }
 
+    public function images(): array
+    {
+        return $this->ruleset->images();
+    }
+
     /**
      * The empire pages this ruleset has no use for, which have no tab and which a navigation link leaves out: the War
      * page without attacks, covert ops or orders, Day plans without a calendar, the Market without one, the Bank and the

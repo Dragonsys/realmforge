@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
+use RealmForge\Core\Images;
 use RealmForge\Core\Random;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
@@ -344,6 +345,11 @@ class ConfigRuleset implements RulesetInterface
         }
         return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
             'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
+    }
+
+    public function images(): array
+    {
+        return Images::normalize($this->config['images'] ?? null);
     }
 
     public function layout(): array

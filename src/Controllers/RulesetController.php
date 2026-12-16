@@ -8,6 +8,7 @@ use RealmForge\Core\AdminAuth;
 use RealmForge\Core\BackupService;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Images;
 use RealmForge\Core\RoundHooks;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\RulesetSwitch;
@@ -54,6 +55,7 @@ final class RulesetController extends AdminPage
             'others' => $others,
             'problems' => array_diff_key($problems, [$this->current => true]),
             'ownProblems' => $problems[$this->current] ?? [],
+            'imageWarnings' => Images::warnings($this->current, $this->ruleset['images'] ?? null),
             'roundRunning' => $blocked !== [] && str_starts_with($blocked[0], 'the round'),
             'lastBackup' => $this->backups->list()[0] ?? null,
         ]);

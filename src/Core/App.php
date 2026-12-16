@@ -116,6 +116,7 @@ final class App
             'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
         $view->useLayout($game?->layout() ?? [], RulesetAssets::url((string)$ruleset['key']));
+        $view->useImages($game === null ? Images::none() : new Images($game->images(), (string)$ruleset['key'], $lang, (string)$ruleset['name']));
         $themes = $game === null ? null : new Themes($game->theme(), (string)$ruleset['key'], $this->config);
         $playerSettings = new PlayerSettings($db);
         if ($themes !== null) {

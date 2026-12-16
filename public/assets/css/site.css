@@ -205,3 +205,11 @@ details.skipped ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--ok); font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
 .gain { color: var(--ok); }
 .loss { color: var(--bad); }
+
+/* a ruleset's pictures (0.5.0, #70): Core\Images writes an <img> with one of these classes, the file's own width and height
+   as attributes (so the page does not jump while it loads) and never a style attribute. The picture sits beside the text. */
+.img-icon { height: 1.6em; width: auto; max-width: 2.4em; vertical-align: -0.4em; margin-right: 0.4em; object-fit: contain; }
+.img-card { display: block; height: auto; width: 100%; max-width: 12rem; margin: 0 0 0.6rem; border-radius: var(--radius); }
+.img-banner { display: block; height: auto; width: 100%; max-width: 100%; margin: 0 auto 1rem; border-radius: var(--radius); }
+.brand .img-icon { height: 2rem; max-width: 4rem; margin-right: 0.5rem; vertical-align: middle; }
+.hero .img-banner { max-width: 60rem; }
