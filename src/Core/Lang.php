@@ -18,6 +18,10 @@ namespace RealmForge\Core;
  * entry: `page.war`). A text names them with {term.empire} (as stored), {Term.empire} (first letter capital),
  * {a_term.empire} ("an empire", "a realm"), {A_term.empire} (the same at the start of a sentence) and {page.war}, so a
  * ruleset that renames `term.empire` renames it everywhere the engine speaks of it.
+ *
+ * {a_<param>} and {A_<param>} put "a" or "an" before a parameter's wording, rendered as {<param>} would be: a text
+ * says "struck {target} with {a_type}" and the game reads "with an Arrow storm" (the same vowel rule as {a_term.x}).
+ * A parameter that is itself called `a_<name>` is printed as it is.
  */
 final class Lang
 {
@@ -119,8 +123,13 @@ final class Lang
     /** A term with its English article, for a sentence in a view: "an empire", "a realm" (as {a_term.<name>} does in a text). */
     public function aTerm(string $name): string
     {
-        $term = $this->term($name);
-        return (preg_match('/^[aeiou]/i', $term) === 1 ? 'an ' : 'a ') . $term;
+        return self::article($this->term($name));
+    }
+
+    /** A wording with its English article in front: "an empire", "a realm"; "An" or "A" at the start of a sentence. */
+    public static function article(string $text, bool $capital = false): string
+    {
+        return ($capital ? 'A' : 'a') . (preg_match('/^[aeiou]/i', $text) === 1 ? 'n ' : ' ') . $text;
     }
 
     private static function capital(string $text): string
@@ -140,7 +149,7 @@ final class Lang
                 'term' => $term,
                 'Term' => self::capital($term),
                 'page' => $this->page($m[2]),
-                default => ($m[1] === 'A_term' ? 'A' : 'a') . (preg_match('/^[aeiou]/i', $term) === 1 ? 'n ' : ' ') . $term,
+                default => self::article($term, $m[1] === 'A_term'),
             };
         }, $text);
     }
@@ -149,11 +158,15 @@ final class Lang
     private function fill(string $text, array $params): string
     {
         $text = $this->terms($text);
-        return (string)preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($params): string {
-            if (!array_key_exists($m[1], $params)) {
-                return $m[0];
+        return (string)preg_replace_callback('/\{([a-zA-Z_]+)\}/', function (array $m) use ($params): string {
+            if (array_key_exists($m[1], $params)) {
+                return $this->value($m[1], $params[$m[1]], $params);
             }
-            return $this->value($m[1], $params[$m[1]], $params);
+            // {a_type} and {A_type}: the parameter's wording with "a" or "an" before it
+            if (preg_match('/^([aA])_([a-z_]+)$/', $m[1], $x) === 1 && array_key_exists($x[2], $params)) {
+                return self::article($this->value($x[2], $params[$x[2]], $params), $x[1] === 'A');
+            }
+            return $m[0];
         }, $text);
     }
 

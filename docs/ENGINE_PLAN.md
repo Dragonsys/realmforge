@@ -1143,8 +1143,8 @@ prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. 
 - **Add-on rulesets.** A ruleset's own view that replaces a page keeps working but is not arranged by `layout` until it
   wraps its sections the same way; a page that places nothing prints what it has. Nothing changes for one that sets no
   layout, other than the full width.
-- The demo is version 1.15.0: a wide page, the empire page in two columns (2:1) with the stores, pools, bonuses and news
-  beside the rest, and a small `assets/style.css`.
+- The demo is version 1.16.0: a wide page, the empire page in two columns (2:1) with the stores, pools, bonuses and
+  news beside the rest, a small `assets/style.css` (all 1.15.0), and its treaty types named in full (1.16.0).
 
 **With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its

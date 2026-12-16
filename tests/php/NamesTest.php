@@ -31,15 +31,19 @@ final class NamesTest extends TestCase
         self::$dir = sys_get_temp_dir() . '/rf_names_' . bin2hex(random_bytes(4));
         mkdir(self::$dir . '/engine', 0777, true);
         mkdir(self::$dir . '/realms');
+        mkdir(self::$dir . '/pacts');
         copy(dirname(__DIR__, 2) . '/lang/engine/en.php', self::$dir . '/engine/en.php');
         file_put_contents(self::$dir . '/realms/en.php', "<?php return ['term.empire' => 'realm', 'term.empires' => 'realms',"
             . " 'term.alliance' => 'order', 'term.alliances' => 'orders', 'page.war' => 'Marches', 'page.diplomacy' => 'Embassy',"
-            . " 'page.hall_of_fame' => 'Roll of honour'];");
+            . " 'page.hall_of_fame' => 'Roll of honour', 'name.peace' => 'Peace treaty'];");
+        // a ruleset that calls its treaties pacts and names each type in full
+        file_put_contents(self::$dir . '/pacts/en.php', "<?php return ['term.treaty' => 'pact', 'term.treaties' => 'pacts',"
+            . " 'name.peace' => 'Peace pact', 'name.pact' => 'Shield pact', 'name.league' => 'Valley league'];");
     }
 
     public static function tearDownAfterClass(): void
     {
-        foreach (['engine', 'realms'] as $d) {
+        foreach (['engine', 'realms', 'pacts'] as $d) {
             @unlink(self::$dir . "/$d/en.php");
             @rmdir(self::$dir . "/$d");
         }
@@ -62,8 +66,8 @@ final class NamesTest extends TestCase
         $this->assertSame('An alliance name is 3 to 32 letters, digits, spaces, dots, dashes or apostrophes, and a tag is 2 to 5 letters or digits.',
             $lang->t('error.bad_alliance_name'));
         $this->assertSame('Top empires', $lang->t('hall.empire'));
-        $this->assertSame('Ann offers you a Peace treaty. Answer on the Diplomacy page.', $lang->t('news.treaty_offered',
-            ['empire' => 'Ann', 'type' => 'peace']));
+        $this->assertSame('Ann offers you a Peace. Answer on the Diplomacy page.', $lang->t('news.treaty_offered',
+            ['empire' => 'Ann', 'type' => 'peace']), 'the engine adds no word after a treaty\'s name: a ruleset names it in full');
         $this->assertSame('Past rounds are in the Hall of Fame.', $lang->t('round.past_link'));
     }
 
@@ -90,6 +94,96 @@ final class NamesTest extends TestCase
         $this->assertSame('Round settings', $lang->t('round.page_title'));
         $this->assertSame('{term.empire} is back in the game.', $lang->t('news.empire_returned', ['empire' => '{term.empire}']),
             'a name a player typed is never read as a term');
+    }
+
+    public function testAnArticleGoesBeforeAParametersWording(): void
+    {
+        $lang = new Lang('demo');
+        $this->assertSame('an Arrow storm', $lang->t('{a_type}', ['type' => 'volley']), 'an before a vowel, the name looked up');
+        $this->assertSame('a Raid', $lang->t('{a_type}', ['type' => 'raid']));
+        $this->assertSame('a Shield pact', $lang->t('{a_type}', ['type' => 'pact']), 'a type key becomes its name');
+        $this->assertSame('An Arrow storm. A Raid.', $lang->t('{A_type}. {A_other}.', ['type' => 'volley', 'other' => 'Raid']),
+            'a capital at the start of a sentence');
+        $this->assertSame('an Oath of fealty and a pact', $lang->t('{a_first} and {a_second}',
+            ['first' => 'Oath of fealty', 'second' => 'pact']), 'a name a player typed is printed as it is');
+        $this->assertSame('a realm and a Raid; A fellowship and an Arrow storm', $lang->t(
+            '{a_term.empire} and {a_type}; {A_term.alliance} and {a_op}', ['type' => 'raid', 'op' => 'volley']),
+            '{a_term.x} and {A_term.x} work as before, beside the parameters');
+        $this->assertSame('Zed Raid', $lang->t('{a_type} {type}', ['a_type' => 'Zed', 'type' => 'raid']),
+            'a parameter that is itself called a_type is printed as it is');
+        $this->assertSame('a {term.empire} and {a_none} {A_none} {Type}', $lang->t('{a_empire} and {a_none} {A_none} {Type}',
+            ['empire' => '{term.empire}', 'type' => 'raid']), 'a name a player typed is never read as a term; the rest stays');
+    }
+
+    /** @return array<string,array{0:string,1:string}> the demo's treaty types, as they should read after "a" */
+    public static function demoTreaties(): array
+    {
+        return [
+            'peace' => ['peace', 'a Peace treaty'], 'pact' => ['pact', 'a Shield pact'], 'fealty' => ['fealty', 'an Oath of fealty'],
+            'league' => ['league', 'a Valley league'], 'charter' => ['charter', 'a Charter'],
+        ];
+    }
+
+    public function testEveryTreatySentenceReadsWellWithTheDemosNames(): void
+    {
+        $lang = new Lang('demo');
+        foreach (self::demoTreaties() as [$key, $a]) {
+            $name = substr($a, strpos($a, ' ') + 1);
+            $sentences = [
+                'news.treaty_offered' => ["Ann offers you $a. Answer on the Embassy page.", ['empire' => 'Ann']],
+                'news.treaty_signed' => ["Ann and Ben signed $a.", ['first' => 'Ann', 'second' => 'Ben']],
+                'news.treaty_broken' => ["Ann ended its $name with Ben.", ['empire' => 'Ann', 'other' => 'Ben']],
+                'news.treaty_accepted' => ["Ann accepted your $name; it is now in force.", ['empire' => 'Ann']],
+                'news.treaty_declined' => ["Ann turned down your $name.", ['empire' => 'Ann']],
+                'news.treaty_ended' => ["Ann ended its $name with you.", ['empire' => 'Ann']],
+                'news.treaty_lapsed' => ["Ann has fallen: your $name with it is over.", ['empire' => 'Ann']],
+                'error.treaty_peace' => ["Your $name with Ben forbids hostile acts. End the treaty first, on the Embassy page.", ['name' => 'Ben']],
+                'error.treaty_limit' => ["Ben cannot take another $name: the most allowed is 2.", ['name' => 'Ben', 'max' => 2]],
+                'done.propose_treaty' => ["You offered Ben $a.", ['target' => 'Ben']],
+            ];
+            foreach ($sentences as $k => [$want, $params]) {
+                $got = $lang->t($k, $params + ['type' => $key]);
+                $this->assertSame($want, $got, "$k with $key");
+                $this->assertSame(0, preg_match('/\b(\w+) \1\b/i', $got), "$k with $key has a doubled word: $got");
+            }
+        }
+        $this->assertSame('A Valley league with Ben needs a Peace treaty in force first; it then takes its place.',
+            $lang->t('error.treaty_requires', ['name' => 'Ben', 'type' => 'league', 'needs' => 'peace']));
+        $this->assertSame('An Oath of fealty with Ben needs a Shield pact in force first; it then takes its place.',
+            $lang->t('error.treaty_requires', ['name' => 'Ben', 'type' => 'fealty', 'needs' => 'pact']));
+    }
+
+    public function testEveryBattleSentenceGetsTheRightArticle(): void
+    {
+        $lang = new Lang('demo');
+        foreach (['volley' => ['Arrow storm', 'an'], 'raid' => ['Raid', 'a'], 'fire_arrows' => ['Fire arrows', 'a'],
+            'march' => ['March', 'a'], 'foray' => ['Foray', 'a']] as $key => [$name, $article]) {
+            $p = ['type' => $key, 'attacker' => 'Ann', 'target' => 'Ben', 'units' => '3 Soldier', 'gains' => '1 Hills'];
+            $this->assertSame("Ann struck Ben with $article $name.", $lang->t('news.battle', $p), "battle, $key");
+            $this->assertSame("Ann attacked you with $article $name and broke through. You lost 3 Soldier; they took 1 Hills.",
+                $lang->t('news.attacked', $p), "attacked, $key");
+            $this->assertSame("Ann attacked you with $article $name, and your defences held. You lost 3 Soldier.",
+                $lang->t('news.attack_held', $p), "held, $key");
+        }
+    }
+
+    public function testARulesetThatCallsTreatiesPactsGetsNoDoubledWord(): void
+    {
+        $lang = new Lang('pacts', 'en', self::$dir);
+        $this->assertSame('Ann and Ben signed a Shield pact.', $lang->t('news.treaty_signed', ['first' => 'Ann', 'second' => 'Ben', 'type' => 'pact']));
+        $this->assertSame('Ann offers you a Peace pact. Answer on the Diplomacy page.', $lang->t('news.treaty_offered',
+            ['empire' => 'Ann', 'type' => 'peace']));
+        $this->assertSame('Your Shield pact with Ben forbids hostile acts. End the pact first, on the Diplomacy page.',
+            $lang->t('error.treaty_peace', ['name' => 'Ben', 'type' => 'pact']));
+        $this->assertSame('A Valley league with Ben needs a Peace pact in force first; it then takes its place.',
+            $lang->t('error.treaty_requires', ['name' => 'Ben', 'type' => 'league', 'needs' => 'peace']));
+        foreach (['news.treaty_offered', 'news.treaty_signed', 'news.treaty_broken', 'news.treaty_accepted', 'news.treaty_declined',
+            'news.treaty_ended', 'news.treaty_lapsed', 'error.treaty_peace', 'error.treaty_limit', 'error.treaty_requires',
+            'done.propose_treaty'] as $key) {
+            $text = $lang->t($key, ['empire' => 'Ann', 'other' => 'Ben', 'first' => 'Ann', 'second' => 'Ben', 'name' => 'Ben',
+                'target' => 'Ben', 'max' => 1, 'type' => 'pact', 'needs' => 'peace']);
+            $this->assertSame(0, preg_match('/\bpact pact\b/i', $text), "$key says pact twice: $text");
+        }
     }
 
     public function testAnUnknownNameIsTheKeyAndAPageCannotNameItself(): void

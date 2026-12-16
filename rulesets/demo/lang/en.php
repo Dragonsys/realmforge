@@ -81,10 +81,10 @@ return [
     'name.gloom' => 'Gloom',
     'op_group.hearth' => 'Book of the Hearth',
     'op_group.thorn' => 'Book of Thorns',
-    // treaties
-    'name.peace' => 'Peace',
+    // treaties: each type named in full, as it reads in "signed a ..." and "ended its ..."
+    'name.peace' => 'Peace treaty',
     'name.pact' => 'Shield pact',
-    'name.fealty' => 'Fealty',
+    'name.fealty' => 'Oath of fealty',
     'name.league' => 'Valley league',
     'name.forage' => 'Forage the woods',
     'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
