@@ -90,7 +90,7 @@ final class ModulesTest extends DbTestCase
     {
         [$manifest, $problems] = $this->modules()->manifest('chronicle');
         $this->assertSame([], $problems);
-        $this->assertSame('1.0.0', $manifest['version']);
+        $this->assertSame('1.1.0', $manifest['version']);
 
         $this->assertSame(["it does not support this server's family (saga)"],
             $this->modules(family: 'saga')->manifest('chronicle')[1]);
@@ -108,7 +108,7 @@ final class ModulesTest extends DbTestCase
 
     public function testOnlyATestedVersionIsInstalledUnlessTheCheckIsOff(): void
     {
-        $this->assertSame('1.0.0', $this->modules()->install('chronicle'), 'the shipped files are a tested version');
+        $this->assertSame('1.1.0', $this->modules()->install('chronicle'), 'the shipped files are a tested version');
         $this->modules()->uninstall('chronicle', false);
 
         file_put_contents("$this->dir/chronicle/views/chronicle.php", "<?php echo 'changed';\n", FILE_APPEND);
@@ -118,13 +118,13 @@ final class ModulesTest extends DbTestCase
             . 'extra.php is not part of the tested version.', $e->getMessage());
         $this->assertSame([], $this->modules()->installed());
 
-        $this->assertSame('1.0.0', $this->modules(verify: false)->install('chronicle'), 'while writing a module');
+        $this->assertSame('1.1.0', $this->modules(verify: false)->install('chronicle'), 'while writing a module');
         $this->assertThrows(ModuleError::class, fn() => $this->modules()->enable('chronicle'), 'not switched on either');
         $this->modules(verify: false)->enable('chronicle');
-        $this->assertSame(['chronicle' => ['version' => '1.0.0', 'enabled' => true]], $this->modules()->installed());
+        $this->assertSame(['chronicle' => ['version' => '1.1.0', 'enabled' => true]], $this->modules()->installed());
 
-        $this->assertSame(['chronicle 1.0.0 is not on the list of tested modules (config/modules.php)'],
-            $this->modules(verified: [])->fileProblems('chronicle', '1.0.0'));
+        $this->assertSame(['chronicle 1.1.0 is not on the list of tested modules (config/modules.php)'],
+            $this->modules(verified: [])->fileProblems('chronicle', '1.1.0'));
     }
 
     public function testTheTestedListMatchesEveryShippedModule(): void
@@ -203,7 +203,7 @@ final class ModulesTest extends DbTestCase
         $m->saveSettings('chronicle', ['title' => 'Battles', 'shown' => '25']);
         $this->assertSame([], $game->hooks()->apply('nav.links', []), 'the menu link follows the setting');
 
-        $this->writeManifest('chronicle', fn(array $man): array => ['version' => '1.1.0'] + $man);
+        $this->writeManifest('chronicle', fn(array $man): array => ['version' => '9.9.9'] + $man);
         $old = ini_set('error_log', '/dev/null');
         $this->assertSame([], $this->modules(verify: false)->boot($this->game()), 'new files wait for an upgrade');
         ini_set('error_log', (string)$old);

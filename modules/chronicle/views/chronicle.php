@@ -2,8 +2,10 @@
 /**
  * The war chronicle's page.
  * @var string $title @var ?array $round @var list<array<string,mixed>> $battles @var bool $mineOnly
+ * @var \RealmForge\Core\ModuleImages $modImg the module's own pictures (its banner, assets/banner.png)
  */
 ?>
+<?= $modImg->tag('banner', 'banner') ?>
 <h1><?= e($title) ?></h1>
 <?php if ($round === null): ?>
     <p>No round is running.</p>

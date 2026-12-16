@@ -301,11 +301,11 @@ final class AdminFlowTest extends TestCase
             $page = $http->request('GET', '/admin/modules');
             $this->assertContains('War chronicle', $page['body']);
             $this->assertContains('Matches a tested version.', $page['body']);
-            $this->assertContains('Module API 1.', $page['body'], 'chronicle stays on API 1');
+            $this->assertContains('Module API 2.', $page['body'], 'chronicle is on API 2 since its banner');
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);
-            $this->assertContains('Installed chronicle 1.0.0. Switch it on when you are ready.', $page['body']);
+            $this->assertContains('Installed chronicle 1.1.0. Switch it on when you are ready.', $page['body']);
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'installed, but off');
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/enable', []);
             $this->assertContains('chronicle is on.', $page['body']);
@@ -321,6 +321,17 @@ final class AdminFlowTest extends TestCase
             $chronicle = $http->request('GET', '/m/chronicle');
             $this->assertSame(200, $chronicle['status']);
             $this->assertContains('<h1>Wars</h1>', $chronicle['body']);
+
+            // Its banner: shown on the page above the heading with a versioned address, served with the image headers.
+            $this->assertSame(1, preg_match('#<img class="img-banner" src="(/module/assets/chronicle/banner\.png\?v=[0-9a-f]{12})" '
+                . 'width="960" height="120" alt="War chronicle" loading="lazy">\s*<h1>Wars</h1>#', $chronicle['body'], $banner),
+                'the page shows its banner before the heading');
+            $image = $http->request('GET', $banner[1]);
+            $this->assertSame(200, $image['status']);
+            $this->assertSame('image/png', $image['headers']['content-type'] ?? '');
+            $this->assertSame('public, max-age=31536000, immutable', $image['headers']['cache-control'] ?? '');
+            $this->assertSame('nosniff', $image['headers']['x-content-type-options'] ?? '');
+            $this->assertNotContains('<img', $http->request('GET', '/admin/modules')['body'], 'admin pages show no pictures');
 
             // A player's preference for it.
             $this->submit($http, '/signup', '/signup', ['username' => 'mia', 'email' => 'mia@example.test',
@@ -338,6 +349,7 @@ final class AdminFlowTest extends TestCase
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/disable', []);
             $this->assertNotContains('href="/m/chronicle"', $page['body']);
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status']);
+            $this->assertSame(404, $http->request('GET', $banner[1])['status'], 'a module that is off serves no pictures');
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/uninstall', ['data' => 'drop']);
             $this->assertContains('Tick the box to confirm that chronicle&#039;s tables should be dropped.', $page['body']);
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/uninstall', ['data' => 'drop', 'confirm' => '1']);

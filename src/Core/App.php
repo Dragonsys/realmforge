@@ -9,6 +9,7 @@ use RealmForge\Controllers\AdminToolsController;
 use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\HomeController;
+use RealmForge\Controllers\ModuleAssetsController;
 use RealmForge\Controllers\ModulesController;
 use RealmForge\Controllers\NavigationController;
 use RealmForge\Controllers\PlayerController;
@@ -175,7 +176,8 @@ final class App
             $router->get('/account/preferences', [$prefs, 'index']);
             $router->post('/account/theme', [$prefs, 'saveTheme']);
             $router->post('/account/preferences/{name}', [$prefs, 'save']);
-            Modules::routes($loaded, $router, $web);
+            $router->get(Modules::ASSET_ROUTE . '{module}/{file}', [new ModuleAssetsController($modules), 'show']);
+            $modules->routes($loaded, $router, $web);
         }
         $router->get('/admin/login', [$admin, 'loginForm']);
         $router->post('/admin/login', [$admin, 'login']);

@@ -328,7 +328,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
   from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
   `RulesetInterface::layout()` fills the defaults and `FamilyGame::layout()` hands it to `App`.
 - **A package's files.** `Core\AssetFiles` holds the rules for serving files out of a package's `assets/` folder, so
-  every package type shares them (a module's, in 0.5.0's batch 2): a name is 1 to 64 letters, digits, dots, dashes and
+  every package type shares them (a ruleset's and a module's): a name is 1 to 64 letters, digits, dots, dashes and
   underscores, starts with a letter or digit, has no `..` and an extension in `AssetFiles::TYPES` (`css`: `text/css;
   charset=utf-8`, and the images: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image type; no `svg`, which can
   carry script); `path()` finds the file inside the folder after links are resolved (`realpath`), or null; `version()`
@@ -351,7 +351,19 @@ does, not how; class and method names are RealmForge's own public interface, whi
   `Lang::name()` (the banner's is the game's name). No picture for a thing, a missing file or an unreadable one gives an
   empty string, so the text stays. `Images::warnings()` is the package check the admin Ruleset page shows (a missing or
   unreadable file, over 512 KB, over 1024 pixels a side or 2400 for the banner, over 300 files): warnings, never a
-  refusal.
+  refusal. The tag itself (`Images::element()`) and the check of one file (`Images::fileWarnings()`) are shared with a
+  module's pictures.
+- **A module's pictures** (module API 2). A manifest's `images` (key => file name in the module's `assets/`) is checked
+  by `ModuleImages::problems()` (an object; keys `ModuleImages::KEY_PATTERN`; names `AssetFiles::isImage()`; not on API
+  1) and warned about by `ModuleImages::warnings()` (a missing or unreadable file, the limits of `Images`), which
+  `Modules::available()` gives as `warnings` for the admin Modules page. `GET /module/assets/{module}/{file}`
+  (`ModuleAssetsController`, added with the module routes) sends `Modules::assetPath()`'s file with
+  `AssetFiles::send()`, or a plain 404: the module must be installed, switched on, at the installed version and not off
+  for this server (`offReason()`), the name a valid image name of a file inside `assets/`, and, with `modules.verify`
+  on, the file in the tested version's list with the same SHA-256 (only that file is hashed). `Modules::assetUrl()` adds
+  the content version. `ModuleImages::tag($key, $size, $alt)` builds the tag (`ModuleContext::image()` and `images()`,
+  which throw `ModuleError` on API 1; `$modImg` in a module's views through `View::withModuleImages()`, and none in an
+  admin template); the alt text is empty unless given, and the `banner`'s default is the module's title.
 - **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
   the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
   `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a
@@ -405,7 +417,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), `needs_ruleset_entry` (optional bool,
-  refused as `true` on API 1), hooks, and typed settings and preferences whose defaults fit. Every problem is listed.
+  refused as `true` on API 1), `images` (optional; see "A module's pictures" above), hooks, and typed settings and
+  preferences whose defaults fit. Every problem is listed.
 - `Modules::boot()` leaves out, without an error log, a switched-on module that is off for this server
   (`Modules::offReason()`): its `families` or `rulesets` does not list the server's, or it has `needs_ruleset_entry`
   and `FamilyGame::moduleLimits()` is null (an empty entry counts as one). Nothing of it loads (no hooks, nav link,
