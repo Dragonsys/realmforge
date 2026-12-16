@@ -45,6 +45,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refused GitHub's runners ([#181](https://github.com/Dragonsys/realmforge/issues/181)).
 - The demo ruleset is version 1.18.0 and needs RealmForge 0.5 (`^0.5`): it sets the `images` section.
 
+### Fixed
+
+- A switched-on module that the running ruleset does not support no longer loads. A module's manifest may now say
+  `"needs_ruleset_entry": true` (API 2 only; refused on API 1): without an entry for it under the ruleset's `modules`
+  section (an empty entry counts), it is not loaded, so a module that works only through the host, such as a lottery,
+  no longer shows a menu link and a page saying "not available in this game" and runs its daily hook on a ruleset with
+  no `modules` section, like the demo. A module whose `families` or `rulesets` leaves out the running one is likewise
+  left out quietly, where the error log had named it on every request. Such a module stays switched on in the database,
+  so it runs again by itself on a ruleset that supports it. The admin Modules page shows it as "Off for this ruleset"
+  with the reason in plain words, and the player's Preferences page leaves it out. `Modules::available()` gives each
+  module `active` (running) next to `enabled` (the admin's switch) and `off_reason`, and `Modules::offReason()` gives
+  the reason for one module
+  ([#176](https://github.com/Dragonsys/realmforge/issues/176)).
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
