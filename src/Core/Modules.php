@@ -26,6 +26,8 @@ final class Modules
     private bool $verify;
     /** @var array<string,array<string,array<string,string>>> name => version => file => sha256 */
     private array $verified;
+    /** The game boot() last loaded modules into: offReason() asks it whether the ruleset has an entry for a module. */
+    private ?FamilyGame $game = null;
 
     /**
      * @param array<string,mixed> $config the server settings (modules.dir, modules.verify)
@@ -51,9 +53,10 @@ final class Modules
 
     /**
      * Every module folder, with its manifest (null when it cannot be read), its problems, and whether it is
-     * installed and switched on.
+     * installed, switched on (`enabled`, as the admin set it) and running (`active`: switched on and not off for this
+     * server). `off_reason` says in plain words why a module that works elsewhere is off here (offReason()), or is null.
      * @return list<array{name:string, manifest:?array<string,mixed>, problems:list<string>, installed:?string,
-     *     enabled:bool, verified:bool}>
+     *     enabled:bool, active:bool, off_reason:?string, verified:bool}>
      */
     public function available(): array
     {
@@ -64,8 +67,12 @@ final class Modules
                 continue;
             }
             [$manifest, $problems] = $this->manifest($name);
+            $off = $this->offReason($name);
+            $enabled = $installed[$name]['enabled'] ?? false;
             $out[] = ['name' => $name, 'manifest' => $manifest, 'problems' => $problems,
-                'installed' => $installed[$name]['version'] ?? null, 'enabled' => $installed[$name]['enabled'] ?? false,
+                'installed' => $installed[$name]['version'] ?? null, 'enabled' => $enabled,
+                'active' => $enabled && $off === null && $manifest !== null && $manifest['version'] === $installed[$name]['version'],
+                'off_reason' => $off,
                 'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === []];
         }
         return $out;
@@ -95,15 +102,53 @@ final class Modules
      */
     public function manifest(string $name): array
     {
+        [$m, $problems] = $this->inspect($name);
+        return [$m !== null && $problems === [] ? $m : null, $problems];
+    }
+
+    /**
+     * Why a module that is fine in itself is off for this server, in plain words, or null: its manifest does not list this
+     * server's family or ruleset, or it has "needs_ruleset_entry" and the running ruleset has no entry for it under
+     * `modules` (an empty entry counts). A module with a broken manifest has problems instead, and the entry is known only
+     * once boot() has been given the game. The module's switch stays as the admin set it, so the module runs again by
+     * itself on a ruleset that supports it.
+     */
+    public function offReason(string $name): ?string
+    {
+        [$m, , $broken, $unsupported] = $this->inspect($name);
+        if ($m === null || $broken !== []) {
+            return null;
+        }
+        if ($unsupported !== []) {
+            return implode('; ', $unsupported);
+        }
+        if (($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null && $this->game->moduleLimits($name) === null) {
+            return 'this ruleset gives it no entry under modules';
+        }
+        return null;
+    }
+
+    /**
+     * Read and check a manifest.
+     * @return array{0:?array<string,mixed>, 1:list<string>, 2:list<string>, 3:list<string>} the manifest as written (null
+     *     when there is none), every problem, the problems that are not about the family or ruleset, and the reasons (in
+     *     plain words) that it does not support this server's family or ruleset
+     */
+    private function inspect(string $name): array
+    {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
-            return [null, ['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter']];
+            $problems = ['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter'];
+            return [null, $problems, $problems, []];
         }
         $file = "$this->dir/$name/module.json";
         $m = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
         if (!is_array($m)) {
-            return [null, ['module.json is missing or is not a JSON object']];
+            $problems = ['module.json is missing or is not a JSON object'];
+            return [null, $problems, $problems, []];
         }
         $problems = [];
+        $support = [];
+        $unsupported = [];
         $text = static fn(string $k, int $max): bool => is_string($m[$k] ?? null) && $m[$k] !== '' && mb_strlen($m[$k]) <= $max;
         if (($m['name'] ?? null) !== $name) {
             $problems[] = "name must be \"$name\", the folder's name";
@@ -129,13 +174,22 @@ final class Modules
             if (!is_array($list) || $list === [] || !array_is_list($list) || array_filter($list, 'is_string') !== $list) {
                 $problems[] = "$k must be a list of names, or [\"*\"] for all";
             } elseif (!in_array('*', $list, true) && !in_array($here, $list, true)) {
-                $problems[] = "it does not support this server's " . ($k === 'families' ? "family ($here)" : "ruleset ($here)");
+                $of = $k === 'families' ? "family ($here)" : "ruleset ($here)";
+                $problems[] = $support[] = "it does not support this server's $of";
+                $unsupported[] = "it does not support this $of";
+            }
+        }
+        if (array_key_exists('needs_ruleset_entry', $m)) {
+            if (!is_bool($m['needs_ruleset_entry'])) {
+                $problems[] = 'needs_ruleset_entry must be true or false';
+            } elseif ($m['needs_ruleset_entry'] && (!is_int($m['api'] ?? null) || $m['api'] < 2)) {
+                $problems[] = 'needs_ruleset_entry needs "api": 2, because the ruleset\'s modules section came in module API 2';
             }
         }
         $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? [], is_int($m['api'] ?? null) ? $m['api'] : 1),
             ...self::fieldProblems($m, 'settings'),
             ...self::fieldProblems($m, 'preferences')];
-        return [$problems === [] ? $m : null, $problems];
+        return [$m, $problems, array_values(array_diff($problems, $support)), $unsupported];
     }
 
     // ------------------------------------------------------------------ installing
@@ -299,15 +353,17 @@ final class Modules
     // ------------------------------------------------------------------ loading
 
     /**
-     * Load every switched-on module into the game: build its class and add its hook handlers. A module whose files no
-     * longer load is logged and left out.
+     * Load every switched-on module into the game: build its class and add its hook handlers. A module that is off for
+     * this server (offReason(): it does not support the family or ruleset, or it needs a ruleset entry and has none) is
+     * left out quietly and stays switched on in the database. A module whose files no longer load is logged and left out.
      * @return array<string,Module> the loaded modules by name
      */
     public function boot(FamilyGame $game): array
     {
+        $this->game = $game;
         $loaded = [];
         foreach ($this->installed() as $name => $row) {
-            if (!$row['enabled']) {
+            if (!$row['enabled'] || $this->offReason($name) !== null) {
                 continue;
             }
             try {

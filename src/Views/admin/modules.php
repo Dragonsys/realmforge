@@ -1,6 +1,7 @@
 <?php
 /**
- * @var list<array{name:string, manifest:?array, problems:list<string>, installed:?string, enabled:bool, verified:bool}> $modules
+ * @var list<array{name:string, manifest:?array, problems:list<string>, installed:?string, enabled:bool, active:bool,
+ *     off_reason:?string, verified:bool}> $modules
  * @var array<string,array{version:string, enabled:bool}> $orphans installed modules whose folder is gone
  * @var array $config @var \RealmForge\Core\Csrf $csrf
  */
@@ -25,14 +26,18 @@ $verify = (bool)($config['modules']['verify'] ?? true);
             <?php if (isset($man['description']) && is_string($man['description'])): ?><p><?= e($man['description']) ?></p><?php endif; ?>
             <p class="muted small-note">By <?= e($man['author']) ?>, <?= e($man['license']) ?>. Module API <?= (int)$man['api'] ?>.
                 <?= $m['verified'] ? 'Matches a tested version.' : 'Not a tested version.' ?></p>
-        <?php else: ?>
+        <?php elseif ($m['off_reason'] === null): ?>
             <p class="notice error">It cannot be used: <?= e(implode('; ', $m['problems'])) ?>.</p>
+        <?php endif; ?>
+        <?php if ($m['off_reason'] !== null): ?>
+            <p class="notice"><strong>Off for this ruleset:</strong> <?= e($m['off_reason']) ?>.
+                <?= $m['enabled'] ? 'It stays switched on and runs again by itself on a ruleset that supports it.' : '' ?></p>
         <?php endif; ?>
         <p>
             <?php if ($m['installed'] === null): ?>
                 Not installed.
             <?php else: ?>
-                Installed <?= e($m['installed']) ?>, <strong><?= $m['enabled'] ? 'on' : 'off' ?></strong>.
+                Installed <?= e($m['installed']) ?>, <strong><?= $m['enabled'] ? 'on' : 'off' ?></strong><?= $m['enabled'] && $m['off_reason'] !== null ? ' (not running here)' : '' ?>.
             <?php endif; ?>
         </p>
         <div class="actions">

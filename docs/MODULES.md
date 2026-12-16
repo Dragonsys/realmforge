@@ -49,6 +49,22 @@ in `config/local.php`, while the Settings page has never been saved). Turn it ba
 
 Switching the server to another ruleset switches off the modules that do not support it.
 
+### Off for this ruleset
+
+A module can be switched on and still not run on the server's ruleset. Such a module is left out of the game: it
+adds no hook, no menu link and no page (`/m/<name>/` answers "not found"), and nothing is written to the error log,
+because it is an expected case. The Modules page shows it as **Off for this ruleset** with the reason:
+
+- "it does not support this ruleset (demo)" or "it does not support this family (empire)": the manifest's `rulesets`
+  or `families` does not list the server's;
+- "this ruleset gives it no entry under modules": the manifest says `"needs_ruleset_entry": true` (see
+  [The host](#the-host)) and the ruleset has no entry for the module in its `modules` section.
+
+The module's switch is not touched, and Switch off still works. The module is loaded again as soon as the ruleset
+supports it (an admin switches to a ruleset that has the entry, or the ruleset gains it), with no need to switch it
+on again. A module with a real problem, such as a missing class file, is not "off for this ruleset": the page lists
+its problems and the error log names it.
+
 Players set a switched-on module's preferences on their **Preferences** page.
 
 ## A module's folder
@@ -106,6 +122,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
+| `needs_ruleset_entry` | Optional, `true` or `false` (default `false`), and only on `"api": 2`. A module that works only where the ruleset gives it an entry under `modules` (see [Limits in the ruleset](#limits-in-the-ruleset)) says `true`: without that entry it is not loaded, so it adds no hooks, menu link or pages. See [Off for this ruleset](#off-for-this-ruleset). |
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
 | `settings`, `preferences` | Typed fields, see [Settings and preferences](#settings-and-preferences). |
 
@@ -287,6 +304,13 @@ What a module may do is the ruleset's decision, not the module's: the ruleset's 
 A module with no entry gets no host rights: every `play()` is refused with `module_off`, so rulesets and modules that
 know nothing of the host are unchanged. An entry may be empty, which allows moves with no stake and no resource.
 The schema checks the section, so a bad entry is named when the ruleset is loaded.
+
+A module whose pages and hooks make no sense without an entry (a lottery that can only play through the host) says
+`"needs_ruleset_entry": true` in its manifest. On a ruleset with no entry for it, even an empty one, it is not loaded
+at all, instead of showing a menu link and a page that can only say "not available in this game" and running its hooks
+for nothing; the admin's Modules page shows it as [off for this ruleset](#off-for-this-ruleset), and it comes back by
+itself on a ruleset that has the entry. A module that works without an entry (one that only listens, for example)
+leaves the key out. The key is refused on `"api": 1`, which has no host.
 
 ### Changing an empire from a hook
 

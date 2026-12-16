@@ -104,7 +104,8 @@ final class PreferencesController
         $out = [];
         foreach ($this->modules->installed() as $name => $row) {
             [$manifest] = $this->modules->manifest($name);
-            if (!$row['enabled'] || $manifest === null || ($manifest['preferences'] ?? []) === []) {
+            if (!$row['enabled'] || $manifest === null || ($manifest['preferences'] ?? []) === []
+                || $this->modules->offReason($name) !== null) {
                 continue;
             }
             $out[$name] = ['title' => (string)$manifest['title'], 'fields' => (array)$manifest['preferences'],

@@ -404,8 +404,14 @@ does, not how; class and method names are RealmForge's own public interface, whi
   which run after the account change is saved).
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
-  `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
-  preferences whose defaults fit. Every problem is listed.
+  `Modules::API`), class file, families and rulesets (this server's, or `*`), `needs_ruleset_entry` (optional bool,
+  refused as `true` on API 1), hooks, and typed settings and preferences whose defaults fit. Every problem is listed.
+- `Modules::boot()` leaves out, without an error log, a switched-on module that is off for this server
+  (`Modules::offReason()`): its `families` or `rulesets` does not list the server's, or it has `needs_ruleset_entry`
+  and `FamilyGame::moduleLimits()` is null (an empty entry counts as one). Nothing of it loads (no hooks, nav link,
+  pages or `ModuleContext`), and its `enabled` flag is not touched, so it runs again once the ruleset supports it. The
+  Modules page (`Modules::available()`: `enabled` is the admin's switch, `active` is whether it runs, `off_reason`
+  says why not) shows it as "Off for this ruleset" with the reason; the player's Preferences page leaves it out.
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
   `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
