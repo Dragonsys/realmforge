@@ -9,6 +9,15 @@ declare(strict_types=1);
  */
 return [
     'demo' => [
+        '1.17.1' => [
+            'README.md' => '3516d737161d5d7dc0e0a2bf1b11b67bf26487049ab4456c5e502f379ed2ffca',
+            'assets/moonlit.png' => 'c2fdb8b9d9c677a67f4b43d5afc7f2635a251cc92edb6f4ee0d54665d7cb8688',
+            'assets/parchment.css' => '2123051e60df0dad779ddff5ee7eb751c9d3dac44932cbb17662bb084dc12588',
+            'assets/style.css' => '337216ac068e5d3289b6c62c36f9b15b0c856e3b62881b0c77abe6bcf87210ba',
+            'config.php' => '07ed08b2fa1e44f5aa47a6770f3525f0c6d829b860105381fad37116b38ac57f',
+            'lang/en.php' => 'def24b6ed5b5cf0eb6adc62a0bb0da39b92e9b0401dadefc964a2dcede03836e',
+            'ruleset.json' => '2a1a12c3495de0c28000666318e9dfb975b5d68566b309f1e2ef4fa43c0325a8',
+        ],
         '1.17.0' => [
             'README.md' => '9c95a967d906a1d9cdecac39faa6f65b79177f13fd0746bfa989280062a4e1f3',
             'assets/moonlit.png' => 'c2fdb8b9d9c677a67f4b43d5afc7f2635a251cc92edb6f4ee0d54665d7cb8688',
