@@ -9,12 +9,13 @@ declare(strict_types=1);
  */
 return [
     'chronicle' => [
-        '1.0.0' => [
+        '1.1.0' => [
             'Chronicle.php' => 'ae114ac6c6dc223e74dd0fa4521744012c8b602639504580fb38b3f32bca7ef6',
-            'README.md' => 'ff05874406c6365aed034db6be75f0cc30ee54f646fb2d77d0d14fb57034ee1f',
+            'README.md' => 'e4e522929ee957f0898539127bd9804704d75c453a348f8eef35c507e6aeddbf',
+            'assets/banner.png' => 'b31eb2558ad7039d9772e56a6a9a43ef66ba010e1e1a3a0008026076113bbcf6',
             'migrations/0001_battles.sql' => 'a7970521f90ecea93c0a055f90f2069c96a996bd7b939836b560b7aee0518897',
-            'module.json' => '53ad5478e86cd96e515d5bfb305e73230f2e753b25ab97203a92a128f3bb3166',
-            'views/chronicle.php' => '0eb2d19c9e02d6e951e26f119d300641933ffacf063ca073848ab931708b7999',
+            'module.json' => '9bb459b7ee111f6efc7a480866b738995c0ca18ac29cec8bdfc01bebfc7b80b5',
+            'views/chronicle.php' => '4e6ff155171eb8f01d583649b448e3f5666e5b7ee50e098f8d04b58673d0072c',
         ],
     ],
 ];

@@ -20,6 +20,8 @@ class View
     private ?string $themeSheet = null;
     /** The ruleset's pictures, which every player template gets as $img (admin templates get none). */
     private ?Images $images = null;
+    /** The pictures of the module whose page this is (withModuleImages()); every template gets them as $modImg. */
+    private ?ModuleImages $moduleImages = null;
 
     /** @param array<string,mixed> $shared variables every template gets (config, csrf, ruleset, ...) */
     public function __construct(private array $shared = [], ?string $rulesetViews = null)
@@ -54,6 +56,17 @@ class View
     public function useImages(Images $images): void
     {
         $this->images = $images;
+    }
+
+    /**
+     * A copy whose templates get a module's own pictures as `$modImg` (`$modImg->tag('banner', 'banner')`). Only the module's
+     * pages are rendered from it; the ruleset's pictures stay `$img` in every template, the layout included.
+     */
+    public function withModuleImages(ModuleImages $images): self
+    {
+        $copy = clone $this;
+        $copy->moduleImages = $images;
+        return $copy;
     }
 
     /** A copy that looks in $dir first: a module's own views. */
@@ -121,6 +134,7 @@ class View
         extract($__data, EXTR_OVERWRITE);
         $ui = $this->sections;
         $img = $__admin || $this->images === null ? Images::none() : $this->images;
+        $modImg = $__admin || $this->moduleImages === null ? ModuleImages::none() : $this->moduleImages;
         $__level = ob_get_level();
         ob_start();
         try {

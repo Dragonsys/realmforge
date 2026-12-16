@@ -7,6 +7,8 @@ namespace RealmForge\Core;
 /** What a module gets from the core: its name, the database, the clock, the game, its settings and preferences. */
 final class ModuleContext
 {
+    private ?ModuleImages $images = null;
+
     /** @param array<string,mixed> $manifest */
     public function __construct(
         public readonly string $name,
@@ -75,6 +77,26 @@ final class ModuleContext
     {
         $this->needsApi2('limits()');
         return $this->game->moduleLimits($this->name);
+    }
+
+    /**
+     * One of the module's own pictures (API 2: the `images` section of its manifest, files in its `assets/` folder) as an
+     * <img> tag, or '' when there is none to show: no such key, a file that is missing or unreadable, or a module that is not
+     * serving its files. The text stays either way. The size is icon, card or banner; the alt text is empty unless given,
+     * except for `banner`, which defaults to the module's title.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function image(string $key, string $size = 'icon', ?string $alt = null): string
+    {
+        $this->needsApi2('image()');
+        return $this->images()->tag($key, $size, $alt);
+    }
+
+    /** The module's pictures, which its views get as `$modImg` (API 2). @throws ModuleError for a module on API 1 */
+    public function images(): ModuleImages
+    {
+        $this->needsApi2('images()');
+        return $this->images ??= $this->modules->images($this->name);
     }
 
     private function needsApi2(string $what): void

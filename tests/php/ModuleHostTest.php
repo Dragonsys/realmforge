@@ -168,14 +168,16 @@ final class ModuleHostTest extends DbTestCase
         $e = $this->assertThrows(ModuleError::class, fn() => $this->bettor->host());
         $this->assertContains('module API 1', $e->getMessage());
 
-        // chronicle is on API 1 (ModulesTest loads it and runs it in a game): its context refuses the host too
+        // a context built for an API 1 manifest refuses the host too, and the pictures (which came in API 2)
         [$manifest] = $this->modules()->manifest('chronicle');
-        $this->assertSame(1, $manifest['api'] ?? null);
-        $context = new ModuleContext('chronicle', $manifest, $this->db(), $this->clock, $this->game, $this->modules());
+        $this->assertSame(2, $manifest['api'] ?? null, 'chronicle is on API 2 since its banner');
+        $context = new ModuleContext('chronicle', ['api' => 1] + $manifest, $this->db(), $this->clock, $this->game, $this->modules());
         $this->assertSame(1, $context->api());
         $this->assertThrows(ModuleError::class, fn() => $context->host());
         $this->assertThrows(ModuleError::class, fn() => $context->random());
         $this->assertThrows(ModuleError::class, fn() => $context->limits());
+        $this->assertThrows(ModuleError::class, fn() => $context->image('banner', 'banner'));
+        $this->assertThrows(ModuleError::class, fn() => $context->images());
     }
 
     public function testAnApi1ModuleNamingAnApi2PointIsNotLoadedAndTheReasonIsShown(): void
@@ -201,9 +203,10 @@ final class ModuleHostTest extends DbTestCase
         $game = $this->newGame();
         $this->assertSame(['bettor'], array_keys($m->boot($game)));
         $this->assertTrue($game->hooks()->has('empire.defeated'));
+        $this->writeManifest('chronicle', fn(array $man): array => ['api' => 1, 'images' => []] + $man);   // API 1 has no pictures
         $page = $this->page($m);
         $this->assertContains('Module API 2.', $page);
-        $this->assertContains('Module API 1.', $page, 'chronicle');
+        $this->assertContains('Module API 1.', $page, 'chronicle, set back to API 1 with no pictures');
     }
 
     // ------------------------------------------------------------------ stakes and caps

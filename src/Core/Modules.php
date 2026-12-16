@@ -19,6 +19,8 @@ final class Modules
      * what they always saw; version 2 adds the host (ModuleHost, Play) and the points Hooks::SINCE lists.
      */
     public const API = 2;
+    /** Where a module's pictures are served: /module/assets/{module}/{file} (assetPath()). */
+    public const ASSET_ROUTE = '/module/assets/';
     public const NAME_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/';
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
 
@@ -55,8 +57,10 @@ final class Modules
      * Every module folder, with its manifest (null when it cannot be read), its problems, and whether it is
      * installed, switched on (`enabled`, as the admin set it) and running (`active`: switched on and not off for this
      * server). `off_reason` says in plain words why a module that works elsewhere is off here (offReason()), or is null.
+     * `warnings` say what is wrong with its pictures (a missing file, a limit passed: ModuleImages::warnings()); they do not
+     * stop it.
      * @return list<array{name:string, manifest:?array<string,mixed>, problems:list<string>, installed:?string,
-     *     enabled:bool, active:bool, off_reason:?string, verified:bool}>
+     *     enabled:bool, active:bool, off_reason:?string, verified:bool, warnings:list<string>}>
      */
     public function available(): array
     {
@@ -73,7 +77,8 @@ final class Modules
                 'installed' => $installed[$name]['version'] ?? null, 'enabled' => $enabled,
                 'active' => $enabled && $off === null && $manifest !== null && $manifest['version'] === $installed[$name]['version'],
                 'off_reason' => $off,
-                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === []];
+                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === [],
+                'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null)];
         }
         return $out;
     }
@@ -187,6 +192,7 @@ final class Modules
             }
         }
         $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? [], is_int($m['api'] ?? null) ? $m['api'] : 1),
+            ...ModuleImages::problems($m['images'] ?? null, is_int($m['api'] ?? null) ? $m['api'] : 1, array_key_exists('images', $m)),
             ...self::fieldProblems($m, 'settings'),
             ...self::fieldProblems($m, 'preferences')];
         return [$m, $problems, array_values(array_diff($problems, $support)), $unsupported];
@@ -313,6 +319,52 @@ final class Modules
         return $out;
     }
 
+    // ------------------------------------------------------------------ pictures
+
+    /**
+     * The path of a picture in a module's `assets/` folder, or null unless the module may serve it: a valid image file name
+     * that is in the folder (AssetFiles::path()), and a module that is installed, switched on, whose files are the installed
+     * version's, not off for this server (offReason()) and, with modules.verify on, whose file is one the tested version
+     * lists with the same SHA-256. Only the requested file is hashed, so a module with many pictures costs one hash a
+     * request. Only images are served; a module has no stylesheet route.
+     */
+    public function assetPath(string $name, string $file): ?string
+    {
+        $row = $this->installed()[$name] ?? null;
+        if ($row === null || !$row['enabled'] || !AssetFiles::isImage($file)) {
+            return null;
+        }
+        [$manifest] = $this->manifest($name);
+        if ($manifest === null || $manifest['version'] !== $row['version'] || $this->offReason($name) !== null) {
+            return null;
+        }
+        $path = AssetFiles::path("$this->dir/$name", $file);
+        if ($path === null) {
+            return null;
+        }
+        if ($this->verify) {
+            $sum = $this->verified[$name][$row['version']]["assets/$file"] ?? null;
+            if ($sum === null || !hash_equals($sum, (string)hash_file('sha256', $path))) {
+                return null;
+            }
+        }
+        return $path;
+    }
+
+    /** The URL of a picture with its content version (/module/assets/chronicle/banner.png?v=...), or null when assetPath() has none. */
+    public function assetUrl(string $name, string $file): ?string
+    {
+        return $this->assetPath($name, $file) === null ? null : AssetFiles::url(self::ASSET_ROUTE . $name . '/', "$this->dir/$name", $file);
+    }
+
+    /** A module's pictures (its manifest's `images`), as tags; none for a module with no readable manifest. */
+    public function images(string $name): ModuleImages
+    {
+        [$manifest] = $this->manifest($name);
+        return $manifest === null ? ModuleImages::none()
+            : new ModuleImages($name, ModuleImages::normalize($manifest['images'] ?? null), $this, (string)$manifest['title']);
+    }
+
     // ------------------------------------------------------------------ settings and preferences
 
     /** A module's settings: stored values over the manifest's defaults. @return array<string,bool|int|string> */
@@ -379,12 +431,13 @@ final class Modules
      * Add the loaded modules' pages, each under /m/<name>/.
      * @param array<string,Module> $loaded
      */
-    public static function routes(array $loaded, Router $router, Web $web): void
+    public function routes(array $loaded, Router $router, Web $web): void
     {
         foreach ($loaded as $name => $module) {
             $views = dirname((string)(new \ReflectionClass($module))->getFileName()) . '/views';
-            $module->routes(new ModuleRoutes($router, $name), new Web($web->view->withDir($views), $web->csrf,
-                $web->session, $web->lang, $web->players, $web->config));
+            // the module's templates get its own pictures as $modImg (View::withModuleImages()); $img stays the ruleset's
+            $module->routes(new ModuleRoutes($router, $name), new Web($web->view->withDir($views)->withModuleImages($this->images($name)),
+                $web->csrf, $web->session, $web->lang, $web->players, $web->config));
         }
     }
 

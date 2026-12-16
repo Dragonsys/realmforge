@@ -1,7 +1,7 @@
 <?php
 /**
  * @var list<array{name:string, manifest:?array, problems:list<string>, installed:?string, enabled:bool, active:bool,
- *     off_reason:?string, verified:bool}> $modules
+ *     off_reason:?string, verified:bool, warnings:list<string>}> $modules
  * @var array<string,array{version:string, enabled:bool}> $orphans installed modules whose folder is gone
  * @var array $config @var \RealmForge\Core\Csrf $csrf
  */
@@ -32,6 +32,10 @@ $verify = (bool)($config['modules']['verify'] ?? true);
         <?php if ($m['off_reason'] !== null): ?>
             <p class="notice"><strong>Off for this ruleset:</strong> <?= e($m['off_reason']) ?>.
                 <?= $m['enabled'] ? 'It stays switched on and runs again by itself on a ruleset that supports it.' : '' ?></p>
+        <?php endif; ?>
+        <?php if ($m['warnings'] !== []): ?>
+            <p class="notice warn" role="status">Its pictures: <?= e(implode('; ', $m['warnings'])) ?>. The module runs anyway, and shows the text
+                where a picture is missing.</p>
         <?php endif; ?>
         <p>
             <?php if ($m['installed'] === null): ?>

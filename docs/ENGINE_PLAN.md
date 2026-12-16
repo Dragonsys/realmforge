@@ -4,8 +4,9 @@ Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0, designed in seven parts
 ([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16. 0.5.0 is in progress: land and
-acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) are built; maps and images
-([#70](https://github.com/Dragonsys/realmforge/issues/70)) are designed in four batches below.
+acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) and the first two batches of images
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), for rulesets and for modules, are built; the maps are
+designed in two more batches below.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -836,8 +837,9 @@ working** and see exactly what they saw. A module on API 2 gets what follows; a 
   empires, since the daily run is not.
 - **More points in the same API:** `empire.defeated` (part 2), `offer.posted` and `offer.accepted` (part 4).
 - **Admin and docs.** The Modules page shows each module's API version. MODULES.md gains the host, `Play`, the new
-  points and the ruleset `modules` section. `chronicle` stays on API 1, which keeps a test that version 1 still loads
-  and runs; a test module on API 2 covers the rest.
+  points and the ruleset `modules` section. `chronicle` stays on API 1 in 0.4.0, which keeps a test that version 1 still
+  loads and runs; a test module on API 2 covers the rest. (0.5.0 moves it to API 2 for its banner; the tests then set a
+  manifest or a context back to API 1.)
 - **Tests.** A bet inside its cap settles and a bet over it is refused; a failed move rolls back the stake, the turn
   cost and the state together; state survives between moves and goes with the round; the daily limit;
   `empire.turn_ended` fires for every tick kind and its change respects `allow`; `round.daily` changes empires one by
@@ -899,8 +901,8 @@ work inside `EmpireService::change()`. Choices where this plan was silent:
 - *Refusal keys* (all in `lang/engine/en.php`): `module_off`, `stake_too_high`, `daily_limit`, `bad_stake`,
   `module_not_allowed` and `pool_short`, besides the engine's `not_enough`, `no_turns` and the rest.
 - *Tests.* `tests/php/ModuleHostTest.php` runs the fixture module `tests/modules/bettor` (API 2), which plays whatever
-  move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` still loads and runs
-  `chronicle` on API 1. The demo ruleset has no `modules` entry, so it is unchanged.
+  move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` loads and runs
+  `chronicle` (on API 1 in 0.4.0, on API 2 since 0.5.0). The demo ruleset has no `modules` entry, so it is unchanged.
 
 **Built in batch 2** (the two hook points, `EmpireChange` and `host()->forEmpire()`). `Core\EmpireChange` is what a
 module asks with, `Core\EmpireChangeSet` is the `change` an event carries, `Engine\EmpireChanges` collects and applies
@@ -1208,7 +1210,8 @@ own look, names and navigation.
 
 0.5.0 is in progress. Two items so far: **land and acre names**
 ([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, and **images and maps**
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches. Every new setting defaults
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, of which batches 1 and 2
+(images) are built. Every new setting defaults
 to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method has a
 default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
@@ -1225,8 +1228,8 @@ Four batches, one issue and one PR each, in this order:
 
 | Batch | Content | Needs |
 |-------|---------|-------|
-| 1 | Images for rulesets: the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
-| 2 | Images for modules: a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
+| 1 | Images for rulesets (built): the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
+| 2 | Images for modules (built): a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
 | 3 | The map: storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
 | 4 | Map rules: reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
 
@@ -1259,8 +1262,9 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 - **Art.** Generated, never taken from an original game. The engine's `scripts/make_demo_art.php` generates the demo's
   pictures with PHP's GD: about 25 small icons, a logo and a banner.
 - **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
-  installed, enabled and verified module only, and name pictures in `module.json` (`images`). The chronicle module gets
-  a banner.
+  installed, enabled and verified module only, and name pictures in `module.json` (`images`: `banner`, `icon` and keys
+  of its own). The module's class gets `ModuleContext::image()`, its views `$modImg`. The chronicle module gets a
+  banner. Built; see "Built in batch 2" below.
 
 **Maps** (batches 3 and 4).
 
@@ -1325,6 +1329,37 @@ admin templates an empty one, so they show nothing. Choices where this plan was 
 - *The demo* is version 1.18.0, which needs 0.5 (`^0.5`).
 - *Add-on rulesets.* Nothing has to change. A ruleset with no `images` section looks exactly as before; one that wants
   pictures adds the section and the files, and needs `^0.5`.
+
+**Built in batch 2** (images for modules). One change, no migration. `Core\ModuleImages` is a module's `images` section
+and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served, and `ModuleAssetsController` answers
+`GET /module/assets/{module}/{file}`. Choices where this plan was silent:
+
+- *Module API.* Pictures are module API 2: `ModuleContext::image()` and `images()` throw a `ModuleError` on API 1, and
+  an API 1 manifest with files under `images` has a problem (an empty section is fine). There is no API 3, because this
+  is a small addition to API 2. The manifest has no engine range, so a module that needs 0.5 says so in its README.
+- *The helper.* `image($key, $size = 'icon', $alt = null)` gives the tag or an empty string. The alt text is empty
+  unless given, except `banner`, which defaults to the module's title. The size, the width and height, lazy loading and
+  the escaping are `Images::element()`, which batch 1's `Images::tag()` now uses too; `Images::fileWarnings()` and
+  `Images::dimensions()` are shared the same way, so there is one copy of each.
+- *The views.* A module's templates get its pictures as `$modImg` (`View::withModuleImages()`), not as `$img`: the
+  layout is rendered by the same view, and its logo must stay the ruleset's. `$img` is still the ruleset's pictures in a
+  module's page. `Modules::routes()` became an instance method, since it needs the module's pictures. Admin templates
+  get none.
+- *Serving.* A picture is served when the module is installed, switched on, running here (no `offReason()`), at the
+  installed version, and, with `modules.verify` on, the requested file is in the tested version's list with the same
+  SHA-256. Only that file is hashed, not the whole folder, so a module with 300 pictures does not cost 300 hashes a
+  request. With the check off, as for installing, the list does not matter. Only images are served: a module has no
+  stylesheet route. Every refusal is the same plain 404.
+- *Checks.* `ModuleImages::problems()` is part of the manifest check (a bad key, name, extension or SVG, an `images`
+  that is not an object, `images` on API 1); `ModuleImages::warnings()` finds a missing or unreadable file and the
+  limits of batch 1, and `Modules::available()` gives them as `warnings` for the admin Modules page.
+- *The menu.* A module's icon beside its menu link is not offered: a `nav.links` entry is a `[path, label]` pair, and
+  widening it touches the navigation, its admin page and every filter. It can come with a later change.
+- *Art.* The chronicle's banner (960 by 120, 5 KB) is generated by the new `scripts/make_module_art.php`; it and
+  `make_demo_art.php` share the drawing class, now in `scripts/art_canvas.php`. The chronicle is version 1.1.0 on module
+  API 2, with its page showing the banner first and its entry in `config/modules.php` replaced.
+- *Add-on modules.* Nothing has to change. A module that wants pictures says `"api": 2`, adds `images` and an `assets/`
+  folder, shows them with `$modImg` or `image()`, and adds its new tested-version entry (`scripts/module_hashes.php`).
 
 ## Later
 

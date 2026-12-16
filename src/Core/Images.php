@@ -113,11 +113,21 @@ final class Images
         if ($path === null || $url === null || $dims === null) {
             return '';
         }
+        return self::element($url, $dims, $size, $this->alt($kind, $key, $named));
+    }
+
+    /**
+     * One <img> tag, which every package's pictures share (a ruleset's here, a module's in ModuleImages): the size class (a
+     * leading img- is allowed; an unknown size is an icon), the versioned URL, the file's own width and height, the alt
+     * text escaped, lazy loading and no inline style.
+     * @param array{0:int,1:int} $dims
+     */
+    public static function element(string $url, array $dims, string $size, string $alt): string
+    {
         $size = preg_replace('/^img-/', '', $size) ?? $size;
         $size = in_array($size, self::SIZES, true) ? $size : 'icon';
         return '<img class="img-' . $size . '" src="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" width="' . $dims[0]
-            . '" height="' . $dims[1] . '" alt="' . htmlspecialchars($this->alt($kind, $key, $named), ENT_QUOTES, 'UTF-8')
-            . '" loading="lazy">';
+            . '" height="' . $dims[1] . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy">';
     }
 
     /** The alt text: the game's name for the banner, the thing's name unless it is printed beside the picture, else empty. */
@@ -140,7 +150,7 @@ final class Images
     }
 
     /** A file's width and height, read once per request; null when it is not a readable image. @return ?array{0:int,1:int} */
-    private static function dimensions(string $path): ?array
+    public static function dimensions(string $path): ?array
     {
         $key = $path . '|' . (int)filesize($path) . '|' . (int)filemtime($path);
         if (!array_key_exists($key, self::$sizes)) {
@@ -184,19 +194,31 @@ final class Images
                 $out[] = "assets/$file is missing ({$info['use']}), so its text is shown without the picture";
                 continue;
             }
-            $bytes = (int)filesize($path);
-            if ($bytes > self::MAX_BYTES) {
-                $out[] = "assets/$file is " . intdiv($bytes + 1023, 1024) . ' KB, over the ' . intdiv(self::MAX_BYTES, 1024) . ' KB limit';
-            }
-            $dims = self::dimensions($path);
-            if ($dims === null) {
-                $out[] = "assets/$file is not an image the server can read";
-                continue;
-            }
-            $limit = $info['banner_only'] ? self::MAX_BANNER_SIDE : self::MAX_SIDE;
-            if (max($dims) > $limit) {
-                $out[] = "assets/$file is {$dims[0]} x {$dims[1]} pixels, over the $limit a side";
-            }
+            array_push($out, ...self::fileWarnings($path, $file, $info['banner_only']));
+        }
+        return $out;
+    }
+
+    /**
+     * What is wrong with one image file, as plain sentences: over MAX_BYTES, not an image the server can read, or more than
+     * MAX_SIDE pixels a side (MAX_BANNER_SIDE for a file used only as a banner). Shared by every package's check.
+     * @return list<string>
+     */
+    public static function fileWarnings(string $path, string $file, bool $bannerOnly): array
+    {
+        $out = [];
+        $bytes = (int)filesize($path);
+        if ($bytes > self::MAX_BYTES) {
+            $out[] = "assets/$file is " . intdiv($bytes + 1023, 1024) . ' KB, over the ' . intdiv(self::MAX_BYTES, 1024) . ' KB limit';
+        }
+        $dims = self::dimensions($path);
+        if ($dims === null) {
+            $out[] = "assets/$file is not an image the server can read";
+            return $out;
+        }
+        $limit = $bannerOnly ? self::MAX_BANNER_SIDE : self::MAX_SIDE;
+        if (max($dims) > $limit) {
+            $out[] = "assets/$file is {$dims[0]} x {$dims[1]} pixels, over the $limit a side";
         }
         return $out;
     }

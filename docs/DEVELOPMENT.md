@@ -44,7 +44,8 @@ realmforge/
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
-│                          #   make_demo_art.php (generates the demo ruleset's pictures)
+│                          #   make_demo_art.php and make_module_art.php (generate the demo ruleset's and the
+│                          #   chronicle module's pictures, drawing on art_canvas.php)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, and asset(), a public file's URL with its version
@@ -58,13 +59,14 @@ realmforge/
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
 │   │                      #   Navigation and NavigationSettings (the top bar), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
-│   │                      #   `$img` in the views), Themes (colours and themes), BackupService,
+│   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
+│   │                      #   themes), BackupService,
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin and AdminTools, Api, Cron, Modules, Navigation, Preferences,
-│   │                      #   Privacy, Ruleset, RulesetAssets, Setup, Theme, Token; AdminPage (the admin pages'
+│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the

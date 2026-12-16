@@ -6,7 +6,8 @@ event, a link in the menus. Every game family shares the module system. The desi
 write them.
 
 The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
-most of the API 1 parts described below (not forms or the admin menu), and none of API 2.
+most of the API 1 parts described below (not forms or the admin menu), and from API 2 only its banner
+([Images](#images)).
 
 ## Contents
 
@@ -21,6 +22,7 @@ most of the API 1 parts described below (not forms or the admin menu), and none 
 - [Settings and preferences](#settings-and-preferences)
 - [Tables](#tables)
 - [Pages](#pages)
+- [Images](#images)
 - [Tested versions](#tested-versions)
 - [Trust](#trust)
 
@@ -35,6 +37,8 @@ folder there. The admin panel's **Modules** page then lists it:
 - **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
   whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
+- A module with pictures ([Images](#images)) may show **Its pictures** under its name: a missing file or a passed limit.
+  It is only a warning, and the module runs.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
   (`mod_<name>_...`) and the state it kept through the host ([State between moves](#state-between-moves)) are kept, so
   that installing it again finds its data, or dropped, which cannot be undone.
@@ -75,6 +79,7 @@ modules/chronicle/
     Chronicle.php               the class the manifest names
     migrations/0001_battles.sql its tables, applied in name order
     views/chronicle.php         its page templates
+    assets/banner.png           its pictures, served at /module/assets/chronicle/ (Images)
     README.md                   what it does, its state, how to install it, its files, its license
 ```
 
@@ -91,10 +96,11 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
     "name": "chronicle",
     "title": "War chronicle",
     "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
-    "api": 1,
+    "api": 2,
+    "images": {"banner": "banner.png"},
     "class": "Chronicle",
     "families": ["empire"],
     "rulesets": ["*"],
@@ -122,6 +128,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
+| `images` | Optional, and only on `"api": 2`: the module's pictures, key => file name in its `assets/` folder (`banner`, `icon` and keys of its own). See [Images](#images). |
 | `needs_ruleset_entry` | Optional, `true` or `false` (default `false`), and only on `"api": 2`. A module that works only where the ruleset gives it an entry under `modules` (see [Limits in the ruleset](#limits-in-the-ruleset)) says `true`: without that entry it is not loaded, so it adds no hooks, menu link or pages. See [Off for this ruleset](#off-for-this-ruleset). |
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
 | `settings`, `preferences` | Typed fields, see [Settings and preferences](#settings-and-preferences). |
@@ -149,6 +156,8 @@ final class Chronicle extends Module
 - `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
 - `change($event)`, this module's part of the `change` that an `empire.turn_ended` event carries, for a module on API 2
   ([below](#changing-an-empire-from-a-hook)); on API 1 it throws a `ModuleError`;
+- `image($key, $size, $alt)` and `images()`, the module's own pictures, for a module on API 2 ([Images](#images)); on
+  API 1 both throw a `ModuleError`;
 - `random()`, the game's dice (a `Random`), and `limits()`, the ruleset's entry for the module, for a module on API 2
   ([Dice and limits](#dice-and-limits-for-a-listener)); on API 1 both throw a `ModuleError`;
 - `db` (the database) and `clock`;
@@ -219,12 +228,13 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
   the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
   `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
-  other point is in API 1.
+  other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
+  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5.
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
 manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
-the module must say "api": 2 to use it`). To use the new points or the host, the module raises its `api` to 2. The
-example module, `chronicle`, stays on API 1.
+the module must say "api": 2 to use it`). To use the new points, the host or pictures, the module raises its `api` to 2.
+The example module, `chronicle`, moved to API 2 with version 1.1.0 for its banner, and uses nothing else from it.
 
 ## The host
 
@@ -491,10 +501,66 @@ the rest) belong to the engine's pages, a ruleset's `layout` cannot place a modu
 does not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put
 it in a `.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
 
+## Images
+
+A module may show pictures of its own: a banner across the top of its page, an icon, and any others it wants. As with a
+ruleset's pictures ([RULESETS.md](RULESETS.md#images)), a picture sits beside the text and never replaces it, so a
+module with no pictures looks exactly as before. Pictures need module API 2 (`"api": 2`) and RealmForge 0.5 or later;
+the manifest has no engine range, so a module that needs them says so in its README.
+
+```
+modules/chronicle/
+    module.json         "images": {"banner": "banner.png"}
+    assets/banner.png   the file
+```
+
+- **Files.** They go in the module's own `assets/` folder, one folder with no sub-folders. A name is plain: up to 64
+  letters, digits, dots, dashes and underscores, ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not
+  accepted, because it is a document that can carry script, and a module has no stylesheet route. The same file may be
+  used for several keys.
+- **`images` in `module.json`.** An object of key => file name. `banner` (across the module's page) and `icon` (the
+  module's own, beside its name) are the usual two; any other key is free for the module to use itself, written as a
+  short lower-case word (1 to 32 letters, digits and `_`, starting with a letter). The manifest check refuses
+  `images` that is not an object, a key that is not such a word, a file name that is not a plain name with one of those
+  extensions (SVG and `.css` included), and `images` with files on API 1. A module with such a problem cannot be
+  installed, like any manifest problem.
+- **Limits and warnings.** At most 300 files, each at most 512 KB and 1024 pixels on a side (2400 for a file used only
+  as the `banner`), the same limits as a ruleset's. They are warnings, not refusals: the admin's **Modules** page shows,
+  under the module, a file that is missing, one that is not a readable image and a limit that is passed, and the module
+  runs anyway, with the text where a picture is missing.
+- **Serving.** `GET /module/assets/{module}/{file}` sends the file with its image type, `Cache-Control: public,
+  max-age=31536000, immutable`, its length and `nosniff`, like a ruleset's picture. The address carries a version taken
+  from the file's content (`?v=` and the first 12 digits of its SHA-256), so a changed file has a new address. The
+  Content-Security-Policy (`img-src 'self'`) is unchanged. It serves a file only when the module is installed, switched
+  on and running on this server (the same conditions as its pages under `/m/<name>/`, so not while it is [off for this
+  ruleset](#off-for-this-ruleset)), the installed version is the one in the folder, the name is a valid image name of a
+  file inside `assets/` (a link that leads out of it does not count), and, with the tested-version check on, the file is
+  listed in the module's tested version with the same SHA-256. Everything else, including an unknown module, a missing
+  file, `..` and any other path trick, is a plain 404 that says nothing about why. Only the requested file is hashed.
+- **In the module's class.** `$this->module->image('banner', 'banner')` returns an `<img>` tag, or an empty string when
+  there is nothing to show: no such key, a file that is missing or cannot be read, or a module that is not serving its
+  files. The text then stays alone. The arguments are the key, the size (`icon`, the default, `card` or `banner`, the
+  classes `img-icon`, `img-card` and `img-banner` of the engine's stylesheet) and the alt text. The alt text is empty
+  unless given, since the page prints the words beside a picture; the `banner`'s default is the module's title. The tag
+  has the file's own width and height, `loading="lazy"` and no inline style, the same as a ruleset's. A module on API 1
+  that calls it gets a `ModuleError`. `$this->module->images()` gives the `ModuleImages` object that both use.
+- **In the module's views.** A template gets the module's own pictures as `$modImg`, with the same arguments:
+  `<?= $modImg->tag('banner', 'banner') ?>`. `$img` stays the ruleset's pictures, so a module's page can show both.
+  Admin pages show no pictures at all, and an admin template of a module gets none.
+- **Tested versions.** The files of `assets/` are part of the module's SHA-256 list like every other file ([Tested
+  versions](#tested-versions)), so an edited, added or missing picture stops an install until the new version is listed.
+- **The menu.** A menu link is a `[path, label]` pair, so a module's icon beside its link is not offered.
+- **Art.** Pictures are generated or drawn by the module's author and carry the module's license, never an original
+  game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The chronicle's banner is generated by `scripts/make_module_art.php`
+  (PHP's GD, no source art), so anyone can generate it again.
+
+The example module's banner is the first use: `module.json` says `"images": {"banner": "banner.png"}`, and its template
+starts with `<?= $modImg->tag('banner', 'banner') ?>`.
+
 ## Tested versions
 
-`config/modules.php` lists the tested module versions: for each, every file's SHA-256. When a version has been
-tested, print its entry and add it to the list:
+`config/modules.php` lists the tested module versions: for each, every file's SHA-256, the pictures in `assets/`
+included. When a version has been tested, print its entry and add it to the list:
 
 ```
 php scripts/module_hashes.php modules/chronicle
