@@ -15,7 +15,7 @@ $kinds = ['units' => 'unit', 'buildings' => 'building', 'workers' => 'job', 'res
             <?php if ((int)($t['networth'] ?? 0) > 0): ?><dt>Net worth</dt><dd><?= e($lang->number((int)$t['networth'])) ?></dd><?php endif; ?>
             <dt>Population</dt><dd><?= e($lang->number((int)$t['population'])) ?></dd>
             <dt>Stores</dt><dd><?= e($items($t['resources'], 'resource')) ?></dd>
-            <dt>Land</dt><dd><?= e($items($t['land'], 'land_type')) ?></dd>
+            <dt><?= e($lang->term('land', true)) ?></dt><dd><?= e($items($t['land'], 'land_type')) ?></dd>
             <dt>Buildings</dt><dd><?= e($items($t['buildings'], 'building')) ?></dd>
             <dt>Forces</dt><dd><?= e($items($t['units'], 'unit')) ?></dd>
         </dl>

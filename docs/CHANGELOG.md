@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.5.0-dev
 
+### Added
+
+- A ruleset can rename the land and the acre, like the empire and the alliance: `term.land` (default "land"),
+  `term.acre` and `term.acres` (default "acre" and "acres"), so a space game can say "planets". Every player page,
+  news line, refusal and flash that said land or acres now uses them (the empire page, the War page, the rankings, the
+  Hall of Fame, past rounds, the round's goal and features), and a count takes the singular for exactly one
+  ("1 acre", where the engine used to print "1 acres"). A text writes `{term.acre:acres}` for the unit's word chosen by
+  the count in the parameter `acres`; `Lang::plural()` and `Lang::counted()` do the same in a view. A ruleset that sets
+  none reads as before, except three sentences reworded to fit any count or word ("For sale: only 7 acres.", "You
+  settled your new land.", "Marsh is not a type you may settle."). The names scan in `NamesTest` now fails a bare
+  "land", "acre" or "acres" in a player view
+  ([#171](https://github.com/Dragonsys/realmforge/issues/171)).
+
 ### Changed
 
 - The demo ruleset is version 1.17.1, which also runs on RealmForge 0.5 (`^0.4 || ^0.5`).

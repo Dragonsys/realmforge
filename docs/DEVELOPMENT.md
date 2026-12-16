@@ -267,8 +267,8 @@ of the timed tasks) takes only those in play, and the daily run first takes idle
 **Text:** pages never print English the engine made up. Tick events, news and refusals are keys, worded in
 `lang/engine/en.php`. A ruleset's `rulesets/<key>/lang/en.php` overrides any line and names its items
 (`'name.plains' => 'Grasslands'`). Without a name, an item shows as its key, capitalised. A player view never
-hard-codes what the engine calls an empire, an alliance, a treaty or a page: it asks `Lang::term()` or `Lang::page()`,
-and `NamesTest` fails when a view does not.
+hard-codes what the engine calls an empire, an alliance, a treaty, the land, an acre or a page: it asks
+`Lang::term()`, `Lang::counted()` or `Lang::page()`, and `NamesTest` fails when a view does not.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A ruleset chosen in Admin → Ruleset
