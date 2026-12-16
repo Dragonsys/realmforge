@@ -192,6 +192,16 @@ interface RulesetInterface
     public function layout(): array;
 
     /**
+     * The `theme` and `themes` sections with their defaults filled in (docs/RULESETS.md#colours-and-themes): `base`, the
+     * `theme` section (colours, font, stylesheet and background, each empty or null when not set; the one theme of a ruleset
+     * with no `themes`, otherwise what every theme starts from), `themes` (key => the same four, the ruleset's own changes
+     * only) and `default`, the `default_theme` key or null. Nothing set for a ruleset that sets nothing: the engine's colours.
+     * @return array{base:array{colors:array<string,string>, font:?string, stylesheet:?string, background:?string},
+     *   themes:array<string,array{colors:array<string,string>, font:?string, stylesheet:?string, background:?string}>, default:?string}
+     */
+    public function theme(): array;
+
+    /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default
      * on). Off, the inbox stays for the game's own notices, read only.
      * @return array{players:bool}

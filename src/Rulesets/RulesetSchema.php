@@ -7,8 +7,10 @@ namespace RealmForge\Rulesets;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
+use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Sections;
+use RealmForge\Core\Themes;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Shared\Features;
@@ -393,6 +395,7 @@ final class RulesetSchema
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
+        $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1280,6 +1283,79 @@ final class RulesetSchema
                     $named[] = $key;
                 }
             }
+        }
+    }
+
+    /**
+     * The colours and themes (optional): `theme`, a theme with no key (its `colors`, a hex colour each for some of
+     * Themes::COLORS, a `font` from Themes::FONTS, a `stylesheet` (a .css file) and a `background` image of the package's
+     * assets/ folder), which is the ruleset's one theme or, with `themes`, what each of them starts from; `themes`,
+     * key => the same settings, at most Themes::MAX_THEMES; and `default_theme`, one of their keys. Whether the files
+     * exist is checked where the package is read (Rulesets::read()), since a config alone has no folder.
+     */
+    private function checkThemes(mixed $theme, mixed $themes, mixed $default): void
+    {
+        if ($theme !== null) {
+            $this->checkTheme($theme, 'theme');
+        }
+        $keys = [];
+        if ($themes !== null) {
+            if (!is_array($themes) || ($themes !== [] && array_is_list($themes))) {
+                $this->error('themes', 'must be a list of key => theme');
+            } else {
+                if (count($themes) > Themes::MAX_THEMES) {
+                    $this->error('themes', 'may hold at most ' . Themes::MAX_THEMES . ' themes');
+                }
+                foreach ($themes as $key => $def) {
+                    if (preg_match(Themes::KEY_PATTERN, (string)$key) !== 1) {
+                        $this->error("themes.$key", 'is not a short lowercase key');
+                        continue;
+                    }
+                    $keys[] = (string)$key;
+                    $this->checkTheme($def, "themes.$key");
+                }
+            }
+        }
+        if ($default !== null && (!is_string($default) || !in_array($default, $keys, true))) {
+            $this->error('default_theme', $keys === [] ? 'needs a `themes` section to name a theme of'
+                : 'must be one of the themes (' . implode(', ', $keys) . ')');
+        }
+    }
+
+    private function checkTheme(mixed $t, string $p): void
+    {
+        if (!is_array($t) || ($t !== [] && array_is_list($t))) {
+            $this->error($p, 'must be a list of settings (' . implode(', ', Themes::KEYS) . ')');
+            return;
+        }
+        foreach (array_keys($t) as $k) {
+            if (!in_array($k, Themes::KEYS, true)) {
+                $this->error("$p.$k", 'is not a theme setting (' . implode(', ', Themes::KEYS) . ')');
+            }
+        }
+        $colors = $t['colors'] ?? [];
+        if (!is_array($colors) || ($colors !== [] && array_is_list($colors))) {
+            $this->error("$p.colors", 'must be a list of colour => hex colour');
+        } else {
+            foreach ($colors as $name => $value) {
+                if (!in_array($name, Themes::COLORS, true)) {
+                    $this->error("$p.colors.$name", 'is not a colour of the page (' . implode(', ', Themes::COLORS) . ')');
+                } elseif (!is_string($value) || preg_match(Themes::COLOR_PATTERN, $value) !== 1) {
+                    $this->error("$p.colors.$name", 'must be a hex colour such as #1a2b3c or #abc');
+                }
+            }
+        }
+        if (array_key_exists('font', $t) && (!is_string($t['font']) || !isset(Themes::FONTS[$t['font']]))) {
+            $this->error("$p.font", 'must be one of ' . implode(', ', array_keys(Themes::FONTS)));
+        }
+        if (array_key_exists('stylesheet', $t)
+            && (!is_string($t['stylesheet']) || !RulesetAssets::isStylesheet($t['stylesheet']) || $t['stylesheet'] === RulesetAssets::STYLESHEET)) {
+            $this->error("$p.stylesheet", 'must be the name of a .css file in the package\'s assets folder other than '
+                . RulesetAssets::STYLESHEET . ' (which every theme already gets)');
+        }
+        if (array_key_exists('background', $t) && (!is_string($t['background']) || !RulesetAssets::isImage($t['background']))) {
+            $this->error("$p.background", 'must be the name of an image in the package\'s assets folder ('
+                . implode(', ', RulesetAssets::IMAGES) . ')');
         }
     }
 

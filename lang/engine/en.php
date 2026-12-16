@@ -641,6 +641,11 @@ return [
     'measure.score' => 'score',
     'measure.networth' => 'net worth',
 
+    // ---------------------------------------------------------------- colours and themes (a theme's own name is 'theme.<key>', worded by the ruleset)
+    'preferences.theme' => 'Theme',
+    'preferences.theme_help' => 'The colours and look of the game for you, on every device you sign in on.',
+    'preferences.theme_save' => 'Save theme',
+
     // ---------------------------------------------------------------- while the server applies an update
     'updating.title' => 'Being updated',
     'updating.message' => 'The game is being updated and will be back shortly. Please try again in a few minutes.',
@@ -668,7 +673,7 @@ Your play. For each round you join, the server keeps your {term.empire} and what
 
 Your messages. A message you send to another player is kept with its subject, its text and the times it was sent and read. It is deleted for good once both of you have deleted it. Messages are not private from the administrator, who can read the database.
 
-Your settings and API tokens. Your choices (such as the turn reminder, target filters and the preferences of add-ons) are kept with your account. If you make a personal API token, the server keeps its name, when it was made and when it was last used, and only a one-way hash of the token itself, so it cannot be shown again; you can delete it at any time. For about a day the server also keeps the keys you send with an Idempotency-Key header and the answers to those requests, so that a repeated request does not run twice.
+Your settings and API tokens. Your choices (such as the turn reminder, target filters, the theme you picked and the preferences of add-ons) are kept with your account. If you make a personal API token, the server keeps its name, when it was made and when it was last used, and only a one-way hash of the token itself, so it cannot be shown again; you can delete it at any time. For about a day the server also keeps the keys you send with an Idempotency-Key header and the answers to those requests, so that a repeated request does not run twice.
 
 Add-ons and backups. Add-ons installed on this server (modules and game rulesets) may keep their own data about your {term.empire} and your choices in the same database; this text covers it unless the administrator says otherwise. The administrator may have the server write backups of the database. A backup holds everything above and is deleted when newer backups replace it.
 

@@ -16,6 +16,10 @@ return [
     'page.diplomacy' => 'Embassy',
     'page.market' => 'Market square',
     'page.rankings' => 'Standings',
+    // the themes players may choose (the Preferences page)
+    'theme.hearth' => 'Hearth',
+    'theme.moonlit' => 'Moonlit',
+    'theme.parchment' => 'Parchment',
     // the link the ruleset adds to the top bar
     'nav.guide' => 'Ruleset guide',
     // why a realm fell (defeat)

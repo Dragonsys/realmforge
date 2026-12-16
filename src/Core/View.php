@@ -15,6 +15,9 @@ class View
     private Sections $sections;
     /** The URL of the ruleset's stylesheet (RulesetAssets), loaded after the engine's on player pages. */
     private ?string $style = null;
+    /** The visitor's theme: the generated stylesheet (/theme.css) and the theme's own sheet from the package; player pages only. */
+    private ?string $themeStyle = null;
+    private ?string $themeSheet = null;
 
     /** @param array<string,mixed> $shared variables every template gets (config, csrf, ruleset, ...) */
     public function __construct(private array $shared = [], ?string $rulesetViews = null)
@@ -33,6 +36,16 @@ class View
     {
         $this->sections = new Sections($layout);
         $this->style = $style;
+    }
+
+    /**
+     * The links of the visitor's theme (Themes::links()). Player pages link them, the generated stylesheet right after the
+     * engine's own and the theme's sheet last; admin pages never do.
+     */
+    public function useTheme(?string $style, ?string $sheet = null): void
+    {
+        $this->themeStyle = $style;
+        $this->themeSheet = $sheet;
     }
 
     /** A copy that looks in $dir first: a module's own views. */
@@ -76,7 +89,8 @@ class View
         $admin = str_starts_with($template, 'admin/');
         return $this->renderFile($this->find($layout), ['content' => $content, 'adminPage' => $admin,
             'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(),
-            'rulesetStyle' => $admin ? null : $this->style] + $data);
+            'rulesetStyle' => $admin ? null : $this->style, 'themeStyle' => $admin ? null : $this->themeStyle,
+            'themeSheet' => $admin ? null : $this->themeSheet] + $data);
     }
 
     private function find(string $template): string

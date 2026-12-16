@@ -7,9 +7,10 @@ namespace RealmForge\Core;
 /**
  * The files a ruleset package ships in its `assets/` folder, which the engine serves (docs/RULESETS.md#its-own-stylesheet).
  * A file is served at /ruleset/assets/<name> for the running ruleset only, so a page under the strict
- * Content-Security-Policy can load it. One folder, no sub-folders, and only the types in TYPES: today `.css`. A later
- * batch (a theme's background image) adds types here and nothing else changes: the route, the name check and the
- * cache-busting version below are the same for every type.
+ * Content-Security-Policy can load it. One folder, no sub-folders, and only the types in TYPES: stylesheets (`.css`: the
+ * ruleset's own sheet and a theme's) and the raster images a theme's background may be. The route, the name check and the
+ * cache-busting version below are the same for every type. SVG is left out on purpose: it is a document that can carry
+ * script, which would run on this site's own origin if someone opened the file's address; a raster image cannot.
  *
  * The files are part of the package, so config/rulesets.php hashes them with the rest (Modules::hashes()).
  */
@@ -19,7 +20,17 @@ final class RulesetAssets
     public const ROUTE = '/ruleset/assets/';
 
     /** @var array<string,string> the extension => the Content-Type it is served with */
-    public const TYPES = ['css' => 'text/css; charset=utf-8'];
+    public const TYPES = [
+        'css' => 'text/css; charset=utf-8',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+    ];
+
+    /** @var list<string> the extensions of TYPES that are images, which a theme may use as its background */
+    public const IMAGES = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
     /** The package's stylesheet, loaded after the engine's. */
     public const STYLESHEET = 'style.css';
@@ -29,6 +40,18 @@ final class RulesetAssets
     {
         return preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $name) === 1 && !str_contains($name, '..')
             && isset(self::TYPES[strtolower(pathinfo($name, PATHINFO_EXTENSION))]);
+    }
+
+    /** Whether a valid name is a stylesheet. */
+    public static function isStylesheet(string $name): bool
+    {
+        return self::validName($name) && strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'css';
+    }
+
+    /** Whether a valid name is one of the image types. */
+    public static function isImage(string $name): bool
+    {
+        return self::validName($name) && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), self::IMAGES, true);
     }
 
     /** The Content-Type of a valid name. */

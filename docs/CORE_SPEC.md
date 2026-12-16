@@ -217,7 +217,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ## Admin panel
 
 - **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
-- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, scheduler, backups, modules, rulesets and API settings) can be
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, themes, scheduler, backups, modules, rulesets and API settings) can be
   stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
   the config files; resetting forgets them all except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
@@ -324,13 +324,31 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - **A ruleset's stylesheet.** `Core\RulesetAssets` serves a file of the running ruleset's package at
   `GET /ruleset/assets/{file}` (`RulesetAssetsController`). A name is 1 to 64 letters, digits, dots, dashes and
   underscores, starts with a letter or digit, has no `..` and an extension in `RulesetAssets::TYPES` (`css`: `text/css;
-  charset=utf-8`); the file must be inside the package's `assets/` folder after links are resolved (`realpath`), or the
-  answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`. `RulesetAssets::url()` adds `?v=`
-  and
-  the first 12 digits of the file's SHA-256 so a cache fetches a changed file at once; the layout links
-  `assets/style.css` after `site.css` when the package has one. The test ruleset has no package and no stylesheet.
-- **Admin pages** (templates under `admin/`) always get `w-full` and no ruleset stylesheet, whatever the ruleset says.
-  Their views have no sections.
+  charset=utf-8`, and the images of a theme's background: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image
+  type; no `svg`, which can carry script); the file must be inside the package's `assets/` folder after links are
+  resolved (`realpath`), or the answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`.
+  `RulesetAssets::url()` adds `?v=` and the first 12 digits of the file's SHA-256 so a cache fetches a changed file at
+  once; the layout links `assets/style.css` after `site.css` when the package has one. The test ruleset has no package
+  and no stylesheet.
+- **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
+  the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
+  `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a
+  `font` (a key of `Themes::FONTS`), a `stylesheet` and a `background` image of the package's `assets/`; `Themes`
+  keeps only valid values, so a ruleset class that skips the schema cannot put anything else in the stylesheet. The
+  base lies under every theme; with no `themes` the base is the one theme, `default`. `Themes::css()` writes the
+  variables (and `color-scheme`, from the background's luminance, and `--on-accent`), the background as `url()` through
+  the asset route, and the swatch class of every theme. `ThemeController` serves it at `GET /theme.css?t=<theme>`
+  (`text/css`, `public, max-age=86400`, the same for every visitor with that theme; the link carries `&v=` and the
+  first 12 digits of the text's SHA-256); with no `t` the server's default, `no-cache`; an unknown theme, 404. A
+  visitor's theme is `Themes::resolve()`: the player setting `ui.theme` (`PlayerSettings`, no migration) when it is
+  offered, else the default (the admin's, the ruleset's, the first). `PreferencesController::saveTheme()`
+  (`POST /account/theme`) saves a theme that is offered, and the Preferences page shows the choice only when two or more
+  are offered. `RulesetSchema::checkThemes()` refuses a bad colour, an unknown colour key, an unknown font, a
+  `default_theme` that is not a theme, more than 12 themes and bad file names; `Rulesets::read()` refuses a package
+  that lacks a file a theme names. The settings are checked on the admin Settings page against the ruleset's theme keys.
+  `View::useTheme()` hands the links to the layout (after `site.css`, the ruleset's sheet, then the theme's sheet).
+- **Admin pages** (templates under `admin/`) always get `w-full`, no ruleset stylesheet and no theme, whatever the
+  ruleset says. Their views have no sections.
 - **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
 
 ## Backups

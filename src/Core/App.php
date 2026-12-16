@@ -16,6 +16,7 @@ use RealmForge\Controllers\PreferencesController;
 use RealmForge\Controllers\PrivacyController;
 use RealmForge\Controllers\RulesetController;
 use RealmForge\Controllers\RulesetAssetsController;
+use RealmForge\Controllers\ThemeController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
 
@@ -115,6 +116,16 @@ final class App
             'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
         $view->useLayout($game?->layout() ?? [], RulesetAssets::url((string)$ruleset['key']));
+        $themes = $game === null ? null : new Themes($game->theme(), (string)$ruleset['key'], $this->config);
+        $playerSettings = new PlayerSettings($db);
+        if ($themes !== null) {
+            // the player's saved theme (it follows the account to every device); a visitor not signed in, or a choice that is
+            // gone or no longer offered, gets the server's default
+            $me = $playerAuth->player();
+            $chosen = $me === null ? null : $playerSettings->get((int)$me['user_id'], Themes::SETTING);
+            $links = $themes->links($themes->resolve($chosen));
+            $view->useTheme($links['style'], $links['sheet']);
+        }
         $navSettings = new NavigationSettings($db, $clock);
         $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
             $game->pagesOff()));
@@ -137,6 +148,9 @@ final class App
             (string)$ruleset['key'], (string)$ruleset['name']);
         $router->get('/privacy', [$privacy, 'show']);
         $router->get(RulesetAssets::ROUTE . '{file}', [new RulesetAssetsController((string)$ruleset['key']), 'show']);
+        if ($themes !== null) {
+            $router->get(Themes::ROUTE, [new ThemeController($themes), 'show']);
+        }
         if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
                 $game->homePath(), $game->hooks());
@@ -156,8 +170,9 @@ final class App
             $router->post('/logout', [$players, 'logout']);
             $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
             $game->routes($router, $web);
-            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session, $lang);
+            $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session, $lang, $themes, $playerSettings);
             $router->get('/account/preferences', [$prefs, 'index']);
+            $router->post('/account/theme', [$prefs, 'saveTheme']);
             $router->post('/account/preferences/{name}', [$prefs, 'save']);
             Modules::routes($loaded, $router, $web);
         }

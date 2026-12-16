@@ -6,6 +6,7 @@ namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
 use RealmForge\Core\Random;
+use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
@@ -333,6 +334,16 @@ class ConfigRuleset implements RulesetInterface
                 'audience' => (string)($l['audience'] ?? 'all')];
         }
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
+    }
+
+    public function theme(): array
+    {
+        $themes = [];
+        foreach (is_array($this->config['themes'] ?? null) ? $this->config['themes'] : [] as $key => $def) {
+            $themes[(string)$key] = Themes::definition($def);
+        }
+        return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
+            'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
     }
 
     public function layout(): array
