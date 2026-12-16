@@ -15,6 +15,7 @@ use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
 use RealmForge\Controllers\PrivacyController;
 use RealmForge\Controllers\RulesetController;
+use RealmForge\Controllers\RulesetAssetsController;
 use RealmForge\Controllers\TokenController;
 use RealmForge\Services\Migrator;
 
@@ -113,6 +114,7 @@ final class App
             'footerClock' => $clock,
             'privacyPage' => true,
         ], $family->viewDir($ruleset['key']));
+        $view->useLayout($game?->layout() ?? [], RulesetAssets::url((string)$ruleset['key']));
         $navSettings = new NavigationSettings($db, $clock);
         $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
             $game->pagesOff()));
@@ -134,6 +136,7 @@ final class App
         $privacy = new PrivacyController($view, $auth, $csrf, $session, new PrivacyPolicy($db, $clock), $lang,
             (string)$ruleset['key'], (string)$ruleset['name']);
         $router->get('/privacy', [$privacy, 'show']);
+        $router->get(RulesetAssets::ROUTE . '{file}', [new RulesetAssetsController((string)$ruleset['key']), 'show']);
         if ($game !== null) {
             $players = new PlayerController($view, $playerAuth, $game->players(), $csrf, $session, $lang, $this->config,
                 $game->homePath(), $game->hooks());

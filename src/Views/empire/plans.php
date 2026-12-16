@@ -54,7 +54,7 @@ $names = array_column($others, 'name', 'empire_id');
     A plan that takes several slots starts at the slot you pick and runs on into the next day if it must; it happens in
     its last slot.</p>
 
-<section class="card">
+<?php $ui->open('plans.planned'); ?>
     <h2>Planned</h2>
     <?php if ($plans === []): ?>
         <p>Nothing is planned yet.</p>
@@ -87,9 +87,9 @@ $names = array_column($others, 'name', 'empire_id');
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
-<section class="card">
+<?php $ui->open('plans.plan'); ?>
     <h2>Plan an action</h2>
     <form method="post" action="/empire/act/plan" class="stack">
         <?= $csrf->field() ?>
@@ -138,4 +138,5 @@ $names = array_column($others, 'name', 'empire_id');
         <?php endif; ?>
         <button type="submit">Plan it</button>
     </form>
-</section>
+<?php $ui->close(); ?>
+<?= $ui->place('plans') ?>

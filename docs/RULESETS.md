@@ -22,6 +22,7 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 - [Wording](#wording)
 - [Names for things and pages](#names-for-things-and-pages)
 - [Navigation](#navigation)
+- [Layout and style](#layout-and-style)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -67,6 +68,7 @@ rulesets/<key>/
   ruleset.json      the manifest (required)
   config.php        every game number (required)
   lang/en.php       the ruleset's wording
+  assets/style.css  a stylesheet loaded after the engine's (see "Layout and style")
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
@@ -76,7 +78,7 @@ rulesets/<key>/
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
 `round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
-package should have a README; the demo ruleset has a manifest, a config file, its wording and a README.
+package should have a README; the demo ruleset has a manifest, a config file, its wording, a stylesheet and a README.
 
 ## The manifest
 
@@ -158,6 +160,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
+| `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
@@ -573,11 +576,109 @@ one. The form takes the admin's session and the form token like every admin form
     ],
 ],
 ```
+
+## Layout and style
+
+Every page is full width by default: the content fills the window with side padding, small panels sit side by side
+in a grid, tables and forms take a row of their own, and running text (help, news, messages, the Privacy Policy) keeps a
+readable line length. Phones get one column. A ruleset may change the width, arrange a page's sections in columns, and
+ship a stylesheet. Admin pages ignore all of it and keep the engine's own width, layout and style.
+
+### Sections
+
+Each player page is made of sections with a stable key, `<page>.<section>`. A view wraps a section in
+`$ui->open('empire.stores')` ... `$ui->close()` and prints the page's sections with `$ui->place('empire')`, which writes
+each as `<section class="card" data-section="empire.stores">`. `Core\Sections::KEYS` is the list, and a test compares it
+with the views, so a section cannot go missing from it:
+
+| Page | Sections, in the engine's order |
+|------|---------------------------------|
+| `home` | `hero`, `titles`, `top` |
+| `rankings` | `table`, `fallen`, `titles` |
+| `news` | `list` |
+| `round` | `season`, `round`, `pace`, `modifiers`, `limits`, `features`, `events`, `join`, `end`, `defeat` |
+| `hall_of_fame` | `latest`, `past` |
+| `past_round` | `fame`, `standings` |
+| `empire` | `since`, `report`, `overview`, `settings`, `settle`, `stores`, `pools`, `turns`, `bonuses`, `land`, `buildings`, `debt`, `workers`, `forces`, `news`, `abdicate` |
+| `war` | `outcome`, `recent`, `reports`, `targets`, `calendar`, `attack`, `outgoing`, `camps`, `ops`, `books`, `expeditions` |
+| `diplomacy` | `waiting`, `recent`, `alliance`, `treaties`, `wars`, `aid` |
+| `market` | `waiting`, `recent`, `world`, `players`, `deals` |
+| `bank` | `accounts`, `holdings` |
+| `offers` | `list` |
+| `actions` | `list`, `waiting` |
+| `messages` | `list`, `new` (the inbox), `thread`, `reply`, `delete` (one conversation) |
+| `plans` | `planned`, `plan` |
+| `tokens` | `new`, `list` |
+
+A section appears only when the page has something to show there (a game with no pools has no `empire.pools`). The
+page's heading, its tabs and the outcome of the last action stay above the sections. The pages for founding an empire,
+sign-in and sign-up, the Privacy Policy, errors and the admin pages have no sections.
+
+### The `layout` section
+
+```php
+'layout' => [
+    'width' => 'wide',
+    'pages' => [
+        'empire' => [
+            'columns' => 2,
+            'proportion' => '2:1',
+            'place' => [
+                'main' => ['empire.since', 'empire.report', 'empire.overview', 'empire.land', '*'],
+                'side' => ['empire.stores', 'empire.pools', 'empire.bonuses'],
+            ],
+        ],
+    ],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `width` | `narrow` (48 rem, for a text-heavy game), `normal` (1000 pixels, the old width), `wide` (1400 pixels) or `full` (the whole window, the default). Each is a class of the engine's stylesheet (`w-narrow`...), not an inline value |
+| `pages` | Page => settings, for a page with sections (the first column of the table above). A page not named keeps the engine's grid |
+| `pages.<page>.columns` | 1 to 3 (default 1). On a phone the columns stack into one, in the order below |
+| `pages.<page>.proportion` | The columns' widths, from a fixed set: for 1 column `1`; for 2: `1:1` (the default), `2:1`, `1:2`, `3:1`, `1:3`; for 3: `1:1:1` (the default), `2:1:1`, `1:2:1`, `1:1:2` |
+| `pages.<page>.place` | Column => the section keys of that page it holds, in order. The columns are named `main`, `side` and `extra`, as many as `columns` says |
+
+A section the layout does not name goes in `main`, in the engine's order. The sections named for `main` come first, in
+the order written, then the others; put `*` in the list (once, only in `main`) where the others should go instead, as
+above, so notices stay at the top. A section a later engine release adds is not named by any layout written before it,
+so it appears in `main` and never goes missing. A named section the page does not have (a game with no pools) is
+skipped,
+and a column with nothing in it is left out. A section is named once on a page.
+
+The engine does the arranging on the server: the sections are printed in their final order inside
+`<div class="columns cols-2 p-2-1"><div class="column main">...</div><div class="column side">...</div></div>`. No
+inline style and no CSS `order` is involved, so the Content-Security-Policy still forbids inline styles and a phone,
+whose
+CSS makes one column of it, shows the sections in the order of the page: `main`, then `side`, then `extra`. The schema
+refuses an unknown key (`layout.colour`), a width that is not one of the four, a page with no sections, `columns`
+outside
+1 to 3, a proportion the number of columns does not allow, a column the page does not have, a section key that is not a
+section of that page, a section named twice, and a `*` anywhere but once in `main`.
+
+### Its own stylesheet
+
+A package may hold `assets/style.css`. The engine serves it at `/ruleset/assets/style.css?v=<hash>`, where the hash is
+the
+first 12 hex digits of the file's SHA-256, so a cache in front of the site (Cloudflare keeps files for hours) fetches it
+again as soon as the file changes, and the layout links it after the engine's `site.css` on every player page (never on
+an admin page). The route serves one file per name from the running ruleset's `assets/` folder: letters, digits, dots,
+dashes and underscores, no sub-folders, and only the extensions the engine knows, which for now is `.css`
+(`text/css`); any other name, a file that is not there and anything that leads out of the folder is a 404. The file is
+part of the package, so `config/rulesets.php` lists its hash with the others (`php scripts/ruleset_hashes.php
+rulesets/<key>`). Because the policy allows only `'self'` styles, a stylesheet works with no inline styles, and
+it should not use `@import` or `url()` to other sites. Colours and themes (a later part of 0.4.0) will arrive
+through the same route.
+
 ## Templates
 
 A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces
 `src/Views/empire/show.php`). Templates escape every printed value with `e()`, and the pages' Content-Security-Policy
-allows no inline scripts or styles.
+allows no inline scripts or styles. A template that replaces a page keeps its sections by wrapping each in
+`$ui->open('<key>')` ... `$ui->close()` and
+printing them with `$ui->place('<page>')` (see "Layout and style"); one that does not still works, since sections it
+leaves unplaced are printed after its content, but the ruleset's `layout` can only move the sections it wraps.
 
 ## Own rules
 

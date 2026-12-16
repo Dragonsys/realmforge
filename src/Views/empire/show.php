@@ -49,20 +49,19 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?php if (($night ?? []) !== []): ?>
-    <section class="card report">
+    <?php $ui->open('empire.since', 'card report'); ?>
         <h2>Since your last visit</h2>
         <ul><?php foreach ($night as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
-    </section>
+    <?php $ui->close(); ?>
 <?php endif; ?>
 <?php if ($report !== []): ?>
-    <section class="card report">
+    <?php $ui->open('empire.report', 'card report'); ?>
         <h2>Turn report</h2>
         <ul><?php foreach ($report as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
-    </section>
+    <?php $ui->close(); ?>
 <?php endif; ?>
 
-<div class="grid">
-<section class="card">
+<?php $ui->open('empire.overview'); ?>
     <h2>Overview</h2>
     <dl class="facts">
         <dt>Turns</dt><dd><?php if ($clock === null): ?><?= e($lang->number($empire->turns)) ?> of <?= e($lang->number($turnsCap['max'] ?? $rules->pace()['max_turns'] ?? 0)) ?> (spent <?= e($lang->number($empire->turnsUsed)) ?>)
@@ -111,10 +110,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <button type="submit" class="small">Set</button>
     </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
 <?php if ($settings !== []): ?>
-<section class="card">
+<?php $ui->open('empire.settings'); ?>
     <h2>Settings</h2>
     <?php foreach ($settings as $key => $def): $value = $rules->setting($s, $key); ?>
         <form method="post" action="/empire/act/set_setting" class="stack">
@@ -144,11 +143,11 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <?php endif; ?>
         </form>
     <?php endforeach; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($s->unsettled > 0 && $settleable !== []): ?>
-<section class="card">
+<?php $ui->open('empire.settle'); ?>
     <h2>Land to settle</h2>
     <p><?= e($lang->number($s->unsettled)) ?> acres wait for you to give them a type.</p>
     <form method="post" action="/empire/act/settle" class="stack">
@@ -160,10 +159,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         <button type="submit">Settle</button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
-<section class="card">
+<?php $ui->open('empire.stores'); ?>
     <h2>Stores</h2>
     <table>
         <tbody>
@@ -172,9 +171,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php if ($pools !== null): ?>
-<section class="card">
+<?php $ui->open('empire.pools'); ?>
     <h2><?= e($lang->page('round')) ?> pools</h2>
     <table>
         <tbody>
@@ -184,30 +183,29 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
-</div>
 
 <?php if ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::ContinuousWithActions): ?>
-<section class="card">
+<?php $ui->open('empire.turns'); ?>
     <h2>Turns</h2>
     <p>Your economy runs on its own. Your turns pay for attacks, covert ops and expeditions on the
         <a href="/empire/war"><?= e($lang->page('war')) ?></a> page.</p>
-</section>
+<?php $ui->close(); ?>
 <?php elseif ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar): ?>
-<section class="card">
+<?php $ui->open('empire.turns'); ?>
     <h2>Your days</h2>
     <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
         <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page.</p>
-</section>
+<?php $ui->close(); ?>
 <?php elseif (!$ticks): ?>
-<section class="card">
+<?php $ui->open('empire.turns'); ?>
     <h2>Your turns</h2>
     <p>Spending a turn does not run your economy here: it runs at the nightly run (<?= e(sprintf('%02d:00', (int)$rules->nightlyHour())) ?>
         UTC). Your turns pay for attacks, covert ops and actions.</p>
-</section>
+<?php $ui->close(); ?>
 <?php else: ?>
-<section class="card">
+<?php $ui->open('empire.turns'); ?>
     <h2>Spend turns</h2>
     <form method="post" action="/empire/turns" class="row">
         <?= $csrf->field() ?>
@@ -223,12 +221,12 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <input id="times" name="times" type="number" min="1" max="<?= e($maxAtOnce) ?>" value="1">
         <button type="submit" class="small"<?= $empire->turns < 1 ? ' disabled' : '' ?>>Go</button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php include dirname(__DIR__) . '/partials/bonuses.php'; ?>
 
-<section class="card">
+<?php $ui->open('empire.land'); ?>
     <h2>Land</h2>
     <table>
         <thead><tr><th>Type</th><th class="num">Acres</th></tr></thead>
@@ -270,10 +268,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <button type="submit" class="small secondary">Release for nothing</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 
 <?php if ($rules->buildings() !== []): $queued = $s->queued(); $refund = $rules->construction()['refund']; ?>
-<section class="card">
+<?php $ui->open('empire.buildings'); ?>
     <h2>Buildings</h2>
     <?php if ($freeLand !== null): ?>
         <p>Free land: <?= e($lang->number($freeLand['total'])) ?> of <?= e($lang->number($s->totalLand())) ?> acres<?php
@@ -342,11 +340,11 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             </tbody>
         </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($rules->debtRules() !== null): $debtRules = $rules->debtRules(); ?>
-<section class="card">
+<?php $ui->open('empire.debt'); ?>
     <h2>Debt</h2>
     <p>Each turn you must pay <?= e($lang->number(round($debtRules['due_share'] * 100, 1))) ?>% of your upkeep; the rest is put off as debt<?=
         $debtRules['interest'] > 0 ? ', which grows by ' . e($lang->number(round($debtRules['interest'] * 100, 2))) . '% a day' : '' ?>.</p>
@@ -381,11 +379,11 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <span>Auto-pay is <?= $s->autoPayDebt ? 'on: each turn pays all its upkeep and as much debt as it can' : 'off' ?>.</span>
         <button type="submit" class="small secondary"><?= $s->autoPayDebt ? 'Turn auto-pay off' : 'Turn auto-pay on' ?></button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($rules->jobs() !== []): $idle = max(0, $s->population - $s->totalWorkers()); $people = $rules->population() !== []; ?>
-<section class="card">
+<?php $ui->open('empire.workers'); ?>
     <h2>Workers</h2>
     <?php if ($people): ?><p><?= e($lang->number($idle)) ?> of your <?= e($lang->number($s->population)) ?> people are free to work.</p><?php endif; ?>
     <table>
@@ -422,10 +420,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
-<section class="card">
+<?php $ui->open('empire.forces'); ?>
     <h2>Forces</h2>
     <table>
         <thead><tr><th>Unit</th><th class="num">Owned</th><th class="num">Attack / defence</th><th>Cost each</th><th></th></tr></thead>
@@ -459,21 +457,21 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 
 <?php if ($news !== []): ?>
-<section class="card">
+<?php $ui->open('empire.news'); ?>
     <h2>Your news</h2>
     <ul class="news">
     <?php foreach ($news as $n): ?>
         <li><span class="muted"><?= e(gmdate('j M H:i', $n['created_at'])) ?></span> <?= e($lang->t('news.' . $n['event'], $n['params'])) ?></li>
     <?php endforeach; ?>
     </ul>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($rules->defeat()['abdicate'] !== null): ?>
-<section class="card">
+<?php $ui->open('empire.abdicate'); ?>
     <h2>Give up your <?= e($lang->term('empire')) ?></h2>
     <p><?= e($lang->t('abdicate.warning', ['status' => $rules->defeat()['abdicate']])) ?></p>
     <form method="post" action="/empire/abdicate">
@@ -481,5 +479,6 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to give up my <?= e($lang->term('empire')) ?></label>
         <button type="submit" class="secondary">Give up</button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('empire') ?>

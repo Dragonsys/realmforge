@@ -10,9 +10,8 @@
 <?php elseif ($sections === []): ?>
     <p class="muted"><?= e($lang->t('round.empty')) ?></p>
 <?php else: ?>
-    <div class="grid round">
     <?php foreach ($sections as $section): ?>
-        <section class="card" id="round-<?= e($section['key']) ?>">
+        <?php $ui->open('round.' . $section['key'], 'card', 'round-' . $section['key']); ?>
             <h2><?= e($section['title']) ?></h2>
             <?php if ($section['note'] !== null): ?><p class="muted"><?= e($section['note']) ?></p><?php endif; ?>
             <dl class="facts">
@@ -20,7 +19,7 @@
                 <dt><?= e($row['label']) ?></dt><dd><?= e($row['value']) ?></dd>
             <?php endforeach; ?>
             </dl>
-        </section>
+        <?php $ui->close(); ?>
     <?php endforeach; ?>
-    </div>
 <?php endif; ?>
+<?= $ui->place('round') ?>

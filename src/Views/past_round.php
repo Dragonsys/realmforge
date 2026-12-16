@@ -5,11 +5,11 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
 <h1><?= e($round['name']) ?></h1>
 <p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
-<section class="card">
+<?php $ui->open('past_round.fame'); ?>
     <h2><?= e($lang->page('hall_of_fame')) ?></h2>
     <?php include __DIR__ . '/partials/fame.php'; ?>
-</section>
-<section class="card">
+<?php $ui->close(); ?>
+<?php $ui->open('past_round.standings'); ?>
     <h2>Final standings</h2>
     <?php if ($results === []): ?>
         <p class="muted">No <?= e($lang->term('empires')) ?> took part.</p>
@@ -31,4 +31,5 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
         </tbody>
     </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
+<?= $ui->place('past_round') ?>

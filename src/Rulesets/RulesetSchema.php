@@ -8,6 +8,7 @@ use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
 use RealmForge\Core\Rulesets;
+use RealmForge\Core\Sections;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Shared\Features;
@@ -391,6 +392,7 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkLayout($c['layout'] ?? null);
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1180,6 +1182,102 @@ final class RulesetSchema
                 if (!$ok) {
                     $this->error("navigation.$list", "names an unknown link '" . (is_scalar($key) ? $key : '?') . "'"
                         . ($list === 'order' && $key === Navigation::PRIVACY ? ' (the Privacy link is in the footer and cannot be ordered)' : ''));
+                }
+            }
+        }
+    }
+
+
+    /**
+     * The page layout (optional): `width` (one of Sections::WIDTHS) and `pages`, a list of page => settings. A page is one
+     * with sections (a key of Sections::KEYS) and takes `columns` (1 to 3), `proportion` (one the number of columns allows,
+     * Sections::PROPORTIONS) and `place`, a list of column name => the section keys of that page it holds, in order. A
+     * column is named main, side or extra, as many as `columns` says; a section is named once on the page; the sections the
+     * layout does not name stay in `main` in the engine's order, after the named ones or where a `*` in its list stands.
+     */
+    private function checkLayout(mixed $l): void
+    {
+        if ($l === null) {
+            return;
+        }
+        if (!is_array($l) || ($l !== [] && array_is_list($l))) {
+            $this->error('layout', 'must be a list of settings (width, pages)');
+            return;
+        }
+        foreach (array_keys($l) as $k) {
+            if (!in_array($k, ['width', 'pages'], true)) {
+                $this->error("layout.$k", 'is not a layout setting (width, pages)');
+            }
+        }
+        if (array_key_exists('width', $l) && !in_array($l['width'], Sections::WIDTHS, true)) {
+            $this->error('layout.width', 'must be one of ' . implode(', ', Sections::WIDTHS));
+        }
+        $pages = $l['pages'] ?? [];
+        if (!is_array($pages) || ($pages !== [] && array_is_list($pages))) {
+            $this->error('layout.pages', 'must be a list of page => settings');
+            return;
+        }
+        foreach ($pages as $page => $set) {
+            $this->checkLayoutPage((string)$page, $set);
+        }
+    }
+
+    private function checkLayoutPage(string $page, mixed $set): void
+    {
+        $p = "layout.pages.$page";
+        if (!isset(Sections::KEYS[$page])) {
+            $this->error($p, 'is not a page with sections (' . implode(', ', array_keys(Sections::KEYS)) . ')');
+            return;
+        }
+        if (!is_array($set) || ($set !== [] && array_is_list($set))) {
+            $this->error($p, 'must be a list of settings (columns, proportion, place)');
+            return;
+        }
+        foreach (array_keys($set) as $k) {
+            if (!in_array($k, ['columns', 'proportion', 'place'], true)) {
+                $this->error("$p.$k", 'is not a page setting (columns, proportion, place)');
+            }
+        }
+        $columns = $set['columns'] ?? 1;
+        if (!is_int($columns) || $columns < 1 || $columns > count(Sections::COLUMNS)) {
+            $this->error("$p.columns", 'must be a whole number from 1 to ' . count(Sections::COLUMNS));
+            $columns = 1;
+        }
+        if (array_key_exists('proportion', $set) && (!is_string($set['proportion'])
+            || !in_array($set['proportion'], Sections::PROPORTIONS[$columns], true))) {
+            $this->error("$p.proportion", "must be one of " . implode(', ', Sections::PROPORTIONS[$columns])
+                . " for $columns column" . ($columns === 1 ? '' : 's'));
+        }
+        $place = $set['place'] ?? [];
+        if (!is_array($place) || ($place !== [] && array_is_list($place))) {
+            $this->error("$p.place", 'must be a list of column => section keys');
+            return;
+        }
+        $named = [];
+        $rest = false;
+        foreach ($place as $column => $keys) {
+            if (!in_array($column, array_slice(Sections::COLUMNS, 0, $columns), true)) {
+                $this->error("$p.place.$column", 'is not one of the page\'s columns (' . implode(', ',
+                    array_slice(Sections::COLUMNS, 0, $columns)) . ')');
+                continue;
+            }
+            if (!is_array($keys) || !array_is_list($keys)) {
+                $this->error("$p.place.$column", 'must be a list of section keys');
+                continue;
+            }
+            foreach ($keys as $key) {
+                if ($key === Sections::REST) {
+                    if ($column !== Sections::COLUMNS[0] || $rest) {
+                        $this->error("$p.place.$column", 'may hold ' . Sections::REST . ' (the sections not named) only once, in ' . Sections::COLUMNS[0]);
+                    }
+                    $rest = true;
+                } elseif (!is_string($key) || !in_array($key, Sections::KEYS[$page], true)) {
+                    $this->error("$p.place.$column", "names an unknown section '" . (is_scalar($key) ? $key : '?')
+                        . "' (the sections of $page are " . implode(', ', Sections::KEYS[$page]) . ')');
+                } elseif (in_array($key, $named, true)) {
+                    $this->error("$p.place.$column", "names the section $key twice");
+                } else {
+                    $named[] = $key;
                 }
             }
         }

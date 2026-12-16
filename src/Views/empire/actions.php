@@ -15,6 +15,7 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
 <h1><?= e($title) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
+<?php if ($actions !== []): $ui->open('actions.list', ''); ?>
 <?php foreach ($actions as $key => $a): ?>
     <?php
     $id = 'ra_' . $key;
@@ -59,9 +60,10 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
         <?php endif; ?>
     </section>
 <?php endforeach; ?>
+<?php $ui->close(); endif; ?>
 
 <?php if ($queued !== []): ?>
-<section class="card">
+<?php $ui->open('actions.waiting'); ?>
     <h2>Waiting</h2>
     <table>
         <thead><tr><th>Action</th><th><?= e($lang->term('empire', true)) ?></th><th>Takes effect</th></tr></thead>
@@ -75,5 +77,6 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('actions') ?>

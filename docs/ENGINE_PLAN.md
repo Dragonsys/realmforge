@@ -1104,6 +1104,48 @@ use, from the new `FamilyGame::pagesOff()` (the empire family: War, Day plans, M
 the tabs use too. New interface methods: `RulesetInterface::navigation()` and `FamilyGame::hasEmpire()`,
 `navigation()`, `pagesOff()`. The demo is version 1.14.0.
 
+**Built in batch 3** (the full-width layout, [#75](https://github.com/Dragonsys/realmforge/issues/75), and a ruleset's
+own layout and style, [#100](https://github.com/Dragonsys/realmforge/issues/100)). `Core\Sections` holds the 73 section
+keys of 16 pages and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
+prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. `Core\RulesetAssets` and
+`RulesetAssetsController` serve `GET /ruleset/assets/{file}`. New interface methods: `RulesetInterface::layout()` and
+`FamilyGame::layout()`. No migration. Choices where this plan was silent:
+
+- **Ordering by rendering, not by CSS.** The sections are kept aside as they are written and printed in their final
+  order
+  inside `<div class="columns cols-N p-A-B">` with one `<div class="column main|side|extra">` each. CSS `order` and
+  inline
+  styles are out: a phone's single column is the DOM order (`main`, `side`, `extra`), which is the order the ruleset
+  wrote, and the policy is untouched. A section a view leaves unplaced (an old override of a page view that includes an
+  engine partial) still prints, after the view's content.
+- **Where unnamed sections go.** In `main`, in the engine's order, after the sections `main` names, or where a `*` in
+  its list stands (once, only in `main`); a layout written before a section existed never loses it. A named section the
+  page does not have is skipped, an empty column is left out, a section is named once on a page.
+- **The shape.** `layout.width` is one of `narrow` (48 rem), `normal` (1000 pixels, the old width), `wide` (1400
+  pixels) and `full` (the default), classes `w-*` on `<main class="page">`. `layout.pages.<page>` takes `columns` (1 to
+  3, named `main`, `side`, `extra`), `proportion` (a fixed set per number of columns: `1:1`, `2:1`, `1:2`, `3:1`, `1:3`
+  for two; `1:1:1`, `2:1:1`, `1:2:1`, `1:1:2` for three) and `place`. The pages are the player pages of the empire
+  family; the keys are in RULESETS.md. Pages with one card (founding an empire, sign-in, the Privacy Policy, errors) and
+  the admin pages have no sections, and a module's page has none either.
+- **Without a layout** the sections sit in a CSS grid (`.sections`): the 38 small ones (`Sections::PANELS`) side by
+  side, every other on a row of its own, in the order the views wrote them, which is the order of the lists. The page is
+  full width by default (`--page-pad` of 1 to 3 rem each side), and a card's direct paragraphs and lists stop at 75
+  characters.
+- **The stylesheet** is the package's `assets/style.css`, linked after `site.css` with `?v=` and the first 12 hex digits
+  of its SHA-256. The route is built to take more than one file for the themes of the next batch: the name rule
+  (letters,
+  digits, dots, dashes, underscores, no `..`, no sub-folders), the extension table `RulesetAssets::TYPES` (`css` now;
+  the
+  background image adds its types there) and the version are shared, and the file must resolve inside `assets/`. It
+  sends
+  `Cache-Control: public, max-age=86400`. The hash list in `config/rulesets.php` already covers every file of a package,
+  `assets/` included. Admin templates (under `admin/`) get `w-full` and no ruleset stylesheet.
+- **Add-on rulesets.** A ruleset's own view that replaces a page keeps working but is not arranged by `layout` until it
+  wraps its sections the same way; a page that places nothing prints what it has. Nothing changes for one that sets no
+  layout, other than the full width.
+- The demo is version 1.15.0: a wide page, the empire page in two columns (2:1) with the stores, pools, bonuses and news
+  beside the rest, and a small `assets/style.css`.
+
 **With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
 own look, names and navigation.

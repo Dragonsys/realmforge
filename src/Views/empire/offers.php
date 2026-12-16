@@ -11,3 +11,4 @@
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?= $this->render('shared/offers/panel', ['open' => $open, 'lang' => $lang, 'csrf' => $csrf, 'resources' => $empire->state->resources,
     'now' => $now], null) ?>
+<?= $ui->place('offers') ?>

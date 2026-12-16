@@ -39,14 +39,14 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 
 <?php if ($outcome !== null && $outcome['action'] === 'attack' && is_array($outcome['result']['battle'] ?? null)): ?>
     <?php $b = $outcome['result']['battle']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2>Battle report <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/battle_report.php'; ?>
-    </section>
+    <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'raid' && is_array($outcome['result']['battle'] ?? null)): ?>
     <?php $b = $outcome['result']['battle']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2>Raid report <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
@@ -59,43 +59,43 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <?php if ($b['gains'] !== []): ?><dt>You took</dt><dd><?= e($items($b['gains'], 'resource')) ?></dd><?php endif; ?>
             <?php if ($b['land'] !== []): ?><dt>Land won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
         </dl>
-    </section>
+    <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'scout' && is_array($outcome['result']['result']['camp'] ?? null)): ?>
     <?php $c = $outcome['result']['result']['camp']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2><?= e($lang->name((string)$c['camp'], 'camp')) ?> <span class="age">just now</span></h2>
         <dl class="facts">
             <dt>Forces</dt><dd><?= e($items($c['units'], 'unit')) ?></dd>
             <dt>Loot</dt><dd><?= e($items($c['loot'], 'resource')) ?></dd>
             <dt>Land</dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
         </dl>
-    </section>
+    <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
     <?php $r = $outcome['result']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
         <p>Your chance: <strong><?= e($lang->t('op_band.' . (int)$r['band'])) ?></strong>.</p>
-    </section>
+    <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && isset($outcome['result']['result']['queued'])): ?>
     <?php $r = $outcome['result']['result']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
         <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
-    </section>
+    <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
     <?php $r = $outcome['result']['result']; ?>
-    <section class="card report">
+    <?php $ui->open('war.outcome', 'card report'); ?>
         <h2><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/op_report.php'; ?>
-    </section>
+    <?php $ui->close(); ?>
 <?php endif; ?>
 
-<?php include dirname(__DIR__) . '/partials/recent.php'; ?>
+<?php $sectionKey = 'war.recent'; include dirname(__DIR__) . '/partials/recent.php'; ?>
 
 <?php if ($reports !== []): ?>
-<section class="card">
+<?php $ui->open('war.reports'); ?>
     <h2>Your reports</h2>
     <p class="muted">What your attacks and ops found out, newest first. Each shows how old it is; reports older than
         <?= e($lang->span($staleAfter)) ?> are greyed out, as the figures may have changed since.</p>
@@ -109,11 +109,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             else { $r = $rep['report']; include dirname(__DIR__) . '/partials/op_report.php'; } ?>
         </details>
     <?php endforeach; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if (($combat || $ops !== []) && $others !== []): ?>
-<section class="card">
+<?php $ui->open('war.targets'); ?>
     <h2>Targets</h2>
     <form method="post" action="/empire/act/target_filters" class="row filters">
         <?= $csrf->field() ?>
@@ -147,16 +147,18 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     </table>
     <?php endif; ?>
     <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 ' . e($lang->term('empire')) . ' is' : e($hidden) . ' ' . e($lang->term('empires')) . ' are' ?> hidden by your filters.</p><?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($calendar): ?>
-    <p class="card">In this game, attacks, covert ops, spells and expeditions are planned as one of your day's actions on
+<?php $ui->open('war.calendar'); ?>
+    <p>In this game, attacks, covert ops, spells and expeditions are planned as one of your day's actions on
         the <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page. Below is what is on its way.</p>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($combat && $attackTypes !== [] && !$calendar): ?>
-<section class="card">
+<?php $ui->open('war.attack'); ?>
     <h2>Attack</h2>
     <?php if ($others === []): ?>
         <p>There is no other <?= e($lang->term('empire')) ?> in this round yet.</p>
@@ -188,11 +190,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <button type="submit">Attack</button>
         </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($outgoing !== []): ?>
-<section class="card">
+<?php $ui->open('war.outgoing'); ?>
     <h2>Attacks on their way</h2>
     <table>
         <thead><tr><th>Attack</th><th>Target</th><th>Forces</th><th>Strikes</th></tr></thead>
@@ -204,11 +206,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($camps !== [] && !$calendar): ?>
-<section class="card">
+<?php $ui->open('war.camps'); ?>
     <h2>Raider camps</h2>
     <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
     <table>
@@ -264,11 +266,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <button type="submit">Scout</button>
     </form>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($ops !== [] && !$calendar): ?>
-<section class="card">
+<?php $ui->open('war.ops'); ?>
     <h2>Covert ops and spells</h2>
     <form method="post" action="/empire/act/cast" class="stack">
         <?= $csrf->field() ?>
@@ -285,11 +287,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <button type="submit">Cast</button>
         <button type="submit" formaction="/empire/act/op_chance" class="secondary">Check the chance</button>
     </form>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($ops !== [] && $opGroups !== null): ?>
-<section class="card">
+<?php $ui->open('war.books'); ?>
     <h2>Books</h2>
     <p>You have learned <?= count($learned) ?> of the <?= $maxGroups ?> books you may learn. A book is learned for good.</p>
     <ul>
@@ -310,11 +312,11 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         </li>
     <?php endforeach; ?>
     </ul>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php if ($orders !== []): ?>
-<section class="card">
+<?php $ui->open('war.expeditions'); ?>
     <h2>Expeditions</h2>
     <?php if (!$calendar): ?>
         <form method="post" action="/empire/act/send_order" class="stack">
@@ -342,5 +344,6 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('war') ?>

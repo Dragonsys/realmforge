@@ -121,6 +121,12 @@ interface FamilyGame
     public function navigation(): array;
 
     /**
+     * The ruleset's `layout` section with its defaults filled in (Rulesets\RulesetInterface::layout()), for the page views.
+     * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
+     */
+    public function layout(): array;
+
+    /**
      * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
      * top navigation leaves out a link to one of them.
      * @return list<string>

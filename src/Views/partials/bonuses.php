@@ -38,7 +38,7 @@ $part = static function (array $src) use ($lang, $from, $now): string {
 $good = static fn(string $name, float $v): bool => str_starts_with($name, '+') ? $v > 0 : $v > 1;
 $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): bool => (bool)$s['hostile']));
 ?>
-<section class="card">
+<?php $ui->open('empire.bonuses'); ?>
     <h2>Bonuses in force</h2>
     <?php if ($bonuses['totals'] === []): ?>
         <p class="muted">Nothing is boosting or hurting your <?= e($lang->term('empire')) ?> right now.</p>
@@ -65,4 +65,4 @@ $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): b
         <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>

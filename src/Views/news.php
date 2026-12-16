@@ -5,11 +5,12 @@
 <?php elseif ($items === []): ?>
     <p class="muted">Nothing has happened yet in <?= e($round['name']) ?>.</p>
 <?php else: ?>
-    <section class="card">
+    <?php $ui->open('news.list'); ?>
         <ul class="news">
         <?php foreach ($items as $n): ?>
             <li><span class="muted"><?= e(gmdate('j M H:i', $n['created_at'])) ?></span> <?= e($lang->t('news.' . $n['event'], $n['params'])) ?></li>
         <?php endforeach; ?>
         </ul>
-    </section>
+    <?php $ui->close(); ?>
 <?php endif; ?>
+<?= $ui->place('news') ?>

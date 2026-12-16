@@ -11,7 +11,7 @@ $res = static fn(string $k): string => $lang->name($k, 'resource');
 $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
 ?>
 <?php if ($bank->accounts() !== [] || $bank->interest() !== []): ?>
-<section class="card">
+<?php $ui->open('bank.accounts'); ?>
     <h2>Accounts</h2>
     <?php if ($bank->interest() !== []): ?>
         <p><?= e(implode(' ', array_map(static fn(string $k, array $i): string => 'The bank pays ' . $pct((float)$i['rate']) . ' on '
@@ -48,10 +48,10 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
         </tbody>
     </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
 <?php if ($bank->holdingTypes() !== []): ?>
-<section class="card">
+<?php $ui->open('bank.holdings'); ?>
     <h2>Holdings</h2>
     <p>Put resources in for a term. Cashed in at the end of the term, a holding pays its rate on top; cashed in early, only what you put in.</p>
     <table>
@@ -100,5 +100,5 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
         </tbody>
     </table>
     <?php endif; ?>
-</section>
+<?php $ui->close(); ?>
 <?php endif; ?>
