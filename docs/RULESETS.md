@@ -6,8 +6,9 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses every config
-section, so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
+The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
+config section (all but `messages` and `modules`), so a fresh install has a game to play and ruleset authors have a
+working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
@@ -36,7 +37,7 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.3, and this engine is 0.2.0`.
+wrong with each, for example `it needs engine ^0.5, and this engine is 0.4.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -54,8 +55,9 @@ shows when the latest backup was made: make one first.
 
 - **Kept:** player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and every past
   round with its results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
-- **Deleted:** what is left of every round's empires, alliances and markets, the news, and the old ruleset's own
-  tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
+- **Deleted:** what is left of every round's empires, alliances and markets, the news, modules' saved state for the
+  rounds, the admin's choices on the Navigation page (their link keys belong to the old ruleset), and the old
+  ruleset's own tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
 - **Modules** that do not support the new ruleset are switched off. Their data stays.
 
 Then the new ruleset's migrations run, and the server runs it from the next page load. The choice is stored in the
@@ -92,7 +94,7 @@ and a stylesheet and an image for its themes) and a README.
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.9.0",
+    "version": "1.17.0",
     "family": "empire",
     "engine": "^0.4",
     "author": "Dragonsys",
@@ -174,7 +176,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
-| `events` | Optional round-wide random events (a [shared feature](REALMFORGE_PLAN.md#shared-features)): `year_days` (the game year's length in round days, UTC days, or in-game days in a WorldCalendar game; 30, up to 3650), `per_year` (events drawn each year; 1, up to 20) and `list`, key => event. An event has a `weight` (default 1), a `scope` (`'all'` by default, `['share' => 0.3]` that share of the empires in play drawn at random, at least one, or `['top' => 3]` or `['bottom' => 3]` the leaders or the laggards, ranked by `['by' => 'land']`, default `score`; `by` is score, land, population, networth or a ranking column), `resources` (resource => a whole number, above 0 gives and below 0 takes, or `['percent' => n]` of what the empire holds, from -100 to 1000; a take stops at what it has, and a resource with `trade: false` may be given or taken), `effects` (`modifiers` and `hours`, as an offer's, granted with the source `event:<key>`), `offer` (an `offers` kind posted to each empire it hits) and `hook` (true: also handed to `worldEvent()`, below). An event needs `resources`, `effects`, `offer` or `hook`. The first run in a game year draws that year's events (an event is not drawn twice in a year while others remain) and a due day for each; the task `events` strikes the ones due, once, and a year nobody ran in is not drawn later. Each empire hit gets the change, a private news item and a notice, and the round a public news item; the Round page lists the events that struck. Named by lang `event.<key>` (the name), `headline.<key>` (the public news) and `outcome.<key>` (the notice, which may use `{gave}`, `{took}`, `{hours}` and `{event}`) |
+| `events` | Optional round-wide random events (a [shared feature](REALMFORGE_PLAN.md#shared-features)): `year_days` (the game year's length in round days, UTC days, or in-game days in a WorldCalendar game; 30, up to 3650), `per_year` (events drawn each year; 1, up to 20) and `list`, key => event. An event has a `weight` (1 to 1000; default 1), a `scope` (`'all'` by default, `['share' => 0.3]` that share of the empires in play drawn at random, at least one, or `['top' => 3]` or `['bottom' => 3]` (1 to 1000) the leaders or the laggards, ranked by `['by' => 'land']`, default `score`; `by` is score, land, population, networth or a ranking column), `resources` (resource => a whole number, above 0 gives and below 0 takes, or `['percent' => n]` of what the empire holds, from -100 to 1000; a take stops at what it has, and a resource with `trade: false` may be given or taken), `effects` (`modifiers` and `hours`, as an offer's, granted with the source `event:<key>`), `offer` (an `offers` kind posted to each empire it hits) and `hook` (true: also handed to `worldEvent()`, below). An event needs `resources`, `effects`, `offer` or `hook`. The first run in a game year draws that year's events (an event is not drawn twice in a year while others remain) and a due day for each; the task `events` strikes the ones due, once, and a year nobody ran in is not drawn later. Each empire hit gets the change, a private news item and a notice, and the round a public news item; the Round page lists the events that struck. Named by lang `event.<key>` (the name), `headline.<key>` (the public news) and `outcome.<key>` (the notice, which may use `{gave}`, `{took}`, `{event}` and, for an event with `effects`, `{effects}` and `{hours}`) |
 | `modules` | Optional limits for modules on module API 2 (see [MODULES.md](MODULES.md#the-host)): module name => `resource` (what it stakes and settles in), `max_stake` (at least 1) and `max_stake_share` (above 0, up to 1, of the player's balance of `resource`; the cap is the lower of the two, and with neither a stake is limited only by the balance), `daily` (moves a day for each player, counted in UTC days; 1 up to 100000), `turns` (the default turn cost of a move: a number or `[lowest, highest]`, rolled with the engine's dice; a WorldCalendar game ignores it) and `allow` (what the module may change besides its stake's resource: resource keys, meter keys, round pools as `pool.<key>`, and for the changes a module makes from `empire.turn_ended` and `round.daily`, [MODULES.md](MODULES.md#changing-an-empire-from-a-hook), timed effects as `effect.<modifier>` and news as `notice`; a change the list does not name is left out). `max_stake` and `max_stake_share` need a `resource`. A module with no entry gets no host rights and is refused with `module_off`; a stake over the cap is refused with `stake_too_high`, and a move past the day's count with `daily_limit`. An entry may be empty, which gives the host and nothing else |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
@@ -312,8 +314,9 @@ that ends the round stops the daily run there.
 the declared winner first, adds a Hall of Fame entry in the category `winner` (only when a winner was declared), posts
 the news `round_ended` (`round`, `reason`, `winner` and `placed`: `declared`, `first` or `none`) and sends every
 player who had an empire in the round a notice with the same words, in their mailbox. The reason is kept: `end_reason`
-in the API's `rounds` list is `time`, `admin`, `remaining` or the ruleset's own key. Words: `news.round_ended`,
-`placed.*` and `reason.<key>` (the engine words `time`, `admin` and `remaining`).
+in the API's `rounds` list is `time`, `admin`, `remaining`, `goal` (a first-to goal was reached) or the ruleset's own
+key. Words: `news.round_ended`, `placed.*` and `reason.<key>` (the engine words `time`, `admin`, `remaining` and
+`goal`).
 
 **N or fewer remain.** `fewRemain(array $live, World $world, Random $random): ?array` returns `['winner' => id|null,
 'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it there and ends the
@@ -329,18 +332,21 @@ signature. `ConfigRuleset` applies `join.late`; a class may start a late empire 
 anything else the state holds.
 
 **Wording:** `reason.<key>` for each reason a round ends for, `news.round_ended` (with `placed.declared`, `placed.first`
-and `placed.none`), `error.join_closed` with `why.few` and `why.days_left`, and `hall.winner`.
+and `placed.none`), `error.join_closed` with `why.few`, `why.days_left` and `why.started`, and `hall.winner`.
 
 **The Round page.** `/round` and `GET /api/v1/round` show the running round's settings, built from your config, so a
 ruleset writes nothing for them beyond wording. A section is shown only when the ruleset uses its feature: `round` and
-`pace` always, `limits` when it sets attack, op, alliance or war limits, `features` always (each part of the game as on
-or off), `join` with a `round.join` rule, `end` with `round.ends_on_day` or `round.end.remaining`, and `defeat` with a
-way to fall. Every line is a language key a ruleset may override: a section's title `round.section.<key>`, an optional
+`pace` always, `season` for a round started with a season, `modifiers` for a round started with round modifiers,
+`limits` when it sets attack, op, alliance or war limits, `features` always (each part of the game as on or off),
+`events` with an `events` section, `join` with a `round.join` rule or in a tournament, `end` with `round.ends_on_day`,
+`round.end.remaining` or a round goal, and `defeat` with a way to fall. The sections come in that order, `season` first.
+Every line is a language key a ruleset may override: a section's title `round.section.<key>`, an optional
 note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
 `round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks
 `round.block.<key>`. Item names (a resource, an attack type, an op) come from the usual `name.<key>`,
 `attack_type.<key>` and `op.<key>`. The `modifiers` section lists the round modifiers the round was started with, the
-`season` section (first on the page) the season, and the `end` section the goal (see below).
+`season` section (first on the page) the season, the `events` section the game year and the events that have struck
+(the `events` section above), and the `end` section the goal (see below).
 
 ### Switching off alliances, aid and messages
 
@@ -372,7 +378,7 @@ The Diplomacy view gets `$alliancesOn`, and `$aidTypes` is empty while aid is of
 
 A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
 that starts on its own takes the ones named in the server's `rounds.modifiers` setting (keys split by commas, in
-`config/config.php` or on the admin Settings page, which checks them). The choice is stored with the round
+`config/local.php` or on the admin Settings page, which checks them). The choice is stored with the round
 (`rounds.settings`, `{"modifiers": ["harvest", "fast"]}`, in the order they apply) and holds until it ends. A ruleset's
 own are its `round_modifiers` section: key (a short lowercase word) => a definition.
 
@@ -386,9 +392,9 @@ own are its `round_modifiers` section: key (a short lowercase word) => a definit
 
 A path is dotted keys from the top of the config (`pace.turns_per_day`, `units.knight.cost.gold`); a key that holds a
 dot, a modifier such as `decay.food`, is found as it is (`races.elf.modifiers.production.food`). A list entry is its
-number (`autoplay.0`). `key`, `name`, `tagline`, `family`, `version`, `class`, `turn_model` and the section itself are
-not paths a modifier may change. One modifier applies its `set` first, then its `scale`, then its `off`; several
-apply in the order they are listed in (the ruleset's own first, then the engine's).
+number (`autoplay.0`). `key`, `name`, `tagline`, `family`, `version`, `class`, `turn_model`, `round_modifiers`,
+`round_goals` and `seasons` are not paths a modifier may change. One modifier applies its `set` first, then its
+`scale`, then its `off`; several apply in the order they are listed in (the ruleset's own first, then the engine's).
 
 **Checks.** The engine's `RoundModifiers::apply()` puts the choice on the config before the ruleset is built, so a
 ruleset's own classes, which read their config, see it too; the result goes through the same `RulesetSchema` as the
@@ -604,7 +610,8 @@ ship a stylesheet. Admin pages ignore all of it and keep the engine's own width,
 
 Each player page is made of sections with a stable key, `<page>.<section>`. A view wraps a section in
 `$ui->open('empire.stores')` ... `$ui->close()` and prints the page's sections with `$ui->place('empire')`, which writes
-each as `<section class="card" data-section="empire.stores">`. `Core\Sections::KEYS` is the list, and a test compares it
+each as `<section class="card" data-section="empire.stores">` (a small panel also has the class `panel`).
+`Core\Sections::KEYS` is the list, and a test compares it
 with the views, so a section cannot go missing from it:
 
 | Page | Sections, in the engine's order |
@@ -660,35 +667,30 @@ A section the layout does not name goes in `main`, in the engine's order. The se
 the order written, then the others; put `*` in the list (once, only in `main`) where the others should go instead, as
 above, so notices stay at the top. A section a later engine release adds is not named by any layout written before it,
 so it appears in `main` and never goes missing. A named section the page does not have (a game with no pools) is
-skipped,
-and a column with nothing in it is left out. A section is named once on a page.
+skipped, and a column with nothing in it is left out. A section is named once on a page.
 
 The engine does the arranging on the server: the sections are printed in their final order inside
 `<div class="columns cols-2 p-2-1"><div class="column main">...</div><div class="column side">...</div></div>`. No
 inline style and no CSS `order` is involved, so the Content-Security-Policy still forbids inline styles and a phone,
-whose
-CSS makes one column of it, shows the sections in the order of the page: `main`, then `side`, then `extra`. The schema
-refuses an unknown key (`layout.colour`), a width that is not one of the four, a page with no sections, `columns`
-outside
-1 to 3, a proportion the number of columns does not allow, a column the page does not have, a section key that is not a
-section of that page, a section named twice, and a `*` anywhere but once in `main`.
+whose CSS makes one column of it, shows the sections in the order of the page: `main`, then `side`, then `extra`. The
+schema refuses an unknown key (`layout.colour`), a width that is not one of the four, a page with no sections,
+`columns` outside 1 to 3, a proportion the number of columns does not allow, a column the page does not have, a
+section key that is not a section of that page, a section named twice, and a `*` anywhere but once in `main`.
 
 ### Its own stylesheet
 
-A package may hold `assets/style.css`. The engine serves it at `/ruleset/assets/style.css?v=<hash>`, where the hash is
-the
-first 12 hex digits of the file's SHA-256, so a cache in front of the site (Cloudflare keeps files for hours) fetches it
-again as soon as the file changes, and the layout links it after the engine's `site.css` on every player page (never on
-an admin page). The route serves one file per name from the running ruleset's `assets/` folder: letters, digits, dots,
-dashes and underscores, no sub-folders, and only the extensions the engine knows: `.css` (`text/css`) and the images a
-theme's background may be, `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif`, each with its own image type (never `.svg`:
-it is a document that can carry script, which would run on the site's own origin if someone opened its address). The
-engine adds `X-Content-Type-Options: nosniff` to every answer. Any other name, a file that is not there and anything
-that leads out of the folder is a 404. The file is
-part of the package, so `config/rulesets.php` lists its hash with the others (`php scripts/ruleset_hashes.php
-rulesets/<key>`). Because the policy allows only `'self'` styles, a stylesheet works with no inline styles, and
-it should not use `@import` or `url()` to other sites. A theme's stylesheet and background image come through the same
-route ("Colours and themes" below).
+A package may hold `assets/style.css`. The engine serves it at `/ruleset/assets/style.css?v=<hash>`, where the hash
+is the first 12 hex digits of the file's SHA-256, so a cache in front of the site (Cloudflare keeps files for hours)
+fetches it again as soon as the file changes, and the layout links it after the engine's `site.css` on every player
+page (never on an admin page). The route serves one file per name from the running ruleset's `assets/` folder:
+letters, digits, dots, dashes and underscores, no sub-folders, and only the extensions the engine knows: `.css`
+(`text/css`) and the images a theme's background may be, `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif`, each with its
+own image type (never `.svg`: it is a document that can carry script, which would run on the site's own origin if
+someone opened its address). The engine adds `X-Content-Type-Options: nosniff` to every answer. Any other name, a file
+that is not there and anything that leads out of the folder is a 404. The file is part of the package, so
+`config/rulesets.php` lists its hash with the others (`php scripts/ruleset_hashes.php rulesets/<key>`). Because the
+policy allows only `'self'` styles, a stylesheet works with no inline styles, and it should not use `@import` or `url()`
+to other sites. A theme's stylesheet and background image come through the same route ("Colours and themes" below).
 
 ## Colours and themes
 
@@ -757,6 +759,7 @@ Two server settings, on the admin **Settings** page under "Themes": `themes.offe
 for all of the ruleset's) and `themes.default` (a theme key; empty for the ruleset's own `default_theme`). Each key must
 be one of the ruleset's themes, and the default must be among those offered. A ruleset with no themes has none to
 choose.
+
 ## Templates
 
 A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces
@@ -823,9 +826,8 @@ an `offers` section, after each kind's `chance` has been rolled. It returns item
 'params' => [...], 'price' => [...], 'hours' => n]` (only `empire` and `kind` are needed; the rest default to the
 kind's own); an empire out of play or a kind the ruleset does not have is skipped, and an empire that already has the
 kind's `max_open` gets nothing. `ConfigRuleset::offersFor()` returns none. An action posts an offer with
-`ActionResult::offer($kind, $params = [], $price = null, $hours = null)`. Add-on rulesets must also take the new
-`offersFor()` in the interface (a class that extends `ConfigRuleset` already has it) and the `trade` setting of
-resources.
+`ActionResult::offer($kind, $params = [], $price = null, $hours = null)`. A class that extends `ConfigRuleset` needs
+nothing more; only a ruleset that implements `RulesetInterface` itself must add `offersFor()`.
 
 **Events.** `worldEvent(string $key, World $world, array $empires, Random $random)` runs when an event of the
 `events` section that says `hook: true` strikes. $empires holds only the empires in the event's scope, with the numbers
@@ -896,6 +898,10 @@ Battles, ops and settings that the config cannot describe use these hooks:
 - `roundGoals()`, `chooseRoundGoal($key, $target)`, `seasons()` and `chooseSeason($key)` are the goals and seasons of
   the config (see "Round goals" and "Seasons and tournaments"): `ConfigRuleset` implements them, and a ruleset class
   keeps them. A class that refuses a combination does it in its constructor, as for modifiers.
+- `navigation()`, `layout()`, `theme()`, `messages()` and `diplomacy()` give the config sections of that name with
+  their defaults filled in (see "Navigation", "Layout and style", "Colours and themes" and "Switching off alliances,
+  aid and messages"). `ConfigRuleset` reads the config, so a class that extends it needs nothing; only a ruleset that
+  implements `RulesetInterface` itself must add them.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
   an item arrive than was sent) and `to` (the receiver's state, changed if the goods do more than add up). Goods lost
@@ -939,10 +945,11 @@ admins can add it after reviewing the package.
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
 under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
-raiders, debt, net worth and others) add theirs to its config themselves. `tests/rulesets/bare.php` has no land,
-units or buildings, the shape of `cornerkings` and `seventh`. When you add to the schema, test the new setting either
-way and work the expected numbers out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play
-the `test` ruleset: set `'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
+raiders, debt, net worth, offers, events and others) add theirs to its config themselves. `tests/rulesets/bare.php` has
+no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
+ruleset on a daily clock. When you add to the schema, test the new setting either way and work the expected numbers
+out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play the `test` ruleset: set
+`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
 
 A ruleset package is checked by loading it: `new ConfigRuleset($config)` (or the ruleset's own class) lists every
 problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the

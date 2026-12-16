@@ -72,8 +72,8 @@ return [
         'days' => 42,
         'name' => 'Round {n}',
         // Round modifiers of rounds started on their own: the keys of the ruleset's round_modifiers (or the engine's fast,
-        // slow, peaceful, no_trade), split by commas, e.g. 'fast, no_trade'. Empty: none. A round started by hand in the
-        // admin panel picks its own.
+        // slow, peaceful, no_trade, no_alliances, no_aid, no_messages), split by commas, e.g. 'fast, no_trade'.
+        // Empty: none. A round started by hand in the admin panel picks its own.
         'modifiers' => '',
         // The goal of rounds started on their own: a key of the ruleset's round_goals (or the engine's first_land,
         // first_networth, best_networth), with a target for a first-to goal as key:target, e.g. 'first_land:5000'. Empty: none.

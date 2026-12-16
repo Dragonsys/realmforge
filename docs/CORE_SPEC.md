@@ -176,19 +176,21 @@ does, not how; class and method names are RealmForge's own public interface, whi
   across rounds in `player_settings` (`Core\PlayerSettings`), as JSON under a name the family picks.
 - A family may give a signed-in player notes shown under every page's header (`FamilyGame::notes()`), such as stored
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
-- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the
-  core's reads (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+- A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is
+  lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the core's reads
+  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
 - The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
   only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
   `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the
   ruleset's language, and shows only what its ruleset uses (a family with nothing to show returns an empty list, and so
   does an unknown round). A round's own choices are stored as JSON in `rounds.settings` (`modifiers`, `goal`,
-  `season`; later batches write it) and read with `RoundService::settings()`, which answers an empty list for an empty
-  or broken column; `RoundService::details()` gives a round's row, active or ended.
+  `season`) and read with `RoundService::settings()`, which answers an empty list for an empty or broken column;
+  `RoundService::details()` gives a round's row, active or ended.
 - A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
   (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
-- Lengths of time shown to players use `Lang::span()` ("3 h 20 min") and `Lang::ago()` ("14 min ago"), with the
-  `time.*` wording.
+- Lengths of time shown to players use `Lang::span()` ("3 h 20 min", for tables and short values), `Lang::ago()`
+  ("14 min ago") and, inside a sentence, `Lang::duration()` ("30 days", "6 hours", "90 minutes"), with the `time.*`
+  and `duration.*` wording.
 
 ## Rate limiter
 
@@ -217,24 +219,30 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ## Admin panel
 
 - **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
-- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, themes, scheduler, backups, modules, rulesets and API settings) can be
-  stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
-  the config files; resetting forgets them all except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go in the database.
+- **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
+  themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
+  range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
+  except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go
+  in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
 - **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in
-  `lang/engine` or the ruleset's `lang` folder), see [Footer and Privacy Policy](#footer-and-privacy-policy).
+  `lang/engine` or the ruleset's `lang` folder), see [Privacy Policy](#privacy-policy).
 - **Rounds:** the admin can end the running round early (see [Rounds](#rounds)).
 
-## Footer and Privacy Policy
+## Footer
 
 - Every page ends in one small line, split by bars: `RealmForge <version>`, `© <year>`, "Source code (CC BY-NC-SA 4.0)"
   ("Source code" links to the repository, `Version::SOURCE_URL`, the licence to its deed, `Version::LICENCE_URL`) and
   "Privacy" (linking to `/privacy`). The year is the clock's (`Clock::now()`, UTC), never the server's date; the words
   are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
-  installer, have no Privacy link (there is no page to go to).
+  installer, have no Privacy link (there is no page to go to), and a ruleset or the admin may hide the link with the
+  navigation key `privacy` (the page itself stays).
+
+## Privacy Policy
+
 - `GET /privacy` is public: signed in or not, with or without a running round, and whatever the ruleset (even one that
   is not a whole game). It shows the stored text for the page's language (`Lang::locale()`), or, when there is none,
   the engine's default (language key `privacy.default`, with `{name}` the game's name). It is linked from the footer and
@@ -297,26 +305,22 @@ does, not how; class and method names are RealmForge's own public interface, whi
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
 - **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 16 pages, 73
-  keys).
-  A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept aside and
-  becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class `panel`, an
-  `$id`
-  becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them. `View` gives every
-  template `$ui`, starts a page with nothing kept, and prints sections a page left unplaced after its content. An
-  unknown
-  key, a key twice on a page, a section inside another and a close with nothing open throw `LogicException`. A section
-  that fails closes its buffer. A view that includes a partial with sections sets `$sectionKey` first (the recent news
-  and the daily titles, which two or three pages share).
+  keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
+  aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
+  `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
+  `View` gives every template `$ui`, starts a page with nothing kept, and prints sections a page left unplaced after
+  its content. An unknown key, a key twice on a page, a section inside another and a close with nothing open throw
+  `LogicException`. A section that fails closes its buffer. A view that includes a partial with sections sets
+  `$sectionKey` first (the recent news and the daily titles, which two or three pages share).
 - **Placing.** With no layout the page's sections come in the order the view wrote them inside
-  `<div class="sections">`, a
-  CSS grid in which the `panel` sections sit side by side (`repeat(auto-fit, minmax(26rem, 1fr))`) and every other
-  section
-  spans the row. With a layout for the page (`RulesetInterface::layout()`, passed by `View::useLayout()`) it prints
-  `<div class="columns cols-N p-A-B">` with one `<div class="column main|side|extra">` per column that holds a section:
-  the sections the layout names for `side` and `extra` in their order, and in `main` the sections it names, then every
-  other section in the order the view wrote them (or the others where its `*` stands). A named section the page does not
-  have is skipped; a section named for two columns goes in the first. The proportion class is added only when no
-  column was dropped. Under 56 rem the columns are one column of the same order. No inline style and no CSS `order`.
+  `<div class="sections">`, a CSS grid in which the `panel` sections sit side by side
+  (`repeat(auto-fit, minmax(min(100%, 26rem), 1fr))`) and every other section spans the row. With a layout for the
+  page (`RulesetInterface::layout()`, passed by `View::useLayout()`) it prints `<div class="columns cols-N p-A-B">`
+  with one `<div class="column main|side|extra">` per column that holds a section: the sections the layout names for
+  `side` and `extra` in their order, and in `main` the sections it names, then every other section in the order the
+  view wrote them (or the others where its `*` stands). A named section the page does not have is skipped; a section
+  named for two columns goes in the first. The proportion class is added only when no column was dropped. Under 56 rem
+  the columns are one column of the same order. No inline style and no CSS `order`.
 - **The `layout` section** is checked by the schema (`checkLayout()`): `width` one of `Sections::WIDTHS`; `pages`
   keys from `Sections::KEYS`; `columns` 1 to 3; `proportion` from `Sections::PROPORTIONS[columns]`; `place` columns
   from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
@@ -328,8 +332,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   type; no `svg`, which can carry script); the file must be inside the package's `assets/` folder after links are
   resolved (`realpath`), or the answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`.
   `RulesetAssets::url()` adds `?v=` and the first 12 digits of the file's SHA-256 so a cache fetches a changed file at
-  once; the layout links `assets/style.css` after `site.css` when the package has one. The test ruleset has no package
-  and no stylesheet.
+  once; the layout links `assets/style.css` after `site.css` and the generated theme sheet when the package has one.
+  The test ruleset has no package and no stylesheet.
 - **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
   the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
   `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a
@@ -346,7 +350,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   are offered. `RulesetSchema::checkThemes()` refuses a bad colour, an unknown colour key, an unknown font, a
   `default_theme` that is not a theme, more than 12 themes and bad file names; `Rulesets::read()` refuses a package
   that lacks a file a theme names. The settings are checked on the admin Settings page against the ruleset's theme keys.
-  `View::useTheme()` hands the links to the layout (after `site.css`, the ruleset's sheet, then the theme's sheet).
+  `View::useTheme()` hands the links to the layout, which prints them after `site.css`: the generated `theme.css`, then
+  the ruleset's `assets/style.css`, then the theme's own sheet.
 - **Admin pages** (templates under `admin/`) always get `w-full`, no ruleset stylesheet and no theme, whatever the
   ruleset says. Their views have no sections.
 - **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
@@ -377,7 +382,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   `offer.posted` and `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
   (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
   logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
-  (not `round.daily`, which a family fires after its daily run, outside any).
+  (not `round.daily`, which a family fires after its daily run, outside any, and not `player.signup` and `player.login`,
+  which run after the account change is saved).
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
@@ -445,7 +451,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ### Migrations
 
 - SQL files live in `database/migrations/<folder>/`, and a ruleset's own in `rulesets/<key>/migrations/`. A ruleset's
-  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder, then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder,
+  then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
   `.sql`.
 - Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
   checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file

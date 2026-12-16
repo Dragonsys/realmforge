@@ -13,7 +13,7 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
 - [Modules](#modules)
 - [Content: events, quests and scripts](#content-events-quests-and-scripts)
 - [Turns and time](#turns-and-time)
-- [Ruleset: wyrm (Wyrmhaven)](#ruleset-wyrm-wyrmhaven)
+- [Ruleset: wyrmhaven](#ruleset-wyrmhaven)
 - [Per-game fit](#per-game-fit)
 - [Build phases](#build-phases)
 - [Testing](#testing)
@@ -27,11 +27,19 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
 3. Rules and content are data: stats, items, monsters, shops, maps, events and quests live in config and data files,
    not in services.
 4. Shared core: accounts, rounds, news, messages, scheduler, admin and Hall of Fame come from `src/Core`, unchanged.
-   Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools and daily titles come from
-   `src/Shared` instead of being built again. Saga registers its family in `config/families.php` (a `GameFamily`
-   whose game implements `FamilyGame`), adds itself to `config/features.php` for the features it uses, and writes
-   their adapters: `Purse` for the pools and the bank (a character's gold and bank as resources), `Ranked` and `Boons`
-   for daily titles. Its owners are `Owner` values of kind `character`.
+   Since 0.4.0 the core also gives every family the Round settings page, the admin's round start form with round
+   modifiers, goals and seasons (through `RoundHooks` and `FamilyGame`), rounds that an action can end
+   (`RoundService::close()`), top navigation, page sections and layout, colours and player-selectable themes, names
+   for things (`term.*` and `page.*` language keys), the Privacy Policy page, and module API 2 (the `ModuleHost` and
+   `Play` interfaces). Saga answers the family's side of each: `roundInfo()`, `roundModifiers()`, `roundGoals()`,
+   `roundSeasons()`, `navigation()`, `layout()`, `theme()`, `moduleHost()` and the rest of `FamilyGame`.
+   Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools, daily titles, offers and
+   round-wide random events come from `src/Shared` instead of being built again. Saga registers its family in
+   `config/families.php` (a `GameFamily` whose game implements `FamilyGame`), adds itself to `config/features.php`
+   for the features it uses, and writes their adapters: `Purse` for the pools and the bank (a character's gold and
+   bank as resources), `Ranked` and `Boons` for daily titles, and `Roster`, `Strike` and those same contracts for
+   offers and events (each feature's `needs()` lists the contracts it requires). Its owners are `Owner` values of
+   kind `character`.
 5. Same stack and rules as the empire family: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework, no third-party
    runtime dependencies, the project's license (CC BY-NC-SA 4.0 or later, see
    [CLEAN_ROOM.md](CLEAN_ROOM.md)), transactions around every action, tests for every formula.
@@ -68,7 +76,8 @@ forest and village flow, daily new-day logic); no code is copied from it.
 
 ```
 src/Core/            shared with the empire family
-src/Shared/          shared features allowed per family (REALMFORGE_PLAN, "Shared features"): bank, pools, titles
+src/Shared/          shared features allowed per family (REALMFORGE_PLAN, "Shared features"): bank, pools, titles,
+                     offers, events
 src/Saga/            the Saga engine (ruleset-agnostic)
   CharacterService   create, stats, levels, death and revival, daily reset
   InventoryService   items, equipment slots, stacking, carry limits
@@ -152,8 +161,8 @@ Core tables (`users`, `rounds`, `news`, `messages`) are shared with the empire f
 
 Each module is switched on by the ruleset's config; a ruleset pays only for what it uses.
 
-| Module | foodfight | netrunner | honor | wastes | clans | usurper |
-|--------|:---------:|:---------:|:-----:|:------:|:-----:|:-------:|
+| Module | cafeteria | deckrunner | halvenreach | wastes | clanhold | durunghin |
+|--------|:---------:|:----------:|:-----------:|:------:|:--------:|:---------:|
 | Character, stats, levels | light | yes | yes | yes | yes (several per clan) | yes |
 | Inventory and equipment | food, protection | programs, deck | yes | yes | yes | yes |
 | Combat | throws | ICE fights | yes | yes | clan fights | yes |
@@ -164,7 +173,7 @@ Each module is switched on by the ruleset's config; a ruleset pays only for what
 | Groups | lunch tables (optional) | crews | houses | gangs, fortresses | clans | teams |
 | Relations and NPC ticks | no | no | no | no | no | yes |
 
-## Ruleset: wyrm (Wyrmhaven)
+## Ruleset: wyrmhaven
 
 A clean rewrite of Legend of the Green Dragon's gameplay (decided 2026-12-10): no LotGD, Resurrection or module code,
 text, names, creatures or art. It replaces my LotGD fork, Resurrection Enhanced, once it reaches parity.
@@ -190,7 +199,9 @@ Feature parity (specs written from LotGD play and documentation, then a checklis
 `wyrmhaven` uses the core module system (REALMFORGE_PLAN, "Modules") with LotGD-like hooks (village and forest navigation,
 new day, battle, dragon kill, character creation, pages). The 211 community modules converted in Dragonsys/lotgd-modules
 belong to their authors and are not copied; I pick which **ideas** to rebuild, and each is specced and written
-new as a RealmForge module.
+new as a RealmForge module. Module API 2 lets a module play moves for a player and change an owner from a hook
+(`ModuleHost`, `Play`, `ModuleContext::change()`); the empire family implements them, and Saga would implement the same
+interfaces for characters, with its own hook points beside the core's.
 
 ## Content: events, quests and scripts
 
@@ -214,22 +225,22 @@ Admins can upload content packs; each upload is validated and versioned.
 
 Version 1 uses daily budgets: each ruleset defines named budgets (fights, moves, searches, throws, runs) that reset at
 the daily tick (the Saga counterpart of the empire family's DailyTurns model). The scheduler also runs the shared
-features' tasks (bank interest, daily titles) and ruleset ticks (loan collectors, money regeneration in NetRunner
-systems, NPC actions in Usurper). Rounds come from the core.
+features' tasks (bank interest, daily titles, offers, random events) and ruleset ticks (loan collectors, money
+regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the core.
 
 ## Per-game fit
 
-- **foodfight:** characters with a score instead of xp; items are foods (damage, cost, hit chance) and protections
+- **cafeteria:** characters with a score instead of xp; items are foods (damage, cost, hit chance) and protections
   (absorb %, points); budgets: money search, throws per opponent. Ruleset services: lottery, Guido's loans, spies.
-- **netrunner:** stats INT/REF/BODY/LUCK; inventory holds programs with strength and corruption; the Net is a grid map
+- **deckrunner:** stats INT/REF/BODY/LUCK; inventory holds programs with strength and corruption; the Net is a grid map
   of systems, each system a node graph with ICE; budget: moves. Ruleset services: viruses, system regeneration, Matrix
   Mines.
-- **honor:** classic town RPG: houses give quests, places, classes, forest-style encounters.
+- **halvenreach:** classic town RPG: houses give quests, places, classes, forest-style encounters.
 - **wastes:** wasteland grid map with survival needs (food, water), gangs, fortresses with vaults, tolls and sensors,
   cities, a machine-parts quest as a second win path.
-- **clans:** a character leads a clan of several fighters (party combat), a village with buildings and an economy, clan
-  wars. Shares the most with the empire family; reuse its formulas where they fit.
-- **usurper:** the largest: 100-level dungeon as a grid map per level, NPC simulation on scheduler ticks, relations,
+- **clanhold:** a character leads a clan of several fighters (party combat), a village with buildings and an economy,
+  clan wars. Shares the most with the empire family; reuse its formulas where they fit.
+- **durunghin:** the largest: 100-level dungeon as a grid map per level, NPC simulation on scheduler ticks, relations,
   marriage and children, teams and town control, the throne. Build last; decide then between Saga and the live-world
   engine.
 

@@ -19,7 +19,9 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 
 1. Everything bnt-enhanced does today, rebuilt from specs: no BlackNova Traders or bnt-enhanced code, text or data.
 2. Rounds that end, with game modes, map layouts and modifiers as data, so a round is set up in the admin panel.
-3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules.
+3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules, and since
+   0.4.0 the Round settings page, round modifiers, goals and seasons, navigation, layout and themes, names for things
+   and the Privacy Policy page, each with a family side that Traders answers (`FamilyGame`).
 4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
 
 ## Rulesets
@@ -77,9 +79,10 @@ spec and its status.
 ```
 src/Core/              shared, including modules
 src/Shared/            shared features allowed per family (REALMFORGE_PLAN, "Shared features"): the bank, round
-                       pools, daily titles. Traders registers in config/families.php and config/features.php
-                       and writes adapters: Purse (credits) for the pools and the bank, Ranked and Boons for
-                       daily titles; its owners are Owner values of kind ship or player
+                       pools, daily titles, offers, random events. Traders registers in
+                       config/families.php and config/features.php and writes adapters: Purse (credits) for
+                       the pools and the bank, Ranked and Boons for daily titles, plus Roster and Strike for
+                       offers and events; its owners are Owner values of kind ship or player
 src/Traders/           the Traders engine
   UniverseService      sectors, links, layouts (generators), regions, protected space
   ShipService          classes, upgrades, devices, cargo, fuel
@@ -97,7 +100,12 @@ rulesets/starlane/, rulesets/frontier/   packages (docs/RULESETS.md): config.php
 ```
 
 Game modes and modifiers are pluggable: each is a small class with config, registered like a module, so new ones can
-be added without touching the engine.
+be added without touching the engine. They reach the admin through the core: the round start form lists a family's
+round modifiers, goals and seasons (`FamilyGame::roundModifiers()`, `roundGoals()` and `roundSeasons()`, checked by
+`RoundHooks`), a win condition ends the round with `RoundService::close()` and a declared winner, and the Round settings
+page shows what `FamilyGame::roundInfo()` returns. The empire family's `Engine\RoundInfo` and its `round_modifiers`,
+`round_goals` and `seasons` ruleset sections are the working example; Traders' modes, layouts and modifiers (the
+`ModeService` above) fill the same contracts.
 
 ## Data model
 

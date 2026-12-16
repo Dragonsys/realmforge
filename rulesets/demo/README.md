@@ -14,8 +14,8 @@
 ## The game
 
 Hearthvale is the example ruleset that ships with RealmForge. It is not a game of its own: it is small, and it uses
-every config section once, so a new server has something to play straight away and a ruleset author has a working
-example to copy.
+nearly every config section once (all but `messages` and `modules`), so a new server has something to play straight
+away and a ruleset author has a working example to copy.
 
 - **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
   from a shared land market or explored; land taken in a march arrives unsettled.
@@ -31,32 +31,43 @@ example to copy.
   arrive at the nightly run (03:00 UTC).
 - **War:** a raid takes land, an archers' volley takes people, and fire arrows burn buildings without a battle;
   watchtowers stand against raids; spies scout (even under protection), pilfer (one turn or two), spread
-  rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the Book of Thorns (blight,
-  gloom), and elves may learn both; six ops a day in all, scouting aside. A newcomer may give up its protection early.
-- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, a food and ore market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
+  rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the
+  Book of Thorns (blight, gloom), and elves may learn both; six ops a day in all, scouting aside. A newcomer may give
+  up its protection early.
+- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, a food and ore
+  market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
+- **Raiders, coffers and titles:** the Thornhollow camp holds spearmen, silver, grain and land; spies track it, forays
+  take a quarter of its loot and land (even under protection), and on some days it strikes back. A strongbox in the
+  bank keeps silver safe from raids and pays a little each day, and merchant charters pay more for three days (a
+  point less for every 1,000 silver in the common purse). The temple fund (from upkeep and the silver spent on the
+  vale's own actions) pays the daily prize, and a shared tax feeds the common purse and is handed back by land. Upkeep
+  that cannot be paid becomes debt that grows. Each day the leaders take three titles for a day, worth points: Warden
+  of the Marches (most land), Marshal of the Vale (largest muster) and Master of Coin (most net worth).
 - **Defeat:** a realm with no acre left falls (a march that takes the last of its land, or releasing it all), and a
-  lord may give up the realm from the Empire page. The fallen are listed below the rankings, with the cause. A fallen realm may start
-  again once, as a new one with a fresh start and a quarter of the silver it had, and under protection again.
+  lord may give up the realm from the Realm page. The fallen are listed below the rankings, with the cause. A fallen
+  realm may start again once, as a new one with a fresh start and a quarter of the silver it had, and under
+  protection again.
 - **Late joiners:** a realm founded after the first week starts a little poorer: 2% less silver and grain for each day
   after the seventh, down to three quarters of the start.
-- **Round modifiers:** besides the engine's fast, slow, peaceful and no trade rounds, a bountiful harvest (every realm
-  gets half again as much food, shown on the bonuses list as a round-wide bonus) and lean times (a new realm starts
-  with half the silver and the land market opens with half the acres), picked when the admin starts a round.
-- **Goals and seasons:** a round may be played for a goal: besides the engine's first to a number of acres, first to a net
-  worth and best net worth, the silver hoard (the first realm to hold the silver the admin sets, 5,000 by default, wins
-  the round at once). The Hearthvale skirmish is a tournament season: three days, fast, with an hour of sign-up in which
-  realms are founded and nothing runs, no joining or starting again after it begins, every realm starting equal, and the
-  first to a hoard of 5,000 silver winning.
+- **Round modifiers:** besides the engine's fast, slow, peaceful, no trade, no alliances, no aid and no messages
+  rounds, a bountiful harvest (every realm gets half again as much food, shown on the bonuses list as a round-wide
+  bonus) and lean times (a new realm starts with half the silver and the land market opens with half the acres),
+  picked when the admin starts a round.
+- **Goals and seasons:** a round may be played for a goal: besides the engine's first to a number of acres, first to a
+  net worth and best net worth, the silver hoard (the first realm to hold the silver the admin sets, 5,000 by default,
+  wins the round at once). The Hearthvale skirmish is a tournament season: three days, fast, with an hour of sign-up in
+  which realms are founded and nothing runs, no joining or starting again after it begins, every realm starting equal,
+  and the first to a hoard of 5,000 silver winning.
 - **Offers:** a travelling merchant calls on every realm each day and stays twenty hours, selling 300 grain for 100
   silver; the grain also speeds growth by a tenth for twelve hours. The Offers tab shows what is on offer, and a number
   on the tab says how many wait.
 - **Events:** a game year is a week in the vale, and each year a harvest festival falls on one of its days, drawn when
-  the year begins: every realm gets 400 grain, and its people multiply a tenth faster for a day. The Round page lists the
-  festivals that have come.
+  the year begins: every realm gets 400 grain, and its people multiply a tenth faster for a day. The Round page lists
+  the festivals that have come.
 - **Names and navigation:** the engine's words are renamed in the lang file (realms, fellowships, the Marches, the
   Embassy, the Market square, the Standings), and the top bar puts the Round link first and adds a link to the ruleset
   guide, an address on another site.
-- **Layout and style:** the pages are wide (`wide`, 1400 pixels at most), the empire page puts the realm's overview,
+- **Layout and style:** the pages are wide (`wide`, 1400 pixels at most), the Realm page puts the realm's overview,
   land and buildings in a main column and its stores, round pools, bonuses and news in a narrower column beside it (one
   column on a phone), and a small stylesheet in `assets/style.css` sets the brand's spacing and the card headings. The
   admin pages keep the engine's own layout and style.

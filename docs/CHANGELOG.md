@@ -3,7 +3,7 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.4.0-dev
+## [0.4.0] - 2026-12-16
 
 ### Added
 
@@ -110,8 +110,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `seasons` section (key => `name`, `description`, `days`, `modifiers`, `goal`, and `tournament` with `signup_hours`)
   gives ready-made rounds: choosing a season (the start form, or `rounds.season`) fills the length, modifiers and goal,
   and labels the round. A tournament is created to start after its sign-up window: players found empires in it, and
-  nothing ticks and no clock, turn or protection starts before the start (the land and world market refills and the economy
-  tick now check the round has started). Nobody joins after the start (`join_closed`, reason `started`),
+  nothing ticks and no clock, turn or protection starts before the start (the land and world market refills and
+  the economy tick now check the round has started). Nobody joins after the start (`join_closed`, reason `started`),
   nobody starts again after a fall (`restart_off`), and every empire starts equal, without the late-join scaling. A
   goal and a season are checked when the ruleset loads and again, through the ruleset class, when the round starts
   (`bad_round_goal`, `bad_round_season`, `bad_round_modifiers`). The Round page and the API's `/round` gain a `season`
@@ -207,9 +207,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `no_alliances`, `no_aid` and `no_messages` turn each one off for a round (an engine modifier may now `set` a switch
   the config leaves out, which makes the key), and the Round page's Features list has a row each (Alliances, Aid
   between partners, Messages between players). `RulesetSchema` checks the new keys; `RulesetInterface` gains
-  `messages()` and `diplomacy()` the keys `alliances` and `aid`. A view of a ruleset that replaces `empire/messages` or
-  `empire/message` gets `$canWrite` and should hide its compose and reply forms when it is false. The demo ruleset
-  needs no change. Closes #92.
+  `messages()`, and `diplomacy()` gains the keys `alliances` and `aid`. A view of a ruleset that replaces
+  `empire/messages` or `empire/message` gets `$canWrite` and should hide its compose and reply forms when it is false.
+  The demo ruleset needs no change. Closes #92.
 - A Privacy Policy page ([#81](https://github.com/Dragonsys/realmforge/issues/81)): a public `/privacy`, open to anyone
   (signed in or not, with or without a running round), linked from the footer and the sign-up form. Until the admin
   writes one, it shows the engine's default text (language key `privacy.default`), which says in plain English what the
@@ -251,22 +251,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   link to the ruleset guide. RULESETS.md and MODULES.md describe it. Closes #71.
 - A full-width page ([#75](https://github.com/Dragonsys/realmforge/issues/75)): `.page` fills the window with side
   padding (`--page-pad`) on player and admin pages instead of a 1000-pixel column, small panels sit side by side in a
-  grid
-  and every other section, table or form takes a row of its own, direct paragraphs and lists in a card stop at 75
+  grid and every other section, table or form takes a row of its own, direct paragraphs and lists in a card stop at 75
   characters, and a phone keeps one column. A page may put its sections in columns (`.columns` with `main`, `side` and
   `extra`, in a fixed set of proportions), which stack on a phone in the same order. Closes #75.
 - A ruleset's own layout and style ([#100](https://github.com/Dragonsys/realmforge/issues/100)): the player pages are
   made of sections with stable keys (`empire.stores`, `war.targets`, `market.deals`, ...: 73 keys on 16 pages,
   `Core\Sections::KEYS`, which `SectionsTest` compares with the views); a view wraps each in `$ui->open()` and
   `$ui->close()` and prints the page with `$ui->place()`, each as `<section data-section="...">`. A `layout` section in
-  the ruleset sets the page `width` (`narrow`, `normal`, `wide`, `full`: classes `w-*`), and per page `columns` (1 to
-  3),
-  a `proportion` from a fixed set and `place` (the section keys of each column, in order; `*` marks where the sections
-  it
-  does not name go; those stay in `main` in the engine's order, so a section a later release adds never goes missing).
-  The sections are printed in their final order on the server, so there is no inline style and a phone's single column
-  follows the ruleset's order. The schema refuses unknown keys, widths, pages, columns, proportions and sections, a
-  section named twice and a misplaced `*`. A package may ship `assets/style.css`: the engine serves it at
+  the ruleset sets the page `width` (`narrow`, `normal`, `wide`, `full`: classes `w-*`), and per page
+  `columns` (1 to 3), a `proportion` from a fixed set and `place` (the section keys of each column, in order; `*`
+  marks where the sections it does not name go; those stay in `main` in the engine's order, so a section a later
+  release adds never goes missing). The sections are printed in their final order on the server, so there is no
+  inline style and a phone's single column follows the ruleset's order. The schema refuses unknown keys, widths,
+  pages, columns, proportions and sections, a section named twice and a misplaced `*`. A package may ship
+  `assets/style.css`: the engine serves it at
   `/ruleset/assets/style.css?v=<hash of the file>` (`Core\RulesetAssets`, a route per file of the package's `assets/`
   folder, `.css` only, 404 for any other name, extension or path outside the folder) and the layout links it after the
   engine's stylesheet on player pages. Admin pages keep the engine's own width, layout and style. New
@@ -295,10 +293,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Every doc was read in full and checked against the code for this release
+  ([#170](https://github.com/Dragonsys/realmforge/issues/170)): stale names, statuses and lists are fixed across the
+  README, the plans, the specs and the guides, and the demo ruleset's and the chronicle module's READMEs (their hashes
+  are recorded again for the same versions).
 - The pages are full width ([#75](https://github.com/Dragonsys/realmforge/issues/75)): the 1000-pixel column is now the
   `normal` width a ruleset may choose, and the default is the whole window. The empire page's first cards are no
-  longer a
-  fixed grid of their own: the page's small panels share the new section grid, in the same order.
+  longer a fixed grid of their own: the page's small panels share the new section grid, in the same order.
 - The language key `round.menu` is now `page.round`, and `footer.privacy` is `page.privacy`; a ruleset or language file
   that set the old keys sets the new ones ([#59](https://github.com/Dragonsys/realmforge/issues/59)). The top bar and
   the footer print the same words as before.
@@ -971,5 +972,8 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.4.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.4.0
+[0.3.1]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.1
+[0.3.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.1.0
