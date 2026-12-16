@@ -54,6 +54,36 @@ final class ModuleContext
         return $set->by($this->name);
     }
 
+    /**
+     * The game's dice (API 2): the same source Play::random() gives a move, so a test that fixes the game's dice fixes the
+     * numbers a listener draws too. A listener draws from it (a daily prize draw, say) instead of reaching into the engine.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function random(): Random
+    {
+        $this->needsApi2('random()');
+        return $this->game->random();
+    }
+
+    /**
+     * What the running ruleset lets this module do (API 2): its entry in the ruleset's `modules` section, read only
+     * (`resource`, `maxStake`, `maxShare`, `daily`, `turns`, `allow`, and allows() and allowsPool()); null when the ruleset
+     * has no entry for it, which is also what a module without host rights has.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function limits(): ?ModuleLimits
+    {
+        $this->needsApi2('limits()');
+        return $this->game->moduleLimits($this->name);
+    }
+
+    private function needsApi2(string $what): void
+    {
+        if ($this->api() < 2) {
+            throw new ModuleError("{$this->name} is on module API 1, which has no $what: its manifest must say \"api\": 2.");
+        }
+    }
+
     /** The module's settings: what the admin set, or the manifest's defaults. @return array<string,bool|int|string> */
     public function settings(): array
     {

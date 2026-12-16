@@ -59,7 +59,7 @@ final class EmpirePlay implements Play
 
     public function random(): Random
     {
-        return $this->game->turns->random;
+        return $this->game->random();
     }
 
     public function state(): array
