@@ -21,6 +21,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The demo ruleset is version 1.17.1, which also runs on RealmForge 0.5 (`^0.4 || ^0.5`).
+- CI pulls the MariaDB and MySQL images for its test jobs from AWS's public mirror of Docker Hub, since Docker Hub
+  refused GitHub's runners ([#181](https://github.com/Dragonsys/realmforge/issues/181)).
 
 ## [0.4.0] - 2026-12-16
 
