@@ -216,9 +216,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin panel
 
+- **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, scheduler, backups, modules, rulesets and API settings) can be
   stored, each checked against its type and range. A form with any bad value stores nothing. Stored values override
-  the config files; resetting forgets them all except the ruleset the admin switched to. Database details, passwords and keys never go in the database.
+  the config files; resetting forgets them all except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
@@ -251,6 +252,40 @@ does, not how; class and method names are RealmForge's own public interface, whi
   who is not the admin is sent to the admin sign-in and nothing is saved) and the form carries the form token.
 - The ruleset switch keeps the texts, like the announcements.
 
+## Names for things and pages
+
+- The engine's words for what a player rules and for its pages are language keys: `term.<name>` (lower case; `empire`,
+  `empires`, `alliance`, `alliances`, `treaty`, `treaties`) and `page.<key>` (a page or menu entry). `Lang` fills
+  `{term.x}`, `{Term.x}` (capital), `{a_term.x}` and `{A_term.x}` (with its article) and `{page.x}` in any text,
+  including a name looked up through `Lang::name()`, before it fills the parameters, so a name a player typed is never
+  read as one. A page's value may use terms (`page.empire` is `{Term.empire}`); two pages that name each other stop
+  after two steps. `Lang::term()`, `aTerm()` and `page()` are for views; a name with no line is the key itself
+  (spaces for underscores; `page()` capitalises).
+- A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
+- The player views, the page titles in the controllers and the empire tabs use them; admin pages and the installer keep
+  the engine's own names. `NamesTest` scans every view under `src/Views` except `admin/` and `setup.php`: the text
+  between tags, the `title`, `aria-label`, `placeholder` and `alt` attributes and the string literals of its PHP must
+  not contain a `term.*` value (any letter case, whole words) or a `page.*` value (as written). Lower-case single
+  words without spaces (keys, paths, classes) are not text, and `NamesTest::ALLOWED` lists any literal that has to stay.
+
+## Navigation
+
+- `Core\Navigation` builds the top bar the layout prints, from the ruleset's `navigation` section
+  (`FamilyGame::navigation()`), the admin's override and the pages the ruleset does not use (`FamilyGame::pagesOff()`).
+  Keys: `rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
+  own link keys, and `privacy` for the footer's link (hide only). The order is the engine's, with the modules' and
+  the ruleset's links between `hall_of_fame` and `empire`, and the keys of `order` first. Audiences: `all`, `players`
+  (signed in), `empire` (signed in with an empire in the running round: `FamilyGame::hasEmpire()`, asked only when a
+  link needs it) and `admin`. A link to a path in `pagesOff()` (the path, its sub-pages, with or without a query) is
+  left out; an `https://` link is never checked against it and carries `rel="noopener noreferrer"`. The sign-in,
+  sign-out and admin controls are not links of the bar and always follow it. Nothing set: the bar the engine always had.
+- `Hooks::applyOwned('nav.links')` returns each link with the name of the module whose handler put it there; the layout
+  gets them as `[path, label, module]`.
+- The admin's Navigation page (`GET /admin/navigation`, `POST /admin/navigation`, admin-only, with the form token) lists
+  every link of the bar with a Show box and a position, plus the footer's Privacy link, and stores `hide` and `order`
+  as the server setting `navigation` (`NavigationSettings`, the `settings` table; no migration). It replaces the
+  ruleset's `hide` and `order` and keeps its links. A button deletes the setting. `Settings::reset()` keeps it; the
+  ruleset switch deletes it. The page exists only while the server runs a whole game.
 ## Backups
 
 - The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when

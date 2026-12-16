@@ -51,12 +51,13 @@ realmforge/
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks,
 │   │                      #   Modules, Module, ModuleContext, ModuleRoutes, Random and SystemRandom, Messages,
-│   │                      #   Settings, RulesetSwitch, Announcements, PrivacyPolicy, BackupService, ApiTokens, ApiIdempotency,
+│   │                      #   Settings, RulesetSwitch, Announcements, PrivacyPolicy, Navigation and NavigationSettings (the top bar),
+│   │                      #   BackupService, ApiTokens, ApiIdempotency,
 │   │                      #   OnceForms, PlayerSettings, Field (typed form values), LocalConfig (config/local.php),
 │   │                      #   RoundHooks, Web (what a family's pages get), ModuleError
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages, actions),
-│   │                      #   Admin and AdminTools, Api, Cron, Modules, Preferences, Privacy, Ruleset, Setup, Token; AdminPage (the admin pages' base)
+│   │                      #   Admin and AdminTools, Api, Cron, Modules, Navigation, Preferences, Privacy, Ruleset, Setup, Token; AdminPage (the admin pages' base)
 │   │                      #   and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
@@ -178,7 +179,8 @@ every family shares:
 | Service | What it does |
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
-| `Settings`, `Announcements`, `PrivacyPolicy`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, background backups, and players' API tokens |
+| `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
+| `Navigation`, `Lang` | The top bar (keys, hide, order, audience, the ruleset's links and the admin's override), and the engine's words: `term.*` and `page.*` names a ruleset renames (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)) |
 | `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |

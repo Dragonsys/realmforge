@@ -7,7 +7,7 @@
 ?>
 <label for="<?= e($id) ?>"><?= e($label) ?></label>
 <select id="<?= e($id) ?>" name="<?= e($name) ?>"<?= empty($optional) ? ' required' : '' ?>>
-    <option value=""><?= empty($optional) ? 'Choose an empire' : 'None' ?></option>
+    <option value=""><?= e(empty($optional) ? 'Choose ' . $lang->aTerm('empire') : 'None') ?></option>
     <?php foreach ($options as $o): ?>
         <option value="<?= e($o['empire_id']) ?>"><?= e($o['name']) ?></option>
     <?php endforeach; ?>

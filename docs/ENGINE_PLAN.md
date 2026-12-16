@@ -1086,6 +1086,24 @@ is escaped. An empty save deletes the language's row. A text must be valid UTF-8
 form shows the default beside each language's text to copy from. The sign-up form links to the page. The ruleset
 switch keeps the texts.
 
+**Built in batch 2** (names for things and pages, [#59](https://github.com/Dragonsys/realmforge/issues/59), and the top
+navigation, [#71](https://github.com/Dragonsys/realmforge/issues/71)). Names: six `term.*` keys and nineteen `page.*`
+keys in `lang/engine/en.php`; `Lang` fills `{term.x}`, `{Term.x}`, `{a_term.x}`, `{A_term.x}` and `{page.x}` in every
+text before it fills parameters (so a typed name is never read as one) and gives views `term()`, `aTerm()` and `page()`.
+The scan test reads every view except the admin pages and the installer. The removed keys `round.menu` and
+`footer.privacy` are now `page.round` and `page.privacy`. Navigation: `Core\Navigation`, `Core\NavigationSettings` and
+`Controllers\NavigationController` (`/admin/navigation`, in the admin menu); the admin's choice is the server setting
+`navigation` (no migration). Choices where this plan was silent: the privacy link is a footer link (it can be hidden,
+not ordered, and the sign-up form keeps its own); the sign-in, sign-out and admin controls are not links of the bar;
+the default order is the public pages, the modules' links, the ruleset's links, then the player's; a module's links
+share one key and are attributed through `Hooks::applyOwned()`; the admin's list replaces the ruleset's `hide` and
+`order` wholesale and leaves its `links`; the switch to another ruleset deletes the choice and the Settings page's reset
+keeps it; an `https://` link has `rel="noopener noreferrer"` and no `target`; a ruleset has at most 12 links. Part 6
+switches take no page off (they take sections and forms), so what the bar leaves out is the pages a ruleset does not
+use, from the new `FamilyGame::pagesOff()` (the empire family: War, Day plans, Market, Bank, Offers, Actions), which
+the tabs use too. New interface methods: `RulesetInterface::navigation()` and `FamilyGame::hasEmpire()`,
+`navigation()`, `pagesOff()`. The demo is version 1.14.0.
+
 **With 0.4.0**, `cornerkings` and `seventh` can be built in full: a clock-based day, defeat and starting over, rounds
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
 own look, names and navigation.

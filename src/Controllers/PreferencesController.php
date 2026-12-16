@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\Csrf;
+use RealmForge\Core\Lang;
 use RealmForge\Core\Modules;
 use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Session;
@@ -19,6 +20,7 @@ final class PreferencesController
         private Modules $modules,
         private Csrf $csrf,
         private Session $session,
+        private ?Lang $lang = null,
     ) {}
 
     public function index(): string
@@ -64,7 +66,7 @@ final class PreferencesController
         }
         http_response_code($status);
         return $this->view->render('player/preferences', [
-            'title' => 'Preferences',
+            'title' => $this->lang?->page('preferences') ?? 'Preferences',
             'flash' => $this->session->takeFlash(),
             'sections' => $sections,
             'problems' => $problems,

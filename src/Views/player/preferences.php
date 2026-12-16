@@ -4,7 +4,7 @@
  * @var array<string,array<string,string>> $problems by module @var \RealmForge\Core\Csrf $csrf
  */
 ?>
-<h1>Preferences</h1>
+<h1><?= e($lang->page('preferences')) ?></h1>
 <?php if (($flash ?? null) !== null): ?>
     <p class="notice <?= $flash['kind'] === 'error' ? 'error' : 'ok' ?>" role="status"><?= e($flash['message']) ?></p>
 <?php endif; ?>

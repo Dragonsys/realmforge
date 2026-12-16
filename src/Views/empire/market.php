@@ -38,7 +38,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
         . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
 };
 ?>
-<h1>Market</h1>
+<h1><?= e($lang->page('market')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?php $offered = array_filter($deals, static fn(array $d): bool => !$d['mine']); ?>
 <?php if ($offered !== []): ?>
@@ -153,7 +153,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
 
 <section class="card">
     <h2>Trade deals</h2>
-    <p class="muted">Offer goods for goods to one empire. What you give is held until the deal is taken, declined or runs
+    <p class="muted">Offer goods for goods to one <?= e($lang->term('empire')) ?>. What you give is held until the deal is taken, declined or runs
         out after <?= e($trade['deal_hours']) ?> hours. You may have <?= e($trade['max_deals']) ?> offers out at a time.</p>
     <?php $sent = array_filter($deals, static fn(array $d): bool => $d['mine']); ?>
     <?php if ($sent !== []): ?>

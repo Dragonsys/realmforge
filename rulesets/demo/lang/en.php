@@ -7,6 +7,17 @@ declare(strict_types=1);
  * ('name.<key>'); an item without a name here is shown as its key, capitalised.
  */
 return [
+    // names for things and pages (docs/RULESETS.md#names-for-things-and-pages): a game of realms and fellowships
+    'term.empire' => 'realm',
+    'term.empires' => 'realms',
+    'term.alliance' => 'fellowship',
+    'term.alliances' => 'fellowships',
+    'page.war' => 'Marches',
+    'page.diplomacy' => 'Embassy',
+    'page.market' => 'Market square',
+    'page.rankings' => 'Standings',
+    // the link the ruleset adds to the top bar
+    'nav.guide' => 'Ruleset guide',
     // why a realm fell (defeat)
     'reason.no_land' => 'it lost its last acre',
     // resources

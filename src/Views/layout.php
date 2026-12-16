@@ -3,8 +3,15 @@
  * @var string $content @var string $gameName @var bool $admin @var \RealmForge\Core\Csrf $csrf
  * @var ?array $player the signed-in player, or null @var bool $gameOpen true when the ruleset is a whole game
  * @var array $announcements the admin's notices to show now
+ * @var ?\RealmForge\Core\Navigation $navigation the top bar (the engine's own when not given)
+ * @var list<array{0:string,1:string,2?:string}> $moduleLinks links modules add: path, label and the module's name
+ * @var ?callable $hasEmpire whether the signed-in player has an empire in the running round
  */
 $player ??= null;
+$lang ??= new \RealmForge\Core\Lang('engine');
+$navigation ??= new \RealmForge\Core\Navigation();
+$navLinks = empty($gameOpen) ? [] : $navigation->links($lang, $player, $hasEmpire ?? static fn(): bool => false, !empty($admin),
+    $moduleLinks ?? []);
 $announcements ??= [];
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
@@ -21,17 +28,10 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     <a class="brand" href="/"><?= e($gameName) ?></a>
     <nav>
         <?php if (!empty($gameOpen)): ?>
-        <a href="/rankings">Rankings</a>
-        <a href="/news">News</a>
-        <a href="/round"><?= e(isset($lang) ? $lang->t('round.menu') : 'Round') ?></a>
-        <a href="/hall-of-fame">Hall of Fame</a>
-        <?php foreach ($moduleLinks ?? [] as [$href, $label]): ?>
-            <a href="<?= e($href) ?>"><?= e($label) ?></a>
+        <?php foreach ($navLinks as $link): ?>
+            <a href="<?= e($link['href']) ?>"<?= $link['external'] ? ' rel="noopener noreferrer"' : '' ?>><?= e($link['label']) ?></a>
         <?php endforeach; ?>
         <?php if ($player !== null): ?>
-            <a href="/empire">My empire</a>
-            <a href="/account/tokens">API tokens</a>
-            <a href="/account/preferences">Preferences</a>
             <span class="muted"><?= e($player['username']) ?></span>
             <form method="post" action="/logout" class="inline">
                 <?= $csrf->field() ?>
@@ -61,7 +61,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 <?= $content ?>
 </main>
 <?php
-$footerLang = $lang ?? new \RealmForge\Core\Lang('engine');
+$footerLang = $lang;
 $footerYear = gmdate('Y', ($footerClock ?? new \RealmForge\Core\Clock())->now());
 $bar = '<span class="bar" aria-hidden="true">|</span>';
 $sourceLink = '<a href="' . e(\RealmForge\Version::SOURCE_URL) . '">' . e($footerLang->t('footer.source')) . '</a>';
@@ -74,9 +74,9 @@ $licenceLink = '<a href="' . e(\RealmForge\Version::LICENCE_URL) . '">' . e($foo
         <?= e(strtr($footerLang->t('footer.copyright'), ['{year}' => $footerYear])) ?>
         <?= $bar ?>
         <?= strtr(e($footerLang->t('footer.source_licence')), ['{source}' => $sourceLink, '{licence}' => $licenceLink]) ?>
-        <?php if (!empty($privacyPage)): ?>
+        <?php if (!empty($privacyPage) && $navigation->showsPrivacy()): ?>
         <?= $bar ?>
-        <a href="/privacy"><?= e($footerLang->t('footer.privacy')) ?></a>
+        <a href="/privacy"><?= e($footerLang->page('privacy')) ?></a>
         <?php endif; ?>
     </p>
 </footer>

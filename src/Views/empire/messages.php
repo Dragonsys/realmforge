@@ -10,7 +10,7 @@
  */
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 ?>
-<h1>Messages</h1>
+<h1><?= e($lang->page('messages')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
 <section class="card">
@@ -18,7 +18,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
         <p><?= $canWrite ? 'No messages yet.' : 'Nothing has come from the realm yet.' ?></p>
     <?php else: ?>
         <table class="threads">
-            <thead><tr><th>With</th><th>Subject</th><th class="num">Messages</th><th>Last</th></tr></thead>
+            <thead><tr><th>With</th><th>Subject</th><th class="num"><?= e($lang->page('messages')) ?></th><th>Last</th></tr></thead>
             <tbody>
             <?php foreach ($threads as $t): ?>
                 <?php
@@ -49,7 +49,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             <input type="hidden" name="back" value="/messages">
             <label for="message-to">To</label>
             <select id="message-to" name="to" required>
-                <option value="">Choose an empire</option>
+                <option value="">Choose <?= e($lang->aTerm('empire')) ?></option>
                 <?php foreach ($recipients as $r): ?>
                     <option value="<?= e($r['user_id']) ?>"><?= e($r['name']) ?></option>
                 <?php endforeach; ?>

@@ -14,14 +14,14 @@
     <?php else: ?>
         <?php if ($pending): ?>
             <p><?= e($round['name']) ?> opens for sign-up now and starts <?= e(gmdate('j M Y, H:i', $round['starts_at'])) ?> UTC.
-                Found your empire before then; <a href="/round">the round's rules</a> say how it works.</p>
+                Found your <?= e($lang->term('empire')) ?> before then; <a href="/round">the round's rules</a> say how it works.</p>
         <?php else: ?>
             <p><?= e($round['name']) ?> runs until <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
         <?php endif; ?>
         <?php if ($player === null): ?>
-            <p><a class="button" href="/signup">Sign up and found an empire</a> <a class="button secondary" href="/login">Sign in</a></p>
+            <p><a class="button" href="/signup">Sign up and found <?= e($lang->aTerm('empire')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>
         <?php else: ?>
-            <p><a class="button" href="/empire">Go to your empire</a></p>
+            <p><a class="button" href="/empire">Go to your <?= e($lang->term('empire')) ?></a></p>
         <?php endif; ?>
     <?php endif; ?>
 </section>
@@ -30,8 +30,8 @@
 
 <?php if ($top !== []): ?>
 <section class="card">
-    <h2>Top empires</h2>
+    <h2>Top <?= e($lang->term('empires')) ?></h2>
     <?php $rows = $top; include __DIR__ . '/partials/ranking_table.php'; ?>
-    <p><a href="/rankings">All rankings</a> · <a href="/news">News</a></p>
+    <p><a href="/rankings">All <?= e(mb_strtolower($lang->page('rankings'))) ?></a> · <a href="/news"><?= e($lang->page('news')) ?></a></p>
 </section>
 <?php endif; ?>

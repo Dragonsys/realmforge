@@ -166,6 +166,14 @@ Core points, in every family:
 
 Links must be paths on this site (starting with one `/`); anything else is dropped.
 
+**A module's links in the top bar.** All the links one module adds to `nav.links` share the navigation key
+`module:<name>` (the module's name), and sit after the engine's public links and before the ruleset's own links and
+My empire. The ruleset's `navigation` section and the admin's Navigation page may hide the key (all of that module's
+links at once) or move it (see [RULESETS.md](RULESETS.md#navigation)); the module does not have to do anything. A
+module still decides who sees a link, through the `player` in the hook's context. The list a handler returns is read as
+before (`[path, label]`); which handler added each entry is worked out by comparing the list before and after each
+handler, so a handler that rewrites the list takes ownership of the entries it adds or changes.
+
 The empire family's points:
 
 | Point | Kind | Event |

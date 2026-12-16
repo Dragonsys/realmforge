@@ -32,7 +32,7 @@ class HomeController
         $round = $this->game?->rounds()->current();
         $sort = (string)($_GET['sort'] ?? '');
         return $this->view->render('rankings', [
-            'title' => 'Rankings',
+            'title' => $this->lang?->page('rankings') ?? 'Rankings',
             'round' => $round,
             'sort' => $sort,
             'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
@@ -47,7 +47,7 @@ class HomeController
         $past = $this->game?->rounds()->past(100) ?? [];
         $latest = $past[0] ?? null;
         return $this->view->render('hall_of_fame', [
-            'title' => 'Hall of Fame',
+            'title' => $this->lang?->page('hall_of_fame') ?? 'Hall of Fame',
             'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null,
                 'ruleset_name' => Rulesets::name($r['ruleset'])], $past),
             'latest' => $latest,
@@ -92,7 +92,7 @@ class HomeController
     {
         $round = $this->game?->rounds()->current();
         return $this->view->render('news', [
-            'title' => 'News',
+            'title' => $this->lang?->page('news') ?? 'News',
             'round' => $round,
             'items' => $round === null ? [] : $this->game->news()->feed($round['round_id'], 100),
         ]);

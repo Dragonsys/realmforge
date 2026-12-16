@@ -34,7 +34,7 @@ foreach ($owned as $k => $n) {
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(string $k): string => $lang->name($k, 'unit'), $keys));
 ?>
-<h1>War</h1>
+<h1><?= e($lang->page('war')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
 <?php if ($outcome !== null && $outcome['action'] === 'attack' && is_array($outcome['result']['battle'] ?? null)): ?>
@@ -119,7 +119,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/empire/war">
         <span>Hide:</span>
-        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'friends' => 'allies and treaty partners', 'idle' => 'idle'] as $k => $label):
+        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
             if ($k === 'range' && !$combat) { continue; } ?>
             <label class="inline"><input type="checkbox" name="hide[]" value="<?= e($k) ?>"<?= in_array($k, $filters['hide'], true) ? ' checked' : '' ?>> <?= e($label) ?></label>
         <?php endforeach; ?>
@@ -132,41 +132,41 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <button type="submit" class="small">Apply</button>
     </form>
     <?php if ($targets === []): ?>
-        <p class="muted">Your filters hide every empire.</p>
+        <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>Rank</th><th>Empire</th><th>Score</th><th>Land</th><th></th></tr></thead>
+        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th>Land</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($targets as $t): ?>
             <tr><td><?= e($lang->number($t['rank'])) ?></td><td><?= e($t['name']) ?></td>
                 <td><?= e($lang->number($t['score'])) ?></td><td><?= e($lang->number($t['land'])) ?></td>
                 <td class="muted"><?= e(implode(', ', array_keys(array_filter(['in protection' => $t['protected'],
-                    'out of range' => $t['range'], 'ally or treaty partner' => $t['friend']])))) ?></td></tr>
+                    'out of range' => $t['range'], 'ally or ' . $lang->term('treaty') . ' partner' => $t['friend']])))) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
     <?php endif; ?>
-    <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 empire is' : e($hidden) . ' empires are' ?> hidden by your filters.</p><?php endif; ?>
+    <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 ' . e($lang->term('empire')) . ' is' : e($hidden) . ' ' . e($lang->term('empires')) . ' are' ?> hidden by your filters.</p><?php endif; ?>
 </section>
 <?php endif; ?>
 
 <?php if ($calendar): ?>
     <p class="card">In this game, attacks, covert ops, spells and expeditions are planned as one of your day's actions on
-        the <a href="/empire/plans">Day plans</a> page. Below is what is on its way.</p>
+        the <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page. Below is what is on its way.</p>
 <?php endif; ?>
 
 <?php if ($combat && $attackTypes !== [] && !$calendar): ?>
 <section class="card">
     <h2>Attack</h2>
     <?php if ($others === []): ?>
-        <p>There is no other empire in this round yet.</p>
+        <p>There is no other <?= e($lang->term('empire')) ?> in this round yet.</p>
     <?php elseif ($attackTargets === []): ?>
-        <p>No empire can be attacked right now.</p>
+        <p>No <?= e($lang->term('empire')) ?> can be attacked right now.</p>
         <?php $skipped = $attackSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
     <?php elseif ($owned === []): ?>
-        <p>You have no forces to send. Train some on the <a href="/empire">Empire</a> page.</p>
+        <p>You have no forces to send. Train some on the <a href="/empire"><?= e($lang->page('empire')) ?></a> page.</p>
     <?php else: ?>
-        <p class="muted">An attack costs <?= e($turnCost($rules->combat()['turns'])) ?> unless its type says otherwise. Empires still under protection cannot
+        <p class="muted">An attack costs <?= e($turnCost($rules->combat()['turns'])) ?> unless its type says otherwise. <?= e($lang->term('empires', true)) ?> still under protection cannot
             attack or be attacked.</p>
         <form method="post" action="/empire/act/attack" class="stack">
             <?= $csrf->field() ?>
@@ -210,7 +210,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($camps !== [] && !$calendar): ?>
 <section class="card">
     <h2>Raider camps</h2>
-    <p class="muted">Bands that belong to no empire. What you know of each is from your last scout or raid.</p>
+    <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
     <table>
         <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th>Land</th><th>Seen</th></tr></thead>
         <tbody>
@@ -276,10 +276,10 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <label for="op">Op</label>
         <select id="op" name="op" required>
             <?php foreach ($ops as $k => $def): $blocked = $opBlocked[$k] ?? null; ?>
-                <option value="<?= e($k) ?>"<?= $blocked !== null ? ' disabled' : '' ?>><?= e($lang->name($k, 'op')) ?> (<?= e($def['family']) ?>, <?= $def['target'] === 'self' ? 'on your own empire' : 'on another empire' ?>, needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?><?= isset($def['delay_minutes']) ? ', takes ' . (int)$def['delay_minutes'] . ' minutes' : '' ?><?= match ($blocked) { 'not_learned' => ', book not learned', 'tier_locked' => ', tier not reached', null => '', default => ', not now' } ?>)</option>
+                <option value="<?= e($k) ?>"<?= $blocked !== null ? ' disabled' : '' ?>><?= e($lang->name($k, 'op')) ?> (<?= e($def['family']) ?>, <?= e($def['target'] === 'self' ? 'on your own ' . $lang->term('empire') : 'on another ' . $lang->term('empire')) ?>, needs <?= e($lang->name((string)$def['agent'], isset($rules->units()[$def['agent']]) ? 'unit' : 'job')) ?><?= ($def['cost'] ?? []) !== [] ? ', costs ' . e($items($def['cost'], 'resource')) : '' ?><?= isset($def['delay_minutes']) ? ', takes ' . (int)$def['delay_minutes'] . ' minutes' : '' ?><?= match ($blocked) { 'not_learned' => ', book not learned', 'tier_locked' => ', tier not reached', null => '', default => ', not now' } ?>)</option>
             <?php endforeach; ?>
         </select>
-        <?php $name = 'target'; $id = 'op-target'; $label = 'Target (for ops on another empire)'; $optional = true; $options = $opTargets;
+        <?php $name = 'target'; $id = 'op-target'; $label = 'Target (for ops on another ' . $lang->term('empire') . ')'; $optional = true; $options = $opTargets;
         include dirname(__DIR__) . '/partials/empire_select.php'; ?>
         <?php $skipped = $opSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
         <button type="submit">Cast</button>

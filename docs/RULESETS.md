@@ -20,6 +20,8 @@ section, so a fresh install has a game to play and ruleset authors have a workin
 - [The config file](#the-config-file)
 - [Round modifiers](#round-modifiers)
 - [Wording](#wording)
+- [Names for things and pages](#names-for-things-and-pages)
+- [Navigation](#navigation)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -155,6 +157,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5), `requires_treaty` (false; true: deals only between empires with a treaty in force; or a list of treaty types), `transport` (none; unit => how much one carries: the goods each side sends in a deal must fit in its own units, which are not used up), `withdraw` (true; false: a listing stays up until it sells or runs out) |
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
+| `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
@@ -479,6 +482,97 @@ items, so each game speaks in its own voice. An item's name is looked up as `<ki
 `building.farm`), then `name.<key>`; without either it shows as its key, capitalised. The demo ruleset's
 [`lang/en.php`](../rulesets/demo/lang/en.php) names every item it has.
 
+## Names for things and pages
+
+The engine's own words for the things a player rules and for its pages are language keys too, so each ruleset can call
+them what its game calls them. Admin pages keep the engine's own names; a ruleset that renames nothing reads exactly as
+before. A name is a line in the ruleset's `lang/en.php` (or any other language's file); a line it leaves out keeps the
+engine's word.
+
+| Key | Engine's word | Where it shows |
+|-----|---------------|----------------|
+| `term.empire`, `term.empires` | empire, empires | what a player rules: headings, labels, buttons and the sentences of pages, news and refusals |
+| `term.alliance`, `term.alliances` | alliance, alliances | the alliance sections of the Diplomacy page, the Hall of Fame, news and refusals |
+| `term.treaty`, `term.treaties` | treaty, treaties | the treaty sections, the Day plans page, news and refusals |
+| `page.empire` | `{Term.empire}` | the Empire tab and the page's name |
+| `page.my_empire` | My `{term.empire}` | the top bar's link to the empire page |
+| `page.your_empire` | Your `{term.empire}` | the title of the page while no round runs, and the tabs' label for screen readers |
+| `page.found` | Found your `{term.empire}` | the sign-up form's title |
+| `page.war`, `page.plans`, `page.diplomacy`, `page.market`, `page.bank`, `page.offers`, `page.messages` | War, Day plans, Diplomacy, Market, Bank, Offers, Messages | the tabs, the page titles and headings, and where one page names another |
+| `page.actions` | Actions | the ruleset's own actions page; a ruleset's other action pages are `page.<page key>` too |
+| `page.rankings`, `page.news`, `page.round`, `page.hall_of_fame` | Rankings, News, Round, Hall of Fame | the top bar, the page titles and the places that name them |
+| `page.tokens`, `page.preferences`, `page.privacy` | API tokens, Preferences, Privacy | the top bar, the page titles, and the footer's Privacy link |
+
+Terms are lower case, singular and plural, as they stand in a sentence ("realm", "realms"). A text names one with
+`{term.empire}` (as written), `{Term.empire}` (first letter a capital), `{a_term.empire}` ("a realm", "an empire": the
+article follows the word) or `{A_term.empire}` (the same at the start of a sentence), and a page with `{page.war}`. The
+engine's sentences already do, so renaming `term.empire` to "realm" turns "You have no empire in this round yet."
+into "You have no realm in this round yet.", and `page.empire` and `page.my_empire`, which are built from it, follow
+("Realm", "My realm"). A ruleset's own lines may use the same names. A name a player typed (an empire's name, a
+message) is never read as one.
+
+What stays as it is: the engine's wording is English, so a language with different grammar words its own sentences in
+its own file; the names of the ruleset's own items (`name.<key>`) are worded as before; and words the engine does not
+rename (round, turn, land, score) are the engine's.
+
+The player views never say one of these names as plain text: a test (`NamesTest`) reads the engine's values for
+`term.*` and `page.*` and fails when a view under `src/Views` (the admin pages and the installer excepted) prints one
+as a literal, so a new view cannot bring a hard-coded one back. A ruleset's own template that replaces an engine one
+should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')` and `$lang->page('war')`
+the same way.
+
+## Navigation
+
+The top bar of the player pages is built by `Core\Navigation`. Each link has a key, which is how a ruleset or the admin
+hides, orders and (for its own links) adds it:
+
+| Key | Link | Seen by |
+|-----|------|---------|
+| `rankings`, `news`, `round`, `hall_of_fame` | Rankings, News, Round, Hall of Fame | everyone |
+| `module:<name>` | the links a module adds with the `nav.links` hook (see [MODULES.md](MODULES.md)); all of one module's links share the key | everyone, unless the module decides otherwise |
+| the key of a link the ruleset adds | see `links` below | its `audience` |
+| `empire` | My empire (`/empire`) | signed-in players |
+| `tokens`, `preferences` | API tokens, Preferences | signed-in players |
+| `privacy` | the footer's Privacy link | everyone; it can be hidden but has no place in the bar, so `order` refuses it |
+
+The engine's order is the one in the table, with the modules' and the ruleset's links between `hall_of_fame` and
+`empire`. The sign-in, sign-out and admin controls are not links of the bar: they always follow it. A ruleset's
+`navigation` section:
+
+| Key | Meaning |
+|-----|---------|
+| `hide` | A list of keys left out of the bar |
+| `order` | A list of keys that come first, in this order; the links it does not name follow in the engine's order. A key with no link (a module that is not installed) is ignored |
+| `links` | The ruleset's own links, at most 12, each with `key` (a new short lowercase key, not an engine key), `label` (a language key, worded in the ruleset's lang file; without a line there it shows as the capitalised key), `path` (a path on this site starting with one `/`, or an `https://` address with a host, no sign-in details, no spaces or quotes, up to 255 characters) and `audience` |
+| `links[].audience` | Who sees the link: `all` (the default), `players` (signed in), `empire` (signed in, with an empire in the running round: `FamilyGame::hasEmpire()`) or `admin` (the admin signed in) |
+
+An `https://` link has `rel="noopener noreferrer"` and opens in the same window, like the others. A link to a page of
+the game the ruleset does not use is left out whatever the section says: that is a path in `FamilyGame::pagesOff()`,
+which for the empire family is the War page without attacks, covert ops or orders, Day plans without a calendar, the
+Market without a world market or player trade, the Bank and Offers without those features, and Actions with no
+action of the ruleset's own (these have no tab either). The Diplomacy and Messages pages are never off: turning off alliances, aid or player
+messages (see "Switching off alliances, aid and messages") takes sections and forms off them, not the pages. The schema
+refuses an unknown key, a `hide` or `order` that names a key that does not exist (`module:<name>` only needs a module's
+name), a duplicate or engine-named link key, a bad label, a path that is not a path of this site or an `https://`
+address, and a bad audience.
+
+The admin may override the ruleset's `hide` and `order` on the Navigation page (`/admin/navigation`, in the admin menu):
+every link with a Show box and a position, and the footer's Privacy link. It is stored as the server setting
+`navigation` (JSON, `hide` and `order`, in the `settings` table), wins over the ruleset's choices (both lists are
+replaced; the ruleset's own links stay and can be hidden or moved) and can be undone with one button. The
+Settings page's reset leaves it alone; switching to another ruleset deletes it, since its keys belong to the old
+one. The form takes the admin's session and the form token like every admin form.
+
+```php
+'navigation' => [
+    'hide' => ['tokens'],
+    'order' => ['round', 'rankings'],
+    'links' => [
+        ['key' => 'guide', 'label' => 'nav.guide', 'path' => 'https://example.org/guide', 'audience' => 'all'],
+        ['key' => 'rites', 'label' => 'nav.rites', 'path' => '/empire/actions/rites', 'audience' => 'empire'],
+    ],
+],
+```
 ## Templates
 
 A file in `views/` with the same name as an engine template replaces it (`views/empire/show.php` replaces

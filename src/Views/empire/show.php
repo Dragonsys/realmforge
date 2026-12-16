@@ -175,7 +175,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 </section>
 <?php if ($pools !== null): ?>
 <section class="card">
-    <h2>Round pools</h2>
+    <h2><?= e($lang->page('round')) ?> pools</h2>
     <table>
         <tbody>
         <?php foreach ($pools as $k => $n): ?>
@@ -192,13 +192,13 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <section class="card">
     <h2>Turns</h2>
     <p>Your economy runs on its own. Your turns pay for attacks, covert ops and expeditions on the
-        <a href="/empire/war">War</a> page.</p>
+        <a href="/empire/war"><?= e($lang->page('war')) ?></a> page.</p>
 </section>
 <?php elseif ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar): ?>
 <section class="card">
     <h2>Your days</h2>
     <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
-        <a href="/empire/plans">Day plans</a> page.</p>
+        <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page.</p>
 </section>
 <?php elseif (!$ticks): ?>
 <section class="card">
@@ -474,11 +474,11 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 
 <?php if ($rules->defeat()['abdicate'] !== null): ?>
 <section class="card">
-    <h2>Give up your empire</h2>
+    <h2>Give up your <?= e($lang->term('empire')) ?></h2>
     <p><?= e($lang->t('abdicate.warning', ['status' => $rules->defeat()['abdicate']])) ?></p>
     <form method="post" action="/empire/abdicate">
         <?= $csrf->field() ?>
-        <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to give up my empire</label>
+        <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to give up my <?= e($lang->term('empire')) ?></label>
         <button type="submit" class="secondary">Give up</button>
     </form>
 </section>

@@ -1,5 +1,5 @@
 <?php /** @var ?array $round @var array $items @var \RealmForge\Core\Lang $lang */ ?>
-<h1>News</h1>
+<h1><?= e($lang->page('news')) ?></h1>
 <?php if ($round === null): ?>
     <p class="muted">No round is running.</p>
 <?php elseif ($items === []): ?>

@@ -7,7 +7,7 @@
  * @var list<array<string,mixed>> $open @var int $now @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
  */
 ?>
-<h1>Offers</h1>
+<h1><?= e($lang->page('offers')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <?= $this->render('shared/offers/panel', ['open' => $open, 'lang' => $lang, 'csrf' => $csrf, 'resources' => $empire->state->resources,
     'now' => $now], null) ?>

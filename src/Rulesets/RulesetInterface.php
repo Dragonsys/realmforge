@@ -176,6 +176,14 @@ interface RulesetInterface
     public function diplomacy(): array;
 
     /**
+     * The `navigation` section with its defaults filled in (docs/RULESETS.md#navigation): the keys of the top bar's links to
+     * hide, the keys to put first, and the ruleset's own links (a key, the language key of its label, a path on this site
+     * or an https:// address, and who sees it: all, players, empire or admin). Empty lists for a ruleset that sets nothing.
+     * @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>}
+     */
+    public function navigation(): array;
+
+    /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default
      * on). Off, the inbox stays for the game's own notices, read only.
      * @return array{players:bool}

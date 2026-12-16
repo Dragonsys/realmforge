@@ -12,6 +12,12 @@ namespace RealmForge\Core;
  * In a text, {name} is replaced by the parameter: numbers are formatted, and a key such as "plains" becomes its name.
  * A key's name is looked up as "<parameter>.<key>" (reason.max), then "name.<key>" (name.plains); without either it is
  * the key itself, capitalised, with spaces for underscores ("Plains").
+ *
+ * The engine's own names for things and pages are lang keys a ruleset renames (docs/RULESETS.md#names-for-things-and-pages):
+ * `term.<name>` (lower case, singular and plural: `term.empire`, `term.empires`) and `page.<key>` (a page or menu
+ * entry: `page.war`). A text names them with {term.empire} (as stored), {Term.empire} (first letter capital),
+ * {a_term.empire} ("an empire", "a realm"), {A_term.empire} (the same at the start of a sentence) and {page.war}, so a
+ * ruleset that renames `term.empire` renames it everywhere the engine speaks of it.
  */
 final class Lang
 {
@@ -81,9 +87,68 @@ final class Lang
         return $this->fill($this->strings[$key] ?? $key, $params);
     }
 
+    /**
+     * The engine's name for a kind of thing a player rules or deals with (`term.<name>`: empire, empires, alliance,
+     * alliances, treaty, treaties), in lower case as stored, or with a capital first letter. A name the language has no
+     * word for is the name itself, with spaces for underscores.
+     */
+    public function term(string $name, bool $capital = false): string
+    {
+        $text = $this->strings["term.$name"] ?? str_replace('_', ' ', $name);
+        return $capital ? self::capital($text) : $text;
+    }
+
+    /**
+     * The name of a page or menu entry (`page.<key>`: war, diplomacy, rankings...), with the terms in it filled. A key the
+     * language has no name for is the key, capitalised, with spaces for underscores.
+     */
+    public function page(string $key): string
+    {
+        $text = $this->strings["page.$key"] ?? ucfirst(str_replace('_', ' ', $key));
+        if ($this->depth >= self::NESTING) {
+            return $text;
+        }
+        $this->depth++;
+        try {
+            return $this->fill($text, []);
+        } finally {
+            $this->depth--;
+        }
+    }
+
+    /** A term with its English article, for a sentence in a view: "an empire", "a realm" (as {a_term.<name>} does in a text). */
+    public function aTerm(string $name): string
+    {
+        $term = $this->term($name);
+        return (preg_match('/^[aeiou]/i', $term) === 1 ? 'an ' : 'a ') . $term;
+    }
+
+    private static function capital(string $text): string
+    {
+        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+    }
+
+    /** The text with its {term.x}, {Term.x}, {a_term.x}, {A_term.x} and {page.x} filled. */
+    private function terms(string $text): string
+    {
+        if (!str_contains($text, '{')) {
+            return $text;
+        }
+        return (string)preg_replace_callback('/\{(a_term|A_term|term|Term|page)\.([a-z_]+)\}/', function (array $m): string {
+            $term = $m[1] === 'page' ? '' : $this->term($m[2]);
+            return match ($m[1]) {
+                'term' => $term,
+                'Term' => self::capital($term),
+                'page' => $this->page($m[2]),
+                default => ($m[1] === 'A_term' ? 'A' : 'a') . (preg_match('/^[aeiou]/i', $term) === 1 ? 'n ' : ' ') . $term,
+            };
+        }, $text);
+    }
+
     /** @param array<string,mixed> $params */
     private function fill(string $text, array $params): string
     {
+        $text = $this->terms($text);
         return (string)preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($params): string {
             if (!array_key_exists($m[1], $params)) {
                 return $m[0];
@@ -95,7 +160,7 @@ final class Lang
     /** The display name of an item key (a resource, land type, unit, building, action, race, level). */
     public function name(string $key, string $kind = 'name'): string
     {
-        return $this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key));
+        return $this->terms($this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key)));
     }
 
     /**

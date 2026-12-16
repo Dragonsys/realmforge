@@ -151,9 +151,12 @@ final class Settings
         return [];
     }
 
-    /** Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset stays. */
+    /**
+     * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset and the navigation
+     * choices (NavigationSettings, which has its own button) stay.
+     */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings WHERE name <> :n', ['n' => self::RULESET]);
+        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav)', ['n' => self::RULESET, 'nav' => NavigationSettings::NAME]);
     }
 }

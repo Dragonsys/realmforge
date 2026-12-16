@@ -13,7 +13,7 @@ $label = static function (string $category) use ($lang): string {
 $order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance'], array_keys($fame)), array_keys($fame)));
 ?>
 <?php if ($fame === []): ?>
-    <p class="muted">Nobody made the Hall of Fame in this round.</p>
+    <p class="muted">Nobody made the <?= e($lang->page('hall_of_fame')) ?> in this round.</p>
 <?php endif; ?>
 <div class="grid">
 <?php foreach ($order as $category): ?>

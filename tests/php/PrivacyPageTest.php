@@ -205,7 +205,7 @@ final class PrivacyPageTest extends TestCase
         $dir = sys_get_temp_dir() . '/rf_privacy_lang_' . bin2hex(random_bytes(4));
         mkdir("$dir/engine", 0777, true);
         file_put_contents("$dir/engine/de.php", "<?php return ['privacy.title' => 'Datenschutz', 'privacy.updated' => 'Stand {date}.',"
-            . " 'privacy.default' => 'Standardtext von {name}.', 'footer.privacy' => 'Datenschutz'];");
+            . " 'privacy.default' => 'Standardtext von {name}.', 'page.privacy' => 'Datenschutz'];");
         $db = self::$db;
         $clock = new Clock(1_800_000_000);
         $policy = new PrivacyPolicy($db, $clock);
