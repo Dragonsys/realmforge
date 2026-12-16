@@ -54,7 +54,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                 <?= $button('decline_invite', ['alliance' => $i['alliance_id']], 'Decline', true) ?></li>
         <?php endforeach; ?>
         <?php foreach ($offers as $t): ?>
-            <li><strong><?= e($t['other']) ?></strong> offers you a <?= e($lang->name($t['type'], 'treaty')) ?> treaty
+            <li><strong><?= e($t['other']) ?></strong> offers you <?= e($lang::article($lang->name($t['type'], 'treaty'))) ?>
                 <?= $t['terms'] !== null ? '(' . e($termWords($t['terms'])) . ')' : '' ?>
                 <?= $button('accept_treaty', ['treaty' => $t['treaty_id']], 'Accept') ?>
                 <?= $button('decline_treaty', ['treaty' => $t['treaty_id']], 'Decline', true) ?></li>
@@ -145,7 +145,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                     <td><?php if ($t['status'] === 'active'): ?>
                             <?php foreach ($treatyTypes as $k => $def): ?>
                                 <?php if (($def['requires'] ?? null) === $t['type']): ?>
-                                    <?= $button('propose_treaty', ['target' => $t['other_id'], 'type' => $k], 'Offer a ' . $lang->name($k, 'treaty')) ?>
+                                    <?= $button('propose_treaty', ['target' => $t['other_id'], 'type' => $k], 'Offer ' . $lang::article($lang->name($k, 'treaty'))) ?>
                                 <?php endif; ?>
                             <?php endforeach; ?>
                             <?= $button('end_treaty', ['treaty' => $t['treaty_id']], 'End', true) ?>
@@ -163,7 +163,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <input type="hidden" name="back" value="/empire/diplomacy">
             <?php $name = 'target'; $id = 'treaty-target'; $label = 'Offer'; $optional = false; $options = $treatyTargets;
             include dirname(__DIR__) . '/partials/empire_select.php'; ?>
-            <label for="treaty-type"><?= e($lang->aTerm('treaty')) ?> of</label>
+            <label for="treaty-type"><?= e($lang->term('treaty', true)) ?></label>
             <select id="treaty-type" name="type">
                 <?php foreach ($treatyTypes as $k => $def): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'treaty')) ?></option><?php endforeach; ?>
             </select>
@@ -175,7 +175,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                 <?= $csrf->field() ?>
                 <input type="hidden" name="back" value="/empire/diplomacy">
                 <input type="hidden" name="type" value="<?= e($k) ?>">
-                <?php $name = 'target'; $id = 'custom-target-' . $k; $label = 'Offer a ' . $lang->name($k, 'treaty') . ' to'; $optional = false;
+                <?php $name = 'target'; $id = 'custom-target-' . $k; $label = 'Offer ' . $lang::article($lang->name($k, 'treaty')) . ' to'; $optional = false;
                 $options = $treatyTargets; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
                 <?php foreach ($def['custom'] as $term => [$low, $high]): ?>
                     <label for="term-<?= e($k . '-' . $term) ?>"><?= e($termLabels[$term] ?? $term) ?></label>

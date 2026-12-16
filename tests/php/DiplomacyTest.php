@@ -478,10 +478,10 @@ final class DiplomacyTest extends DbTestCase
 
         $treaty = $this->game->diplomacy->propose($b->id, $c->id, 'peace');
         $this->game->diplomacy->decline($c->id, $treaty);
-        $this->assertSame('Cydria turned down your Peace treaty.', $notices($b)[1]);
+        $this->assertSame('Cydria turned down your Peace.', $notices($b)[1]);
         $treaty = $this->game->diplomacy->propose($b->id, $c->id, 'peace');
         $this->game->diplomacy->accept($c->id, $treaty);
-        $this->assertSame('Cydria accepted your Peace treaty; it is now in force.', $notices($b)[2]);
+        $this->assertSame('Cydria accepted your Peace; it is now in force.', $notices($b)[2]);
         $this->assertSame(2, count($notices($c)), 'both offers reached Cydria');
 
         $this->game->diplomacy->sendAid($b->id, $c->id, ['gold' => 100], []);

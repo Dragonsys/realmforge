@@ -259,7 +259,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
   `{term.x}`, `{Term.x}` (capital), `{a_term.x}` and `{A_term.x}` (with its article) and `{page.x}` in any text,
   including a name looked up through `Lang::name()`, before it fills the parameters, so a name a player typed is never
   read as one. A page's value may use terms (`page.empire` is `{Term.empire}`); two pages that name each other stop
-  after two steps. `Lang::term()`, `aTerm()` and `page()` are for views; a name with no line is the key itself
+  after two steps. `{a_<param>}` and `{A_<param>}` put "a" or "an" before a parameter's wording (`{a_type}`: "an Arrow
+  storm"); a treaty type's name is the full phrase ("Peace treaty"), and no sentence adds `{term.treaty}` after it.
+  `Lang::term()`, `aTerm()`, `article()` and `page()` are for views; a name with no line is the key itself
   (spaces for underscores; `page()` capitalises).
 - A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
 - The player views, the page titles in the controllers and the empire tabs use them; admin pages and the installer keep

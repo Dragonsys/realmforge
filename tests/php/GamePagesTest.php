@@ -245,15 +245,15 @@ final class GamePagesTest extends TestCase
             // ... a treaty offered and accepted, after which aid can go.
             $page = $this->submit($ann, '/empire/diplomacy', '/empire/act/propose_treaty',
                 ['back' => '/empire/diplomacy', 'target' => $bobId, 'type' => 'peace']);
-            $this->assertContains('a Peace treaty', $page['body']);
+            $this->assertContains('You offered Bobshire a Peace.', $page['body']);
             $this->assertContains('offered, waiting for their answer', $page['body']);
             $this->assertNotContains('id="treaty-target"', $page['body'], 'no second offer to the same empire');
             $bobPage = $bob->request('GET', '/empire/diplomacy')['body'];
-            $this->assertContains('<strong>Annwood</strong> offers you a Peace treaty', $bobPage);
+            $this->assertContains('<strong>Annwood</strong> offers you a Peace', $bobPage);
             preg_match('/action="\/empire\/act\/accept_treaty".*?name="treaty" value="(\d+)"/s', $bobPage, $m);
             $page = $this->submit($bob, '/empire/diplomacy', '/empire/act/accept_treaty', ['back' => '/empire/diplomacy', 'treaty' => $m[1] ?? '']);
             $this->assertContains('The treaty is in force', $page['body']);
-            $this->assertContains('Bobshire accepted your Peace treaty', $ann->request('GET', '/empire/diplomacy')['body']);
+            $this->assertContains('Bobshire accepted your Peace;', $ann->request('GET', '/empire/diplomacy')['body']);
             $page = $this->submit($ann, '/empire/diplomacy', '/empire/act/send_aid',
                 ['back' => '/empire/diplomacy', 'target' => $bobId, 'resources' => ['gold' => '10', 'food' => '']]);
             $this->assertContains('Your aid is on its way to Bobshire', $page['body']);

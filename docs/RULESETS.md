@@ -514,6 +514,18 @@ into "You have no realm in this round yet.", and `page.empire` and `page.my_empi
 ("Realm", "My realm"). A ruleset's own lines may use the same names. A name a player typed (an empire's name, a
 message) is never read as one.
 
+A parameter's wording takes an article the same way: `{a_type}` and `{A_type}` (at the start of a sentence) put "a" or
+"an" before what `{type}` would print, name lookup included, so "struck {target} with {a_type}" reads "with an
+Arrow storm". `{a_<param>}` works for any parameter a sentence has, unless a parameter is itself called `a_<name>`,
+which is printed as it is.
+
+**Treaty types are named in full.** The engine's treaty sentences print a type's name on its own, with the article
+where the sentence had one ("signed {a_type}", "ended its {type} with {other}"), and add no `{term.treaty}` after
+it. A ruleset therefore names each type as it should read: `name.peace` => `Peace treaty`, `name.pact` => `Shield
+pact`, `name.fealty` => `Oath of fealty`. Where a sentence names the treaty on its own ("End the treaty first") it
+still says `{term.treaty}`. A ruleset that overrode those sentences to stop the name and the word doubling can drop its
+overrides.
+
 What stays as it is: the engine's wording is English, so a language with different grammar words its own sentences in
 its own file; the names of the ruleset's own items (`name.<key>`) are worded as before; and words the engine does not
 rename (round, turn, land, score) are the engine's.
