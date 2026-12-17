@@ -102,6 +102,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The home page says a round "ends at" its end time, not "runs until"
+  ([#191](https://github.com/Dragonsys/realmforge/issues/191)).
 - The Lang parameters `distance`, `reach` and `radius` are printed as given, like `place`, so a refusal can carry a ready
   phrase ([#70](https://github.com/Dragonsys/realmforge/issues/70), batch 4).
 - CI pulls the MariaDB and MySQL images for its test jobs from AWS's public mirror of Docker Hub, since Docker Hub

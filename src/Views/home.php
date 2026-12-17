@@ -18,7 +18,7 @@
             <p><?= e($round['name']) ?> opens for sign-up now and starts <?= e(gmdate('j M Y, H:i', $round['starts_at'])) ?> UTC.
                 Found your <?= e($lang->term('empire')) ?> before then; <a href="/round">the round's rules</a> say how it works.</p>
         <?php else: ?>
-            <p><?= e($round['name']) ?> runs until <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
+            <p><?= e($round['name']) ?> ends at <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
         <?php endif; ?>
         <?php if ($player === null): ?>
             <p><a class="button" href="/signup">Sign up and found <?= e($lang->aTerm('empire')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>
