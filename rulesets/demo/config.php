@@ -470,6 +470,13 @@ return [
         'smoothing' => 1,
         'name' => '{terrain} {n}',
         'start' => ['mode' => 'spread', 'per_place' => 1],
+        // the map's rules (docs/RULESETS.md#map-rules): an attack reaches five steps and a volley three, scouting reaches anywhere,
+        // and a realm sees only what lies within four steps of it (the rest of the map is blank for it)
+        'rules' => [
+            'attack' => ['max_distance' => 5, 'range' => ['volley' => 3]],
+            'op' => ['range' => ['scout' => 'any']],
+            'fog' => ['mode' => 'radius', 'radius' => 4],
+        ],
     ],
 
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers

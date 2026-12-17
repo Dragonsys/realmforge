@@ -214,7 +214,8 @@ interface RulesetInterface
     /**
      * The `map` section with its defaults filled in (docs/RULESETS.md#map, MapSpec::normalize()), or null for a ruleset with
      * no map: nothing about such a game changes. The kind (grid, hex or graph), the size or places, the terrain with its
-     * weights and colours, the smoothing, the name template and how empires are placed (`start`).
+     * weights and colours, the smoothing, the name template, how empires are placed (`start`) and the `rules` (reach, travel
+     * time and fog: `attack`, `op`, `travel` and `fog`, each with its defaults, which change nothing).
      * @return ?array<string,mixed>
      */
     public function map(): ?array;
@@ -239,6 +240,37 @@ interface RulesetInterface
      * @param list<array{kind:string, ref:int, place:string}> $occupants
      */
     public function mapPlace(string $kind, int $ref, array $free, array $occupants): ?string;
+
+    /**
+     * The escape hatch for reach (`map.rules`, docs/RULESETS.md#map-rules): may one thing act on another? $action is `attack` or
+     * `op`, $type the attack type or op (null when any will do, as when the War page lists whom you may pick); $from and $to are
+     * the empires (`kind`, `ref`) and the places they stand on (`place` the key, `x`, `y`, `terrain`); $distance is the steps, or link
+     * weights, between them, null when no route joins them. True lets it through, false refuses it with `out_of_reach`, null (the
+     * default) leaves it to the data rules. Called only when both stand on the map.
+     * @param array<string,mixed> $from
+     * @param array<string,mixed> $to
+     */
+    public function mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool;
+
+    /**
+     * The escape hatch for travel time: the minutes a trip takes, added to the attack type's own `travel_minutes` or the op's
+     * `delay_minutes`. The arguments are those of mayReach(), and $minutes is what `map.rules.travel` gives. A whole number
+     * (0 or more) replaces it; null (the default) keeps it.
+     * @param array<string,mixed> $from
+     * @param array<string,mixed> $to
+     */
+    public function travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int;
+
+    /**
+     * The escape hatch for sight (fog of war): the keys of the places a viewer sees. $viewer is the empire (`kind`, `ref`) and its
+     * `place`; $distances is every place key that can be reached from it with its distance (the viewer's own place is always
+     * seen). A list of keys replaces the data rules, null (the default) keeps them. For the mode `explored`, the places returned are
+     * the ones that become known.
+     * @param array<string,mixed> $viewer
+     * @param array<string,int> $distances
+     * @return ?list<string>
+     */
+    public function sight(array $viewer, array $distances): ?array;
 
     /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default

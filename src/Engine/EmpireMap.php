@@ -11,6 +11,7 @@ use RealmForge\Core\GameMap;
 use RealmForge\Core\Lang;
 use RealmForge\Core\MapHooks;
 use RealmForge\Core\Random;
+use RealmForge\Rulesets\ConfigRuleset;
 use RealmForge\Rulesets\RulesetInterface;
 
 /**
@@ -44,8 +45,21 @@ final class EmpireMap
             },
             $this->labels(...),
             fn(int $roundId): bool => $this->db->fetchValue('SELECT 1 FROM empires WHERE round_id = :r LIMIT 1', ['r' => $roundId]) !== null,
+            $this->own('mayReach'),
+            $this->own('travelMinutes'),
+            $this->own('sight'),
         ));
         return $map;
+    }
+
+    /**
+     * A hook of the ruleset's class as a closure, or null when the class leaves it as ConfigRuleset has it (it always answers
+     * null): the map then skips the question, and a game with no class pays nothing for it.
+     */
+    private function own(string $method): ?\Closure
+    {
+        return (new \ReflectionMethod($this->ruleset, $method))->getDeclaringClass()->getName() === ConfigRuleset::class
+            ? null : $this->ruleset->$method(...);
     }
 
     /**

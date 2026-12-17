@@ -11,8 +11,9 @@ use RealmForge\Core\RulesetAssets;
 use RealmForge\Services\Migrator;
 
 /**
- * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 3, #70), on a server running the `demo` ruleset, whose map is a
- * generated hex map of nine by seven places with terrain pictures: the Map page (an inline SVG with every position an
+ * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batches 3 and 4, #70), on a server running the `demo` ruleset, whose map is a
+ * generated hex map of nine by seven places with terrain pictures and fog within four steps (a visitor sees none of it, a player
+ * what is near their empire, the admin all): the Map page (an inline SVG with every position an
  * attribute, a link and a title for every place, the plain list under it, `?place=` with no script), the nav link, the API's
  * GET /api/v1/map and `me.empire.place`, and the admin's page with its regenerate button, which works before the first empire
  * and is refused after. The Content-Security-Policy is unchanged and no page has an inline style. Needs the test database server.
@@ -92,8 +93,13 @@ final class MapPageTest extends TestCase
     }
 
     /** What every map page must be: a well-formed SVG with the places as links, no inline style, no script. */
-    private function assertMapPage(string $html, string $where, bool $pictures = true, int $places = 63): void
+    private function assertMapPage(string $html, string $where, bool $pictures = true, ?int $expected = null): int
     {
+        $this->assertSame(1, preg_match('/(\d+) places, with\s+(\d+) on the map/', $html, $count), "$where: says how many places");
+        $places = (int)$count[1];
+        if ($expected !== null) {
+            $this->assertSame($expected, $places, "$where: the places it shows");
+        }
         $this->assertNotContains('style=', $html, "$where has no style attribute");
         $this->assertSame(0, preg_match('/<script(?![^>]*\bsrc=)/', $html), "$where has no inline script");
         $this->assertSame(1, preg_match_all('/<svg class="map-svg"[^>]* viewBox="0 0 \d+ \d+"[^>]*\s+role="group"\s+aria-label="[^"]+">/', $html), "$where: one map");
@@ -102,6 +108,7 @@ final class MapPageTest extends TestCase
         $this->assertSame($places, preg_match_all('/<title>[^<]+\([^<]+\)[^<]*<\/title>/', $html), "$where: a title for each place");
         $this->assertSame($places, preg_match_all('#<td><a href="/map\?place=[a-z0-9_]+">[^<]+</a></td>#', $html), "$where: a row of the plain list for each place");
         $this->assertSame($pictures ? $places : 0, preg_match_all('/<image href="\/ruleset\/assets\/terrain-[a-z]+\.png\?v=[0-9a-f]{12}" x="[0-9.]+" y="[0-9.]+" width="[0-9.]+" height="[0-9.]+"/', $html), $pictures ? "$where: a terrain picture on each place" : "$where: admin pages show no pictures");
+        return $places;
     }
 
     public function testTheMapPageTheApiAndTheAdminsPage(): void
@@ -124,37 +131,22 @@ final class MapPageTest extends TestCase
 
             $this->submit($admin, '/admin', '/admin/rounds', ['name' => 'Map Round', 'days' => '14']);
 
-            // the page, for a visitor
+            // the page, for a visitor: the demo has fog, and a visitor stands nowhere, so there is nothing to see but the key
             $html = $visitor->request('GET', '/map')['body'];
-            $this->assertMapPage($html, 'the Map page');
-            $this->assertContains('63 places, with 1 on the map.', $html);
+            $this->assertMapPage($html, 'the Map page of a visitor', true, 0);
+            $this->assertContains('You see only part of the map: what is within 4 steps of you.', $html);
             $this->assertContains('<h1>Map</h1>', $html);
-            foreach (['Meadow', 'Forest', 'Hills', 'Marsh', 'Lake'] as $terrain) {
-                $this->assertContains("</svg>$terrain</li>", $html, "the key names $terrain");
-            }
-            $this->assertNotContains('Place details', $html, 'no place is open');
+            $this->assertSame(404, $visitor->request('GET', '/map?place=0_0')['status'], 'a place the visitor cannot see is not found');
 
-            // a place opened: details with no script, and the same page with its place marked
-            preg_match('#<a href="/map\?place=([a-z0-9_]+)"#', $html, $first);
-            $open = $visitor->request('GET', '/map?place=' . $first[1]);
-            $this->assertSame(200, $open['status']);
-            $this->assertContains('Place details: ', $open['body']);
-            $this->assertContains('Next to', $open['body']);
-            $this->assertContains('<a href="/map">Close the details</a>', $open['body']);
-            $this->assertContains('map-cell map-selected', $open['body'], 'and the place is marked in the picture');
-            $this->assertMapPage($open['body'], 'a place\'s details');
-            $missing = $visitor->request('GET', '/map?place=nowhere');
-            $this->assertSame(404, $missing['status']);
-            $this->assertContains('There is no place called nowhere on the map.', $missing['body']);
-
-            // the admin may make the map again while no empire is on it
+            // the admin may make the map again while no empire is on it, and sees every place
             $adminPage = $admin->request('GET', '/admin/map');
-            $this->assertMapPage($adminPage['body'], 'the admin\'s Map page', false);
+            $this->assertMapPage($adminPage['body'], 'the admin\'s Map page', false, 63);
+            $this->assertContains('whatever a player\'s fog of war hides from them', $adminPage['body']);
             $this->assertContains('Regenerate the map', $adminPage['body']);
             $this->assertContains('name="csrf_token"', $adminPage['body']);
             $made = $this->submit($admin, '/admin/map', '/admin/map/regenerate', []);
             $this->assertContains('The map was made again.', $made['body']);
-            $this->assertMapPage($made['body'], 'the admin\'s page after regenerating', false);
+            $this->assertMapPage($made['body'], 'the admin\'s page after regenerating', false, 63);
             $noToken = $admin->request('POST', '/admin/map/regenerate', []);
             $this->assertTrue($noToken['status'] >= 300, 'a post without the form token does nothing: ' . $noToken['status']);
             $this->assertNotContains('The map was made again.', $admin->request('GET', '/admin/map')['body'], 'and no notice follows it');
@@ -166,13 +158,27 @@ final class MapPageTest extends TestCase
             $founded = $this->submit($ann, '/empire', '/empire/new', ['name' => 'Annwood', 'race' => 'human']);
             $this->assertContains('is founded', $founded['body']);
             $mine = $ann->request('GET', '/map')['body'];
-            $this->assertMapPage($mine, 'the Map page of a player');
-            $this->assertContains('63 places, with 2 on the map.', $mine);
+            $seen = $this->assertMapPage($mine, 'the Map page of a player');
+            $this->assertTrue($seen >= 10 && $seen <= 61, "a player sees what is within four steps, $seen places");
+            $this->assertContains('You see only part of the map: what is within 4 steps of you.', $mine);
             $this->assertContains('Your realm is on ', $mine);
             $this->assertContains('(yours)', $mine);
             $this->assertSame(1, preg_match_all('/<circle class="map-mark map-empire map-mine"/', $mine), 'the empire is marked in the picture');
-            $this->assertContains('Annwood', $visitor->request('GET', '/map')['body'], 'anyone sees whose it is');
-            $this->assertNotContains('map-mine', $visitor->request('GET', '/map')['body'], 'but nobody else sees it as theirs');
+            $this->assertContains('Annwood', $mine);
+            $sees = $visitor->request('GET', '/map')['body'];
+            $this->assertNotContains('Annwood', $sees, 'a visitor does not see whose it is');
+            $this->assertNotContains('map-mine', $sees, 'nor anything as theirs');
+            preg_match('#<a href="/map\?place=([a-z0-9_]+)"#', $mine, $first);
+            $open = $ann->request('GET', '/map?place=' . $first[1]);
+            $this->assertSame(200, $open['status']);
+            $this->assertContains('Place details: ', $open['body']);
+            $this->assertContains('Next to', $open['body']);
+            $this->assertContains('<a href="/map">Close the details</a>', $open['body']);
+            $this->assertContains('map-cell map-selected', $open['body'], 'and the place is marked in the picture');
+            $this->assertMapPage($open['body'], 'a place\'s details', true, $seen);
+            $missing = $ann->request('GET', '/map?place=nowhere');
+            $this->assertSame(404, $missing['status']);
+            $this->assertContains('There is no place called nowhere on the map.', $missing['body']);
 
             // the API
             $made = $this->submit($ann, '/account/tokens', '/account/tokens', ['name' => 'mapper']);
@@ -185,9 +191,10 @@ final class MapPageTest extends TestCase
             $this->assertSame(200, $map['status']);
             $view = $map['json']['map'];
             $this->assertSame(['hex', 9, 7, 6], [$view['kind'], $view['width'], $view['height'], $view['neighbours']]);
-            $this->assertSame(63, count($view['places']));
+            $this->assertSame($seen, count($view['places']), 'the API shows what the page shows');
             $this->assertSame($place['key'], $view['you'], 'me.empire.place and the map agree');
-            $this->assertSame(['places' => 63, 'occupants' => 2], $view['counts']);
+            $this->assertSame(['mode' => 'radius', 'radius' => 4], $view['fog']);
+            $this->assertSame($seen, $view['counts']['places']);
             $this->assertSame(['meadow', 'forest', 'hills', 'marsh', 'lake'], array_keys($view['terrain']));
             $this->assertSame(null, $map['json']['place']);
             $one = $this->api($ann, '/map?place=' . $place['key'], $t[0])['json']['place'];
@@ -197,6 +204,10 @@ final class MapPageTest extends TestCase
             $this->assertSame(422, $refused['status'], 'a place that is not on the map is refused like any other refusal');
             $this->assertContains('no_such_place', (string)json_encode($refused['json']));
             $this->assertSame(401, $this->api($visitor, '/map', 'rf_' . str_repeat('0', 40))['status'], 'the API needs a token');
+            $shown = array_column($view['places'], 'key');
+            $hidden = array_values(array_diff(array_merge(...array_map(static fn(int $r): array => array_map(static fn(int $c): string => $c . '_' . $r, range(0, 8)), range(0, 6))), $shown));
+            $this->assertTrue($hidden !== [], 'some place is out of sight');
+            $this->assertSame(422, $this->api($ann, '/map?place=' . $hidden[0], $t[0])['status'], 'a place the fog hides is not found, as if it were not there');
 
             // the admin's page: an empire stands somewhere now, so the button is gone and a request is refused
             $locked = $admin->request('GET', '/admin/map')['body'];

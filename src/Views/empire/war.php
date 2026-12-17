@@ -14,9 +14,9 @@
  * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
  * @var list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array}> $reports the
  *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
- * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}> $targets
+ * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
- *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes)
+ *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes) @var bool $hasMap whether the ruleset has a map
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 include dirname(__DIR__) . '/partials/items.php';
@@ -119,13 +119,13 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/empire/war">
         <span>Hide:</span>
-        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
-            if ($k === 'range' && !$combat) { continue; } ?>
+        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'reach' => 'out of reach on the map', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
+            if ($k === 'range' && !$combat || $k === 'reach' && empty($hasMap)) { continue; } ?>
             <label class="inline"><input type="checkbox" name="hide[]" value="<?= e($k) ?>"<?= in_array($k, $filters['hide'], true) ? ' checked' : '' ?>> <?= e($label) ?></label>
         <?php endforeach; ?>
         <label for="targets-sort">Sort by</label>
         <select id="targets-sort" name="sort">
-            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => $lang->term('land', true)] as $k => $label): ?>
+            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => $lang->term('land', true)] + (!empty($hasMap) ? ['distance' => $lang->t('map.distance')] : []) as $k => $label): ?>
                 <option value="<?= e($k) ?>"<?= $filters['sort'] === $k ? ' selected' : '' ?>><?= e($label) ?></option>
             <?php endforeach; ?>
         </select>
@@ -135,13 +135,16 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><th></th></tr></thead>
+        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><?php if (!empty($hasMap)): ?><th><?= e($lang->t('map.distance')) ?></th><?php endif; ?><th></th></tr></thead>
         <tbody>
         <?php foreach ($targets as $t): ?>
             <tr><td><?= e($lang->number($t['rank'])) ?></td><td><?= e($t['name']) ?></td>
                 <td><?= e($lang->number($t['score'])) ?></td><td><?= e($lang->number($t['land'])) ?></td>
+                <?php if (!empty($hasMap)): ?><td><?= $t['distance'] === null ? '<span class="muted">' . e($lang->t('map.unknown')) . '</span>'
+                    : e($lang->t($t['distance'] === 1 ? 'map.one_step' : 'map.n_steps', ['n' => $t['distance']])) ?></td><?php endif; ?>
                 <td class="muted"><?= e(implode(', ', array_keys(array_filter(['in protection' => $t['protected'],
-                    'out of range' => $t['range'], 'ally or ' . $lang->term('treaty') . ' partner' => $t['friend']])))) ?></td></tr>
+                    'out of range' => $t['range'], 'out of reach' => $t['reach'] === false,
+                    'ally or ' . $lang->term('treaty') . ' partner' => $t['friend']])))) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>

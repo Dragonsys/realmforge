@@ -70,9 +70,27 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   A ruleset with no `map` section is unchanged. The schema now checks that the `images.terrain` keys are terrain of the
   map. The demo is version 1.19.0 with a hex map of nine by seven and five generated terrain pictures. Part of
   [#70](https://github.com/Dragonsys/realmforge/issues/70) (batch 3).
+- Map rules. The `map` section may set `rules`, all optional: `attack` and `op` (`max_distance`, `adjacent_only`, and a
+  `range` for single attack types or ops: a distance, `adjacent` or `any`), `travel` (`minutes_per_step`) and `fog` (`mode`
+  `none`, `radius` or `explored`, with a `radius`). An attack or an op on another empire beyond its reach is refused with the
+  new `out_of_reach` before anything is spent; an empire with no place on the map is never limited, and raids on raider camps
+  are not. Travel time is added to an attack type's `travel_minutes` and an op's `delay_minutes`, so a far target takes longer.
+  The War page's target list and `GET /api/v1/targets` give each empire a `distance` and a `reach`, with a new filter
+  (`reach`: keep those in reach) and a new sort (`distance`). Fog applies in one place, `GameMap::view()`, so the Map page,
+  `GET /api/v1/map`, the target list and a module's reader all show the same: places out of sight are left out (and their links),
+  `explored` keeps the places seen before as terrain only, each place has `visible`, the view has `fog`, and `?place=` for a
+  hidden place is `no_such_place`. A module reader sees nothing under fog until it looks `as()` a player. The admin's Map page
+  shows everything. The migration `core/0014_map_seen.sql` adds `map_seen` for `explored`, cleared with the round and when
+  an empire falls or is placed anew. A ruleset class may answer `mayReach()`, `travelMinutes()` and `sight()`
+  (`ConfigRuleset` answers null: the data rules apply). A round modifier may change any `map.rules` value, and `peaceful`
+  takes the ranges of the attack types and ops it removes. A ruleset with no `rules` is unchanged. The demo is version 1.20.0
+  with an attack reach of five steps (three for a volley, scouting anywhere) and fog within four. Part of
+  [#70](https://github.com/Dragonsys/realmforge/issues/70) (batch 4).
 
 ### Changed
 
+- The Lang parameters `distance`, `reach` and `radius` are printed as given, like `place`, so a refusal can carry a ready
+  phrase ([#70](https://github.com/Dragonsys/realmforge/issues/70), batch 4).
 - CI pulls the MariaDB and MySQL images for its test jobs from AWS's public mirror of Docker Hub, since Docker Hub
   refused GitHub's runners ([#181](https://github.com/Dragonsys/realmforge/issues/181)).
 - The demo ruleset is version 1.18.0 and needs RealmForge 0.5 (`^0.5`): it sets the `images` section.

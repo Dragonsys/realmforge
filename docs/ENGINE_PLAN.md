@@ -4,9 +4,9 @@ Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0, designed in seven parts
 ([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16. 0.5.0 is in progress: land and
-acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) and the first two batches of images
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), for rulesets and for modules, are built; the maps are
-designed in two more batches below.
+acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) and images and maps
+([#70](https://github.com/Dragonsys/realmforge/issues/70), in four batches: images for rulesets and for modules, the map,
+and the map's rules) are built.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -1210,8 +1210,7 @@ own look, names and navigation.
 
 0.5.0 is in progress. Two items so far: **land and acre names**
 ([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, and **images and maps**
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, of which batches 1 to 3
-(images and the map) are built. Every new setting defaults
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, all built. Every new setting defaults
 to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method has a
 default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
@@ -1231,7 +1230,7 @@ Four batches, one issue and one PR each, in this order:
 | 1 | Images for rulesets (built): the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
 | 2 | Images for modules (built): a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
 | 3 | The map (built): storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
-| 4 | Map rules: reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
+| 4 | Map rules (built): reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
 
 Images come first: they are the smaller change, and the map's terrain art reuses them. The map is core and
 family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLAN.md)) and Saga for its tile maps.
@@ -1283,9 +1282,9 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 - **The API.** `GET /api/v1/map` is built from the same view as the page, so fog cannot leak through it. `me` gains
   `empire.place`. The admin's `/admin/map` shows the whole map, and "regenerate" works only before the first empire
   exists.
-- **Rules (batch 4).** As data: `rules.attack.max_distance`, `adjacent_only` and a `range` per attack type (refusal
-  `out_of_reach`), `rules.travel` (minutes per step, or a cost), targets gain `distance` and `reach`, a filter and a
-  sort, and fog is `none`, `radius` or `explored`, applied to the page, the API and the target list alike. Class hooks
+- **Rules (batch 4).** As data: `rules.attack.max_distance`, `adjacent_only` and a `range` per attack type or op (refusal
+  `out_of_reach`), `rules.travel` (minutes per step), targets gain `distance` and `reach`, a filter and a sort, and fog is
+  `none`, `radius` or `explored`, applied to the page, the API, the target list and a module's reader alike. Class hooks
   `mayReach()`, `travelMinutes()` and `sight()` are the escape hatch, and a round modifier may change `map.rules.*`.
   Rankings are unchanged.
 
@@ -1410,6 +1409,46 @@ service), `MapReader` (the read-only face for modules) and `MapDrawing` (the SVG
 - *The demo* is version 1.19.0: a hex map of nine by seven with five terrains, a lake that nobody starts on, and one
   generated picture for each terrain.
 - *Add-on rulesets.* Nothing has to change. A ruleset with no `map` section looks exactly as before.
+
+**Built in batch 4** (map rules, [#70](https://github.com/Dragonsys/realmforge/issues/70)). One change, migration
+`core/0014_map_seen.sql`. `MapSpec` holds the `rules` (checks and defaults), `GameMap` reads them (`checkReach()`,
+`travelMinutes()`, `reachFrom()`, `sight()`), and the empire family asks in `CombatService`, `OpService` and `Targets`.
+Choices where this plan was silent:
+
+- *No place, no rule.* Reach is refused only when both empires stand on the map and are out of reach. An attacker or a target
+  with no place (a map that was made late and is full, an empire that fell) is let through, and no travel time is added.
+  Raids and scouting of raider camps are not limited: a camp has a place, but the rules speak of empires, and a raid has no
+  travel time of its own to add to.
+- *Reach.* Distances are `MapTopology::distances()`: steps on a grid or hex map, link weights on a graph. `max_distance`,
+  `adjacent_only` and a type's `range` (a distance, `adjacent` or `any`) are all checked against it. A type's `range` replaces
+  the general limit for that type. `op` has its own `max_distance`, `adjacent_only` and `range`, and a setting it leaves out
+  follows `attack`'s. A list that asks without a type (`check()` with null, the War page's pickers and target list) asks
+  whether any type would reach. The check is in `CombatService::check()` and `OpService::checkReach()`, before anything is paid, so
+  it is a normal refusal with nothing spent; `cast()`, `castPlanned()`, `chance()` and `sendPlanned()` ask it too.
+- *Travel time.* One clear shape: `rules.travel.minutes_per_step`, minutes for each step of the distance. The family already has
+  delayed arrival (an attack type's `travel_minutes`, an op's `delay_minutes`), so the map's time is added to it: an attack that
+  had none may now be on its way, and an op that had none is queued. A turn or resource cost per step was left out: it would be a
+  second system beside the one the family has. Expeditions have no target and are not changed.
+- *Targets.* The rows gain `distance` (null without a place, a route or sight) and `reach` (true, false, or null where fog hides
+  the empire). The filter `reach` keeps only those known to be in reach, and the sort `distance` puts those with none last. The
+  attack and op pickers use the same check, so an empire out of reach appears under "Why is it not listed?".
+- *Fog.* One door, `GameMap::view()`: a place that is not in sight (or, for `explored`, not seen before) is left out of the
+  view together with its links, so nothing about it can leak through the page, the API or a module. A place seen before
+  is kept with its terrain and no occupants, and is marked `visible: false`. A viewer with no place sees nothing. In the target
+  list an empire out of sight stays (the rankings show it) with no distance and a null reach, and a refusal for it does not
+  say how far it is. A ruleset class can give a game fog that has none in its data (the view then says the mode is `custom`).
+- *Explored.* `map_seen` is written when a view or a target list is read for an empire (a place that is newly in sight is
+  inserted once), is per round, and goes with the round's map. An empire that falls or is placed anew forgets what it saw.
+- *Modules.* A reader with no player sees nothing under fog; `as($userId)` reads for a player. `whereIs()` now goes through
+  the view, so it answers null for a thing that fog hides.
+- *Round modifiers.* A modifier changes `map.rules` values like any config path (`set`, `scale`, `off`), and the schema checks the
+  result. `peaceful` takes the `range` entries of the attack types and ops it removes, as it does their pictures.
+- *Cost.* A game with no `rules` and no class hooks does no extra work: reach is not asked, and fog is off. The class hooks are
+  passed to the map only when the ruleset's class overrides them.
+- *The demo* is version 1.20.0: an attack reach of five steps, three for a volley, scouting anywhere, and fog within four steps.
+  It has no travel time, so its attacks and ops stay instant.
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `rules` looks exactly as before; one that wants them adds the
+  key and needs `^0.5`.
 
 ## Later
 

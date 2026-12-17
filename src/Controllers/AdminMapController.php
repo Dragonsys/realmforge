@@ -43,7 +43,7 @@ final class AdminMapController extends AdminPage
         if ($round === null) {
             return $this->view->render('admin/map', $page);
         }
-        $view = $this->map->read($round['round_id'])['map'];
+        $view = $this->map->read($round['round_id'], null, null, true)['map'];   // the admin sees everything, fog or not
         return $this->view->render('admin/map', ['view' => $view, 'drawing' => MapDrawing::draw($view),
             'canRegenerate' => !$this->map->locked($round['round_id'])] + $page);
     }

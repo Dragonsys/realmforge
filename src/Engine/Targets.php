@@ -7,15 +7,17 @@ namespace RealmForge\Engine;
 /**
  * The War page's list of other empires to aim at, with the player's filters: hide empires in protection, out of
  * attack range, allies and treaty partners, and empires idle for a long time (no turn spent for targets.idle_hours);
- * and sort by rank, score or land. Each player's filters are kept (player setting war.targets). The list shows only
- * what the game already shows: name, rank, score and land, as in the rankings, and why an empire can't be attacked.
+ * out of reach on the map, and sort by rank, score, land or distance. Each player's filters are kept (player setting
+ * war.targets). The list shows only what the game already shows: name, rank, score and land, as in the rankings, and why an
+ * empire can't be attacked; on a map, how far it is and whether it is within reach (docs/RULESETS.md#map-rules). Fog applies:
+ * where the map hides an empire's place, its distance and reach are null.
  */
 final class Targets
 {
     /** What may be hidden. */
-    public const HIDE = ['protected', 'range', 'friends', 'idle'];
-    /** What the list may be sorted by; rank is the rankings' order. */
-    public const SORTS = ['rank', 'score', 'land'];
+    public const HIDE = ['protected', 'range', 'friends', 'idle', 'reach'];
+    /** What the list may be sorted by; rank is the rankings' order, distance the nearest first (those with none last). */
+    public const SORTS = ['rank', 'score', 'land', 'distance'];
     /** The player setting that keeps the filters. */
     public const SETTING = 'war.targets';
 
@@ -49,9 +51,12 @@ final class Targets
     /**
      * The other empires in the round that the filters keep, in the chosen order, each with its rank, score and land
      * and whether it is `protected`, out of attack `range` and a `friend` (an ally or a treaty partner). Idle empires
-     * are only left out, never marked.
+     * are only left out, never marked. On a map each has its `distance` (steps, or link weights; null when it or you have no place,
+     * no route joins you, or fog hides it) and `reach`: true when you may act on it from where you are, false when not, null where
+     * fog hides it. With no map, or no place, nothing limits reach (true). The `reach` filter keeps only those known to be in reach.
      * @param array{hide:list<string>, sort:string} $filters
-     * @return list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}>
+     * @return list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool,
+     *     distance:?int, reach:?bool}>
      */
     public function list(Empire $e, array $filters): array
     {
@@ -68,6 +73,7 @@ final class Targets
         $combat = $g->combat->enabled();
         $min = $combat ? (int)ceil($e->score * (float)$g->ruleset->combat()['min_score_ratio']) : 0;
         $now = $g->clock->now();
+        $near = $g->map?->reachFrom($e->roundId, $combat || !$g->ops->enabled() ? 'attack' : 'op', null, 'empire', $e->id, 'empire') ?? [];
         $out = [];
         foreach ($g->rankings($e->roundId, 1000, '') as $row) {
             $id = (int)$row['empire_id'];
@@ -78,15 +84,18 @@ final class Targets
             $t = ['empire_id' => $id, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],
                 'land' => (int)$row['land'], 'protected' => $g->protection->shields($other, 'attack'),
                 'range' => $combat && $other->score < $min && !$g->diplomacy->atWar($e->id, $id),
-                'friend' => isset($friends[$id])];
+                'friend' => isset($friends[$id]), 'distance' => $near[$id]['distance'] ?? null,
+                'reach' => isset($near[$id]) ? $near[$id]['reach'] : true];   // no place on the map, no rule
             $idle = $now - (int)($active[$id] ?? $now) >= $this->idleSeconds;
             if (($t['protected'] && isset($hide['protected'])) || ($t['range'] && isset($hide['range']))
-                || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle']))) {
+                || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle'])) || ($t['reach'] !== true && isset($hide['reach']))) {
                 continue;
             }
             $out[] = $t;
         }
-        if ($filters['sort'] !== 'rank') {
+        if ($filters['sort'] === 'distance') {
+            usort($out, static fn(array $a, array $b): int => [$a['distance'] ?? PHP_INT_MAX, $a['rank']] <=> [$b['distance'] ?? PHP_INT_MAX, $b['rank']]);
+        } elseif ($filters['sort'] !== 'rank') {
             $key = $filters['sort'];
             usort($out, static fn(array $a, array $b): int => [$b[$key], $a['rank']] <=> [$a[$key], $b['rank']]);
         }

@@ -222,6 +222,8 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .map-cell:hover .map-shape, .map-cell:focus .map-shape { stroke: var(--text); stroke-width: 2; }
 .map-here .map-shape { stroke: var(--accent); stroke-width: 3; }
 .map-selected .map-shape { stroke: var(--text); stroke-width: 3; stroke-dasharray: 4 2; }
+.map-seen .map-shape { fill-opacity: 0.55; }
+.map-seen image { opacity: 0.55; }
 .map-link { stroke: var(--line); stroke-width: 3; }
 .map-label { fill: var(--text); font-size: 11px; text-anchor: middle; pointer-events: none; }
 .map-mark { stroke: var(--bg); stroke-width: 1; fill: var(--bad); }

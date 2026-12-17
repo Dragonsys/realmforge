@@ -16,12 +16,19 @@ namespace RealmForge\Core;
  *   `random`, `fixed` (the places `start.places` lists, in order) or `class` (the ruleset's own choice, spread when it has none). A
  *   place holds `start.per_place` empires, one camp, any number of items; only terrain with `start: true` takes an empire or a
  *   camp. No place left refuses with `map_full`.
- * - **The view** (view()) is every reader's single door: a later fog of war is applied there once and reaches the page, the API
- *   and the module reader alike.
+ * - **The view** (view()) is every reader's single door: fog of war is applied there once and reaches the page, the API
+ *   and the module reader alike (the admin's page asks for everything).
+ * - **The rules** (`map.rules`, docs/RULESETS.md#map-rules; batch 4) are read here for the family: reach (checkReach(), reachFrom()),
+ *   travel (travelMinutes()) and sight (sight(), used by view() and reachFrom()). A thing with no place on the map has no rule
+ *   applied to it. The ruleset's class may answer in place of the data (MapHooks `reach`, `travel` and `sight`).
  */
 final class GameMap
 {
     private MapStore $store;
+
+    /** @var array<int,array{places:list<array<string,mixed>>, by:array<string,array<string,mixed>>, adj:array<string,array<string,int>>,
+     *   dist:array<string,array<string,int>>}> what a round's map looks like, read once (a map does not change after it is made) */
+    private array $layouts = [];
 
     /** @param array<string,mixed> $spec the normalized `map` section (MapSpec::normalize()) */
     public function __construct(
@@ -86,6 +93,7 @@ final class GameMap
                 throw new GameError('map_locked');
             }
             $this->store->clear($roundId);
+            $this->layouts = [];
             $this->make($roundId);
         });
     }
@@ -102,6 +110,7 @@ final class GameMap
         if ($layout !== null && ($problems = MapGenerator::problems($this->spec, $layout)) !== []) {
             throw new \LogicException("The ruleset's own map is not one this game can hold: " . implode('; ', $problems));
         }
+        $this->layouts = [];
         $this->store->create($roundId, $this->spec, $layout ?? MapGenerator::make($this->spec, $this->random), $this->clock->now());
         if ($this->hooks->populate !== null) {
             ($this->hooks->populate)($roundId);
@@ -124,6 +133,7 @@ final class GameMap
             $this->ensure($roundId);
             $this->store->lock($roundId);
             $this->store->remove($roundId, $kind, $ref);
+            $this->store->forgetSeen($roundId, $kind, $ref);   // placed anew: it starts with nothing explored
             $key = $this->choose($roundId, $kind, $ref);
             $this->put($roundId, $kind, $ref, $key, $owner);
             return $key;
@@ -153,6 +163,7 @@ final class GameMap
     /** Take a thing off the map (an empire that fell, one that is removed); false when it was not on it. */
     public function vacate(int $roundId, string $kind, int $ref): bool
     {
+        $this->store->forgetSeen($roundId, $kind, $ref);
         return $this->store->remove($roundId, $kind, $ref);
     }
 
@@ -253,47 +264,65 @@ final class GameMap
     // ------------------------------------------------------------------ reading
 
     /**
-     * The map as everyone reads it: `kind`, `width`, `height`, `neighbours`, the `terrain` (name and colour), every `place`
-     * (key, name, x, y, terrain, terrain name and what stands on it), the graph's `links` (each pair once), `you` (the key of the
-     * place the viewer stands on) and the `counts`. Null when the round has no map. $viewer is the one looking, as
-     * {kind, ref} (`empire` and its id), or null for anyone: what the viewer sees of the map is decided here, once, for every
-     * reader.
+     * The map as a viewer reads it: `kind`, `width`, `height`, `neighbours`, the `terrain` (name and colour), the `places` the
+     * viewer may see (key, name, x, y, terrain, terrain name, `visible` and what stands on it), the graph's `links` between
+     * them (each pair once), `you` (the key of the place the viewer stands on), the `fog` (`mode`, and its `radius`) and the
+     * `counts`. Null when the round has no map. $viewer is the one looking, as {kind, ref} (`empire` and its id), or null for
+     * anyone. What the viewer sees is decided here, once, for every reader (docs/RULESETS.md#map-rules): with no fog all of it;
+     * with fog only the places in sight (`visible`, with what stands on them) and, for `explored`, the places seen before (not
+     * `visible`: the terrain only, no occupants). A place the viewer may not see is not in the list at all, nor are its links; a
+     * viewer with no place sees none. $all skips the fog: the admin's page shows everything.
      * @param ?array{kind:string, ref:int} $viewer
      * @return ?array{round_id:int, kind:string, width:int, height:int, neighbours:int,
      *   terrain:array<string,array{name:string, color:string}>, places:list<array<string,mixed>>,
-     *   links:list<array{a:string, b:string, weight:int}>, you:?string, counts:array{places:int, occupants:int}}
+     *   links:list<array{a:string, b:string, weight:int}>, you:?string, fog:array{mode:string, radius:?int},
+     *   counts:array{places:int, occupants:int}}
      */
-    public function view(int $roundId, ?array $viewer = null): ?array
+    public function view(int $roundId, ?array $viewer = null, bool $all = false): ?array
     {
         $info = $this->store->info($roundId);
         if ($info === null) {
             return null;
         }
-        $occupants = $this->store->occupants($roundId);
-        $names = $this->hooks->describe === null || $occupants === [] ? []
-            : ($this->hooks->describe)($roundId, array_map(static fn(array $o): array => ['kind' => $o['kind'], 'ref' => $o['ref']], $occupants));
-        $on = [];
+        $sight = $all ? null : $this->sight($roundId, $viewer);
+        $shows = static fn(string $place): bool => $sight === null || isset($sight['visible'][$place]);
         $you = null;
-        foreach ($occupants as $o) {
+        $seen = [];
+        foreach ($this->store->occupants($roundId) as $o) {
             $mine = $viewer !== null && $viewer['kind'] === $o['kind'] && $viewer['ref'] === $o['ref'];
             $you = $mine ? $o['place'] : $you;
+            if ($shows($o['place'])) {
+                $seen[] = $o;
+            }
+        }
+        $names = $this->hooks->describe === null || $seen === [] ? []
+            : ($this->hooks->describe)($roundId, array_map(static fn(array $o): array => ['kind' => $o['kind'], 'ref' => $o['ref']], $seen));
+        $on = [];
+        foreach ($seen as $o) {
+            $mine = $viewer !== null && $viewer['kind'] === $o['kind'] && $viewer['ref'] === $o['ref'];
             $on[$o['place']][] = ['kind' => $o['kind'], 'ref' => $o['ref'], 'name' => (string)($names[$o['kind'] . ':' . $o['ref']] ?? ''),
                 'mine' => $mine, 'owner' => $o['owner_kind'] === null ? null : ['kind' => $o['owner_kind'], 'ref' => (int)$o['owner_ref']]];
         }
         $places = [];
         foreach ($this->store->places($roundId) as $p) {
+            if ($sight !== null && !isset($sight['known'][$p['key']])) {
+                continue;
+            }
             $places[] = $p + ['name' => $this->placeName($p), 'terrain_name' => $this->lang->name($p['terrain'], 'terrain'),
-                'occupants' => $on[$p['key']] ?? []];
+                'visible' => $shows($p['key']), 'occupants' => $on[$p['key']] ?? []];
         }
         $terrain = [];
         foreach ($this->spec['terrain'] as $key => $t) {
             $terrain[(string)$key] = ['name' => $this->lang->name((string)$key, 'terrain'), 'color' => $t['color']];
         }
+        $shown = array_flip(array_column($places, 'key'));
         return ['round_id' => $roundId, 'kind' => $info['kind'], 'width' => $info['width'], 'height' => $info['height'],
-            'neighbours' => $info['neighbours'], 'terrain' => $terrain, 'places' => $places, 'links' => $this->store->links($roundId),
-            'you' => $you, 'counts' => ['places' => count($places), 'occupants' => count($occupants)]];
+            'neighbours' => $info['neighbours'], 'terrain' => $terrain, 'places' => $places,
+            'links' => $sight === null ? $this->store->links($roundId) : array_values(array_filter($this->store->links($roundId),
+                static fn(array $l): bool => isset($shown[$l['a']], $shown[$l['b']]))),
+            'you' => $you, 'fog' => ['mode' => $sight['mode'] ?? 'none', 'radius' => $sight['radius'] ?? null],
+            'counts' => ['places' => count($places), 'occupants' => count($seen)]];
     }
-
     /**
      * A place's name: the ruleset's `place.<key>` wording when it has one (a fixed map), otherwise a graph place's key made
      * readable, or the `name` template of a generated map with {terrain}, {n} (its number), {x} and {y} (its column and row).
@@ -317,13 +346,14 @@ final class GameMap
      * What the page and the API answer: the round's map (made now if it has none yet), and with a place's key the details of
      * that place, both from view().
      * @param ?array{kind:string, ref:int} $viewer
+     * @param bool $all show everything, whatever the fog (the admin's page)
      * @return array{map:array<string,mixed>, place:?array{place:array<string,mixed>, neighbours:list<array<string,mixed>>}}
      * @throws GameError no_such_place
      */
-    public function read(int $roundId, ?array $viewer = null, ?string $place = null): array
+    public function read(int $roundId, ?array $viewer = null, ?string $place = null, bool $all = false): array
     {
         $this->ensure($roundId);
-        $view = $this->view($roundId, $viewer) ?? throw new \LogicException('The round has no map');
+        $view = $this->view($roundId, $viewer, $all) ?? throw new \LogicException('The round has no map');
         $detail = $place === null || $place === '' ? null : self::detail($view, $place);
         if ($detail === null && $place !== null && $place !== '') {
             throw new GameError('no_such_place', ['place' => $place]);
@@ -366,5 +396,244 @@ final class GameMap
         $p = $this->store->standing($roundId, $kind, $ref);
         return $p === null ? null : ['key' => $p['key'], 'name' => $this->placeName($p), 'terrain' => $p['terrain'],
             'terrain_name' => $this->lang->name($p['terrain'], 'terrain'), 'x' => $p['x'], 'y' => $p['y']];
+    }
+
+    // ------------------------------------------------------------------ the rules: reach, travel and sight
+
+    /**
+     * Whether a thing may act on another (an attack, an op) by the map's rules, and refuse if not.
+     * A thing with no place on the map (or a round with no map) has no rule applied: it is let through. `$type` is the attack type
+     * or the op, whose own `range` replaces the general limit; null means any (the most generous of them).
+     * @throws GameError out_of_reach
+     */
+    public function checkReach(int $roundId, string $action, ?string $type, string $kindA, int $a, string $kindB, int $b): void
+    {
+        $at = $this->quiet() ? null : $this->between($roundId, $kindA, $a, $kindB, $b);
+        if ($at !== null && !$this->allowed($action, $type, $at)) {
+            // fog: how far a place is that its seeker cannot see is not told
+            $sight = $this->sight($roundId, ['kind' => $kindA, 'ref' => $a]);
+            $far = $sight !== null && !isset($sight['visible'][$at['to']['place']]) ? $this->lang->t('map.out_of_sight') : $this->distanceText($at['distance']);
+            throw new GameError('out_of_reach', ['distance' => $far, 'reach' => $this->reachText($action, $type)]);
+        }
+    }
+
+    /**
+     * The minutes a trip between two things takes by `rules.travel`: the minutes of a step times the steps (or link weights)
+     * between them, or what the ruleset's class says. Zero for a thing with no place, a round with no map and a game with no
+     * travel time. It is added to the time the family's own mechanism gives (an attack's `travel_minutes`, an op's `delay_minutes`).
+     */
+    public function travelMinutes(int $roundId, string $action, ?string $type, string $kindA, int $a, string $kindB, int $b): int
+    {
+        $per = $this->spec['rules']['travel']['minutes_per_step'];
+        if ($per < 1 && $this->hooks->travel === null) {
+            return 0;
+        }
+        $at = $this->between($roundId, $kindA, $a, $kindB, $b);
+        if ($at === null) {
+            return 0;
+        }
+        $minutes = ($at['distance'] ?? 0) * $per;
+        $own = $this->hooks->travel === null ? null : ($this->hooks->travel)($action, $type, $at['from'], $at['to'], $at['distance'], $minutes);
+        return max(0, $own ?? $minutes);
+    }
+
+    /**
+     * How far each thing of a kind is from one thing, and whether the thing may reach it, for the lists that pick a target.
+     * Fog applies (the viewer is the thing itself): where it hides a place, `distance` and `reach` are null. A thing with no
+     * place has no distance, and `reach` is true for all (no rule applies to it).
+     * @return array<int,array{place:string, distance:?int, reach:?bool}> by the others' ref; empty when the round has no map
+     */
+    public function reachFrom(int $roundId, string $action, ?string $type, string $kind, int $ref, string $toKind): array
+    {
+        $layout = $this->layout($roundId);
+        $from = $layout === null ? null : $this->store->standing($roundId, $kind, $ref);
+        $others = $layout === null ? [] : $this->store->occupants($roundId, $toKind);
+        if ($from === null) {
+            return array_column(array_map(static fn(array $o): array => [$o['ref'], ['place' => $o['place'], 'distance' => null, 'reach' => true]],
+                $others), 1, 0);
+        }
+        $here = self::thing($from, $kind, $ref);
+        $dist = $this->distancesFrom($roundId, $from['key']);
+        $sight = $this->sight($roundId, ['kind' => $kind, 'ref' => $ref]);
+        $out = [];
+        foreach ($others as $o) {
+            if ($sight !== null && !isset($sight['visible'][$o['place']])) {
+                $out[$o['ref']] = ['place' => $o['place'], 'distance' => null, 'reach' => null];
+                continue;
+            }
+            $d = $dist[$o['place']] ?? null;
+            $at = ['from' => $here, 'to' => self::thing($layout['by'][$o['place']], $toKind, $o['ref']), 'distance' => $d,
+                'adjacent' => isset($layout['adj'][$from['key']][$o['place']]) || $o['place'] === $from['key']];
+            $out[$o['ref']] = ['place' => $o['place'], 'distance' => $d, 'reach' => $this->quiet() || $this->allowed($action, $type, $at)];
+        }
+        return $out;
+    }
+
+    /**
+     * What a viewer sees, or null when it sees everything (no fog). `visible` is the places in sight (what stands on them is shown),
+     * `known` those and, for `explored`, the places seen before. A viewer with no place has no sight. For `explored` the places in
+     * sight are kept (map_seen) as a side effect, which is how a place becomes known. The `mode` is `custom` when the ruleset's class
+     * gave a sight to a game whose data has no fog.
+     * @param ?array{kind:string, ref:int} $viewer
+     * @return ?array{mode:string, radius:?int, visible:array<string,true>, known:array<string,true>}
+     */
+    public function sight(int $roundId, ?array $viewer): ?array
+    {
+        $fog = $this->spec['rules']['fog'];
+        if ($fog['mode'] === 'none' && $this->hooks->sight === null) {
+            return null;
+        }
+        $layout = $this->layout($roundId);
+        $at = $layout === null || $viewer === null ? null : $this->store->standing($roundId, $viewer['kind'], $viewer['ref']);
+        $visible = [];
+        $mode = $fog['mode'];
+        if ($at !== null) {
+            $dist = $this->distancesFrom($roundId, $at['key']);
+            $keys = $this->hooks->sight === null ? null : ($this->hooks->sight)($viewer + ['place' => $at['key']], $dist);
+            if ($keys === null && $mode === 'none') {
+                return null;   // the class has no opinion about this viewer, and the data has no fog
+            }
+            $mode = $keys !== null && $mode === 'none' ? 'custom' : $mode;
+            $keys ??= array_keys(array_filter($dist, static fn(int $d): bool => $d <= $fog['radius']));
+            foreach ([...$keys, $at['key']] as $key) {
+                if (isset($layout['by'][$key])) {
+                    $visible[$key] = true;
+                }
+            }
+        }
+        $known = $visible;
+        if ($mode === 'explored' && $viewer !== null) {
+            $before = array_flip($this->store->seen($roundId, $viewer['kind'], $viewer['ref']));
+            $new = array_values(array_diff(array_keys($visible), array_keys($before)));
+            if ($new !== []) {
+                $this->store->markSeen($roundId, $viewer['kind'], $viewer['ref'], $new, $this->clock->now());
+            }
+            $known += $before;
+        }
+        return ['mode' => $mode, 'radius' => $fog['radius'], 'visible' => $visible, 'known' => $known];
+    }
+
+    /** Whether the data rules and the hooks leave reach alone: no limit is set and the class has no say. */
+    private function quiet(): bool
+    {
+        $r = $this->spec['rules'];
+        $set = static fn(array $limit): bool => ($limit['max_distance'] ?? null) !== null || ($limit['adjacent_only'] ?? false)
+            || array_filter($limit['range'], static fn(array $x): bool => $x['max'] !== null || $x['adjacent']) !== [];
+        return $this->hooks->reach === null && !$set($r['attack']) && !$set($r['op']);
+    }
+    /**
+     * The map of a round as it is stored, read once: places, who is next to whom and, as they are asked for, the distances from a
+     * place. Null when the round has no map.
+     * @return ?array{places:list<array<string,mixed>>, by:array<string,array<string,mixed>>, adj:array<string,array<string,int>>,
+     *   dist:array<string,array<string,int>>}
+     */
+    private function layout(int $roundId): ?array
+    {
+        if (isset($this->layouts[$roundId])) {
+            return $this->layouts[$roundId];
+        }
+        $info = $this->store->info($roundId);
+        if ($info === null) {
+            return null;
+        }
+        $places = $this->store->places($roundId);
+        return $this->layouts[$roundId] = ['places' => $places, 'by' => array_column($places, null, 'key'), 'dist' => [],
+            'adj' => MapTopology::adjacency($info['kind'], $info['neighbours'], $places, $this->store->links($roundId))];
+    }
+
+    /** @return array<string,int> every place that can be reached from $place and what it costs (steps, or link weights) */
+    private function distancesFrom(int $roundId, string $place): array
+    {
+        $layout = $this->layout($roundId) ?? throw new \LogicException('The round has no map');
+        return $this->layouts[$roundId]['dist'][$place] ??= MapTopology::distances($layout['adj'], [$place]);
+    }
+
+    /**
+     * Where two things stand and how far apart: `from` and `to` (kind, ref and place key, x, y, terrain), the `distance` (null
+     * when no route joins them) and whether they are `adjacent` (or on the same place). Null when either has no place.
+     * @return ?array{from:array<string,mixed>, to:array<string,mixed>, distance:?int, adjacent:bool}
+     */
+    private function between(int $roundId, string $kindA, int $a, string $kindB, int $b): ?array
+    {
+        $layout = $this->layout($roundId);
+        $from = $layout === null ? null : $this->store->standing($roundId, $kindA, $a);
+        $to = $layout === null ? null : $this->store->standing($roundId, $kindB, $b);
+        if ($from === null || $to === null) {
+            return null;
+        }
+        return ['from' => self::thing($from, $kindA, $a), 'to' => self::thing($to, $kindB, $b),
+            'distance' => $this->distancesFrom($roundId, $from['key'])[$to['key']] ?? null,
+            'adjacent' => $from['key'] === $to['key'] || isset($layout['adj'][$from['key']][$to['key']])];
+    }
+
+    /**
+     * The ruleset class's answer, else the data: every limit that applies (the type's own `range`, or the general one) must hold; with
+     * no type, one that any limit holds for.
+     * @param array{from:array<string,mixed>, to:array<string,mixed>, distance:?int, adjacent:bool} $at
+     */
+    private function allowed(string $action, ?string $type, array $at): bool
+    {
+        $own = $this->hooks->reach === null ? null : ($this->hooks->reach)($action, $type, $at['from'], $at['to'], $at['distance']);
+        if ($own !== null) {
+            return $own;
+        }
+        foreach ($this->limits($action, $type) as $limit) {
+            if (($limit['max'] === null || ($at['distance'] !== null && $at['distance'] <= $limit['max'])) && (!$limit['adjacent'] || $at['adjacent'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The limits that may apply to an action: for a type, its own range or else the general limit; for any type, the general limit
+     * and every range. The `op` limits that are not set follow the `attack` ones.
+     * @return list<array{max:?int, adjacent:bool}>
+     */
+    private function limits(string $action, ?string $type): array
+    {
+        $r = $this->spec['rules'];
+        $group = $r[$action === 'op' ? 'op' : 'attack'];
+        $general = ['max' => $group['max_distance'] ?? $r['attack']['max_distance'],
+            'adjacent' => (bool)($group['adjacent_only'] ?? $r['attack']['adjacent_only'])];
+        if ($type !== null) {
+            return [$group['range'][$type] ?? $general];
+        }
+        return [$general, ...array_values($group['range'])];
+    }
+
+    /**
+     * A thing and where it stands, as the ruleset's hooks are given it: its `kind` and `ref`, its `place` (key) and that place's `x`, `y` and
+     * `terrain`.
+     * @param array<string,mixed> $place
+     * @return array<string,mixed>
+     */
+    private static function thing(array $place, string $kind, int $ref): array
+    {
+        return ['kind' => $kind, 'ref' => $ref, 'place' => $place['key'], 'x' => $place['x'], 'y' => $place['y'], 'terrain' => $place['terrain']];
+    }
+
+    private function distanceText(?int $distance): string
+    {
+        return $distance === null ? $this->lang->t('map.no_route') : $this->steps($distance);
+    }
+
+    private function steps(int $n): string
+    {
+        return $n === 1 ? $this->lang->t('map.one_step') : $this->lang->t('map.n_steps', ['n' => $n]);
+    }
+
+    /** What the reach is, in words, for the refusal: "up to 3 steps", "the places next to you", "your own place only". */
+    private function reachText(string $action, ?string $type): string
+    {
+        if ($this->hooks->reach !== null) {
+            return $this->lang->t('map.reach_class');
+        }
+        $limit = $this->limits($action, $type)[0];
+        return match (true) {
+            $limit['adjacent'] => $this->lang->t('map.reach_adjacent'),
+            $limit['max'] === 0 => $this->lang->t('map.reach_here'),
+            default => $this->lang->t('map.reach_up_to', ['distance' => $this->steps((int)$limit['max'])]),
+        };
     }
 }

@@ -101,15 +101,16 @@ final class ModuleContext
 
     /**
      * The running round's map, read only (API 2): its places and who stands on them, as the game shows them to anyone. A module
-     * can look at the map and cannot place or move anything on it (writes may come later). Null when the ruleset has no `map`
-     * section.
+     * can look at the map and cannot place or move anything on it (writes may come later). With fog of war it sees nothing until
+     * it looks `as()` a player. Null when the ruleset has no `map` section.
      * @throws ModuleError for a module on API 1, which never had it
      */
     public function map(): ?MapReader
     {
         $this->needsApi2('map()');
         $map = $this->game->map();
-        return $map === null ? null : new MapReader($map, fn(): ?int => $this->game->rounds()->current()['round_id'] ?? null);
+        return $map === null ? null : new MapReader($map, fn(): ?int => $this->game->rounds()->current()['round_id'] ?? null,
+            fn(int $userId): ?array => $this->game->mapSubject($userId));
     }
 
     private function needsApi2(string $what): void

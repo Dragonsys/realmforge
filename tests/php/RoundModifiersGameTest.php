@@ -152,6 +152,9 @@ final class RoundModifiersGameTest extends DbTestCase
         $round = $game->rounds->start('Round 1', 30);
         $a = $this->newEmpire($game, $round, 'alice');
         $b = $this->newEmpire($game, $round, 'bob');
+        // the demo's map limits an attack to five steps and spreads empires far apart: stand them side by side
+        $this->db()->execute("UPDATE map_occupants SET place_key = '0_0' WHERE round_id = :r AND kind = 'empire' AND ref_id = :id", ['r' => $round, 'id' => $a->id]);
+        $this->db()->execute("UPDATE map_occupants SET place_key = '1_0' WHERE round_id = :r AND kind = 'empire' AND ref_id = :id", ['r' => $round, 'id' => $b->id]);
         $report = $game->combat->attack($a->id, $b->id, 'raid', ['soldier' => 1]);
         $this->assertTrue(is_array($report), 'a raid is fought at once');
     }

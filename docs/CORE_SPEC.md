@@ -393,11 +393,11 @@ section (`RulesetInterface::map()`, the section with its defaults from `MapSpec:
 uses `MapSpec::problems()`). The core stores places and what stands on them and never an empire: an occupant is a kind
 (`empire`, `camp` or `item`), an id the family knows, a place, and for an item an owner (kind and id).
 
-- **Tables** (`database/migrations/core/0013_maps.sql`, all InnoDB, utf8mb4, one map per round): `maps` (`round_id`, `kind`,
+- **Tables** (`database/migrations/core/0013_maps.sql` and `0014_map_seen.sql`, all InnoDB, utf8mb4, one map per round): `maps` (`round_id`, `kind`,
   `width`, `height`, `neighbours`, `created_at`), `map_places` (`round_id`, `place_key`, `seq`, `x`, `y`, `terrain`),
   `map_links` (`round_id`, `place_a`, `place_b`, `weight`; a graph's links, stored both ways) and `map_occupants`
   (`round_id`, `kind`, `ref_id`, `place_key`, `owner_kind`, `owner_ref`, `placed_at`). Each table refers to the one before
-  it with `ON DELETE CASCADE`, so deleting a round's `maps` row clears the rest. `RoundService::end()` and
+  it with `ON DELETE CASCADE`, so deleting a round's `maps` row clears the rest (`map_seen` too, see below). `RoundService::end()` and
   `RulesetSwitch` do that (`MapStore::purgeRound()`), with the other play data.
 - **Making it.** `GameMap::roundStarted()` makes the map in the transaction that starts the round, from the ruleset's own
   layout (`mapLayout()`) or the built-in `MapGenerator` and the game's dice. `ensure()` makes one for a running round that
@@ -420,6 +420,29 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
   the marks of what stands on a place) and the views print them as attributes, so there is no inline style and the
   Content-Security-Policy is unchanged. Every place is a link with a `<title>`; `partials/map_places.php` is the plain list.
 - **Modules.** `ModuleContext::map()` (module API 2) gives a read-only `MapReader` over `GameMap::view()`.
+- **Rules** (batch 4, the section's `rules`, normalized by `MapSpec`): reach, travel time and fog, read in `GameMap`.
+  `checkReach($round, $action, $type, $kindA, $a, $kindB, $b)` refuses with `out_of_reach` (params `distance` and `reach`,
+  both ready phrases; `distance` is "somewhere out of sight" for a place the asker's fog hides). It does nothing when either
+  thing has no place or the round no map. `travelMinutes()` gives the minutes `travel.minutes_per_step` times the distance
+  (or the ruleset class's answer), which the family adds to its own travel time. `reachFrom()` gives the distance and the
+  reach of every thing of a kind from one thing (the target list). Distances are `MapTopology::distances()` over the
+  adjacency, read once per round and cached in the `GameMap` (a map does not change after it is made).
+  `$action` is `attack` or `op`. The empire family asks in `CombatService::check()` and `dispatch()` and in `OpService`
+  (`checkReach()`, `cast()`, `castPlanned()`, `chance()`); expeditions and raids on raider camps are not asked.
+- **Fog.** `GameMap::sight($round, $viewer)` says what a viewer sees: null for everything, else the `visible` places (in sight:
+  terrain and occupants) and the `known` ones (`explored` adds those seen before: terrain only). `view()` leaves out the places
+  that are not known, and the links to them, and the occupants of places that are not visible; each place has `visible` and the
+  view `fog` (`mode`, `radius`). A viewer with no place sees nothing. `view($round, $viewer, true)` and `read(..., true)` skip the
+  fog (the admin). `MapReader::as($userId)` reads as a player does. The viewer's own place is always seen.
+- **Seen places** (`database/migrations/core/0014_map_seen.sql`): `map_seen` (`round_id`, `viewer_kind`, `viewer_ref`,
+  `place_key`, `seen_at`; the key is all four first columns), written by `sight()` for the mode `explored` only, with
+  `ON DELETE CASCADE` from `map_places` so the round's end clears it. `place()` and `vacate()` forget a viewer's rows, so an
+  empire that falls or starts over begins with nothing explored.
+- **Hooks.** `MapHooks` has three more closures, `reach`, `travel` and `sight`, which the empire family builds from the
+  ruleset's `mayReach()`, `travelMinutes()` and `sight()` only when the class overrides them (`EmpireMap::own()`), so a
+  game with no class pays nothing for them.
+- **Refusals.** The map's refusals are `map_full`, `map_locked`, `no_such_place` and `out_of_reach`. `out_of_reach` is a normal
+  refusal: it is thrown inside the action's own checks, before the cost is paid, and so nothing is spent.
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
   `<image>`.
 

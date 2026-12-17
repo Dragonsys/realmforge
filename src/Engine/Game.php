@@ -188,6 +188,8 @@ final class Game implements FamilyGame, RoundHooks
         $this->map = (new EmpireMap($db, $ruleset, $lang, $this->raiders))->build($clock, $random);
         $this->empires->useMap($this->map);
         $this->defeat->useMap($this->map);
+        $this->combat->useMap($this->map);
+        $this->ops->useMap($this->map);
         $this->roster = new EmpireRoster($db, $ruleset, $clock);
         $rules = $ruleset->roundRules();
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),

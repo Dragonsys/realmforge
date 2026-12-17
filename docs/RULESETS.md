@@ -170,7 +170,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
 | `images` | Optional pictures (see "Images" below): `logo`, `banner` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
-| `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name` and `start`. Nothing set: no map |
+| `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name`, `start` and `rules` (reach, travel time and fog of war). Nothing set: no map |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
@@ -884,6 +884,7 @@ so it needs no script and no inline style.
 | `smoothing` | Passes (0 to 5, default 0) that give a cell the terrain most of its neighbours have, so each kind comes in patches |
 | `name` | The name template of a generated map's places: `{terrain}`, `{n}` (the place's number), `{x}` and `{y}`. Default `{terrain} {n}` |
 | `start` | Where empires go: `mode` (`spread`, the default, `random`, `fixed` or `class`), `per_place` (how many empires one place holds; default 1) and `places` (for `fixed`, the keys to take in order) |
+| `rules` | Optional rules of play on the map (see "Map rules" below): `attack` and `op` (reach), `travel` and `fog` |
 
 - **A fixed layout or a generated one.** Give `layout` (or, for a graph, `places`) and the map is as written. Without
   them, the engine generates it when the round starts, from the game's dice: each cell draws a terrain by the weights,
@@ -917,8 +918,74 @@ so it needs no script and no inline style.
   occupant when `start.mode` is `class` (null uses `spread`; the key must be one of `$free`). The `kind` is `empire`,
   `camp` or `item`.
 - **Modules.** A module on API 2 may read the map with `ModuleContext::map()` ([MODULES.md](MODULES.md#the-map)).
+- **Rules.** `rules` sets reach, travel time and fog (next).
 
-The demo ruleset has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each.
+The demo ruleset has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each, an attack
+reach of five steps and fog within four.
+
+### Map rules
+
+The `rules` key of the `map` section sets who may reach whom, how long a trip takes and how much of the map a player sees.
+It is optional, and so is each part: a map with no `rules` (or with parts left out) plays as it did before. A distance is
+counted in **steps** on a grid or hex map, and in the **links' weights** on a graph (a weight of 2 is two steps).
+
+```php
+'rules' => [
+    'attack' => ['max_distance' => 5, 'range' => ['volley' => 3]],
+    'op' => ['range' => ['scout' => 'any']],
+    'travel' => ['minutes_per_step' => 2],
+    'fog' => ['mode' => 'radius', 'radius' => 4],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `attack.max_distance` | The farthest an attack may reach, 0 to 10,000. 0 is the same place only. Not set: no limit |
+| `attack.adjacent_only` | True: only the places next to the attacker's (or its own place). Default false. On a graph, "next to" is a direct link, whatever its weight |
+| `attack.range` | Attack type => the reach of that type, which replaces the two settings above for it: a distance, `adjacent` or `any` (no limit) |
+| `op.max_distance`, `op.adjacent_only`, `op.range` | The same for ops, with op keys in `range`. A setting left out follows `attack`'s, so ops share the attack limits unless the ruleset says otherwise |
+| `travel.minutes_per_step` | Minutes a trip takes for each step, 0 to 1,440. Default 0: no time |
+| `fog.mode` | `none` (the default: everyone sees the whole map), `radius` (a player sees the places within `fog.radius` of its own place) or `explored` (the same, and a place once seen stays on the map with its terrain) |
+| `fog.radius` | How far a player sees, 0 to 10,000, in steps or link weights. 0 is its own place only. Needed with `radius` and `explored`, and not allowed with `none` |
+
+- **Reach.** An attack, or an op aimed at another empire, whose target is farther than its reach is refused with
+  `out_of_reach` before anything is spent: no turn, no unit, no cost. Reach is measured between the two empires' places by
+  the shortest route. A type with its own `range` ignores the general limit, so a siege may be short and a raid long.
+  The War page and its target list ask "can any type reach?", so a target is offered when some type could.
+- **No place, no rule.** The rules apply only when both empires stand on the map. An empire with no place (the ruleset has
+  no map yet in this round, or it fell and has not been placed again) is not limited, and neither is an attack on it. Raids
+  and scouting of raider camps are not limited either. The refusal does not tell how far an empire is that fog hides: it says
+  "somewhere out of sight".
+- **Travel time.** An attack, and an op aimed at another empire, takes `minutes_per_step` times the distance in minutes, **added
+  to** the attack type's own `travel_minutes` or the op's `delay_minutes`. The units of an attack that now has a travel time
+  are away from home until it arrives, and an op that now has a delay is queued, exactly as for those settings. Expeditions
+  (`orders`) have no target and are not changed. A distance of 0 takes no time.
+- **Targets.** The War page's target list, and `GET /api/v1/targets`, give each empire its `distance` and its `reach`: true
+  when the viewer may act on it from where it stands. With no map, no place, or no route, `distance` is null (and `reach` is
+  true unless a limit refuses it). The filter `reach` hides the empires that are not known to be in reach, and the sort
+  `distance` puts the nearest first, those with none last. The rankings are unchanged.
+- **Fog of war.** With fog a player sees only some places: the places in sight (their terrain and what stands on them), and,
+  for `explored`, the places seen before (their terrain only, drawn paler, with nothing on them: what they hold now is not
+  known). A place the player may not see is not in the list at all, nor are its links, and `?place=` for it is the refusal
+  `no_such_place`. A viewer with no place (a visitor, a player with no empire) sees nothing. The same view feeds the Map page,
+  `GET /api/v1/map`, the target list and a module's `map()` reader, so the fog is the same in all of them: in the target
+  list an empire whose place is hidden stays listed (the rankings show it) with `distance` and `reach` null. The admin's
+  `/admin/map` always shows everything. `explored` keeps what each empire has seen in the table `map_seen`; an empire that
+  falls or is placed anew forgets it, and the round's end clears it.
+- **Round modifiers.** A modifier may change any of these like any other number or switch in the config (`set`,
+  `scale` and `off` with a path such as `map.rules.attack.max_distance` or `map.rules.fog`). `peaceful`, which takes the
+  attack types and ops away, takes their `range` entries away too.
+- **Hooks for a ruleset class.** Three methods of `RulesetInterface`, each answering null in `ConfigRuleset` so that the
+  data above applies:
+  `mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool` (`$action` is `attack` or `op`,
+  `$type` the attack type or op, null when "any type" is asked; `$from` and `$to` each have `kind`, `ref`, `place` (the key),
+  `x`, `y` and `terrain`; true allows, false refuses with `out_of_reach`),
+  `travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int` (the minutes the
+  trip takes, replacing `$minutes`, which is what `travel` gives; added to the type's own time) and
+  `sight(array $viewer, array $distances): ?array` (`$viewer` has `kind`, `ref` and `place`, `$distances` maps every place that
+  can be reached to its distance; return the keys of the places seen, or null; the viewer's own place is always seen. A class
+  may give a game fog that the data does not have, and the view then says the fog `mode` is `custom`). A class that
+  overrides none of them costs the game nothing.
 
 ## Templates
 

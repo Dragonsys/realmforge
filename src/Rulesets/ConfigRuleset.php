@@ -368,6 +368,21 @@ class ConfigRuleset implements RulesetInterface
         return null;
     }
 
+    public function mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool
+    {
+        return null;
+    }
+
+    public function travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int
+    {
+        return null;
+    }
+
+    public function sight(array $viewer, array $distances): ?array
+    {
+        return null;
+    }
+
     public function layout(): array
     {
         $l = $this->config['layout'] ?? [];

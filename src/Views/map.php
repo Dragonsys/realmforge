@@ -17,6 +17,10 @@
                 <?= e($lang->t('map.you', ['place' => $p['name']])) ?>
             <?php endif; ?><?php endforeach; ?>
         <?php endif; ?></p>
+        <?php if ($view['fog']['mode'] !== 'none'): ?>
+            <p class="muted"><?= e($lang->t(['radius' => 'map.fog', 'explored' => 'map.fog_explored'][$view['fog']['mode']] ?? 'map.fog_custom',
+                ['radius' => $lang->t((int)$view['fog']['radius'] === 1 ? 'map.one_step' : 'map.n_steps', ['n' => (int)$view['fog']['radius']])])) ?></p>
+        <?php endif; ?>
         <?php include __DIR__ . '/partials/map_svg.php'; ?>
     <?php $ui->close(); ?>
     <?php if ($detail !== null): ?>

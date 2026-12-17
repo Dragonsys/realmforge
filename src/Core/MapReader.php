@@ -8,11 +8,25 @@ namespace RealmForge\Core;
  * A module's read-only look at the running round's map (ModuleContext::map(), module API 2): its places and who stands
  * where, as the game shows them to anyone. It has no way to place, move or take anything off the map. Each call reads the
  * round that is running when it is made, and answers empty (or null) when none is.
+ *
+ * Fog of war (`map.rules.fog`) applies as it does to a page: the reader sees what the viewer sees (GameMap::view()). A reader sees
+ * the whole map when the ruleset has no fog; with fog, a reader of nobody sees nothing, and as($userId) gives the reader of what that
+ * player sees, from their own empire's place.
  */
 final class MapReader
 {
-    /** @param \Closure $round gives the running round's id, or null */
-    public function __construct(private GameMap $map, private \Closure $round) {}
+    /**
+     * @param \Closure $round gives the running round's id, or null
+     * @param ?\Closure $subject gives the map's viewer ({kind, ref}, or null) of a player's id
+     * @param ?array{kind:string, ref:int} $viewer who is looking: null for nobody
+     */
+    public function __construct(private GameMap $map, private \Closure $round, private ?\Closure $subject = null, private ?array $viewer = null) {}
+
+    /** The same reader, looking as a player does: with the fog of the player's own empire (all of it when the ruleset has none). */
+    public function as(int $userId): self
+    {
+        return new self($this->map, $this->round, $this->subject, $this->subject === null ? null : ($this->subject)($userId));
+    }
 
     /** The kind of map: grid, hex or graph. */
     public function kind(): string
@@ -27,7 +41,7 @@ final class MapReader
     public function view(): ?array
     {
         $round = ($this->round)();
-        return $round === null ? null : $this->map->view($round);
+        return $round === null ? null : $this->map->view($round, $this->viewer);
     }
 
     /** @return list<array<string,mixed>> every place: key, name, x, y, terrain, terrain name and occupants (kind, ref, name) */
@@ -55,10 +69,16 @@ final class MapReader
         return $out;
     }
 
-    /** Where a thing stands (its place's key, name, terrain, x and y), or null. @return ?array<string,mixed> */
+    /** Where a thing stands (its place's key, name, terrain, x and y), or null: also when fog hides the place. @return ?array<string,mixed> */
     public function whereIs(string $kind, int $ref): ?array
     {
-        $round = ($this->round)();
-        return $round === null ? null : $this->map->whereIs($round, $kind, $ref);
+        foreach ($this->places() as $p) {
+            foreach ($p['occupants'] as $o) {
+                if ($o['kind'] === $kind && $o['ref'] === $ref) {
+                    return array_intersect_key($p, array_flip(['key', 'name', 'terrain', 'terrain_name', 'x', 'y']));
+                }
+            }
+        }
+        return null;
     }
 }

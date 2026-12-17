@@ -27,12 +27,15 @@ final class MapDrawing
      * @param ?string $selected the place whose details are shown, which is outlined
      * @return array{width:int, height:int, lines:list<array{x1:float,y1:float,x2:float,y2:float}>,
      *   cells:list<array{key:string, shape:string, attrs:array<string,string|int|float>, cx:float, cy:float, box:float, color:string,
-     *     terrain:string, title:string, label:?string, here:bool, selected:bool, marks:list<array{kind:string, mine:bool, cx:float, cy:float, r:float}>}>}
+     *     terrain:string, title:string, label:?string, here:bool, selected:bool, seen:bool, marks:list<array{kind:string, mine:bool, cx:float, cy:float, r:float}>}>}
      */
     public static function draw(array $view, ?string $selected = null): array
     {
         $kind = (string)$view['kind'];
         $places = $view['places'];
+        if ($places === []) {   // fog: a viewer with no place sees none
+            return ['width' => 2, 'height' => 2, 'lines' => [], 'cells' => []];
+        }
         $at = match ($kind) {
             'graph' => self::graph($places),
             'hex' => self::hex($places),
@@ -54,7 +57,7 @@ final class MapDrawing
                 'color' => (string)($view['terrain'][$p['terrain']]['color'] ?? '#888888'), 'terrain' => $p['terrain'],
                 'title' => $p['name'] . ' (' . $p['terrain_name'] . ')' . ($names === [] ? '' : ': ' . implode(', ', $names)),
                 'label' => $kind === 'graph' && count($places) <= self::LABELS ? $p['name'] : null,
-                'here' => $view['you'] === $p['key'], 'selected' => $selected === $p['key'],
+                'here' => $view['you'] === $p['key'], 'selected' => $selected === $p['key'], 'seen' => !($p['visible'] ?? true),
                 'marks' => self::marks($p['occupants'], $cx, $cy, $kind)];
         }
         $lines = [];

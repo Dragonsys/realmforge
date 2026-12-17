@@ -454,16 +454,19 @@ A module on API 2 may read the running round's map, when the ruleset has one (th
 [RULESETS.md](RULESETS.md#the-map)). `$this->module->map()` answers a read-only `MapReader`, or null when the ruleset has
 no map; on API 1 it throws a `ModuleError`, like the other API 2 helpers. The reader has no way to place, move or remove
 anything: writes may come in a later API. It reads the round that is running now, through the same view as the Map page and
-`GET /api/v1/map`, so what a module sees is what the game shows anyone (and what a later fog of war will leave in).
+`GET /api/v1/map`, so what a module sees is what the game shows. With fog of war (`map.rules.fog`, see
+[RULESETS.md](RULESETS.md#map-rules)) the reader of a module sees nothing by itself, since it has no player: call
+`$map->as($userId)` for the reader of what that player sees, from their own empire's place. A ruleset with no fog shows every reader the whole map.
 
 | Method | Answers |
 |--------|---------|
 | `kind()` | `grid`, `hex` or `graph`, from the ruleset |
-| `view()` | The whole map as the page reads it: `kind`, `width`, `height`, `neighbours`, `terrain`, `places`, `links`, `you` and `counts`; null when no round is running or it has no map yet |
+| `view()` | The map as the page reads it: `kind`, `width`, `height`, `neighbours`, `terrain`, `places` (each with `visible`), `links`, `you`, `fog` and `counts`; null when no round is running or it has no map yet |
 | `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name` and `occupants` |
 | `place($key)` | One place with the places next to it (each with its step cost), or null |
 | `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp` or `item`), `ref` (its id), `place` (the key) and `name` |
-| `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null |
+| `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null: also when fog hides it |
+| `as($userId)` | The same reader, for what that player sees (their fog); with no fog it changes nothing |
 
 ```php
 $map = $this->module->map();
