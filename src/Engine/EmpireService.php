@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Rulesets\RulesetInterface;
@@ -41,13 +42,15 @@ final class EmpireService
 
     private ?Roster $roster = null;
 
+    private ?GameMap $map = null;
+
     /**
      * Found the player's empire in the round. A round may close joining (`round.join.close_below` and `close_days_left`),
      * and an empire founded late starts as the ruleset's lateStart() says (`round.join.late`). In a tournament round
      * everyone starts equal (no late start) and an empire founded in the sign-up window has its clocks, protection and
      * creation time start with the round (`created_at` is then the round's start).
      * @param array<string,string> $choices answers to the ruleset's newEmpireChoices() (race, ...)
-     * @throws GameError bad_empire_name, bad_choice, has_empire, join_closed, name_taken
+     * @throws GameError bad_empire_name, bad_choice, has_empire, join_closed, name_taken, map_full
      */
     public function create(int $roundId, int $userId, string $name, array $choices): Empire
     {
@@ -80,6 +83,7 @@ final class EmpireService
             [$tickedAt, $worldDay, $now] = $this->startClocks($roundId, $this->clock->now());
             $empire = $this->store->insert($roundId, $userId, $name, $state, $turns, $this->ruleset->score($state), $now,
                 $tickedAt, $worldDay, $this->ruleset->networth($state), $this->ruleset->rankingColumns($state));
+            $this->map?->place($roundId, 'empire', $empire->id);   // a full map refuses (map_full), and the empire is not founded
             $this->news->post($roundId, $empire->id, 'founded', ['empire' => $name], true, $name);
             $this->hooks?->fire('empire.founded', ['round_id' => $roundId, 'empire_id' => $empire->id, 'user_id' => $userId,
                 'name' => $name]);
@@ -138,6 +142,7 @@ final class EmpireService
         $clockDay = (DayClock::of($this->ruleset))?->day($now) ?? DayClock::utcDay($now);
         $this->db->execute('UPDATE empires SET created_at = :now, clock_day = :d, turns_warned = 0 WHERE empire_id = :id',
             ['now' => $now, 'd' => $clockDay, 'id' => $e->id]);
+        $this->map?->place($e->roundId, 'empire', $e->id);   // a new place, anew
         foreach (['empire_effects', 'tribute_due', 'empire_reports'] as $table) {
             $this->db->execute("DELETE FROM $table WHERE empire_id = :id", ['id' => $e->id]);
         }
@@ -147,6 +152,12 @@ final class EmpireService
     public function useDefeat(Defeat $defeat): void
     {
         $this->defeat = $defeat;
+    }
+
+    /** The round's map, which an empire is placed on when it is founded or starts again (null: the ruleset has none). */
+    public function useMap(?GameMap $map): void
+    {
+        $this->map = $map;
     }
 
     /** The round's end (RoundEnd) and the roster that gives the round's day, set by Game once they exist. */

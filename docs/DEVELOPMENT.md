@@ -31,7 +31,7 @@ realmforge/
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
-│   │                      #   idempotency, the Privacy Policy
+│   │                      #   idempotency, the Privacy Policy, the maps
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat)
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
@@ -60,19 +60,20 @@ realmforge/
 │   │                      #   Navigation and NavigationSettings (the top bar), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
 │   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
-│   │                      #   themes), BackupService,
+│   │                      #   themes), GameMap, MapSpec, MapGenerator, MapTopology, MapStore, MapHooks, MapReader
+│   │                      #   and MapDrawing (the map), BackupService,
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin and AdminTools, Api, Cron, Modules, Navigation, Preferences,
-│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Setup, Theme, Token; AdminPage (the admin pages'
+│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
-│   │                      #   WorldService and the rest in the table below
+│   │                      #   WorldService, EmpireMap (the map's empire side) and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,

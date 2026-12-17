@@ -284,7 +284,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 - `Core\Navigation` builds the top bar the layout prints, from the ruleset's `navigation` section
   (`FamilyGame::navigation()`), the admin's override and the pages the ruleset does not use (`FamilyGame::pagesOff()`).
-  Keys: `rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
+  Keys: `rankings`, `news`, `round`, `map` (only for a ruleset with a map), `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
   own link keys, and `privacy` for the footer's link (hide only). The order is the engine's, with the modules' and
   the ruleset's links between `hall_of_fame` and `empire`, and the keys of `order` first. Audiences: `all`, `players`
   (signed in), `empire` (signed in with an empire in the running round: `FamilyGame::hasEmpire()`, asked only when a
@@ -385,6 +385,43 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - **Admin pages** (templates under `admin/`) always get `w-full`, no ruleset stylesheet and no theme, whatever the
   ruleset says. Their views have no sections.
 - **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
+
+## The map
+
+Core and family-neutral (docs/ENGINE_PLAN.md 0.5.0, batch 3). A game family has a map when its ruleset has a `map`
+section (`RulesetInterface::map()`, the section with its defaults from `MapSpec::normalize()`; the schema's `checkMap()`
+uses `MapSpec::problems()`). The core stores places and what stands on them and never an empire: an occupant is a kind
+(`empire`, `camp` or `item`), an id the family knows, a place, and for an item an owner (kind and id).
+
+- **Tables** (`database/migrations/core/0013_maps.sql`, all InnoDB, utf8mb4, one map per round): `maps` (`round_id`, `kind`,
+  `width`, `height`, `neighbours`, `created_at`), `map_places` (`round_id`, `place_key`, `seq`, `x`, `y`, `terrain`),
+  `map_links` (`round_id`, `place_a`, `place_b`, `weight`; a graph's links, stored both ways) and `map_occupants`
+  (`round_id`, `kind`, `ref_id`, `place_key`, `owner_kind`, `owner_ref`, `placed_at`). Each table refers to the one before
+  it with `ON DELETE CASCADE`, so deleting a round's `maps` row clears the rest. `RoundService::end()` and
+  `RulesetSwitch` do that (`MapStore::purgeRound()`), with the other play data.
+- **Making it.** `GameMap::roundStarted()` makes the map in the transaction that starts the round, from the ruleset's own
+  layout (`mapLayout()`) or the built-in `MapGenerator` and the game's dice. `ensure()` makes one for a running round that
+  has none, in a transaction, and a second request that loses the race reads the first one's map. `regenerate()` makes it
+  again while the round has no empire (`locked()`), and refuses with `map_locked` after.
+- **Limits.** 2,500 cells, 500 places and 5,000 occupants. An occupant past the limit refuses with `map_full`.
+- **Placing.** `GameMap::place($round, $kind, $ref, $owner)` puts a thing where the section's `start.mode` says and takes it
+  from where it stood. An empire is placed by `EmpireService::create()`, `startOver()` and `Defeat::restore()`, in the
+  transaction of the action, so a refused placement undoes it; a fallen empire is taken off (`vacate()`). The family
+  adds raider camps when the map is made (`EmpireMap`).
+- **Reading.** `GameMap::view($round, $viewer)` is the one view the Map page, `GET /api/v1/map` and `MapReader` read, with
+  `you` the viewer's place (`FamilyGame::mapSubject()`); `read()` adds one place's `detail()`. A place's name is its
+  `place.<key>` lang line, a fixed graph's key made readable, or the `name` template.
+- **Routes.** `GET /map` (`MapController`) and `GET /api/v1/map` (`ApiController`) exist only when the family has a map;
+  so do the admin's `GET /admin/map` and `POST /admin/map/regenerate` (`AdminMapController`, admin session and form
+  token). `?place=<key>` opens a place; an unknown key is `no_such_place` (404 page, 422 API). `me`'s `empire.place`
+  is the empire's place or null. The `map` link of `Navigation` shows only with a map (`Navigation`'s fourth
+  constructor argument).
+- **The drawing.** `MapDrawing::draw()` works out the SVG's numbers (squares, hexagons or circles, the lines of a graph,
+  the marks of what stands on a place) and the views print them as attributes, so there is no inline style and the
+  Content-Security-Policy is unchanged. Every place is a link with a `<title>`; `partials/map_places.php` is the plain list.
+- **Modules.** `ModuleContext::map()` (module API 2) gives a read-only `MapReader` over `GameMap::view()`.
+- **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
+  `<image>`.
 
 ## Backups
 

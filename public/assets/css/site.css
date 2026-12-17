@@ -213,3 +213,20 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .img-banner { display: block; height: auto; width: 100%; max-width: 100%; margin: 0 auto 1rem; border-radius: var(--radius); }
 .brand .img-icon { height: 2rem; max-width: 4rem; margin-right: 0.5rem; vertical-align: middle; }
 .hero .img-banner { max-width: 60rem; }
+
+/* the map (0.5.0, #70): an inline SVG drawn on the server (Core\MapDrawing). Every position is an attribute of the element, and a
+   terrain's colour is its fill attribute, so the Content-Security-Policy holds; these rules only style the lines, what stands
+   on a place and the outline of the place you are on or have opened. */
+.map-svg { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; }
+.map-shape { stroke: var(--bg); stroke-width: 1; }
+.map-cell:hover .map-shape, .map-cell:focus .map-shape { stroke: var(--text); stroke-width: 2; }
+.map-here .map-shape { stroke: var(--accent); stroke-width: 3; }
+.map-selected .map-shape { stroke: var(--text); stroke-width: 3; stroke-dasharray: 4 2; }
+.map-link { stroke: var(--line); stroke-width: 3; }
+.map-label { fill: var(--text); font-size: 11px; text-anchor: middle; pointer-events: none; }
+.map-mark { stroke: var(--bg); stroke-width: 1; fill: var(--bad); }
+.map-camp { fill: var(--warn); }
+.map-item { fill: var(--ok); }
+.map-mine { stroke: var(--accent); stroke-width: 2; fill: var(--accent); }
+.map-legend { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
+.map-legend svg { vertical-align: -0.25em; margin-right: 0.3rem; }

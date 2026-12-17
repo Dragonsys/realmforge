@@ -275,4 +275,49 @@ foreach ([[600, 205], [640, 210], [680, 203]] as [$x, $y]) {
 }
 $banner->save("$dir/banner.png");
 
+// ---- terrain for the map: 48 pixel pictures on a clear ground, drawn on the map's coloured places (the `terrain` images)
+$terrain = static function (string $file, callable $draw) use ($dir): void {
+    $c = new Canvas(48, 48);
+    $draw($c);
+    $c->save("$dir/$file");
+};
+$terrain('terrain-meadow.png', static function (Canvas $c): void {
+    foreach ([[12, 36], [24, 30], [36, 38]] as [$x, $y]) {
+        foreach ([-4, 0, 4] as $d) {
+            $c->line($x, $y, $x + $d, $y - 12 + abs($d) / 2, 1.8, '#3f6f35');
+        }
+    }
+    foreach ([[16, 16], [32, 14], [26, 24]] as [$x, $y]) {
+        $c->ellipse($x, $y, 5, 5, '#f6edc4');
+        $c->ellipse($x, $y, 2.4, 2.4, '#e6b02a');
+    }
+});
+$terrain('terrain-forest.png', static function (Canvas $c): void {
+    foreach ([[15, 40, 1.0], [32, 42, 0.85]] as [$x, $y, $s]) {
+        $c->rect($x - 1.8 * $s, $y - 8 * $s, 3.6 * $s, 8 * $s, '#5a3d22');
+        $c->poly([[$x - 9 * $s, $y - 8 * $s], [$x, $y - 24 * $s], [$x + 9 * $s, $y - 8 * $s]], '#1f4a33');
+        $c->poly([[$x - 7 * $s, $y - 16 * $s], [$x, $y - 31 * $s], [$x + 7 * $s, $y - 16 * $s]], '#2c6a45');
+    }
+});
+$terrain('terrain-hills.png', static function (Canvas $c): void {
+    $c->ellipse(16, 38, 30, 26, '#7a6a3a');
+    $c->ellipse(32, 40, 34, 24, '#9a8648');
+    $c->ellipse(12, 28, 10, 5, '#b8a666');
+    $c->ellipse(32, 31, 12, 5, '#c8b676');
+});
+$terrain('terrain-marsh.png', static function (Canvas $c): void {
+    foreach ([[12, 38], [20, 40], [33, 38], [39, 40]] as [$x, $y]) {
+        $c->line($x, $y, $x + 1, $y - 20, 1.6, '#3f5a3a');
+        $c->ellipse($x + 1, $y - 22, 3.4, 8, '#6b4a2a');
+    }
+    $c->ellipse(24, 40, 36, 5, '#8fb4c4');
+    $c->ellipse(24, 34, 20, 3, '#8fb4c4');
+});
+$terrain('terrain-lake.png', static function (Canvas $c): void {
+    foreach ([[24, 16, 30], [14, 28, 22], [34, 32, 24]] as [$x, $y, $w]) {
+        $c->arc($x, $y, $w, 20, 160, 2.2, '#cfe4f5');
+    }
+    $c->ellipse(34, 12, 5, 5, '#e8f4ff');
+});
+
 echo "Wrote the demo's pictures to $dir\n";

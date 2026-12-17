@@ -6,6 +6,7 @@ namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
 use RealmForge\Core\Images;
+use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
@@ -350,6 +351,21 @@ class ConfigRuleset implements RulesetInterface
     public function images(): array
     {
         return Images::normalize($this->config['images'] ?? null);
+    }
+
+    public function map(): ?array
+    {
+        return MapSpec::normalize($this->config['map'] ?? null);
+    }
+
+    public function mapLayout(array $spec, Random $random): ?array
+    {
+        return null;
+    }
+
+    public function mapPlace(string $kind, int $ref, array $free, array $occupants): ?string
+    {
+        return null;
     }
 
     public function layout(): array

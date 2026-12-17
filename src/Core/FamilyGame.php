@@ -152,6 +152,19 @@ interface FamilyGame
     public function images(): array;
 
     /**
+     * The round's map (docs/CORE_SPEC.md#the-map), or null when the ruleset has no `map` section: the page, the API, the admin's
+     * page and modules read the map through it.
+     */
+    public function map(): ?GameMap;
+
+    /**
+     * The player as the map knows them in the running round, for the viewer of a map: `kind` (`empire`) and `ref` (its id), or
+     * null for a player with nothing on the map.
+     * @return ?array{kind:string, ref:int}
+     */
+    public function mapSubject(int $userId): ?array;
+
+    /**
      * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The
      * top navigation leaves out a link to one of them.
      * @return list<string>

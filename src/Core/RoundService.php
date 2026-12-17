@@ -10,8 +10,8 @@ namespace RealmForge\Core;
  * - **Start:** the admin panel starts a round, or startDue() starts the next one on its own (rounds.auto_start) once
  *   rounds.pause_hours have passed since the last one ended. The family sets up its own tables in its RoundHooks.
  * - **End:** endDue() ends rounds whose time is up, and the admin can end one early. Ending stores the final
- *   standings (the archive) and the Hall of Fame from the family's hooks, clears the round's play data, and posts
- *   the news, all in one transaction. The round's row, results, Hall of Fame and news stay.
+ *   standings (the archive) and the Hall of Fame from the family's hooks, clears the round's play data (its map
+ *   too), and posts the news, all in one transaction. The round's row, results, Hall of Fame and news stay.
  * - **Ended from play:** a player's action, a fall that leaves too few, or a goal closes a round at once with close():
  *   it sets ends_at to now inside the transaction that did it, with the reason and the declared winner, and the caller
  *   runs endDue() after the commit (ending clears the play data, so it cannot run inside an action's transaction). The
@@ -391,6 +391,7 @@ final class RoundService
                 'winner' => $standings[0]['name'] ?? '', 'placed' => $standings === [] ? 'none' : ($declared ? 'declared' : 'first')], true);
             $this->hooks?->roundPurge($db, $roundId);
             ModuleState::purgeRound($db, $roundId); // what modules kept through the host goes with the round
+            MapStore::purgeRound($db, $roundId); // and so does its map, with whatever stood on it
             $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now, end_reason = :reason WHERE round_id = :id",
                 ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],

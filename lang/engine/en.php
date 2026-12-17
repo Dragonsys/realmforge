@@ -35,6 +35,7 @@ return [
     'page.rankings' => 'Rankings',
     'page.news' => 'News',
     'page.round' => 'Round',
+    'page.map' => 'Map',
     'page.hall_of_fame' => 'Hall of Fame',
     'page.tokens' => 'API tokens',
     'page.preferences' => 'Preferences',
@@ -188,6 +189,9 @@ return [
     'why.started' => 'the tournament has started',
     'error.name_taken' => 'Another {term.empire} has that name.',
     'error.no_empire' => 'You have no {term.empire} in this round yet.',
+    'error.map_full' => 'The map has no free place for another {term.empire}.',
+    'error.map_locked' => 'The map cannot be made again: this round has {a_term.empire} already.',
+    'error.no_such_place' => 'There is no place called {place} on the map.',
     'error.no_round' => 'No round is running. Check back soon.',
     'error.round_closed' => 'This round is over.',
     'error.round_active' => 'A round is already running.',
@@ -461,6 +465,32 @@ return [
     'done.decline_invite' => 'You turned down the invitation.',
     'done.reply_message' => 'Your reply is sent.',
     'done.delete_thread' => 'The conversation is deleted.',
+
+    // ---------------------------------------------------------------- the map (/map, GET /api/v1/map), for a ruleset with a `map` section
+    // The places are named by the ruleset: place.<key> for a fixed map, the map's `name` template for a generated one, and the
+    // terrain by terrain.<key> (or name.<key>). A ruleset words any of these.
+    'map.none' => 'No round is running right now, so there is no map to show.',
+    'map.summary' => '{places} places, with {occupants} on the map.',
+    'map.label' => 'The map: {places} places. Every place is a link; the list below it has the same information as text.',
+    'map.you' => 'Your {term.empire} is on {place}.',
+    'map.key' => 'Key',
+    'map.occupant.empire' => '{Term.empire}',
+    'map.occupant.camp' => 'Raider camp',
+    'map.occupant.item' => 'Item',
+    'map.mine' => '(yours)',
+    'map.places' => 'Places',
+    'map.place' => 'Place',
+    'map.terrain' => 'Terrain',
+    'map.here' => 'On it',
+    'map.nobody' => 'Nobody',
+    'map.details' => 'Place details',
+    'map.position' => 'Position',
+    'map.position_cell' => 'column {x}, row {y}',
+    'map.next_to' => 'Next to',
+    'map.step' => 'step cost {weight}',
+    'map.no_neighbours' => 'No place is next to this one.',
+    'map.close' => 'Close the details',
+    'map.owner' => 'held by {owner}',
 
     // ---------------------------------------------------------------- the Round settings page (/round, GET /api/v1/round)
     // Each section is round.section.<key> (its title), with an optional round.note.<key> under it; each row's label is

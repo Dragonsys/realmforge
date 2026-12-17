@@ -31,7 +31,7 @@ final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail'];
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'owner'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
     private const NESTING = 2;
