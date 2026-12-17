@@ -174,7 +174,7 @@ final class MapPageTest extends TestCase
             $this->assertContains('Place details: ', $open['body']);
             $this->assertContains('Next to', $open['body']);
             $this->assertContains('<a href="/map">Close the details</a>', $open['body']);
-            $this->assertContains('map-cell map-selected', $open['body'], 'and the place is marked in the picture');
+            $this->assertSame(1, preg_match('/class="map-cell[^"]* map-selected/', $open['body']), 'and the place is marked in the picture');
             $this->assertMapPage($open['body'], 'a place\'s details', true, $seen);
             $missing = $ann->request('GET', '/map?place=nowhere');
             $this->assertSame(404, $missing['status']);

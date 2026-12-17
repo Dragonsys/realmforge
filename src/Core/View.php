@@ -18,6 +18,8 @@ class View
     /** The visitor's theme: the generated stylesheet (/theme.css) and the theme's own sheet from the package; player pages only. */
     private ?string $themeStyle = null;
     private ?string $themeSheet = null;
+    /** The URL of the ruleset's favicon (Images::favicon()), linked on every page, admin pages too; null for the engine's own. */
+    private ?string $favicon = null;
     /** The ruleset's pictures, which every player template gets as $img (admin templates get none). */
     private ?Images $images = null;
     /** The pictures of the module whose page this is (withModuleImages()); every template gets them as $modImg. */
@@ -50,6 +52,12 @@ class View
     {
         $this->themeStyle = $style;
         $this->themeSheet = $sheet;
+    }
+
+    /** The URL of the ruleset's favicon (Images::favicon()); every page links it, and the engine's own icon when null. */
+    public function useFavicon(?string $url): void
+    {
+        $this->favicon = $url;
     }
 
     /** The ruleset's pictures (Images), which player templates use as $img. */
@@ -109,7 +117,7 @@ class View
         // sections a template kept aside and never placed still print, in the engine's order
         $content .= $this->sections->rest();
         return $this->renderFile($this->find($layout), ['content' => $content, 'adminPage' => $admin,
-            'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(),
+            'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(), 'faviconUrl' => $this->favicon,
             'rulesetStyle' => $admin ? null : $this->style, 'themeStyle' => $admin ? null : $this->themeStyle,
             'themeSheet' => $admin ? null : $this->themeSheet] + $data, $admin);
     }

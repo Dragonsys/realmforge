@@ -20,8 +20,11 @@ namespace RealmForge\Core;
  */
 final class Images
 {
-    /** The two single pictures: the logo in the header, the banner on the front page and the Round page. */
-    public const SINGLE = ['logo', 'banner'];
+    /**
+     * The single pictures: the logo in the header, the banner on the front page and the Round page, and the favicon, the
+     * icon in the browser's tab (a square PNG that every page links, see favicon()).
+     */
+    public const SINGLE = ['logo', 'banner', 'favicon'];
 
     /**
      * The kinds that hold a picture per thing: the images kind => the Lang kind that names the thing. `terrain` is for the
@@ -40,6 +43,9 @@ final class Images
     public const MAX_BYTES = 524288;
     public const MAX_SIDE = 1024;
     public const MAX_BANNER_SIDE = 2400;
+    /** The favicon is square, with a side of MIN_FAVICON_SIDE to MAX_FAVICON_SIDE pixels. */
+    public const MIN_FAVICON_SIDE = 16;
+    public const MAX_FAVICON_SIDE = 512;
 
     /** @var array<string,?array{0:int,1:int}> path|size|mtime => the file's width and height (null when unreadable) */
     private static array $sizes = [];
@@ -60,17 +66,19 @@ final class Images
     }
 
     /**
-     * An `images` section with its defaults filled in: `logo` and `banner` (a file name or null) and every keyed kind (key
-     * => file name, empty when not set). What does not have the right shape is left out; RulesetSchema refuses it before.
-     * @return array{logo:?string, banner:?string, races:array<string,string>, units:array<string,string>,
+     * An `images` section with its defaults filled in: `logo`, `banner` and `favicon` (a file name or null) and every keyed kind
+     * (key => file name, empty when not set). What does not have the right shape is left out; RulesetSchema refuses it before.
+     * @return array{logo:?string, banner:?string, favicon:?string, races:array<string,string>, units:array<string,string>,
      *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
      *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
      */
     public static function normalize(mixed $raw): array
     {
         $raw = is_array($raw) ? $raw : [];
-        $out = ['logo' => is_string($raw['logo'] ?? null) ? $raw['logo'] : null,
-            'banner' => is_string($raw['banner'] ?? null) ? $raw['banner'] : null];
+        $out = [];
+        foreach (self::SINGLE as $kind) {
+            $out[$kind] = is_string($raw[$kind] ?? null) ? $raw[$kind] : null;
+        }
         foreach (array_keys(self::KEYED) as $kind) {
             $out[$kind] = [];
             foreach (is_array($raw[$kind] ?? null) ? $raw[$kind] : [] as $key => $file) {
@@ -93,6 +101,15 @@ final class Images
             $file = null;
         }
         return is_string($file) ? $file : null;
+    }
+
+    /**
+     * The favicon's versioned asset URL, or null when the ruleset sets none or the file is missing or not a readable image;
+     * the page then links the engine's own icon (public/assets/favicon.png).
+     */
+    public function favicon(): ?string
+    {
+        return $this->source('favicon')[0] ?? null;
     }
 
     /**
@@ -176,7 +193,7 @@ final class Images
     public static function warnings(string $ruleset, mixed $section, ?string $dir = null): array
     {
         $images = self::normalize($section);
-        /** @var array<string,array{use:string, banner_only:bool}> $files */
+        /** @var array<string,array{use:string, banner_only:bool, favicon:bool}> $files */
         $files = [];
         foreach ($images as $kind => $value) {
             foreach (is_array($value) ? $value : [$kind => $value] as $key => $file) {
@@ -184,9 +201,11 @@ final class Images
                     continue;
                 }
                 if (!isset($files[$file])) {
-                    $files[$file] = ['use' => is_array($value) ? "$kind.$key" : $kind, 'banner_only' => $kind === 'banner'];
+                    $files[$file] = ['use' => is_array($value) ? "$kind.$key" : $kind, 'banner_only' => $kind === 'banner',
+                        'favicon' => $kind === 'favicon'];
                 } else {
                     $files[$file]['banner_only'] = $files[$file]['banner_only'] && $kind === 'banner';
+                    $files[$file]['favicon'] = $files[$file]['favicon'] || $kind === 'favicon';
                 }
             }
         }
@@ -201,6 +220,34 @@ final class Images
                 continue;
             }
             array_push($out, ...self::fileWarnings($path, $file, $info['banner_only']));
+            if ($info['favicon']) {
+                array_push($out, ...self::faviconWarnings($path, $file));
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * What is wrong with a file used as the favicon, as plain sentences: not a PNG, not square, or a side outside
+     * MIN_FAVICON_SIDE to MAX_FAVICON_SIDE pixels. A file the server cannot read is reported by fileWarnings() already.
+     * @return list<string>
+     */
+    public static function faviconWarnings(string $path, string $file): array
+    {
+        $dims = self::dimensions($path);
+        if ($dims === null) {
+            return [];
+        }
+        $out = [];
+        $info = @getimagesize($path);
+        if ($info === false || $info[2] !== IMAGETYPE_PNG) {
+            $out[] = "assets/$file is the favicon and is not a PNG";
+        }
+        if ($dims[0] !== $dims[1]) {
+            $out[] = "assets/$file is the favicon and is {$dims[0]} x {$dims[1]} pixels, which is not square";
+        } elseif ($dims[0] < self::MIN_FAVICON_SIDE || $dims[0] > self::MAX_FAVICON_SIDE) {
+            $out[] = "assets/$file is the favicon and is {$dims[0]} pixels a side, outside " . self::MIN_FAVICON_SIDE . ' to '
+                . self::MAX_FAVICON_SIDE;
         }
         return $out;
     }

@@ -42,10 +42,10 @@ realmforge/
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
-├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/
+├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
-│                          #   make_demo_art.php and make_module_art.php (generate the demo ruleset's and the
-│                          #   chronicle module's pictures, drawing on art_canvas.php)
+│                          #   make_demo_art.php, make_module_art.php and make_engine_favicon.php (generate the demo
+│                          #   ruleset's, the chronicle module's and the engine's own pictures, drawing on art_canvas.php)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, and asset(), a public file's URL with its version

@@ -337,7 +337,10 @@ final class ThemesPageTest extends TestCase
             }
             foreach ($pages as $url => $html) {
                 $this->assertNotContains('/theme.css', $html, "$url links no theme");
-                $this->assertNotContains('/ruleset/assets/', $html, "$url links nothing of the ruleset's");
+                // the tab's icon is the one thing of the ruleset's an admin page links (#185)
+                $this->assertSame(2, substr_count($html, '/ruleset/assets/favicon.png?v='), "$url links the favicon");
+                $this->assertNotContains('/ruleset/assets/', (string)preg_replace('#<link rel="(?:icon|apple-touch-icon)"[^>]*>#', '', $html),
+                    "$url links nothing else of the ruleset's");
                 $this->assertNotContains('swatch', $html);
                 $this->assertContains('<main class="page w-full">', $html);
                 $this->assertNoInlineStyle($html, $url);

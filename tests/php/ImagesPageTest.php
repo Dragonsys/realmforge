@@ -203,6 +203,52 @@ final class ImagesPageTest extends TestCase
         }
     }
 
+    public function testEveryPageLinksTheRulesetsFaviconAndTheEngineAnswersForFaviconIco(): void
+    {
+        $admin = $this->server();
+        $visitor = $this->server();
+        try {
+            $icon = self::url('favicon.png');
+            $link = '<link rel="icon" type="image/png" href="' . $icon . '">';
+            $touch = '<link rel="apple-touch-icon" href="' . $icon . '">';
+            $this->assertSame(1, preg_match('#^/ruleset/assets/favicon\.png\?v=[0-9a-f]{12}$#', $icon), 'the versioned asset URL');
+            foreach (['/', '/round', '/rankings', '/news', '/login', '/signup', '/privacy', '/hall-of-fame', '/nothing-here'] as $url) {
+                $page = $visitor->request('GET', $url);
+                $this->assertContains($link, $page['body'], "$url links the demo's favicon");
+                $this->assertContains($touch, $page['body'], "$url links the touch icon");
+                $this->assertSame(1, substr_count($page['body'], 'rel="icon"'), "$url has one icon link");
+                $this->assertSame(self::POLICY, $page['headers']['content-security-policy'] ?? '', "$url: the policy holds");
+            }
+            // admin pages show no pictures, but the tab still has the game's icon
+            $this->assertContains($link, $admin->request('GET', '/admin/login')['body'], 'the admin sign-in page');
+            $this->adminSignIn($admin);
+            foreach (['/admin', '/admin/players', '/admin/ruleset', '/admin/settings'] as $url) {
+                $this->assertContains($link, $admin->request('GET', $url)['body'], "$url links the demo's favicon");
+            }
+            // the icon itself is served as a PNG, with the year-long cache every image has
+            $png = $visitor->request('GET', $icon);
+            $this->assertSame(200, $png['status']);
+            $this->assertSame('image/png', $png['headers']['content-type'] ?? '');
+            $this->assertSame('public, max-age=31536000, immutable', $png['headers']['cache-control'] ?? '');
+            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/favicon.png'), $png['body']);
+            // a browser or tool that asks for /favicon.ico gets the engine's own icon: a real file in public/, never a 404
+            $ico = $visitor->request('GET', '/favicon.ico');
+            $this->assertSame(200, $ico['status'], '/favicon.ico');
+            $this->assertContains('image/', $ico['headers']['content-type'] ?? '', '/favicon.ico is an image');
+            $file = (string)file_get_contents(__DIR__ . '/../../public/favicon.ico');
+            $this->assertSame($file, $ico['body'], 'the file in public/');
+            $this->assertSame("\0\0\1\0\1\0", substr($file, 0, 6), 'an ICO file with one image');
+            $this->assertSame("\x89PNG", substr($file, 22, 4), 'which is a PNG');
+            $this->assertSame(strlen($file), 22 + (int)unpack('V', substr($file, 14, 4))[1], 'and fills the rest of the file');
+            // the engine's own icon is served from public/ too
+            $own = $visitor->request('GET', '/assets/favicon.png');
+            $this->assertSame(200, $own['status']);
+            $this->assertSame('image/png', $own['headers']['content-type'] ?? '');
+        } finally {
+            $admin->stop();
+            $visitor->stop();
+        }
+    }
     public function testTheRouteServesAnImageWithItsTypeAndAnImmutableCache(): void
     {
         $visitor = $this->server();

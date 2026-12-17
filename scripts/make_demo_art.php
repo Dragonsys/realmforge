@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Generates the pictures of the demo ruleset (rulesets/demo/assets/): flat 48 pixel icons for its races, land types,
- * buildings, units, ops, resources and two attack types, a 64 pixel logo and a banner. They are generated from shapes in code
+ * buildings, units, ops, resources and two attack types, a 64 pixel logo, a 128 pixel favicon and a banner. They are generated from shapes in code
  * with PHP's GD (no source art, no third-party file), so anyone can generate them again, change a colour and see the
  * ruleset's `images` section at work (docs/RULESETS.md#images):
  *
@@ -319,5 +319,15 @@ $terrain('terrain-lake.png', static function (Canvas $c): void {
     }
     $c->ellipse(34, 12, 5, 5, '#e8f4ff');
 });
+
+// ---- the favicon: the logo's hearth fire in its shield, 128 pixels (square, for the browser tab and the home screen)
+$favicon = new Canvas(128, 128);
+$big = static fn(array $pts): array => array_map(static fn(array $p): array => [$p[0] * 2, $p[1] * 2], $pts);
+$favicon->poly($big([[10, 6], [54, 6], [54, 34], [32, 60], [10, 34]]), '#2f4f6f');
+$favicon->poly($big([[14, 10], [50, 10], [50, 33], [32, 55], [14, 33]]), '#4a7aa8');
+$favicon->poly($big([[32, 14], [42, 30], [40, 44], [32, 50], [24, 44], [22, 30], [28, 36]]), '#e8742a');
+$favicon->poly($big([[32, 26], [37, 36], [36, 44], [32, 47], [28, 44], [27, 36]]), '#f6d768');
+$favicon->rect(36, 96, 56, 6, '#6b4423');
+$favicon->save("$dir/favicon.png");
 
 echo "Wrote the demo's pictures to $dir\n";

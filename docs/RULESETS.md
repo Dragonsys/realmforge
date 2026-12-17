@@ -169,7 +169,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
-| `images` | Optional pictures (see "Images" below): `logo`, `banner` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
+| `images` | Optional pictures (see "Images" below): `logo`, `banner`, `favicon` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
 | `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name`, `start` and `rules` (reach, travel time and fog of war). Nothing set: no map |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
@@ -781,7 +781,7 @@ choose.
 
 ## Images
 
-A ruleset may show pictures: a logo, a banner, and a small picture beside a race, a land type, a building, a unit, an
+A ruleset may show pictures: a logo, a banner, a favicon (the icon in the browser's tab), and a small picture beside a race, a land type, a building, a unit, an
 op, an attack type or a resource. Everything is data: files in the package's `assets/` folder and an `images` section in
 `config.php`. A picture sits beside the text and never replaces it, so a ruleset with no `images` section looks exactly
 as before.
@@ -790,6 +790,7 @@ as before.
 'images' => [
     'logo' => 'logo.png',                          // in the header, beside the game's name
     'banner' => 'banner.png',                      // on the front page and the Round page
+    'favicon' => 'favicon.png',                    // the icon in the browser's tab: a square PNG
     'races' => ['human' => 'race-human.png', 'elf' => 'race-elf.png'],
     'units' => ['soldier' => 'unit-soldier.png'],
     'buildings' => ['farm' => 'building-farm.png'],
@@ -801,6 +802,7 @@ as before.
 |-----|---------|-------|
 | `logo` | A file name | In the header, before the game's name |
 | `banner` | A file name | At the top of the front page and the Round page |
+| `favicon` | A file name of a square PNG | As the icon in the browser's tab, on every page (see "Favicon" below) |
 | `races` | race key => file name | On the founding form (beside each choice of a race) and the overview |
 | `land_types` | land type key => file name | In the land table and the settle form |
 | `buildings` | building key => file name | In the buildings table and the queue |
@@ -812,14 +814,24 @@ as before.
 
 - **Files.** A file is a plain name (letters, digits, dots, dashes and underscores) in the package's `assets/` folder,
   ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not accepted: it is a document that can carry script.
-  The same file may be used for several keys. Admin pages show no pictures.
+  The same file may be used for several keys. The `favicon` must be a PNG. Admin pages show no pictures (but the tab
+  still has the favicon).
 - **Schema.** The schema refuses an `images` section that is not a list, a kind that is not in the table, a key that is
-  not one of the matching section's (an unknown race, unit, building, land type, op, attack type or resource) and a name
-  that is not a plain image file name.
+  not one of the matching section's (an unknown race, unit, building, land type, op, attack type or resource), a name
+  that is not a plain image file name and a `favicon` that is not a `.png`.
 - **Limits.** At most 300 images in a package, each at most 512 KB and at most 1024 pixels on a side (2400 for the
-  banner). A small icon is 32 to 64 pixels. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
+  banner). A small icon is 32 to 64 pixels. The favicon is square, from 16 to 512 pixels a side. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
   missing file, a file that is not a readable image and a limit passed for the running ruleset, and the game runs
   anyway.
+- **Favicon.** Every page, admin pages and the installer too, links the favicon in its head:
+  `<link rel="icon" type="image/png" href="/ruleset/assets/<file>?v=<hash>">` and the same file as the
+  `apple-touch-icon`, so a phone's home screen uses it (a side of 180 pixels or more looks best there; 16 to 512 is
+  accepted). It comes through the same route and cache as the other pictures, and the Content-Security-Policy is
+  unchanged. A ruleset with no `favicon`, or a file that is missing or cannot be read, gets the engine's own icon
+  (`public/assets/favicon.png`, an anvil with a spark). The package check warns about a favicon that is not a PNG, not
+  square or outside 16 to 512 pixels, and the page still links it. A browser or tool that asks for `/favicon.ico`
+  directly gets the engine's icon: a real file in `public/`, so it is never a 404. Browsers that read the page's link
+  show the ruleset's favicon.
 - **Fallback.** A thing with no entry, a file that is not in the folder and a file that cannot be read are shown by
   their text alone, as if the ruleset had no picture for it. The page still renders.
 - **Size and style.** The engine's stylesheet has three size classes: `img-icon` (beside a name, as tall as the line),
@@ -840,12 +852,13 @@ as before.
   `icon`, `card` or `banner`; a fourth argument, `false`, says the page does not print the thing's name beside it, so
   the alt text is the name. It writes nothing when there is no picture.
 - **Art.** Pictures are generated, never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The demo's
-  are generated by `scripts/make_demo_art.php` (PHP's GD, no source art), so anyone can generate them again.
+  are generated by `scripts/make_demo_art.php` (PHP's GD, no source art), so anyone can generate them again, and the
+  engine's own favicon by `scripts/make_engine_favicon.php`.
 - **Modules.** A module's own pictures are separate from the ruleset's: they live in the module's `assets/` folder and
   come through `/module/assets/<module>/<file>`, and a module's page keeps `$img` as the ruleset's
   ([MODULES.md](MODULES.md#images)).
 
-The demo ruleset sets a logo, a banner, and pictures for its three races, three land types, seven buildings, four units,
+The demo ruleset sets a logo, a banner, a favicon, and pictures for its three races, three land types, seven buildings, four units,
 three ops, two attack types and four resources.
 
 ## The map
