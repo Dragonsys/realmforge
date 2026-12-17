@@ -206,8 +206,8 @@ final class ModuleHostTest extends DbTestCase
         $this->assertTrue($game->hooks()->has('empire.defeated'));
         $this->writeManifest('chronicle', fn(array $man): array => ['api' => 1, 'images' => []] + $man);   // API 1 has no pictures
         $page = $this->page($m);
-        $this->assertContains('Module API 2.', $page);
-        $this->assertContains('Module API 1.', $page, 'chronicle, set back to API 1 with no pictures');
+        $this->assertContains('module API 2; this engine offers up to 2', $page);
+        $this->assertContains('module API 1; this engine offers up to 2', $page, 'chronicle, set back to API 1 with no pictures');
     }
 
     // ------------------------------------------------------------------ stakes and caps
@@ -504,7 +504,7 @@ final class ModuleHostTest extends DbTestCase
 
         // the admin's page says so, in plain words, and still offers to switch it off
         $page = $this->page($m);
-        $this->assertContains('Off for this ruleset:', $page);
+        $this->assertContains('Off for this ruleset</span>', $page);
         $this->assertContains('this ruleset gives it no entry under modules', $page);
         $this->assertContains('/admin/modules/bettor/disable', $page);
         $this->assertNotContains('It cannot be used', $page);
@@ -594,7 +594,7 @@ final class ModuleHostTest extends DbTestCase
             $this->assertSame($reason, $row['off_reason']);
             $this->assertTrue($m->installed()['bettor']['enabled']);
             $page = $this->page($m);
-            $this->assertContains('Off for this ruleset:', $page);
+            $this->assertContains('Off for this ruleset</span>', $page);
             $this->assertContains($reason, $page);
             $this->assertNotContains('It cannot be used', $page);
             $this->assertContains('/admin/modules/bettor/disable', $page);

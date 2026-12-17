@@ -53,7 +53,7 @@ realmforge/
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
-│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks, Modules,
+│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks, Modules, ModuleList (the admin table),
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,

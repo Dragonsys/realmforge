@@ -860,8 +860,8 @@ work inside `EmpireService::change()`. Choices where this plan was silent:
   1 for the rest. A version 1 manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API
   2 ...`), so the module cannot be installed or loaded and the Modules page shows the reason; an installed one is left
   out at boot and logged. No shipped module listens to those points (`chronicle` listens to
-  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1. The Modules page prints "Module
-  API n." for each module.
+  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1. The Modules page shows each
+  module's API version in its Engine column.
 - *Reaching the host.* `FamilyGame::moduleHost(string $module)` gives a host bound to the module's name, and
   `ModuleContext::host()` returns it (a `ModuleError` on API 1), so the ruleset's entry for the module is the one used.
 - *A move.* `play()` takes the round (`no_round`, `round_closed`), the empire (`no_empire`) and the module's limits
