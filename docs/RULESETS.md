@@ -26,6 +26,7 @@ working example. The game rulesets
 - [Layout and style](#layout-and-style)
 - [Colours and themes](#colours-and-themes)
 - [Images](#images)
+- [The map](#the-map)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -169,6 +170,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
 | `images` | Optional pictures (see "Images" below): `logo`, `banner` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
+| `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name` and `start`. Nothing set: no map |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
@@ -569,6 +571,7 @@ hides, orders and (for its own links) adds it:
 | Key | Link | Seen by |
 |-----|------|---------|
 | `rankings`, `news`, `round`, `hall_of_fame` | Rankings, News, Round, Hall of Fame | everyone |
+| `map` | Map (`/map`), after Round | everyone, only when the ruleset has a `map` section |
 | `module:<name>` | the links a module adds with the `nav.links` hook (see [MODULES.md](MODULES.md)); all of one module's links share the key | everyone, unless the module decides otherwise |
 | the key of a link the ruleset adds | see `links` below | its `audience` |
 | `empire` | My empire (`/empire`) | signed-in players |
@@ -635,6 +638,7 @@ with the views, so a section cannot go missing from it:
 | `rankings` | `table`, `fallen`, `titles` |
 | `news` | `list` |
 | `round` | `season`, `round`, `pace`, `modifiers`, `limits`, `features`, `events`, `join`, `end`, `defeat` |
+| `map` | `board`, `place`, `places` (a ruleset with a `map` section) |
 | `hall_of_fame` | `latest`, `past` |
 | `past_round` | `fame`, `standings` |
 | `empire` | `since`, `report`, `overview`, `settings`, `settle`, `stores`, `pools`, `turns`, `bonuses`, `land`, `buildings`, `debt`, `workers`, `forces`, `news`, `abdicate` |
@@ -804,7 +808,7 @@ as before.
 | `ops` | op key => file name | In the War page's books, reports and outcomes |
 | `attack_types` | attack type key => file name | In the War page's reports, outcomes and outgoing attacks |
 | `resources` | resource key => file name | In the stores, the round pools and the market's goods |
-| `terrain` | terrain key => file name | The map's terrain, from 0.5.0's map batch; any short lowercase key is accepted until then |
+| `terrain` | terrain key => file name | On each place of the map (see "The map"); with a `map` section the key must be one of its terrain, without one any short lowercase key is accepted |
 
 - **Files.** A file is a plain name (letters, digits, dots, dashes and underscores) in the package's `assets/` folder,
   ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not accepted: it is a document that can carry script.
@@ -843,6 +847,78 @@ as before.
 
 The demo ruleset sets a logo, a banner, and pictures for its three races, three land types, seven buildings, four units,
 three ops, two attack types and four resources.
+
+## The map
+
+A ruleset may have a map: places that empires, raider camps and other things stand on. It is optional; a ruleset with no
+`map` section has no Map page, no Map link, no `/api/v1/map` and `empire.place` is null, and plays and looks as before.
+The map is made when a round starts and cleared when the round is cleared. It is drawn on the server as an inline SVG,
+so it needs no script and no inline style.
+
+```php
+'map' => [
+    'kind' => 'hex',
+    'width' => 9,
+    'height' => 7,
+    'terrain' => [
+        'meadow' => ['weight' => 5, 'color' => '#7aa65a'],
+        'forest' => ['weight' => 3, 'color' => '#3f7a4a'],
+        'lake' => ['weight' => 2, 'color' => '#4a78b0', 'start' => false],
+    ],
+    'smoothing' => 1,
+    'name' => '{terrain} {n}',
+    'start' => ['mode' => 'spread', 'per_place' => 1],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `kind` | `grid` (squares), `hex` (pointy-top hexagons, six neighbours) or `graph` (named places and links). Required |
+| `width`, `height` | Cells across and down, 1 to 100, for a grid or hex map generated by the engine. Together at most 2,500 cells |
+| `neighbours` | A grid's neighbours: 4 (the default) or 8, with the diagonals. A hex map has 6 |
+| `layout` | A fixed grid or hex map: a list of rows, each a string of terrain keys separated by spaces (or a list of keys). It gives the size; `width` and `height` may be left out |
+| `places` | A fixed graph: place key => `terrain`, `x` and `y` (all optional; a place with no position is spaced on a circle). At most 500 |
+| `links` | A fixed graph: a list of `[place, place]` or `[place, place, weight]` (the weight, at least 1, is the step cost; default 1). A link joins both ways |
+| `count`, `density` | A generated graph: how many places (2 to 500), and the chance (0 to 1, default 0.15) of a diagonal link besides the ones right and down |
+| `terrain` | Terrain key => `weight` (how common it is, 0 to 100, default 1; 0 is never drawn), `color` (`#rrggbb`, the fill of the place) and `start` (false: no empire or camp starts there; default true). With none there is one terrain, `open`. At least one terrain must allow starting |
+| `smoothing` | Passes (0 to 5, default 0) that give a cell the terrain most of its neighbours have, so each kind comes in patches |
+| `name` | The name template of a generated map's places: `{terrain}`, `{n}` (the place's number), `{x}` and `{y}`. Default `{terrain} {n}` |
+| `start` | Where empires go: `mode` (`spread`, the default, `random`, `fixed` or `class`), `per_place` (how many empires one place holds; default 1) and `places` (for `fixed`, the keys to take in order) |
+
+- **A fixed layout or a generated one.** Give `layout` (or, for a graph, `places`) and the map is as written. Without
+  them, the engine generates it when the round starts, from the game's dice: each cell draws a terrain by the weights,
+  then `smoothing` passes tidy it. The same dice make the same map. A generated graph has places `p1` to `pN` on a jittered
+  grid, linked right and down, so it is always connected.
+- **Keys.** A grid or hex cell's key is `column_row`, counted from 0 (`3_2`). A graph place has its key as written.
+  The limits are 2,500 cells, 500 places and 5,000 things on the map; the schema refuses a section over them.
+- **Placing.** An empire is placed when it is founded, when it starts over and when it is brought back; a fallen empire
+  leaves the map. `spread` takes the free place farthest from every empire and camp, `random` any free one, `fixed` the
+  next of `start.places`, `class` asks the ruleset's `mapPlace()` (below). A full map refuses the founding with
+  `map_full`; the empire is not made. Raider camps are placed when the map is made, one to a place.
+- **Names.** A fixed map's places are named in the lang file as `place.<key>`; a fixed graph with none shows its key
+  made readable. A generated map uses the `name` template. A terrain is named by `terrain.<key>` (or `name.<key>`).
+  These are worded by the ruleset like any name; `{place}` in a text is printed as given.
+- **Pictures.** The `terrain` kind of `images` (see "Images") gives a terrain a small picture drawn on each of its
+  places. Its keys must be terrain of the `map` section.
+- **The page.** The Map page (`/map`) draws the map, with every place a link to `/map?place=<key>`, which opens the
+  place's details (terrain, what stands on it, the places next to it, with the step cost on a graph) with no script, and a
+  plain list of the places under it as the text version. Its sections are `map.board`, `map.place` (only with a place
+  open) and `map.places`, so a `layout` may place them. The link `map` is in the top bar of a ruleset with a map (after
+  `round`), and can be hidden or moved like any other; the admin's menu has a Map page too.
+- **The API.** `GET /api/v1/map` answers `{"map": ..., "place": ...}` from the same view as the page (`?place=<key>` fills
+  `place`; an unknown key is the refusal `no_such_place`), and `me` has `empire.place`: the key, name, terrain,
+  terrain name, `x` and `y` of the empire's place, or null.
+- **The admin.** `/admin/map` shows the whole map. Its Regenerate button makes the map again, and works only before the
+  round's first empire exists; after that the refusal is `map_locked`.
+- **Hooks for a ruleset class.** `RulesetInterface::mapLayout(array $spec, Random $random): ?array` may return its own
+  `['places' => [['key', 'x', 'y', 'terrain'], ...], 'links' => [[a, b, weight], ...]]` instead of the generator's (null
+  uses the generator; the engine checks the result against the limits and the section's terrain), and
+  `mapPlace(string $kind, int $ref, array $free, array $occupants): ?string` picks the key of a place for a new
+  occupant when `start.mode` is `class` (null uses `spread`; the key must be one of `$free`). The `kind` is `empire`,
+  `camp` or `item`.
+- **Modules.** A module on API 2 may read the map with `ModuleContext::map()` ([MODULES.md](MODULES.md#the-map)).
+
+The demo ruleset has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each.
 
 ## Templates
 

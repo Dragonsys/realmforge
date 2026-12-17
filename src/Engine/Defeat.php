@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Engine\Adapters\EmpirePurse;
@@ -31,6 +32,7 @@ use RealmForge\Shared\Offers\OffersService;
  *   dropped, and attacks it sent come home;
  * - attacks of other empires on their way to it come home too, each in its sender's own transaction at the next
  *   `attacks` run (CombatService::recall()), because the fall holds no lock on the senders;
+ * - it leaves the round's map, if the ruleset has one, so its place is free; a return (restore()) puts it on a place again;
  * - the module hook `empire.defeated` fires;
  * - the round's "N or fewer remain" check follows, once the change that caused the fall is saved (RoundEnd).
  *
@@ -54,6 +56,13 @@ final class Defeat
 
     private ?RoundEnd $roundEnd = null;
     private ?OffersService $offers = null;
+    private ?GameMap $map = null;
+
+    /** The round's map, which a fallen empire leaves and a returning one is placed on again (null: the ruleset has none). */
+    public function useMap(?GameMap $map): void
+    {
+        $this->map = $map;
+    }
 
     /** The offers are set by Game when the ruleset has them. */
     public function useOffers(OffersService $offers): void
@@ -169,6 +178,7 @@ final class Defeat
         $this->dropWork($e);
         $this->combat->bringHome($e);
         $this->db->execute('DELETE FROM tribute_due WHERE empire_id = :e', ['e' => $e->id]);
+        $this->map?->vacate($e->roundId, 'empire', $e->id);
         $this->store->save($e);
 
         $this->news->post($e->roundId, null, 'empire_fell', ['empire' => $e->name, 'status' => $state, 'reason' => $reason], true, $e->name);
@@ -299,6 +309,7 @@ final class Defeat
         $e->status = Empire::ACTIVE;
         $e->outAt = null;
         $e->outReason = null;
+        $this->map?->place($e->roundId, 'empire', $e->id);
         $this->news->post($e->roundId, null, 'empire_returned', ['empire' => $e->name], true, $e->name);
     }
 

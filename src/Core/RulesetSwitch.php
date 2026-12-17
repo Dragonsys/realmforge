@@ -68,6 +68,7 @@ final class RulesetSwitch
             foreach ($db->fetchAll('SELECT round_id FROM rounds ORDER BY round_id') as $r) {
                 $old?->roundPurge($db, (int)$r['round_id']);
                 ModuleState::purgeRound($db, (int)$r['round_id']);
+                MapStore::purgeRound($db, (int)$r['round_id']);
             }
             $db->execute('DELETE FROM news');
         });

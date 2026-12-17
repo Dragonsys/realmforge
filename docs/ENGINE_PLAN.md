@@ -1210,8 +1210,8 @@ own look, names and navigation.
 
 0.5.0 is in progress. Two items so far: **land and acre names**
 ([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, and **images and maps**
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, of which batches 1 and 2
-(images) are built. Every new setting defaults
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, of which batches 1 to 3
+(images and the map) are built. Every new setting defaults
 to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method has a
 default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
@@ -1230,7 +1230,7 @@ Four batches, one issue and one PR each, in this order:
 |-------|---------|-------|
 | 1 | Images for rulesets (built): the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
 | 2 | Images for modules (built): a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
-| 3 | The map: storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
+| 3 | The map (built): storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
 | 4 | Map rules: reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
 
 Images come first: they are the smaller change, and the map's terrain art reuses them. The map is core and
@@ -1240,7 +1240,7 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 
 - **Config.** A top-level `images` section, kind to key to file, the file being one in the package's `assets/` folder.
   The kinds are `logo` and `banner` (one file each) and, each a list of key => file, `races`, `units`, `buildings`,
-  `land_types`, `ops`, `attack_types`, `resources` and `terrain` (the map's, used from batch 3). The schema refuses an
+  `land_types`, `ops`, `attack_types`, `resources` and `terrain` (the map's, used since batch 3). The schema refuses an
   unknown kind, a key the matching section does not have, a name that is not a plain file name, and any extension but
   `png`, `jpg`, `jpeg`, `webp` and `gif`. SVG is not accepted, for now: it is a document that can carry script.
 - **Serving.** The existing `/ruleset/assets/{file}` route serves them. The shared code moves to `Core\AssetFiles`, so
@@ -1315,8 +1315,9 @@ admin templates an empty one, so they show nothing. Choices where this plan was 
   name, and so is the logo's when `$named` is false. The width and height come from `getimagesize()`, read once a
   request. A file that cannot be read gives no tag.
 - *The section.* `RulesetInterface::images()` returns every kind with its defaults: `logo` and `banner` as a file name
-  or null, each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` is accepted
-  with any short lowercase key until the map names its terrain types.
+  or null, each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` was accepted
+  with any short lowercase key until the map named its terrain types; since batch 3 its keys must be terrain of the map
+  when the ruleset has one.
 - *Checks.* The schema checks names, kinds and keys. `Images::warnings()` is the package check (a missing or unreadable
   file, 512 KB, 1024 pixels a side, 2400 for a file used only as the banner, 300 distinct files); the admin Ruleset page
   shows what it finds for the running ruleset in a notice.
@@ -1360,6 +1361,55 @@ and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served,
   API 2, with its page showing the banner first and its entry in `config/modules.php` replaced.
 - *Add-on modules.* Nothing has to change. A module that wants pictures says `"api": 2`, adds `images` and an `assets/`
   folder, shows them with `$modImg` or `image()`, and adds its new tested-version entry (`scripts/module_hashes.php`).
+
+**Built in batch 3** (the map, [#70](https://github.com/Dragonsys/realmforge/issues/70)). One change, migration
+`core/0013_maps.sql`. The core holds the map: `MapSpec` (the section: defaults and checks, shared by the schema),
+`MapTopology` (who is next to whom, and distances), `MapGenerator`, `MapStore` (the four tables), `GameMap` (the
+service), `MapReader` (the read-only face for modules) and `MapDrawing` (the SVG's numbers). The empire family's
+`Engine\EmpireMap` builds the `GameMap` and says what the family keeps. Choices where this plan was silent:
+
+- *When it is made.* At the round's start, inside the transaction that starts the round (`Game::setUpRound`). A running
+  round that has no map yet (the ruleset gained one, or the server was updated) gets it the first time anything needs it
+  (`GameMap::ensure()`, safe when two requests race), with the empires already playing placed on it.
+- *The section.* `kind`, `width` and `height` (a grid or hex map) or `places` and `links` (a fixed graph) or `count`
+  and `density` (a generated graph), `neighbours` (4 or 8 on a grid; 6 for a hex map), `terrain` (each with `weight`,
+  `color` and `start`), `smoothing` (0 to 5), `name`, `layout` (rows of terrain keys for a fixed grid or hex map) and
+  `start` (`mode`, `per_place`, `places`). With no `terrain` there is one, `open`. A ruleset class gets two hooks,
+  `mapLayout()` (its own places and links) and `mapPlace()` (the place for a new occupant, used with `start.mode:
+  class`); `ConfigRuleset` answers null to both.
+- *Keys.* A grid or hex cell is `col_row`; a hex map stores axial `x` (q) and `y` (r) and keeps the column as
+  `q + floor(r/2)` in the key, so the key reads like a grid's. A graph's places have keys of their own (`p1` to `pN` when
+  generated).
+- *The generator.* Each cell draws its terrain by weight from the game's dice; then `smoothing` passes give a cell the
+  terrain more than half its neighbours have. A generated graph is a jittered grid of places linked right and down, plus
+  diagonal links with the chance `density`, so it is always connected. A layout from a class is checked by
+  `MapGenerator::problems()`; a bad one is a `LogicException`.
+- *Placement.* `spread` takes the free place farthest from every empire and camp (by steps, or by the links' weights on a
+  graph), ties by the dice; `random` takes any free place; `fixed` takes `start.places` in order; `class` asks the ruleset
+  and falls back to `spread` when it answers null. A place holds `start.per_place` empires (default 1) and is never on a
+  terrain with `start: false`; it holds one camp; an item any number, and items ignore `start`. An empire with no place
+  refuses with `map_full` and its founding is rolled back; a camp with no place stays off the map. A restart is placed
+  anew. An empire that falls (dead or out) leaves the map and its place is free; if it is brought back it is placed again.
+- *Names.* A place is named by the lang key `place.<key>` (a fixed map), else a fixed graph's key made readable, else
+  the `name` template (`{terrain}`, `{n}`, `{x}`, `{y}`). A terrain is named `terrain.<key>` or `name.<key>`. What stands
+  on a place is named by `EmpireMap` (an empire by its name, a camp by the ruleset's word for it).
+- *The page and the API.* `GET /map` and `GET /api/v1/map` both come from `GameMap::read()`, which is `view()` plus
+  `detail()`. The API answers `{map, place}`; an unknown `?place=` is the refusal `no_such_place` (404 on the page, 422
+  on the API). `me.empire.place` is null without a map. The `map` page has the sections `map.board`, `map.place` and
+  `map.places`. The nav link `map` shows only when the ruleset has a map. The terrain art uses the existing `terrain`
+  image kind; its keys must now be terrain of the map when the ruleset has one.
+- *The admin.* `/admin/map` and `POST /admin/map/regenerate` exist only for a ruleset with a map. Regenerate is refused
+  with `map_locked` once the round has an empire.
+- *Clearing.* `RoundService::end()` and `RulesetSwitch` delete the round's `maps` row; the other tables go with it
+  (foreign keys with `ON DELETE CASCADE`).
+- *Modules.* `ModuleContext::map()` (module API 2) gives a `MapReader`: `kind()`, `view()`, `places()`, `place()`,
+  `occupants()` and `whereIs()`. It is null for a ruleset with no map and has no write methods.
+- *Seams for batch 4.* `GameMap::view($roundId, $viewer)` is the one place the page, the API and the modules read the
+  map, so fog is applied there once. `FamilyGame::mapSubject()` says who is looking. `MapTopology::adjacency()` and
+  `distances()` give reach, travel time and target distance for every kind of map.
+- *The demo* is version 1.19.0: a hex map of nine by seven with five terrains, a lake that nobody starts on, and one
+  generated picture for each terrain.
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `map` section looks exactly as before.
 
 ## Later
 

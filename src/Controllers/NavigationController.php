@@ -26,6 +26,7 @@ final class NavigationController extends AdminPage
      * @param array<string,mixed> $section the ruleset's `navigation` section
      * @param list<string> $pagesOff paths of the pages the ruleset does not use
      * @param list<string> $modules the modules that add links through `nav.links`
+     * @param bool $hasMap whether the ruleset has a map (the Map link exists only then)
      */
     public function __construct(
         View $view,
@@ -37,6 +38,7 @@ final class NavigationController extends AdminPage
         private array $section,
         private array $pagesOff,
         private array $modules,
+        private bool $hasMap = false,
     ) {
         parent::__construct($view, $auth, $csrf, $session);
     }
@@ -92,6 +94,6 @@ final class NavigationController extends AdminPage
     /** The navigation as it is now: the ruleset's choices with the admin's laid over them. */
     private function current(): Navigation
     {
-        return new Navigation($this->section, $this->settings->get(), $this->pagesOff);
+        return new Navigation($this->section, $this->settings->get(), $this->pagesOff, $this->hasMap);
     }
 }

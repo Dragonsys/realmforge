@@ -212,6 +212,35 @@ interface RulesetInterface
     public function images(): array;
 
     /**
+     * The `map` section with its defaults filled in (docs/RULESETS.md#map, MapSpec::normalize()), or null for a ruleset with
+     * no map: nothing about such a game changes. The kind (grid, hex or graph), the size or places, the terrain with its
+     * weights and colours, the smoothing, the name template and how empires are placed (`start`).
+     * @return ?array<string,mixed>
+     */
+    public function map(): ?array;
+
+    /**
+     * The escape hatch for a map the built-in generator cannot make: the round's own layout, called once when the map is made
+     * (at the round's start, or when the admin regenerates it) with the normalized section and the game's dice, which it must
+     * use for any chance so the same dice give the same map. It returns `places` (each a `key`, whole `x` and `y` and a
+     * `terrain` of the section; a grid or hex cell's key is its column and row such as `3_2`) and `links` (each [place, place,
+     * weight], for a graph), within the limits (2,500 cells, 500 places); null (the default) uses the built-in generator.
+     * @param array<string,mixed> $spec
+     * @return ?array{places:list<array{key:string, x:int, y:int, terrain:string}>, links:list<array{0:string,1:string,2:int}>}
+     */
+    public function mapLayout(array $spec, Random $random): ?array;
+
+    /**
+     * The escape hatch for placement, called when `map.start.mode` is `class`: the key of the place a new occupant (kind
+     * `empire`, `camp` or `item`, with the game's own id for it) goes on, chosen from $free (the places with room for it, each
+     * a `key`, `seq`, `x`, `y` and `terrain`; $occupants is what stands on the map: `kind`, `ref` and `place`). Null (the
+     * default) places it by the spread mode. It must name one of $free; anything else is a bug in the ruleset and stops the move.
+     * @param list<array<string,mixed>> $free
+     * @param list<array{kind:string, ref:int, place:string}> $occupants
+     */
+    public function mapPlace(string $kind, int $ref, array $free, array $occupants): ?string;
+
+    /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default
      * on). Off, the inbox stays for the game's own notices, read only.
      * @return array{players:bool}

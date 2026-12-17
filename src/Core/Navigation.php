@@ -6,7 +6,7 @@ namespace RealmForge\Core;
 
 /**
  * The top navigation bar the layout prints (docs/RULESETS.md#navigation). Every link has a key: the engine's own
- * (`rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`), `module:<name>` for what a module adds
+ * (`rankings`, `news`, `round`, `map`, `hall_of_fame`, `empire`, `tokens`, `preferences`), `module:<name>` for what a module adds
  * through the `nav.links` hook, and the keys of the links a ruleset adds itself. `privacy` is the footer's link: it can
  * be hidden but has no place in the bar.
  *
@@ -15,6 +15,8 @@ namespace RealmForge\Core;
  * a server setting (NavigationSettings), wins over the ruleset's. A link to a page of the game that the ruleset does not
  * use (FamilyGame::pagesOff()) is left out. The sign-in, sign-out and admin controls are not links of the bar: they
  * follow it always.
+ *
+ * `map` is in the bar only for a ruleset that has a map (the fourth constructor argument); without one it is not a link at all.
  *
  * With no section and no override the bar is the one the engine always had.
  */
@@ -26,6 +28,7 @@ final class Navigation
         'rankings' => ['/rankings', 'all'],
         'news' => ['/news', 'all'],
         'round' => ['/round', 'all'],
+        'map' => ['/map', 'all'],
         'hall_of_fame' => ['/hall-of-fame', 'all'],
         'empire' => ['/empire', 'players'],
         'tokens' => ['/account/tokens', 'players'],
@@ -61,8 +64,9 @@ final class Navigation
      * @param array<string,mixed> $section the ruleset's `navigation` section (hide, order, links), as RulesetInterface gives it
      * @param ?array{hide:list<string>, order:list<string>} $override the admin's choices (NavigationSettings), or null
      * @param list<string> $pagesOff paths of the game's own pages its ruleset does not use
+     * @param bool $hasMap whether the ruleset has a map, which is what puts the Map link in the bar
      */
-    public function __construct(array $section = [], private ?array $override = null, private array $pagesOff = [])
+    public function __construct(array $section = [], private ?array $override = null, private array $pagesOff = [], private bool $hasMap = false)
     {
         $this->hide = self::strings($override['hide'] ?? $section['hide'] ?? []);
         $this->order = self::strings($override['order'] ?? $section['order'] ?? []);
@@ -161,7 +165,7 @@ final class Navigation
     {
         $groups = [];
         foreach (self::ENGINE as $key => [$path, $audience]) {
-            if (!in_array($key, self::AFTER, true)) {
+            if (!in_array($key, self::AFTER, true) && ($key !== 'map' || $this->hasMap)) {
                 $groups[$key] = $this->engine($lang, $key, $path, $audience);
             }
         }

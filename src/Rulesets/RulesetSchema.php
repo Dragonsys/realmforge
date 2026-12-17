@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\Images;
+use RealmForge\Core\MapSpec;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
@@ -397,6 +398,7 @@ final class RulesetSchema
         $this->checkNavigation($c['navigation'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
+        $this->checkMap($c['map'] ?? null);
         $this->checkImages($c['images'] ?? null, [
             'races' => $raceKeys,
             'units' => $unitKeys,
@@ -405,7 +407,8 @@ final class RulesetSchema
             'ops' => is_array($c['ops'] ?? null) ? array_keys($c['ops']) : [],
             'attack_types' => $this->attackTypeKeys,
             'resources' => $resKeys,
-        ]);
+        ] + (is_array($c['map'] ?? null) && MapSpec::normalize($c['map']) !== null
+            ? ['terrain' => array_keys(MapSpec::normalize($c['map'])['terrain'])] : []));
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1372,8 +1375,8 @@ final class RulesetSchema
     /**
      * The pictures (optional): `logo` and `banner`, each the name of an image in the package's assets/ folder, and per
      * kind (Images::KEYED) a list of key => file name, where the key is one of the section the kind belongs to (races,
-     * units, buildings, land types, ops, attack types, resources; `terrain` takes any short lowercase key until the map
-     * names its terrain types). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
+     * units, buildings, land types, ops, attack types, resources; `terrain` takes the map's terrain keys, or any short
+     * lowercase key without a map). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
      * jpeg, webp or gif: never SVG, which can carry script. Whether the files exist and how big they are is not
      * refused here but warned about where the package is read (Images::warnings()); a picture that is missing leaves the
      * text.
@@ -1414,6 +1417,17 @@ final class RulesetSchema
                 }
                 $this->imageFile($file, "$p.$key");
             }
+        }
+    }
+
+    /**
+     * The map (optional): its kind, size or places, terrain, smoothing, name template and placement; MapSpec holds what each may be and
+     * says what is wrong. A game with no `map` has none.
+     */
+    private function checkMap(mixed $map): void
+    {
+        foreach (MapSpec::problems($map) as [$path, $message]) {
+            $this->error($path, $message);
         }
     }
 

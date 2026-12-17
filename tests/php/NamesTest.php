@@ -315,7 +315,7 @@ final class NamesTest extends TestCase
         }
         $this->assertTrue($used > 100, 'the engine texts use the names (' . $used . ')');
         $this->assertSame(9, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'term.'))));
-        $this->assertSame(19, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'page.'))));
+        $this->assertSame(20, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'page.'))));
     }
 
     public function testTheDemoRenamesAFewThingsAndNamesItsLink(): void

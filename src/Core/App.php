@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace RealmForge\Core;
 
 use RealmForge\Controllers\AdminController;
+use RealmForge\Controllers\AdminMapController;
 use RealmForge\Controllers\AdminToolsController;
 use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
 use RealmForge\Controllers\HomeController;
+use RealmForge\Controllers\MapController;
 use RealmForge\Controllers\ModuleAssetsController;
 use RealmForge\Controllers\ModulesController;
 use RealmForge\Controllers\NavigationController;
@@ -130,7 +132,8 @@ final class App
         }
         $navSettings = new NavigationSettings($db, $clock);
         $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
-            $game->pagesOff()));
+            $game->pagesOff(), $game->map() !== null));
+        $view->share('hasMap', $game?->map() !== null);
         $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
         $view->share('moduleLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('nav.links', [],
@@ -172,6 +175,9 @@ final class App
             $router->post('/logout', [$players, 'logout']);
             $web = new Web($view, $csrf, $session, $lang, $playerAuth, $this->config);
             $game->routes($router, $web);
+            if ($game->map() !== null) {
+                $router->get('/map', [new MapController($view, $game, $game->map(), $lang, $playerAuth), 'show']);
+            }
             $prefs = new PreferencesController($view, $playerAuth, $modules, $csrf, $session, $lang, $themes, $playerSettings);
             $router->get('/account/preferences', [$prefs, 'index']);
             $router->post('/account/theme', [$prefs, 'saveTheme']);
@@ -196,9 +202,14 @@ final class App
         $router->get('/admin/privacy', [$privacy, 'form']);
         if ($game !== null) {
             $navPage = new NavigationController($view, $auth, $csrf, $session, $navSettings, $lang, $game->navigation(),
-                $game->pagesOff(), $game->hooks()->owners('nav.links'));
+                $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);
             $router->post('/admin/navigation', [$navPage, 'save']);
+            if ($game->map() !== null) {
+                $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
+                $router->get('/admin/map', [$adminMap, 'index']);
+                $router->post('/admin/map/regenerate', [$adminMap, 'regenerate']);
+            }
         }
         $router->post('/admin/privacy/{code}', [$privacy, 'save']);
         $router->get('/admin/settings', [$tools, 'settingsForm']);

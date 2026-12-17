@@ -25,7 +25,8 @@ final class Images
 
     /**
      * The kinds that hold a picture per thing: the images kind => the Lang kind that names the thing. `terrain` is for the
-     * map (0.5.0 batch 3); any key of the short lowercase form is accepted until the map names its terrain types.
+     * map (0.5.0 batch 3); with a `map` section its keys must be terrain of the map, without one any key of the short lowercase form
+     * is accepted.
      * @var array<string,string>
      */
     public const KEYED = ['races' => 'race', 'units' => 'unit', 'buildings' => 'building', 'land_types' => 'land_type',
@@ -103,17 +104,22 @@ final class Images
      */
     public function tag(string $kind, ?string $key = null, string $size = 'icon', bool $named = true): string
     {
+        $source = $this->source($kind, $key);
+        return $source === null ? '' : self::element($source[0], [$source[1], $source[2]], $size, $this->alt($kind, $key, $named));
+    }
+
+    /**
+     * Where a picture is served from: its versioned URL and the file's own width and height, or null when there is none to
+     * show (no picture set, a file that is missing or cannot be read). The map's SVG draws its terrain pictures from this.
+     * @return ?array{0:string,1:int,2:int}
+     */
+    public function source(string $kind, ?string $key = null): ?array
+    {
         $file = $this->file($kind, $key);
-        if ($file === null) {
-            return '';
-        }
-        $path = RulesetAssets::path($this->ruleset, $file, $this->dir);
-        $url = $path === null ? null : RulesetAssets::url($this->ruleset, $file, $this->dir);
+        $path = $file === null ? null : RulesetAssets::path($this->ruleset, $file, $this->dir);
+        $url = $path === null ? null : RulesetAssets::url($this->ruleset, (string)$file, $this->dir);
         $dims = $path === null ? null : self::dimensions($path);
-        if ($path === null || $url === null || $dims === null) {
-            return '';
-        }
-        return self::element($url, $dims, $size, $this->alt($kind, $key, $named));
+        return $url === null || $dims === null ? null : [$url, $dims[0], $dims[1]];
     }
 
     /**

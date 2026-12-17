@@ -19,6 +19,7 @@ most of the API 1 parts described below (not forms or the admin menu), and from 
 - [API versions](#api-versions)
 - [The host](#the-host)
 - [State between moves](#state-between-moves)
+- [The map](#the-map)
 - [Settings and preferences](#settings-and-preferences)
 - [Tables](#tables)
 - [Pages](#pages)
@@ -229,7 +230,8 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
   the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
   `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
   other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
-  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5.
+  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5, and
+  read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5.
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
 manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
@@ -445,6 +447,30 @@ module's sight; it is saved and rolled back with the move, and the count restart
 
 State goes with the round's purge when the round ends. When the admin removes a module it is dropped or kept as the
 module's tables are, and a module installed again finds the kept state.
+
+## The map
+
+A module on API 2 may read the running round's map, when the ruleset has one (the `map` section,
+[RULESETS.md](RULESETS.md#the-map)). `$this->module->map()` answers a read-only `MapReader`, or null when the ruleset has
+no map; on API 1 it throws a `ModuleError`, like the other API 2 helpers. The reader has no way to place, move or remove
+anything: writes may come in a later API. It reads the round that is running now, through the same view as the Map page and
+`GET /api/v1/map`, so what a module sees is what the game shows anyone (and what a later fog of war will leave in).
+
+| Method | Answers |
+|--------|---------|
+| `kind()` | `grid`, `hex` or `graph`, from the ruleset |
+| `view()` | The whole map as the page reads it: `kind`, `width`, `height`, `neighbours`, `terrain`, `places`, `links`, `you` and `counts`; null when no round is running or it has no map yet |
+| `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name` and `occupants` |
+| `place($key)` | One place with the places next to it (each with its step cost), or null |
+| `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp` or `item`), `ref` (its id), `place` (the key) and `name` |
+| `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null |
+
+```php
+$map = $this->module->map();
+if ($map !== null) {
+    $where = $map->whereIs('empire', $event['empire_id']);   // null when it is not on the map
+}
+```
 
 ## Settings and preferences
 

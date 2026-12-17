@@ -1,6 +1,7 @@
 <?php /** The admin pages' menu. @var string $title */
 $adminPages = ['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements']
     + (!empty($gameOpen) ? ['/admin/navigation' => 'Navigation'] : [])
+    + (!empty($hasMap) ? ['/admin/map' => 'Map'] : [])
     + ['/admin/privacy' => 'Privacy', '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
         '/admin/ruleset' => 'Ruleset'] + array_column($adminLinks ?? [], 1, 0);
 ?>

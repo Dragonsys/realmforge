@@ -51,6 +51,7 @@ final class EmpireApi
             'restarts' => $empire->restarts,
             'restart' => $empire->inPlay() ? null : $g->defeat->restartInfo($empire),
             'abdicate' => $g->ruleset->defeat()['abdicate'],
+            'place' => $g->map?->whereIs($empire->roundId, 'empire', $empire->id),   // null without a map
         ];
         $out['pools'] = $g->pools?->amounts($empire->roundId);
         $out['bank'] = $g->bank === null ? null : ['holdings' => $g->bank->holdings(EmpirePurse::owner($empire)),

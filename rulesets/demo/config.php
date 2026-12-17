@@ -449,6 +449,27 @@ return [
         'attack_types' => ['raid' => 'attack-raid.png', 'volley' => 'attack-volley.png'],
         'resources' => ['gold' => 'resource-gold.png', 'food' => 'resource-food.png', 'ore' => 'resource-ore.png',
             'deposits' => 'resource-deposits.png'],
+        'terrain' => ['meadow' => 'terrain-meadow.png', 'forest' => 'terrain-forest.png', 'hills' => 'terrain-hills.png',
+            'marsh' => 'terrain-marsh.png', 'lake' => 'terrain-lake.png'],
+    ],
+
+    // the vale's map (docs/RULESETS.md#map): nine by seven hexagons, generated when a round starts from the weights below and
+    // smoothed once, so each kind comes in patches. Realms are spread across it as they are founded, one to a hex and never on a
+    // lake, and the Thornhollow camp takes a hex of its own. Places are named by the name template, such as "Forest 12".
+    'map' => [
+        'kind' => 'hex',
+        'width' => 9,
+        'height' => 7,
+        'terrain' => [
+            'meadow' => ['weight' => 5, 'color' => '#7aa65a'],
+            'forest' => ['weight' => 3, 'color' => '#3f7a4a'],
+            'hills' => ['weight' => 3, 'color' => '#a8925a'],
+            'marsh' => ['weight' => 1, 'color' => '#6a8f80'],
+            'lake' => ['weight' => 2, 'color' => '#4a78b0', 'start' => false],
+        ],
+        'smoothing' => 1,
+        'name' => '{terrain} {n}',
+        'start' => ['mode' => 'spread', 'per_place' => 1],
     ],
 
     // each day the leaders take a title for a day: the widest lands, the largest muster, the deepest coffers

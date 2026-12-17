@@ -22,7 +22,7 @@ final class ApiController
     public const VERSION = 'v1';
 
     /** The core's own reads; a family's list may not take one of their names. */
-    private const CORE_READS = ['me', 'round', 'rounds', 'rankings', 'news', 'actions'];
+    private const CORE_READS = ['me', 'round', 'rounds', 'rankings', 'news', 'actions', 'map'];
 
     /** @var array{user_id:int, username:string, token_id:int}|null */
     private ?array $caller = null;
@@ -61,11 +61,29 @@ final class ApiController
         $router->get("$base/actions", $this->guarded(fn(): array => ['actions' => array_map(
             static fn(array $a): array => $a['params'], $this->game->apiActions())]));
         $router->post("$base/actions/{name}", $this->guarded(fn(string $name): array|ApiAnswer => $this->act($name)));
+        if ($this->game->map() !== null) {
+            $router->get("$base/map", $this->guarded(fn(): array => $this->map()));
+        }
         foreach ($this->game->apiLists() as $name => $list) {
             if (preg_match('/^[a-z][a-z0-9_-]{0,31}$/', $name) === 1 && !in_array($name, self::CORE_READS, true)) {
                 $router->get("$base/$name", $this->guarded(fn(): array => $list($this->caller['user_id'] ?? 0, $_GET)));
             }
         }
+    }
+
+    /**
+     * GET /api/v1/map (only for a ruleset with a map): the running round's map and, with ?place=<key>, that place with the places
+     * next to it. Built by GameMap::read(), the same view the Map page shows, for the caller's own empire.
+     * @return array{map:?array<string,mixed>, place:?array<string,mixed>}
+     */
+    private function map(): array
+    {
+        $round = $this->game->rounds()->current();
+        if ($round === null) {
+            return ['map' => null, 'place' => null];
+        }
+        return $this->game->map()?->read($round['round_id'], $this->game->mapSubject($this->caller['user_id'] ?? 0),
+            (string)($_GET['place'] ?? '')) ?? ['map' => null, 'place' => null];
     }
 
     /** GET /api/v1: what the API is; needs no token. */
