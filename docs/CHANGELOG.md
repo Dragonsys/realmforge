@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A module's setting or preference can be a drop-down list. The new field type `choice` (module API 2; an API 1 module
+  that declares one is refused) takes `options`, an object of `"key": "label"` pairs (at least two; keys are lower-case
+  letters, digits and `_`, starting with a letter), and a `default` that is one of the keys. module.json is refused at
+  install, with the reason, when the options are missing, empty or malformed, when the default is not a key, or when a
+  field of another type has `options`. The admin's module settings page and the player's Preferences page show it as a
+  labelled select with the saved (or default) value chosen; a value that is not a key is refused like any wrong value,
+  and nothing is saved. The module reads the saved key as a string
+  ([#189](https://github.com/Dragonsys/realmforge/issues/189)).
 - A module can add links to the page footer. The new filter hook `footer.links` (module API 2; an API 1 module that names
   it is refused) takes a list of `[path, label]` pairs like `nav.links`, with the signed-in `player` (or null for a
   visitor) in its context. The footer prints them after Privacy, separated by the same bars, on every page that shows

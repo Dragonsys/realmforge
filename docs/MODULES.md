@@ -257,7 +257,8 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
   `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in; every
   other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
   `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5, and
-  read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5.
+  read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5, and the `choice`
+  [setting and preference type](#settings-and-preferences) (a drop-down list), also from 0.5.
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
 manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
@@ -508,14 +509,29 @@ Preferences page. Both are declared in the manifest as fields:
 
 | Key | What it is |
 |-----|------------|
-| `type` | `bool`, `int` or `string`. |
+| `type` | `bool`, `int`, `string` or `choice`. A `choice` needs `"api": 2`. |
 | `label` | The form's label. |
 | `min`, `max` | For `int`, the range (default 0 up to the form's limit, 999,999,999; set `min` to allow negative values); for `string`, the length (default 0 to 255). |
-| `default` | Used until a value is saved. It must fit the type and range. |
+| `options` | Only for `choice`, and required there: an object of `"key": "label"` pairs, at least two. Each key is 1 to 64 lower-case letters, digits or `_`, starting with a letter; each label is text shown in the list. |
+| `default` | Used until a value is saved. It must fit the type and range; for a `choice` it must be one of the keys. |
 | `help` | Optional text shown after the field. |
 
-Values are checked against the type on save; nothing is saved while any value is wrong. An unticked `bool` box saves
-`false`. A stored value that no longer fits the manifest (after an upgrade) falls back to the default.
+A `choice` is shown as a drop-down list of the labels, and the module reads the saved key as a string:
+
+```json
+"settings": {
+    "placement": {"type": "choice", "label": "Where the link goes", "default": "header",
+        "options": {"header": "Top bar", "footer": "Footer"}}
+}
+```
+
+```php
+$where = $this->module->setting('placement');   // "header" or "footer"
+```
+
+Values are checked against the type on save; nothing is saved while any value is wrong, and a `choice` accepts only one
+of its keys. An unticked `bool` box saves `false`. A stored value that no longer fits the manifest (after an upgrade,
+or a `choice` whose key was dropped) falls back to the default.
 
 ## Tables
 

@@ -15,6 +15,13 @@ foreach ($fields as $key => $f):
             <input id="<?= e($id) ?>" name="<?= e($key) ?>" type="checkbox" value="1"<?= !empty($values[$key]) ? ' checked' : '' ?>>
             <?= e($f['label']) ?>
         </label>
+    <?php elseif ($type === 'choice'): ?>
+        <label for="<?= e($id) ?>"><?= e($f['label']) ?></label>
+        <select id="<?= e($id) ?>" name="<?= e($key) ?>">
+            <?php foreach ((array)($f['options'] ?? []) as $optKey => $optLabel): ?>
+                <option value="<?= e($optKey) ?>"<?= (string)($values[$key] ?? '') === (string)$optKey ? ' selected' : '' ?>><?= e($optLabel) ?></option>
+            <?php endforeach; ?>
+        </select>
     <?php else: ?>
         <label for="<?= e($id) ?>"><?= e($f['label']) ?></label>
         <input id="<?= e($id) ?>" name="<?= e($key) ?>" type="<?= $type === 'int' ? 'number' : 'text' ?>"

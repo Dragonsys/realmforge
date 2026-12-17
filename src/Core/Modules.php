@@ -555,27 +555,52 @@ final class Modules
         if (!is_array($fields) || ($fields !== [] && array_is_list($fields))) {
             return ["$section must be an object of fields"];
         }
+        $api = is_int($m['api'] ?? null) ? $m['api'] : 1;
         $problems = [];
         foreach ($fields as $key => $f) {
-            $type = is_array($f) ? ($f['type'] ?? null) : null;
-            $min = (int)($f['min'] ?? 0);
-            $max = (int)($f['max'] ?? ($type === 'int' ? PHP_INT_MAX : 255));
-            if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', (string)$key) !== 1 || !in_array($type, Field::TYPES, true)
-                || !is_string($f['label'] ?? null) || !Field::fits($type, $min, $max, $f['default'] ?? null)) {
-                $problems[] = "$section.$key needs a type (bool, int or string), a label and a default that fits";
+            $problem = self::fieldProblem("$section.$key", (string)$key, $f, $api);
+            if ($problem !== null) {
+                $problems[] = $problem;
             }
         }
         return $problems;
     }
 
-    /** @return array<string,array{0:string, 1:int, 2:int, 3:mixed}> key => [type, min, max, default] */
+    /** What is wrong with one declared field ($where names it), or null. */
+    private static function fieldProblem(string $where, string $key, mixed $f, int $api): ?string
+    {
+        $type = is_array($f) ? ($f['type'] ?? null) : null;
+        $generic = "$where needs a type (bool, int, string or choice), a label and a default that fits";
+        if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key) !== 1 || !in_array($type, Field::TYPES, true)
+            || !is_string($f['label'] ?? null)) {
+            return $generic;
+        }
+        if ($type !== 'choice') {
+            $max = (int)($f['max'] ?? ($type === 'int' ? PHP_INT_MAX : 255));
+            if (array_key_exists('options', $f)) {
+                return "$where has options, which only a choice has";
+            }
+            return Field::fits($type, (int)($f['min'] ?? 0), $max, $f['default'] ?? null) ? null : $generic;
+        }
+        if ($api < 2) {
+            return "$where is a choice, which came in module API 2, so the module must say \"api\": 2 to use it";
+        }
+        $problem = Field::optionsProblem($f['options'] ?? null);
+        if ($problem !== null) {
+            return "$where: $problem";
+        }
+        return Field::fits('choice', 0, 0, $f['default'] ?? null, $f['options'])
+            ? null : "$where: the default must be the key of one of the options";
+    }
+
+    /** @return array<string,array{0:string, 1:int, 2:int, 3:mixed, 4:array<string,string>}> key => [type, min, max, default, options] */
     private function fields(string $name, string $section): array
     {
         [$manifest] = $this->manifest($name);
         $out = [];
         foreach ((array)($manifest[$section] ?? []) as $key => $f) {
             $out[$key] = [(string)$f['type'], (int)($f['min'] ?? 0), (int)($f['max'] ?? ($f['type'] === 'int' ? PHP_INT_MAX : 255)),
-                $f['default']];
+                $f['default'], (array)($f['options'] ?? [])];
         }
         return $out;
     }
@@ -589,7 +614,7 @@ final class Modules
             foreach ($this->db->fetchAll($sql, $params) as $r) {
                 $key = (string)$r['name'];
                 $value = json_decode((string)$r['value'], true);
-                if (isset($fields[$key]) && Field::fits($fields[$key][0], $fields[$key][1], $fields[$key][2], $value)) {
+                if (isset($fields[$key]) && Field::fits($fields[$key][0], $fields[$key][1], $fields[$key][2], $value, $fields[$key][4])) {
                     $values[$key] = $value;
                 }
             }
@@ -607,8 +632,8 @@ final class Modules
         }
         $values = [];
         $problems = [];
-        foreach ($this->fields($name, $section) as $key => [$type, $min, $max]) {
-            [$value, $problem] = Field::parse($type, $min, $max, $input[$key] ?? null);
+        foreach ($this->fields($name, $section) as $key => [$type, $min, $max, , $options]) {
+            [$value, $problem] = Field::parse($type, $min, $max, $input[$key] ?? null, $options);
             if ($problem !== null) {
                 $problems[$key] = $problem;
             } else {

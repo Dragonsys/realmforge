@@ -99,7 +99,7 @@ final class ModulesTest extends DbTestCase
             'hooks' => [['hook' => 'nav.links']]] + $m);
         $this->assertSame(['api must be a module API version from 1 to 2', 'Missing.php is missing',
             'hooks[0] needs a hook point, a method name and maybe a whole-number priority',
-            'settings.shown needs a type (bool, int or string), a label and a default that fits'],
+            'settings.shown needs a type (bool, int, string or choice), a label and a default that fits'],
             $this->modules()->manifest('chronicle')[1]);
         $this->assertSame(['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter'],
             $this->modules()->manifest('../etc')[1]);
@@ -175,6 +175,111 @@ final class ModulesTest extends DbTestCase
         $this->assertSame(['mine_only' => false], $m->preferences('chronicle', $user));
         $this->assertSame([], $m->savePreferences('chronicle', $user, ['mine_only' => 'on', 'other' => 'x']));
         $this->assertSame(['mine_only' => true], $m->preferences('chronicle', $user));
+    }
+
+    /** Chronicle with one more field, $field, in $section (settings or preferences). */
+    private function withField(string $section, array $field, int $api = 2): void
+    {
+        $this->writeManifest('chronicle', function (array $m) use ($section, $field, $api): array {
+            $m['api'] = $api;
+            if ($api < 2) {
+                unset($m['images']);
+            }
+            $m[$section]['where'] = $field;
+            return $m;
+        });
+    }
+
+    public function testAChoiceFieldIsCheckedWhenTheModuleIsRead(): void
+    {
+        $choice = ['type' => 'choice', 'label' => 'Link in', 'default' => 'header',
+            'options' => ['header' => 'Top bar', 'footer' => 'Footer']];
+        $cases = [
+            'a good choice' => [$choice, 2, []],
+            'a good choice in preferences' => [$choice, 2, []],
+            'no options' => [array_diff_key($choice, ['options' => 1]), 2,
+                ['settings.where: options must be an object of at least two "key": "label" pairs']],
+            'empty options' => [['options' => []] + $choice, 2,
+                ['settings.where: options must be an object of at least two "key": "label" pairs']],
+            'one option' => [['options' => ['header' => 'Top bar']] + $choice, 2,
+                ['settings.where: options must be an object of at least two "key": "label" pairs']],
+            'a list of options' => [['options' => ['Top bar', 'Footer']] + $choice, 2,
+                ['settings.where: options must be an object of at least two "key": "label" pairs']],
+            'a bad key' => [['options' => ['Header' => 'Top bar', 'footer' => 'Footer']] + $choice, 2,
+                ['settings.where: option "Header" is not a key of lower-case letters, digits and _, starting with a letter']],
+            'a bad label' => [['options' => ['header' => 'Top bar', 'footer' => ' ']] + $choice, 2,
+                ['settings.where: the label of option "footer" must be text']],
+            'a default that is not a key' => [['default' => 'side'] + $choice, 2,
+                ['settings.where: the default must be the key of one of the options']],
+            'a default that is a label' => [['default' => 'Footer'] + $choice, 2,
+                ['settings.where: the default must be the key of one of the options']],
+            'options on a string' => [['type' => 'string', 'default' => 'x'] + $choice, 2,
+                ['settings.where has options, which only a choice has']],
+            'API 1' => [$choice, 1,
+                ['settings.where is a choice, which came in module API 2, so the module must say "api": 2 to use it']],
+        ];
+        $original = (string)file_get_contents("$this->dir/chronicle/module.json");
+        foreach ($cases as $what => [$field, $api, $expected]) {
+            file_put_contents("$this->dir/chronicle/module.json", $original);
+            $section = $what === 'a good choice in preferences' ? 'preferences' : 'settings';
+            $this->withField($section, $field, $api);
+            $expected = array_map(static fn(string $p): string => str_replace('settings.', "$section.", $p), $expected);
+            $this->assertSame($expected, $this->modules()->manifest('chronicle')[1], $what);
+        }
+    }
+
+    public function testAChoiceIsASelectAndOnlyAListedValueIsSaved(): void
+    {
+        $choice = ['type' => 'choice', 'label' => 'Link in', 'default' => 'header',
+            'options' => ['header' => 'Top bar', 'footer' => 'Foot & <end>']];
+        $this->withField('settings', $choice);
+        $this->withField('preferences', $choice);
+        $m = $this->modules(false);
+        $m->install('chronicle');
+        $this->assertSame('header', $m->settings('chronicle')['where']);
+
+        $page = $this->fieldsHtml(['where' => $choice], $m->settings('chronicle'));
+        $this->assertSame(1, preg_match('#<label for="set-where">Link in</label>\s*<select id="set-where" name="where">(.*?)</select>#s',
+            $page, $found), 'a labelled select');
+        $this->assertSame(['<option value="header" selected>Top bar</option>',
+            '<option value="footer">Foot &amp; &lt;end&gt;</option>'],
+            array_map('trim', array_values(array_filter(explode("\n", $found[1]), 'trim'))));
+        $this->assertNotContains(' style=', $page);
+
+        $this->assertSame([], $m->saveSettings('chronicle', ['title' => 'War', 'shown' => '10', 'where' => 'footer']));
+        $this->assertSame('footer', $m->settings('chronicle')['where'], 'the module reads the key');
+        $this->assertContains('<option value="footer" selected>',
+            $this->fieldsHtml(['where' => $choice], $m->settings('chronicle')));
+
+        foreach (['side', 'Footer', '', 'footer ,header'] as $bad) {
+            $this->assertSame(['where' => 'must be one of the listed choices'],
+                $m->saveSettings('chronicle', ['title' => 'Other', 'shown' => '20', 'where' => $bad]), "refused: '$bad'");
+        }
+        $this->assertSame(['where' => 'must be one of the listed choices'],
+            $m->saveSettings('chronicle', ['title' => 'Other', 'shown' => '20']), 'a missing value is refused too');
+        $this->assertSame('War', $m->settings('chronicle')['title'], 'nothing else was saved');
+        $this->assertSame('footer', $m->settings('chronicle')['where']);
+
+        $user = $this->game()->players->register('alice', 'alice@example.test', 'password-123');
+        $this->assertSame('header', $m->preferences('chronicle', $user)['where']);
+        $this->assertSame(['where' => 'must be one of the listed choices'],
+            $m->savePreferences('chronicle', $user, ['where' => 'side']));
+        $this->assertSame([], $m->savePreferences('chronicle', $user, ['where' => 'footer']));
+        $this->assertSame('footer', $m->preferences('chronicle', $user)['where']);
+
+        // after an upgrade drops the option, the stored value falls back to the default
+        $this->withField('settings', ['options' => ['header' => 'Top bar', 'side' => 'Side']] + $choice);
+        $this->assertSame('header', $m->settings('chronicle')['where']);
+    }
+
+    /** The module field inputs (the admin's settings page and the Preferences page share this partial). */
+    private function fieldsHtml(array $fields, array $values): string
+    {
+        $prefix = 'set';
+        $problems = [];
+        ob_start();
+        include __DIR__ . '/../../src/Views/partials/module_fields.php';
+        return (string)ob_get_clean();
     }
 
     public function testTheExampleModuleRecordsBattlesAndAddsItsMenuLink(): void
