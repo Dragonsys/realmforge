@@ -125,8 +125,9 @@ final class RulesetSwitchTest extends TestCase
 
             // the admin's top bar choices name the old ruleset's links: the switch drops them
             $nav = new \RealmForge\Core\NavigationSettings(self::$db, new \RealmForge\Core\Clock());
-            $nav->save(['news', 'oldlink'], ['oldlink', 'round']);
-            $this->assertSame(['hide' => ['news', 'oldlink'], 'order' => ['oldlink', 'round']], $nav->get());
+            $nav->save(['news', 'oldlink'], ['oldlink', 'round'], ['module:old'], ['module:old']);
+            $this->assertSame(['hide' => ['news', 'oldlink'], 'order' => ['oldlink', 'round'], 'footer_hide' => ['module:old'],
+                'footer_order' => ['module:old']], $nav->get());
 
             $done = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'demo', 'confirm' => '1']);
             $this->assertNull($nav->get(), 'the navigation choices went with the old ruleset');

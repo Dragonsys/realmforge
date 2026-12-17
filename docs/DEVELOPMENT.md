@@ -87,7 +87,7 @@ realmforge/
 ├── tests/
 │   ├── run.php            # the test runner
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
-│   ├── modules/           # the small modules (bettor, watcher) that the module tests use as fixtures
+│   ├── modules/           # the small modules (bettor, watcher, footera, footerb) that the module tests use as fixtures
 │   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, bare.php (no
 │                          #   land, units or buildings) and clock.php (a daily clock); never offered by the installer
 ├── phpstan.neon.dist      # PHPStan settings (level 5)
@@ -308,8 +308,8 @@ RF_TEST_DB_HOST=127.0.0.1 RF_TEST_DB_PORT=3306 RF_TEST_DB_USER=rftest RF_TEST_DB
 
 Without `RF_TEST_DB_USER`, or when the server can't be reached, those classes are skipped (CI treats that as a
 failure). Each class gets its own throw-away database, built by the migrator exactly as the installer builds a new
-server, and drops it afterwards. The module tests install the small modules in `tests/modules/` (`bettor` and
-`watcher`, both on module API 2), and `NamesTest`, `SectionsTest` and `CoreSeparationTest` scan the views and
+server, and drops it afterwards. The module tests install the small modules in `tests/modules/` (`bettor`,
+`watcher`, `footera` and `footerb`, all on module API 2), and `NamesTest`, `SectionsTest` and `CoreSeparationTest` scan the views and
 `src/Core` for the rules in this guide.
 
 ## Continuous integration

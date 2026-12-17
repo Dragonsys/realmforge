@@ -140,6 +140,8 @@ final class App
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
         $view->share('moduleLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('nav.links', [],
             ['player' => $playerAuth->player()])));
+        $view->share('footerLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('footer.links', [],
+            ['player' => $playerAuth->player()])));
         $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
@@ -204,7 +206,7 @@ final class App
         $router->get('/admin/privacy', [$privacy, 'form']);
         if ($game !== null) {
             $navPage = new NavigationController($view, $auth, $csrf, $session, $navSettings, $lang, $game->navigation(),
-                $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->map() !== null);
+                $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->hooks()->owners('footer.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);
             $router->post('/admin/navigation', [$navPage, 'save']);
             if ($game->map() !== null) {
@@ -312,7 +314,7 @@ final class App
     }
 
     /**
-     * The links modules added to the top bar (Hooks::applyOwned()), kept only when they are [local path, label] pairs, each
+     * The links modules added to the top bar or the footer (Hooks::applyOwned()), kept only when they are [local path, label] pairs, each
      * with the name of the module that added it.
      * @param list<array{0:mixed,1:string}> $owned
      * @return list<array{0:string,1:string,2:string}>

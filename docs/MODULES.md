@@ -193,6 +193,7 @@ Core points, in every family:
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
+| `footer.links` (API 2) | filter | a list of `[path, label]` links for the page footer, printed after Privacy; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 
 Links must be paths on this site (starting with one `/`); anything else is dropped.
@@ -204,6 +205,31 @@ links at once) or move it (see [RULESETS.md](RULESETS.md#navigation)); the modul
 module still decides who sees a link, through the `player` in the hook's context. The list a handler returns is read as
 before (`[path, label]`); which handler added each entry is worked out by comparing the list before and after each
 handler, so a handler that rewrites the list takes ownership of the entries it adds or changes.
+
+**A module's links in the footer.** `footer.links` works like `nav.links`: a handler adds `[path, label]` pairs, and
+the context holds the signed-in `player` (null for a visitor). The footer prints them after Privacy, with the same bars
+between the items, on every page that shows the footer, the admin's pages too. All the links one module adds share the
+key `module:<name>`, as in the top bar, but the footer keeps its own list: the Navigation page has a Footer links table
+(shown only while a module adds footer links) with a Show box and a position for each module, and what the admin saves
+there is stored apart from the bar's (`footer_hide` and `footer_order`). Hiding a module's key in the footer leaves its
+links in the bar, and the other way round. A ruleset's `navigation` section has no say over the footer's module links. A
+module that is switched off or that no longer returns a link has none in the footer. A module on API 1 cannot name the
+point (see [API versions](#api-versions)).
+
+```php
+public function footerLinks(array $links, array $context): array
+{
+    $links[] = ['/m/chronicle/rules', 'Chronicle rules'];
+    if ($context['player'] !== null) {
+        $links[] = ['/m/chronicle/mine', 'My battles'];
+    }
+    return $links;
+}
+```
+
+```json
+{"hook": "footer.links", "method": "footerLinks"}
+```
 
 The empire family's points:
 
@@ -227,8 +253,8 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
 - **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module,
   [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
-  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
-  `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
+  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted`,
+  `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in; every
   other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
   `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5, and
   read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5.

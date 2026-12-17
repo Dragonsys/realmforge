@@ -600,8 +600,11 @@ name), a duplicate or engine-named link key, a bad label, a path that is not a p
 address, and a bad audience.
 
 The admin may override the ruleset's `hide` and `order` on the Navigation page (`/admin/navigation`, in the admin menu):
-every link with a Show box and a position, and the footer's Privacy link. It is stored as the server setting
-`navigation` (JSON, `hide` and `order`, in the `settings` table), wins over the ruleset's choices (both lists are
+every link with a Show box and a position, and the footer's Privacy link. Below them, while a module adds links to the footer
+with the `footer.links` hook (see [MODULES.md](MODULES.md)), a Footer links table lists each such module with a Show box and
+a position, the same way; the footer's list is kept apart from the bar's and the ruleset's section has no part in it. It is
+stored as the server setting `navigation` (JSON, `hide` and `order`, and `footer_hide` and `footer_order` for the footer,
+in the `settings` table), wins over the ruleset's choices (both lists are
 replaced; the ruleset's own links stay and can be hidden or moved) and can be undone with one button. The
 Settings page's reset leaves it alone; switching to another ruleset deletes it, since its keys belong to the old
 one. The form takes the admin's session and the form token like every admin form.
