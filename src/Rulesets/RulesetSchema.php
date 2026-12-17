@@ -1373,7 +1373,7 @@ final class RulesetSchema
     }
 
     /**
-     * The pictures (optional): `logo` and `banner`, each the name of an image in the package's assets/ folder, and per
+     * The pictures (optional): `logo`, `banner` and `favicon` (a PNG), each the name of an image in the package's assets/ folder, and per
      * kind (Images::KEYED) a list of key => file name, where the key is one of the section the kind belongs to (races,
      * units, buildings, land types, ops, attack types, resources; `terrain` takes the map's terrain keys, or any short
      * lowercase key without a map). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
@@ -1396,6 +1396,9 @@ final class RulesetSchema
             $p = "images.$kind";
             if (in_array($kind, Images::SINGLE, true)) {
                 $this->imageFile($value, $p);
+                if ($kind === 'favicon' && is_string($value) && RulesetAssets::isImage($value) && !str_ends_with(strtolower($value), '.png')) {
+                    $this->error($p, 'must be a PNG file (the favicon is linked as image/png)');
+                }
                 continue;
             }
             if (!isset(Images::KEYED[$kind])) {

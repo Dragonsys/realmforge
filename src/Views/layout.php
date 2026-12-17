@@ -10,6 +10,7 @@
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
  * @var ?string $themeStyle URL of the generated theme stylesheet @var ?string $themeSheet URL of the theme's own stylesheet
  * @var \RealmForge\Core\Images $img the ruleset's pictures (none on admin pages)
+ * @var ?string $faviconUrl URL of the ruleset's favicon (the engine's own icon when null or not given)
  */
 $player ??= null;
 $lang ??= new \RealmForge\Core\Lang('engine');
@@ -21,6 +22,7 @@ $rulesetStyle ??= null;
 $themeStyle ??= null;
 $themeSheet ??= null;
 $announcements ??= [];
+$faviconUrl ??= asset('/assets/favicon.png');
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
 <html lang="en">
@@ -28,6 +30,8 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
+    <link rel="icon" type="image/png" href="<?= e($faviconUrl) ?>">
+    <link rel="apple-touch-icon" href="<?= e($faviconUrl) ?>">
     <link rel="stylesheet" href="<?= e(asset('/assets/css/site.css')) ?>">
 <?php if ($themeStyle !== null): ?>
     <link rel="stylesheet" href="<?= e($themeStyle) ?>">

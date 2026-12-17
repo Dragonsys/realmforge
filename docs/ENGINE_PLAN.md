@@ -1238,7 +1238,7 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 **Images** (batches 1 and 2).
 
 - **Config.** A top-level `images` section, kind to key to file, the file being one in the package's `assets/` folder.
-  The kinds are `logo` and `banner` (one file each) and, each a list of key => file, `races`, `units`, `buildings`,
+  The kinds are `logo`, `banner` and `favicon` (one file each; the favicon is a square PNG, added in [#185](https://github.com/Dragonsys/realmforge/issues/185)) and, each a list of key => file, `races`, `units`, `buildings`,
   `land_types`, `ops`, `attack_types`, `resources` and `terrain` (the map's, used since batch 3). The schema refuses an
   unknown kind, a key the matching section does not have, a name that is not a plain file name, and any extension but
   `png`, `jpg`, `jpeg`, `webp` and `gif`. SVG is not accepted, for now: it is a document that can carry script.
@@ -1260,6 +1260,11 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
   not a refusal: the game runs, and the text shows where a picture is missing.
 - **Art.** Generated, never taken from an original game. The engine's `scripts/make_demo_art.php` generates the demo's
   pictures with PHP's GD: about 25 small icons, a logo and a banner.
+- **Favicon ([#185](https://github.com/Dragonsys/realmforge/issues/185)).** Built. A single `favicon` image, a square PNG of 16 to 512
+  pixels (a warning, like the other limits), linked from every page's head with `rel="icon"` and `rel="apple-touch-icon"`. A
+  ruleset with none, or a missing file, gets the engine's own icon (`public/assets/favicon.png`); `public/favicon.ico` is a real
+  file with the same picture, so a direct request is never a 404. `scripts/make_engine_favicon.php` generates both, and the
+  demo (version 1.21.0) has a favicon of its own.
 - **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
   installed, enabled and verified module only, and name pictures in `module.json` (`images`: `banner`, `icon` and keys
   of its own). The module's class gets `ModuleContext::image()`, its views `$modImg`. The chronicle module gets a
@@ -1445,7 +1450,7 @@ Choices where this plan was silent:
   result. `peaceful` takes the `range` entries of the attack types and ops it removes, as it does their pictures.
 - *Cost.* A game with no `rules` and no class hooks does no extra work: reach is not asked, and fog is off. The class hooks are
   passed to the map only when the ruleset's class overrides them.
-- *The demo* is version 1.20.0: an attack reach of five steps, three for a volley, scouting anywhere, and fog within four steps.
+- *The demo* is version 1.20.0 here (1.21.0 adds a favicon): an attack reach of five steps, three for a volley, scouting anywhere, and fog within four steps.
   It has no travel time, so its attacks and ops stay instant.
 - *Add-on rulesets.* Nothing has to change. A ruleset with no `rules` looks exactly as before; one that wants them adds the
   key and needs `^0.5`.

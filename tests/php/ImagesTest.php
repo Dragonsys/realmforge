@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace RealmForge\Tests;
 
 use RealmForge\Core\AssetFiles;
+use RealmForge\Core\Csrf;
 use RealmForge\Core\Images;
 use RealmForge\Core\Lang;
 use RealmForge\Core\Modules;
 use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
+use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Rulesets\ConfigRuleset;
 use RealmForge\Rulesets\RulesetSchema;
@@ -69,7 +71,7 @@ final class ImagesTest extends TestCase
     public function testTheSchemaAcceptsGoodImages(): void
     {
         $this->assertSame([], $this->problems([
-            'logo' => 'logo.png', 'banner' => 'banner.webp',
+            'logo' => 'logo.png', 'banner' => 'banner.webp', 'favicon' => 'favicon.png',
             'races' => ['human' => 'h.png', 'elf' => 'e.JPG'],
             'units' => ['soldier' => 's.gif', 'archer' => 'a.jpeg'],
             'buildings' => ['house' => 'house.png'],
@@ -108,15 +110,30 @@ final class ImagesTest extends TestCase
             $this->assertProblem('images.races.human', ['races' => ['human' => $bad]]);
         }
         $this->assertProblem('images.logo', ['logo' => 7]);
+        $this->assertProblem('images.favicon', ['favicon' => 7]);
+        $this->assertProblem('images.favicon', ['favicon' => ['favicon.png']]);
         $this->assertProblem('images.banner', ['banner' => ['banner.png']]);
         $this->assertProblem('images.units.soldier', ['units' => ['soldier' => null]]);
         // SVG can carry script and is refused everywhere
         foreach (['logo.svg', 'logo.SVG', 'logo.svgz'] as $svg) {
             $this->assertProblem('images.logo', ['logo' => $svg]);
             $this->assertProblem('images.banner', ['banner' => $svg]);
+            $this->assertProblem('images.favicon', ['favicon' => $svg]);
             $this->assertProblem('images.units.soldier', ['units' => ['soldier' => $svg]]);
         }
         $this->assertContains('SVG is not accepted', implode("\n", $this->problems(['logo' => 'logo.svg'])));
+        $this->assertContains('SVG is not accepted', implode("\n", $this->problems(['favicon' => 'icon.svg'])));
+    }
+
+    public function testTheFaviconMustBeAPngByName(): void
+    {
+        $this->assertSame([], $this->problems(['favicon' => 'icon.png']));
+        $this->assertSame([], $this->problems(['favicon' => 'ICON.PNG']));
+        foreach (['icon.jpg', 'icon.jpeg', 'icon.webp', 'icon.gif'] as $other) {
+            $this->assertProblem('images.favicon', ['favicon' => $other]);
+            $this->assertContains('must be a PNG', implode("\n", $this->problems(['favicon' => $other])));
+            $this->assertSame([], $this->problems(['logo' => $other]), 'the logo may be any image type');
+        }
     }
 
     public function testTheLimitsAreNotTheSchemasConcern(): void
@@ -132,7 +149,7 @@ final class ImagesTest extends TestCase
     public function testTheRulesetGivesTheSectionWithItsDefaults(): void
     {
         $none = (new ConfigRuleset(self::testConfig()))->images();
-        $this->assertSame(['logo' => null, 'banner' => null, 'races' => [], 'units' => [], 'buildings' => [], 'land_types' => [],
+        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null, 'races' => [], 'units' => [], 'buildings' => [], 'land_types' => [],
             'ops' => [], 'attack_types' => [], 'resources' => [], 'terrain' => []], $none, 'a ruleset that sets nothing has no pictures');
         $c = self::testConfig();
         $c['images'] = ['logo' => 'l.png', 'units' => ['soldier' => 's.png'], 'ops' => []];
@@ -144,7 +161,7 @@ final class ImagesTest extends TestCase
         $this->assertSame(array_keys($none), array_keys($set));
         $this->assertSame(array_keys($none), array_merge(Images::SINGLE, array_keys(Images::KEYED)), 'the kinds are the constants\'');
         // what does not have the right shape is dropped, not fatal
-        $this->assertSame(['logo' => null, 'banner' => null] + array_fill_keys(array_keys(Images::KEYED), []),
+        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null] + array_fill_keys(array_keys(Images::KEYED), []),
             Images::normalize(['logo' => 5, 'races' => 'x', 'units' => ['a' => 3]]));
     }
 
@@ -155,7 +172,7 @@ final class ImagesTest extends TestCase
         $png = self::png(5, 7);
         $dir = self::pack(['elf.png' => $png, 'wide.png' => self::png(40, 10)]);
         try {
-            $images = ['logo' => null, 'banner' => 'wide.png', 'races' => ['elf' => 'elf.png'], 'units' => [], 'buildings' => [],
+            $images = ['logo' => null, 'banner' => 'wide.png', 'favicon' => null, 'races' => ['elf' => 'elf.png'], 'units' => [], 'buildings' => [],
                 'land_types' => [], 'ops' => [], 'attack_types' => [], 'resources' => [], 'terrain' => []];
             $img = new Images($images, 'pack', new Lang('pack'), 'Pack Realm', $dir);
             $version = substr(hash('sha256', $png), 0, 12);
@@ -290,6 +307,79 @@ final class ImagesTest extends TestCase
             $this->assertSame([1024, 2400], [Images::MAX_SIDE, Images::MAX_BANNER_SIDE]);
         } finally {
             RulesetPackagesTest::remove($dir);
+        }
+    }
+
+    public function testTheFaviconWarningsAndTheUrl(): void
+    {
+        $dir = self::pack([
+            'icon.png' => self::png(64, 64),
+            'tiny.png' => self::png(8, 8),
+            'huge.png' => self::png(600, 600),
+            'edge16.png' => self::png(16, 16),
+            'edge512.png' => self::png(512, 512),
+            'flat.png' => self::png(64, 32),
+            'text.png' => 'not an image at all',
+        ]);
+        $warn = static fn(string $file): string => implode("\n", Images::warnings('pack', ['favicon' => $file], $dir));
+        try {
+            $this->assertSame([], Images::warnings('pack', ['favicon' => 'icon.png'], $dir), 'a square PNG is fine');
+            $this->assertSame('', $warn('edge16.png'), '16 pixels is the smallest');
+            $this->assertSame('', $warn('edge512.png'), '512 pixels is the largest');
+            $this->assertContains('assets/flat.png is the favicon and is 64 x 32 pixels, which is not square', $warn('flat.png'));
+            $this->assertContains('assets/tiny.png is the favicon and is 8 pixels a side, outside 16 to 512', $warn('tiny.png'));
+            $this->assertContains('assets/huge.png is the favicon and is 600 pixels a side, outside 16 to 512', $warn('huge.png'));
+            $this->assertContains('assets/text.png is not an image', $warn('text.png'));
+            $this->assertNotContains('favicon', $warn('text.png'), 'an unreadable file is reported once');
+            $this->assertContains('assets/gone.png is missing (favicon)', implode("\n", Images::warnings('pack', ['favicon' => 'gone.png'], $dir)));
+            // only the favicon is held to this: the same file as the logo is not
+            $this->assertSame([], Images::warnings('pack', ['logo' => 'flat.png'], $dir));
+            $this->assertContains('not square', implode("\n", Images::warnings('pack', ['logo' => 'flat.png', 'favicon' => 'flat.png'], $dir)),
+                'a file shared with another kind is still checked as the favicon');
+
+            // the URL a page links: the versioned asset, or null so the page falls back to the engine's icon
+            $img = static fn(?string $file): Images => new Images(Images::normalize($file === null ? [] : ['favicon' => $file]), 'pack', null, 'Pack', $dir);
+            $this->assertSame(RulesetAssets::url('pack', 'icon.png', $dir), $img('icon.png')->favicon());
+            $this->assertSame(1, preg_match('#^/ruleset/assets/icon\.png\?v=[0-9a-f]{12}$#', (string)$img('icon.png')->favicon()));
+            $this->assertNull($img(null)->favicon(), 'none set');
+            $this->assertNull($img('gone.png')->favicon(), 'a file that is missing');
+            $this->assertNull($img('text.png')->favicon(), 'a file that is not an image');
+            $this->assertNull(Images::none()->favicon());
+        } finally {
+            RulesetPackagesTest::remove($dir);
+        }
+    }
+
+    public function testAPageLinksTheFaviconItIsGivenOrTheEnginesOwn(): void
+    {
+        $views = sys_get_temp_dir() . '/rf_favviews_' . bin2hex(random_bytes(4));
+        mkdir("$views/admin", 0777, true);
+        file_put_contents("$views/plain.php", '<p>plain</p>');
+        file_put_contents("$views/admin/plain.php", '<p>admin</p>');
+        $icon = '/ruleset/assets/icon.png?v=0123456789ab';
+        $link = static fn(string $url): string => '<link rel="icon" type="image/png" href="' . $url . '">';
+        try {
+            foreach (['plain' => 'a player page', 'admin/plain' => 'an admin page'] as $template => $where) {
+                $view = new View(['gameName' => 'Pack', 'admin' => false, 'csrf' => new Csrf(new Session())], $views);
+                $own = $view->render($template);
+                $this->assertContains($link(asset('/assets/favicon.png')), $own, "$where without a favicon links the engine's");
+                $this->assertContains('<link rel="apple-touch-icon" href="' . asset('/assets/favicon.png') . '">', $own, "$where: the touch icon");
+                $this->assertSame(1, substr_count($own, 'rel="icon"'), "$where: one icon link");
+                $view->useFavicon($icon);
+                $html = $view->render($template);
+                $this->assertContains($link($icon), $html, "$where links the ruleset's favicon");
+                $this->assertContains('<link rel="apple-touch-icon" href="' . $icon . '">', $html, "$where: the touch icon is the same");
+                $this->assertNotContains('/assets/favicon.png', $html, "$where: not the engine's");
+                $this->assertTrue(strpos($html, 'rel="icon"') < strpos($html, '<link rel="stylesheet"'), "$where: in the head, before the sheets");
+                $view->useFavicon(null);
+                $this->assertContains($link(asset('/assets/favicon.png')), $view->render($template), "$where: null is the engine's again");
+            }
+            $this->assertTrue(is_file(__DIR__ . '/../../public/assets/favicon.png'), "the engine's own icon is in the web root");
+        } finally {
+            unlink("$views/plain.php");
+            unlink("$views/admin/plain.php");
+            rmdir("$views/admin");
+            rmdir($views);
         }
     }
 

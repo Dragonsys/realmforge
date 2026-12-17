@@ -87,6 +87,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with an attack reach of five steps (three for a volley, scouting anywhere) and fog within four. Part of
   [#70](https://github.com/Dragonsys/realmforge/issues/70) (batch 4).
 
+- A favicon for each ruleset. The `images` section takes a third single picture, `favicon`: a square PNG in the package's
+  `assets/` (the schema refuses any other extension, and SVG as everywhere). Every page's head now links it with
+  `<link rel="icon" type="image/png">` and `<link rel="apple-touch-icon">`, admin pages included, through the same
+  versioned URL and year-long cache as the other pictures, so the Content-Security-Policy is unchanged. A ruleset with
+  none, and a favicon whose file is missing or unreadable, gets the engine's own icon, a generated anvil at
+  `public/assets/favicon.png`; `public/favicon.ico` is a real file with the same picture (a PNG inside an ICO), so a
+  request for `/favicon.ico` is answered by the web server and never a 404 (Apache with the top `.htaccess`, and PHP's
+  built-in server through `router.php`). The package check warns about a favicon that is not a PNG, not square or outside
+  16 to 512 pixels a side. `Images::favicon()` and `Images::faviconWarnings()` are new, `View::useFavicon()` gives the
+  layout its URL, and `RulesetInterface::images()` and `FamilyGame::images()` now include `favicon` (null when unset).
+  `scripts/make_engine_favicon.php` generates the engine's two files and `scripts/make_demo_art.php` the demo's. The
+  demo is version 1.21.0 with a 128 pixel favicon of its own (the hearth fire in its shield) [#185](https://github.com/Dragonsys/realmforge/issues/185).
+
 ### Changed
 
 - The Lang parameters `distance`, `reach` and `radius` are printed as given, like `place`, so a refusal can carry a ready

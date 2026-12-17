@@ -202,10 +202,10 @@ interface RulesetInterface
     public function theme(): array;
 
     /**
-     * The `images` section with its defaults filled in (docs/RULESETS.md#images): `logo` and `banner` (a file name in the
-     * package's assets/ folder, or null) and, per kind (races, units, buildings, land_types, ops, attack_types, resources,
+     * The `images` section with its defaults filled in (docs/RULESETS.md#images): `logo`, `banner` and `favicon` (a file name in
+     * the package's assets/ folder, or null) and, per kind (races, units, buildings, land_types, ops, attack_types, resources,
      * terrain), key => file name, empty for a kind with none. Nothing set for a ruleset that sets nothing.
-     * @return array{logo:?string, banner:?string, races:array<string,string>, units:array<string,string>,
+     * @return array{logo:?string, banner:?string, favicon:?string, races:array<string,string>, units:array<string,string>,
      *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
      *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
      */
