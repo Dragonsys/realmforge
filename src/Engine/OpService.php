@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Random;
 use RealmForge\Rulesets\RulesetInterface;
@@ -40,12 +41,18 @@ use RealmForge\Rulesets\TurnModel;
  * An op with `delay_minutes` on an enemy is paid for now and works when the timed task reaches it. An op with
  * `in_protection` may be cast while the caster is under protection.
  *
+ * On a map (the ruleset's `map.rules`, docs/RULESETS.md#map-rules) an op on an enemy must be within reach of the caster's place
+ * (checkReach(): `out_of_reach`, nothing spent), and the map's travel time per step is added to the op's `delay_minutes`, so
+ * a far target is reached later (and an op that had no delay may now have one). An empire with no place is not limited.
+ *
  * Hostile ops follow the attack rules on who may be targeted (CombatService::check is not used, but the same
  * protection and round checks are). In WorldCalendar an op is a day's planned action; one on an enemy is resolved by
  * the timed task at the end of that day, with both empires locked.
  */
 final class OpService
 {
+    private ?GameMap $map = null;
+
     /** Most ops one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
 
@@ -65,6 +72,29 @@ final class OpService
         private ?DiplomacyService $diplomacy = null,
     ) {}
 
+    /** The ruleset's map, when it has one: reach and travel time follow its rules. */
+    public function useMap(?GameMap $map): void
+    {
+        $this->map = $map;
+    }
+
+    /**
+     * May $c reach $t with an op by the map's rules (any op when $op is null)? Separate from checkTarget(), which the War page also
+     * asks with a different op in mind.
+     * @throws GameError out_of_reach
+     */
+    public function checkReach(Empire $c, Empire $t, ?string $op = null): void
+    {
+        $this->map?->checkReach($c->roundId, 'op', $op, 'empire', $c->id, 'empire', $t->id);
+    }
+
+    /** The minutes an op on $t is delayed: its own `delay_minutes` and the map's travel time. */
+    private function delay(Empire $c, Empire $t, string $op): int
+    {
+        return (int)($this->def($op)['delay_minutes'] ?? 0)
+            + ($this->map?->travelMinutes($c->roundId, 'op', $op, 'empire', $c->id, 'empire', $t->id) ?? 0);
+    }
+
     public function enabled(): bool
     {
         return $this->ruleset->ops() !== [];
@@ -75,8 +105,8 @@ final class OpService
      * treaties, stolen, destroyed, until, granted, dispelled, meters, unrest), or queued and due_at for a delayed op.
      * @param ?int $charged set to the turns the op cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>
-     * @throws GameError plan_orders, unknown, raiders_op, no_target, self_target, you_protected, protected_target, no_agent,
-     *     not_learned, tier_locked, cannot_cast, op_limit, op_target_limit, ops_limit, not_enough, no_turns
+     * @throws GameError plan_orders, unknown, raiders_op, no_target, self_target, you_protected, protected_target, out_of_reach,
+     *     no_agent, not_learned, tier_locked, cannot_cast, op_limit, op_target_limit, ops_limit, not_enough, no_turns
      */
     public function cast(int $casterId, string $op, ?int $targetId = null, ?int &$charged = null): array
     {
@@ -101,9 +131,10 @@ final class OpService
         }
         $this->empires->changeBoth($casterId, $targetId, function (Empire $c, Empire $t) use ($op, &$result, &$charged): void {
             $this->checkTarget($c, $t, $op);
+            $this->checkReach($c, $t, $op);
             $this->prepare($c, $op, $t->id);
             $charged = $this->turns->charge($c, self::cost($this->def($op)));
-            $delay = (int)($this->def($op)['delay_minutes'] ?? 0);
+            $delay = $this->delay($c, $t, $op);
             if ($delay > 0) {
                 $at = $this->clock->now() + $delay * 60;
                 $this->record($c, $t->id, $op, $at);
@@ -168,8 +199,9 @@ final class OpService
             throw new GameError('no_target');
         }
         $this->checkTarget($c, $t, $op);
+        $this->checkReach($c, $t, $op);
         $this->prepare($c, $op, $t->id);
-        $this->record($c, $t->id, $op, $at + (int)($def['delay_minutes'] ?? 0) * 60);
+        $this->record($c, $t->id, $op, $at + $this->delay($c, $t, $op) * 60);
     }
 
     /** @return array<string,mixed> the op's settings */
@@ -209,7 +241,7 @@ final class OpService
      * The chance an op on the target would work now, in BANDS steps (band 0 to BANDS - 1), from the caster's view:
      * the same ratio and opChance() as casting, with no dice and nothing paid.
      * @return array{op:string, target:string, band:int}
-     * @throws GameError unknown, no_target, self_target, you_protected, protected_target, treaty_peace, allied
+     * @throws GameError unknown, no_target, self_target, you_protected, protected_target, treaty_peace, allied, out_of_reach
      */
     public function chance(int $casterId, string $op, int $targetId): array
     {
@@ -223,6 +255,7 @@ final class OpService
             return ['op' => $op, 'target' => $c->name, 'band' => self::BANDS - 1];
         }
         $this->checkTarget($c, $t, $op);
+        $this->checkReach($c, $t, $op);
         $ratio = $this->ratio($c->state, $t->state, $op, $this->lentAgents($t, $op, $c->id));
         $chance = $this->ruleset->opChance($op, $ratio, $c->state, $t->state)['chance'];
         return ['op' => $op, 'target' => $t->name, 'band' => max(0, min(self::BANDS - 1, (int)floor($chance * self::BANDS)))];

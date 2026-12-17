@@ -8,7 +8,7 @@ ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engin
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.5.0. 0.2.0, the hooks every ruleset needs, was released on
 2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day). 0.4.0,
 pace, round shapes and module reach, on 2026-12-16. 0.5.0 is in progress: land and acre names (#171) are built;
-maps and images (#70) are designed in four batches in [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps).
+maps and images (#70) are built in four batches (see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)).
 Written 2026-12-09 from four game design docs (see the end); build order
 changed to engine-first on 2026-12-10 after reading the original games' manuals.
 

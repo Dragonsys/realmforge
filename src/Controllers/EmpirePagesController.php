@@ -70,7 +70,10 @@ final class EmpirePagesController
             $attack = $g->combat->enabled() && !$calendar
                 ? $this->eligible($e, fn(Empire $d) => $g->combat->check($e, $d)) : [[], []];
             $op = $g->ops->enabled() && !$calendar
-                ? $this->eligible($e, fn(Empire $t) => $g->ops->checkTarget($e, $t, $g->ops->inProtection())) : [[], []];
+                ? $this->eligible($e, function (Empire $t) use ($g, $e): void {
+                    $g->ops->checkTarget($e, $t, $g->ops->inProtection());
+                    $g->ops->checkReach($e, $t);
+                }) : [[], []];
             // the player's filters: the target list and the attack choice follow them all; the op choice all but range
             $filters = $g->targets->saved($e->userId);
             $wide = $g->combat->enabled() || $g->ops->enabled()

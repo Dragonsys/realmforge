@@ -31,17 +31,27 @@ final class MapSpec
     /** The words a place's name template may use. */
     public const NAME_WORDS = ['terrain', 'n', 'x', 'y'];
     public const KEY = '/^[a-z][a-z0-9_]{0,31}$/';
+    /** What a ruleset may set under `rules` (batch 4): who may reach whom, how long it takes, and what a player sees. */
+    public const RULES = ['attack', 'op', 'travel', 'fog'];
+    /** How much of the map a player sees: all of it, what is within sight, or what has been within sight (kept). */
+    public const FOG = ['none', 'radius', 'explored'];
+    /** The largest distance, in steps or link weights, that a rule may name, and the most minutes a step may take. */
+    public const MAX_DISTANCE = 10000;
+    public const MAX_STEP_MINUTES = 1440;
     private const KEYS = ['kind', 'width', 'height', 'neighbours', 'count', 'density', 'terrain', 'smoothing', 'name', 'layout',
-        'places', 'links', 'start'];
+        'places', 'links', 'start', 'rules'];
+    private const REACH_KEYS = ['max_distance', 'adjacent_only', 'range'];
     private const TERRAIN_KEYS = ['weight', 'color', 'start'];
     private const START_KEYS = ['mode', 'per_place', 'places'];
     private const DEFAULT_TERRAIN = ['open' => ['weight' => 1, 'color' => '#9aa987', 'start' => true]];
 
     /**
-     * What is wrong with a `map` section, as [config path, message] pairs; empty when it is good (or not given).
+     * What is wrong with a `map` section, as [config path, message] pairs; empty when it is good (or not given). With the
+     * ruleset's attack type keys and op keys, a `range` that names anything else is a problem too.
+     * @param ?list<string> $attackTypes @param ?list<string> $ops
      * @return list<array{0:string,1:string}>
      */
-    public static function problems(mixed $section): array
+    public static function problems(mixed $section, ?array $attackTypes = null, ?array $ops = null): array
     {
         if ($section === null) {
             return [];
@@ -78,6 +88,7 @@ final class MapSpec
             $add('name', 'must be a short text that may use ' . implode(', ', array_map(static fn(string $w): string => '{' . $w . '}', self::NAME_WORDS)));
         }
         self::startProblems($section['start'] ?? null, $terrain ?? self::DEFAULT_TERRAIN, $named, $add);
+        self::rulesProblems($section['rules'] ?? null, ['attack' => $attackTypes, 'op' => $ops], $add);
         return $out;
     }
 
@@ -333,6 +344,128 @@ final class MapSpec
         }
     }
 
+    /**
+     * The map's rules (docs/RULESETS.md#map-rules): `attack` and `op` (reach: `max_distance`, `adjacent_only` and a `range` for
+     * single attack types or ops), `travel` (`minutes_per_step`) and `fog` (`mode` and, for the modes that need one, `radius`).
+     * @param array<string,?list<string>> $keys the attack type keys and op keys a `range` may name (null: not checked)
+     */
+    private static function rulesProblems(mixed $rules, array $keys, \Closure $add): void
+    {
+        if ($rules === null) {
+            return;
+        }
+        if (!is_array($rules) || ($rules !== [] && array_is_list($rules))) {
+            $add('rules', 'must be a list of settings (' . implode(', ', self::RULES) . ')');
+            return;
+        }
+        foreach ($rules as $k => $v) {
+            $p = "rules.$k";
+            if (!in_array($k, self::RULES, true)) {
+                $add($p, 'is not a map rule (' . implode(', ', self::RULES) . ')');
+            } elseif (!is_array($v) || ($v !== [] && array_is_list($v))) {
+                $add($p, 'must be a list of settings');
+            } elseif ($k === 'attack' || $k === 'op') {
+                self::reachProblems($v, $p, $keys[$k] ?? null, $k === 'attack' ? 'attack type' : 'op', $add);
+            } elseif ($k === 'travel') {
+                self::allowOnly($v, ['minutes_per_step'], $p, $add);
+                if (isset($v['minutes_per_step']) && !self::whole($v['minutes_per_step'], self::MAX_STEP_MINUTES)) {
+                    $add("$p.minutes_per_step", 'must be a whole number of minutes from 0 to ' . self::MAX_STEP_MINUTES);
+                }
+            } else {
+                self::fogProblems($v, $p, $add);
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $r @param ?list<string> $names the keys a range may name */
+    private static function reachProblems(array $r, string $p, ?array $names, string $what, \Closure $add): void
+    {
+        self::allowOnly($r, self::REACH_KEYS, $p, $add);
+        if (isset($r['max_distance']) && !self::whole($r['max_distance'], self::MAX_DISTANCE)) {
+            $add("$p.max_distance", 'must be a whole number from 0 to ' . self::MAX_DISTANCE . ' (steps, or link weight on a graph)');
+        }
+        if (isset($r['adjacent_only']) && !is_bool($r['adjacent_only'])) {
+            $add("$p.adjacent_only", 'must be true or false');
+        }
+        if (!isset($r['range'])) {
+            return;
+        }
+        if (!is_array($r['range']) || ($r['range'] !== [] && array_is_list($r['range']))) {
+            $add("$p.range", "must be a list of $what => range");
+            return;
+        }
+        foreach ($r['range'] as $key => $range) {
+            if ($names !== null && !in_array((string)$key, $names, true)) {
+                $add("$p.range.$key", "is not one of this ruleset's {$what}s");
+            }
+            if (!self::whole($range, self::MAX_DISTANCE) && !in_array($range, ['adjacent', 'any'], true)) {
+                $add("$p.range.$key", 'must be a distance (a whole number from 0), "adjacent" or "any"');
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $f */
+    private static function fogProblems(array $f, string $p, \Closure $add): void
+    {
+        self::allowOnly($f, ['mode', 'radius'], $p, $add);
+        $mode = $f['mode'] ?? 'none';
+        if (!in_array($mode, self::FOG, true)) {
+            $add("$p.mode", 'must be one of ' . implode(', ', self::FOG));
+            return;
+        }
+        if (isset($f['radius']) && !self::whole($f['radius'], self::MAX_DISTANCE)) {
+            $add("$p.radius", 'must be a whole number from 0 to ' . self::MAX_DISTANCE . ' (steps, or link weight on a graph)');
+        } elseif ($mode !== 'none' && !isset($f['radius'])) {
+            $add("$p.radius", "is needed with the mode $mode: how far a player sees");
+        } elseif ($mode === 'none' && isset($f['radius'])) {
+            $add("$p.radius", 'is for the modes radius and explored');
+        }
+    }
+
+    /** @param array<string,mixed> $values @param list<string> $allowed */
+    private static function allowOnly(array $values, array $allowed, string $p, \Closure $add): void
+    {
+        foreach (array_keys($values) as $k) {
+            if (!in_array($k, $allowed, true)) {
+                $add("$p.$k", 'is not a setting here (' . implode(', ', $allowed) . ')');
+            }
+        }
+    }
+
+    private static function whole(mixed $v, int $max): bool
+    {
+        return is_int($v) && $v >= 0 && $v <= $max;
+    }
+
+    /**
+     * The `rules` of a valid section with their defaults: nothing limits reach, travel costs no time, nobody is in the fog. An
+     * `op` setting left out is null and follows the `attack` one. A `range` is {max: the farthest, or null for no limit,
+     * adjacent: only the places next to it}.
+     * @return array{attack:array{max_distance:?int, adjacent_only:bool, range:array<string,array{max:?int, adjacent:bool}>},
+     *   op:array{max_distance:?int, adjacent_only:?bool, range:array<string,array{max:?int, adjacent:bool}>},
+     *   travel:array{minutes_per_step:int}, fog:array{mode:string, radius:?int}}
+     */
+    private static function rulesOf(mixed $rules): array
+    {
+        $rules = is_array($rules) ? $rules : [];
+        $reach = static function (mixed $r): array {
+            $r = is_array($r) ? $r : [];
+            $range = [];
+            foreach (is_array($r['range'] ?? null) ? $r['range'] : [] as $key => $v) {
+                $range[(string)$key] = ['max' => is_int($v) ? $v : null, 'adjacent' => $v === 'adjacent'];
+            }
+            return ['max_distance' => isset($r['max_distance']) ? (int)$r['max_distance'] : null,
+                'adjacent_only' => isset($r['adjacent_only']) ? (bool)$r['adjacent_only'] : null, 'range' => $range];
+        };
+        $attack = $reach($rules['attack'] ?? null);
+        $attack['adjacent_only'] ??= false;
+        $fog = is_array($rules['fog'] ?? null) ? $rules['fog'] : [];
+        return ['attack' => $attack, 'op' => $reach($rules['op'] ?? null),
+            'travel' => ['minutes_per_step' => (int)($rules['travel']['minutes_per_step'] ?? 0)],
+            'fog' => ['mode' => (string)($fog['mode'] ?? 'none'), 'radius' => isset($fog['radius']) ? (int)$fog['radius'] : null]];
+    }
+
+
     private static function nameOk(mixed $name): bool
     {
         if (!is_string($name) || $name === '' || mb_strlen($name) > 64 || preg_match('/[<>"]/', $name) === 1) {
@@ -359,7 +492,7 @@ final class MapSpec
      *   terrain:array<string,array{weight:int, color:string, start:bool}>, smoothing:int, name:string,
      *   layout:?list<list<string>>, places:?array<string,array{terrain:string, x:?int, y:?int}>,
      *   links:list<array{0:string,1:string,2:int}>,
-     *   start:array{mode:string, per_place:int, places:list<string>}}
+     *   start:array{mode:string, per_place:int, places:list<string>}, rules:array<string,mixed>}
      */
     public static function normalize(mixed $section): ?array
     {
@@ -394,6 +527,7 @@ final class MapSpec
             'links' => array_map(static fn(array $l): array => [(string)$l[0], (string)$l[1], (int)($l[2] ?? 1)],
                 is_array($section['links'] ?? null) ? $section['links'] : []),
             'start' => ['mode' => (string)($start['mode'] ?? 'spread'), 'per_place' => (int)($start['per_place'] ?? 1),
-                'places' => array_map('strval', is_array($start['places'] ?? null) ? $start['places'] : [])]];
+                'places' => array_map('strval', is_array($start['places'] ?? null) ? $start['places'] : [])],
+            'rules' => self::rulesOf($section['rules'] ?? null)];
     }
 }

@@ -57,11 +57,11 @@ final class MapStore
         $this->insert('map_links', ['round_id', 'place_a', 'place_b', 'weight'], $rows);
     }
 
-    /** @param list<string> $columns @param list<list<int|string>> $rows */
-    private function insert(string $table, array $columns, array $rows): void
+    /** @param list<string> $columns @param list<list<int|string>> $rows @param bool $ignore leave the rows that exist already as they are */
+    private function insert(string $table, array $columns, array $rows, bool $ignore = false): void
     {
         foreach (array_chunk($rows, self::CHUNK) as $chunk) {
-            $this->db->execute("INSERT INTO $table (" . implode(', ', $columns) . ') VALUES '
+            $this->db->execute('INSERT ' . ($ignore ? 'IGNORE ' : '') . "INTO $table (" . implode(', ', $columns) . ') VALUES '
                 . implode(', ', array_fill(0, count($chunk), '(' . implode(', ', array_fill(0, count($columns), '?')) . ')')),
                 array_merge(...$chunk));
         }
@@ -133,6 +133,28 @@ final class MapStore
              ON DUPLICATE KEY UPDATE place_key = :p2, owner_kind = :owner_kind2, owner_ref = :owner_ref2, placed_at = :now2',
             ['r' => $roundId, 'k' => $kind, 'ref' => $ref, 'p' => $place, 'owner_kind' => $ownerKind, 'owner_ref' => $ownerRef,
                 'now' => $now, 'p2' => $place, 'owner_kind2' => $ownerKind, 'owner_ref2' => $ownerRef, 'now2' => $now]);
+    }
+
+    /** The places a viewer has seen (the table map_seen, for `fog.mode: explored`). @return list<string> */
+    public function seen(int $roundId, string $kind, int $ref): array
+    {
+        return array_map('strval', array_column($this->db->fetchAll(
+            'SELECT place_key FROM map_seen WHERE round_id = :r AND viewer_kind = :k AND viewer_ref = :ref ORDER BY place_key',
+            ['r' => $roundId, 'k' => $kind, 'ref' => $ref]), 'place_key'));
+    }
+
+    /** Remember that a viewer has seen these places (those it has seen already stay as they are). @param list<string> $places */
+    public function markSeen(int $roundId, string $kind, int $ref, array $places, int $now): void
+    {
+        $this->insert('map_seen', ['round_id', 'viewer_kind', 'viewer_ref', 'place_key', 'seen_at'],
+            array_map(static fn(string $p): array => [$roundId, $kind, $ref, $p, $now], $places), true);
+    }
+
+    /** A viewer that is placed anew or leaves the map forgets what it had seen. */
+    public function forgetSeen(int $roundId, string $kind, int $ref): void
+    {
+        $this->db->execute('DELETE FROM map_seen WHERE round_id = :r AND viewer_kind = :k AND viewer_ref = :ref',
+            ['r' => $roundId, 'k' => $kind, 'ref' => $ref]);
     }
 
     /** Take a thing off the map; false when it was not on it. */

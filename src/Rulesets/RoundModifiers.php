@@ -189,7 +189,7 @@ final class RoundModifiers
         }
         $problems = array_merge($problems, self::itemProblems($c, $out));
         if ($problems === []) {
-            $out = self::pruneImages(self::prune($c, $out));
+            $out = self::pruneMapRanges(self::pruneImages(self::prune($c, $out)));
             $out['round_active'] = $keys;
             $problems = (new RulesetSchema())->validate($out);
         }
@@ -407,6 +407,27 @@ final class RoundModifiers
                     unset($after['images'][$section]);
                 } else {
                     $after['images'][$section] = $kept;
+                }
+            }
+        }
+        return $after;
+    }
+
+    /**
+     * Take the `map.rules` ranges of an attack type or an op out once that section is gone or smaller (`peaceful` takes both away),
+     * as for the pictures: the schema refuses a range for something the ruleset does not define.
+     * @param array<string,mixed> $after
+     * @return array<string,mixed>
+     */
+    private static function pruneMapRanges(array $after): array
+    {
+        foreach (['attack' => 'attack_types', 'op' => 'ops'] as $group => $section) {
+            if (is_array($after['map']['rules'][$group]['range'] ?? null)) {
+                $kept = array_intersect_key($after['map']['rules'][$group]['range'], is_array($after[$section] ?? null) ? $after[$section] : []);
+                if ($kept === []) {
+                    unset($after['map']['rules'][$group]['range']);
+                } else {
+                    $after['map']['rules'][$group]['range'] = $kept;
                 }
             }
         }

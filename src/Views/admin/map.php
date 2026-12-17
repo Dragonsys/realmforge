@@ -12,7 +12,7 @@ include __DIR__ . '/nav.php';
 <?php else: ?>
     <section class="card">
         <p class="muted">The <?= e($kind) ?> map of <?= e($round['name']) ?>: <?= (int)$view['counts']['places'] ?> places, with
-            <?= (int)$view['counts']['occupants'] ?> on the map. The same map the players see, with nothing hidden.</p>
+            <?= (int)$view['counts']['occupants'] ?> on the map. This is the whole map, whatever a player's fog of war hides from them.</p>
         <?php if ($canRegenerate): ?>
             <form method="post" action="/admin/map/regenerate" class="stack">
                 <?= $csrf->field() ?>

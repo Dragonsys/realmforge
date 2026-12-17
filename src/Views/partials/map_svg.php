@@ -27,7 +27,7 @@ foreach ($view['places'] as $p) {
     <line class="map-link"<?= $attrs(['x1' => $line['x1'], 'y1' => $line['y1'], 'x2' => $line['x2'], 'y2' => $line['y2']]) ?>/>
 <?php endforeach; ?>
 <?php foreach ($drawing['cells'] as $cell): ?>
-    <a href="/map?place=<?= e(rawurlencode($cell['key'])) ?>" class="map-cell<?= $cell['here'] ? ' map-here' : '' ?><?= $cell['selected'] ? ' map-selected' : '' ?>">
+    <a href="/map?place=<?= e(rawurlencode($cell['key'])) ?>" class="map-cell<?= $cell['here'] ? ' map-here' : '' ?><?= $cell['selected'] ? ' map-selected' : '' ?><?= $cell['seen'] ? ' map-seen' : '' ?>">
         <title><?= e($cell['title']) ?></title>
         <<?= $cell['shape'] ?> class="map-shape" fill="<?= e($cell['color']) ?>"<?= $attrs($cell['attrs']) ?>/>
 <?php $picture = $img->source('terrain', $cell['terrain']); if ($picture !== null): ?>

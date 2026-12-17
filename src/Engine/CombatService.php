@@ -7,6 +7,7 @@ namespace RealmForge\Engine;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\Random;
@@ -34,9 +35,16 @@ use RealmForge\Rulesets\TurnModel;
  * `takes` applies, `share` of it (after repeats): land (acres of each type move to the attacker), people (move to the
  * attacker), resources (each moves to the attacker) or buildings (destroyed). A ruleset can override it to destroy
  * rather than take, or to set timed effects on either side (stored in empire_effects, source "attack:<type>").
+ *
+ * On a map (the ruleset's `map.rules`, docs/RULESETS.md#map-rules) an attack must also be within reach of the attacker's
+ * place (`out_of_reach`, nothing spent), and the map's travel time per step is added to the attack type's own
+ * `travel_minutes`, so a far target takes longer to arrive (and an attack that had no travel time may now have some).
+ * An empire with no place on the map, and a ruleset with no map, are not limited. Raids on raider camps are not.
  */
 final class CombatService
 {
+    private ?GameMap $map = null;
+
     /** Most attacks one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
 
@@ -53,6 +61,12 @@ final class CombatService
         private ?DiplomacyService $diplomacy = null,
         private ?Hooks $hooks = null,
     ) {}
+
+    /** The ruleset's map, when it has one: reach and travel time follow its rules. */
+    public function useMap(?GameMap $map): void
+    {
+        $this->map = $map;
+    }
 
     public function enabled(): bool
     {
@@ -72,7 +86,7 @@ final class CombatService
      * @param ?int $charged set to the turns the attack cost (a range is rolled once, when it is paid)
      * @return array<string,mixed>|null
      * @throws GameError plan_orders, unknown, bad_count, wrong_unit, too_few, no_turns, self_target, no_target,
-     *     you_protected, protected_target, out_of_range, attack_limit, target_limit
+     *     you_protected, protected_target, out_of_range, out_of_reach, attack_limit, target_limit
      */
     public function attack(int $attackerId, int $targetId, string $type, array $units, ?int &$charged = null): ?array
     {
@@ -81,7 +95,8 @@ final class CombatService
         }
         $units = $this->checkUnits($type, $units);
         $cost = $this->cost($type);
-        if ($this->travelMinutes($type) > 0) {
+        $round = $this->store->load($attackerId)?->roundId;
+        if ($this->travelMinutes($type, $round, $attackerId, $targetId) > 0) {
             $this->empires->change($attackerId, function (Empire $a) use ($targetId, $type, $units, $cost, &$charged): void {
                 $this->check($a, $this->target($targetId), $type);
                 $this->payExtras($a, $type);
@@ -166,7 +181,7 @@ final class CombatService
     /**
      * May $a attack $d now (with $type, when it is known)? Reads the caps from `attacks`.
      * @throws GameError self_target, no_target, empire_out, target_out, you_protected, protected_target, treaty_peace,
-     *     allied, no_war, out_of_range, attack_limit, target_limit, type_limit
+     *     allied, no_war, out_of_range, out_of_reach, attack_limit, target_limit, type_limit
      */
     public function check(Empire $a, Empire $d, ?string $type = null): void
     {
@@ -196,6 +211,7 @@ final class CombatService
             throw new GameError('out_of_range', ['name' => $d->name, 'score' => $d->score, 'min' => $min,
                 'share' => (int)round($combat['min_score_ratio'] * 100)]);
         }
+        $this->map?->checkReach($a->roundId, 'attack', $type, 'empire', $a->id, 'empire', $d->id);
         $this->checkCaps($a, $d, $type);
     }
 
@@ -297,7 +313,7 @@ final class CombatService
             $home[$unit] = $have - $count;
         }
         $a->state = $a->state->with(['units' => $home]);
-        $minutes = $this->travelMinutes($type);
+        $minutes = $this->travelMinutes($type, $a->roundId, $a->id, $targetId);
         $this->db->execute(
             'INSERT INTO attacks (round_id, attacker_id, defender_id, attack_type, units, sent_at, arrives_at)
              VALUES (:round, :attacker, :defender, :type, :units, :sent, :arrives)',
@@ -673,9 +689,11 @@ final class CombatService
         return is_array($turns) ? [(int)$turns[0], (int)$turns[1]] : (int)$turns;
     }
 
-    private function travelMinutes(string $type): int
+    /** The minutes an attack takes to arrive: its type's own, and the map's for the distance between the two empires. */
+    private function travelMinutes(string $type, ?int $roundId, int $attackerId, int $targetId): int
     {
-        return (int)($this->ruleset->attackTypes()[$type]['travel_minutes'] ?? 0);
+        return (int)($this->ruleset->attackTypes()[$type]['travel_minutes'] ?? 0)
+            + ($roundId === null ? 0 : $this->map?->travelMinutes($roundId, 'attack', $type, 'empire', $attackerId, 'empire', $targetId) ?? 0);
     }
 
     /** @throws GameError no_target */

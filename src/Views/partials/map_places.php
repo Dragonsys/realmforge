@@ -12,9 +12,9 @@
         <tr>
             <td><a href="/map?place=<?= e(rawurlencode($p['key'])) ?>"><?= e($p['name']) ?></a></td>
             <td><?= e($p['terrain_name']) ?></td>
-            <td><?= $p['occupants'] === [] ? '<span class="muted">' . e($lang->t('map.nobody')) . '</span>' : e(implode(', ', array_map(
+            <td><?php if (!($p['visible'] ?? true)): ?><span class="muted"><?= e($lang->t('map.seen')) ?></span><?php else: ?><?= $p['occupants'] === [] ? '<span class="muted">' . e($lang->t('map.nobody')) . '</span>' : e(implode(', ', array_map(
                 static fn(array $o): string => ($o['name'] !== '' ? $o['name'] : $lang->t('map.occupant.' . $o['kind'])) . ($o['mine'] ? ' ' . $lang->t('map.mine') : ''),
-                $p['occupants']))) ?></td>
+                $p['occupants']))) ?><?php endif; ?></td>
         </tr>
 <?php endforeach; ?>
     </tbody>

@@ -398,7 +398,7 @@ final class RulesetSchema
         $this->checkNavigation($c['navigation'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
-        $this->checkMap($c['map'] ?? null);
+        $this->checkMap($c['map'] ?? null, is_array($c['ops'] ?? null) ? array_map('strval', array_keys($c['ops'])) : []);
         $this->checkImages($c['images'] ?? null, [
             'races' => $raceKeys,
             'units' => $unitKeys,
@@ -1421,12 +1421,13 @@ final class RulesetSchema
     }
 
     /**
-     * The map (optional): its kind, size or places, terrain, smoothing, name template and placement; MapSpec holds what each may be and
-     * says what is wrong. A game with no `map` has none.
+     * The map (optional): its kind, size or places, terrain, smoothing, name template, placement and rules; MapSpec holds what each
+     * may be and says what is wrong (`$ops` are the op keys a `range` may name). A game with no `map` has none.
+     * @param list<string> $ops
      */
-    private function checkMap(mixed $map): void
+    private function checkMap(mixed $map, array $ops): void
     {
-        foreach (MapSpec::problems($map) as [$path, $message]) {
+        foreach (MapSpec::problems($map, $this->attackTypeKeys, $ops) as [$path, $message]) {
             $this->error($path, $message);
         }
     }
