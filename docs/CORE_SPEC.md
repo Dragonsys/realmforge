@@ -218,7 +218,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin panel
 
-- **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
+- **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
@@ -240,6 +240,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
   are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
   installer, have no Privacy link (there is no page to go to), and a ruleset or the admin may hide the link with the
   navigation key `privacy` (the page itself stays).
+- Modules may add links after Privacy through the `footer.links` filter (module API 2): `[path, label]` pairs under the key
+  `module:<name>`, printed with the same bars between the items on every page that shows the footer, the admin's pages
+  included (see [Navigation](#navigation)).
 
 ## Privacy Policy
 
@@ -293,10 +296,16 @@ does, not how; class and method names are RealmForge's own public interface, whi
   sign-out and admin controls are not links of the bar and always follow it. Nothing set: the bar the engine always had.
 - `Hooks::applyOwned('nav.links')` returns each link with the name of the module whose handler put it there; the layout
   gets them as `[path, label, module]`.
+- `Hooks::applyOwned('footer.links')` does the same for the footer's links (context `player`, or null); the layout gets
+  them as `[path, label, module]` and `Navigation::footerLinks()` hides and orders them by module key, and leaves out a
+  link to a page in `pagesOff()`, like the bar's. The keys are the bar's `module:<name>`, but the two lists are separate.
 - The admin's Navigation page (`GET /admin/navigation`, `POST /admin/navigation`, admin-only, with the form token) lists
-  every link of the bar with a Show box and a position, plus the footer's Privacy link, and stores `hide` and `order`
-  as the server setting `navigation` (`NavigationSettings`, the `settings` table; no migration). It replaces the
-  ruleset's `hide` and `order` and keeps its links. A button deletes the setting. `Settings::reset()` keeps it; the
+  every link of the bar with a Show box and a position, plus the footer's Privacy link, and a Footer links table with
+  a Show box and a position for each module that adds footer links (the table is left out when none does). It stores
+  `hide` and `order` and, for the footer's module links, `footer_hide` and `footer_order` as the server setting
+  `navigation` (`NavigationSettings`, the `settings` table; no migration; a value saved before the footer had lists reads
+  as none for the footer). It replaces the ruleset's `hide` and `order` and keeps its links; the ruleset has no footer
+  lists. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
 
 ## Layout and sections
@@ -480,7 +489,7 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 ## Modules
 
 - The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
-  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
+  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `footer.links` (API 2), `admin.menu` (filter); each family adds its own
   (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
   logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
   (not `round.daily`, which a family fires after its daily run, outside any, and not `player.signup` and `player.login`,

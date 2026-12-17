@@ -25,6 +25,7 @@ final class Hooks
         'offer.posted' => 'listen',    // {round_id, owner, owner_kind, owner_id, offer_id, kind, expires_at}
         'offer.accepted' => 'listen',  // {round_id, owner, owner_kind, owner_id, offer_id, kind, paid, gave, effects}
         'nav.links' => 'filter',       // list of [href, label]; context {player}
+        'footer.links' => 'filter',    // list of [href, label]; context {player}
         'admin.menu' => 'filter',      // list of [href, label]
     ];
 
@@ -38,6 +39,7 @@ final class Hooks
         'round.daily' => 2,
         'offer.posted' => 2,
         'offer.accepted' => 2,
+        'footer.links' => 2,
     ];
 
     /** @var array<string,list<array{0:int,1:int,2:callable,3:string}>> */
@@ -117,7 +119,7 @@ final class Hooks
     /**
      * Pass a list through every filter of $point, as apply() does, and say which handler's owner (a module's name; empty
      * for a handler added without one) put each item of the result in: an item a handler leaves in the list keeps its
-     * owner, a new or changed one belongs to the handler that returned it. For lists such as `nav.links`.
+     * owner, a new or changed one belongs to the handler that returned it. For lists such as `nav.links` and `footer.links`.
      * @param list<mixed> $list @param array<string,mixed> $context
      * @return list<array{0:mixed,1:string}> item and owner
      */

@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A module can add links to the page footer. The new filter hook `footer.links` (module API 2; an API 1 module that names
+  it is refused) takes a list of `[path, label]` pairs like `nav.links`, with the signed-in `player` (or null for a
+  visitor) in its context. The footer prints them after Privacy, separated by the same bars, on every page that shows
+  the footer, the admin's pages included. Each module's links share the key `module:<name>`. The admin's Navigation page
+  gets a Footer links table, shown while a module adds footer links, to hide and order them with a Show box and a position
+  for each module; the choices are kept as `footer_hide` and `footer_order` in the `navigation` setting, apart from the bar's.
+  A site with no footer links looks and saves as before
+  ([#188](https://github.com/Dragonsys/realmforge/issues/188)).
 - A ruleset can rename the land and the acre, like the empire and the alliance: `term.land` (default "land"),
   `term.acre` and `term.acres` (default "acre" and "acres"), so a space game can say "planets". Every player page,
   news line, refusal and flash that said land or acres now uses them (the empire page, the War page, the rankings, the

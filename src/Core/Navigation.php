@@ -16,6 +16,10 @@ namespace RealmForge\Core;
  * use (FamilyGame::pagesOff()) is left out. The sign-in, sign-out and admin controls are not links of the bar: they
  * follow it always.
  *
+ * The footer has its own list: the links modules add through the `footer.links` hook, under the same `module:<name>` keys.
+ * They sit after the Privacy link, and only the admin's override hides (`footer_hide`) or orders (`footer_order`) them; the
+ * ruleset's section has no footer part.
+ *
  * `map` is in the bar only for a ruleset that has a map (the fourth constructor argument); without one it is not a link at all.
  *
  * With no section and no override the bar is the one the engine always had.
@@ -57,12 +61,17 @@ final class Navigation
     private array $hide;
     /** @var list<string> */
     private array $order;
+    /** @var list<string> */
+    private array $footerHide;
+    /** @var list<string> */
+    private array $footerOrder;
     /** @var list<array{key:string, label:string, path:string, audience:string}> */
     private array $links;
 
     /**
      * @param array<string,mixed> $section the ruleset's `navigation` section (hide, order, links), as RulesetInterface gives it
-     * @param ?array{hide:list<string>, order:list<string>} $override the admin's choices (NavigationSettings), or null
+     * @param ?array{hide:list<string>, order:list<string>, footer_hide?:list<string>, footer_order?:list<string>} $override the admin's
+     *     choices (NavigationSettings), or null
      * @param list<string> $pagesOff paths of the game's own pages its ruleset does not use
      * @param bool $hasMap whether the ruleset has a map, which is what puts the Map link in the bar
      */
@@ -70,6 +79,8 @@ final class Navigation
     {
         $this->hide = self::strings($override['hide'] ?? $section['hide'] ?? []);
         $this->order = self::strings($override['order'] ?? $section['order'] ?? []);
+        $this->footerHide = self::strings($override['footer_hide'] ?? []);
+        $this->footerOrder = self::strings($override['footer_order'] ?? []);
         $this->links = [];
         foreach (is_array($section['links'] ?? null) ? $section['links'] : [] as $l) {
             if (is_array($l) && is_string($l['key'] ?? null) && is_string($l['path'] ?? null)) {
@@ -154,6 +165,43 @@ final class Navigation
     }
 
     /**
+     * The module links to print in the footer after Privacy, in order: what `footer.links` gave, without the keys the admin hid
+     * and the links to a page the ruleset does not use.
+     * @param list<array{0:string,1:string,2?:string}> $moduleLinks path, label and the module's name
+     * @return list<array{key:string, href:string, label:string}>
+     */
+    public function footerLinks(array $moduleLinks): array
+    {
+        $out = [];
+        foreach (self::ordered(self::moduleGroups($moduleLinks, []), $this->footerOrder) as $key => $group) {
+            if (in_array($key, $this->footerHide, true)) {
+                continue;
+            }
+            foreach ($group['links'] as [$href, $label]) {
+                if (!$this->pageOff($href)) {
+                    $out[] = ['key' => $key, 'href' => $href, 'label' => $label];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Every key the footer can have, in its order, for the admin's page, like catalog().
+     * @param list<string> $moduleNames the modules that add footer links
+     * @return list<array{key:string, label:string, audience:string, source:string, shown:bool}>
+     */
+    public function footerCatalog(array $moduleNames): array
+    {
+        $rows = [];
+        foreach (self::ordered(self::moduleGroups([], $moduleNames), $this->footerOrder) as $key => $group) {
+            $rows[] = ['key' => $key, 'label' => $group['label'], 'audience' => $group['audience'], 'source' => $group['source'],
+                'shown' => !in_array($key, $this->footerHide, true)];
+        }
+        return $rows;
+    }
+
+    /**
      * The groups of links in the order the bar uses: the engine's order with the module's and the ruleset's links between
      * `hall_of_fame` and `empire`, then the keys of `order` first.
      * @param list<array{0:string,1:string,2?:string}> $moduleLinks
@@ -169,14 +217,7 @@ final class Navigation
                 $groups[$key] = $this->engine($lang, $key, $path, $audience);
             }
         }
-        foreach ($moduleNames as $name) {
-            $groups[self::MODULE . $name] = ['label' => 'Links from the ' . $name . ' module', 'audience' => 'all', 'source' => 'module', 'links' => []];
-        }
-        foreach ($moduleLinks as $l) {
-            $key = self::MODULE . ($l[2] ?? '');
-            $groups[$key] ??= ['label' => $l[1], 'audience' => 'all', 'source' => 'module', 'links' => []];
-            $groups[$key]['links'][] = [$l[0], $l[1], 'all', false];
-        }
+        $groups += self::moduleGroups($moduleLinks, $moduleNames);
         foreach ($this->links as $l) {
             $label = $l['label'] !== '' && $lang->has($l['label']) ? $lang->t($l['label']) : ucfirst(str_replace('_', ' ', $l['key']));
             $groups[$l['key']] = ['label' => $label, 'audience' => $l['audience'], 'source' => 'ruleset',
@@ -185,8 +226,40 @@ final class Navigation
         foreach (self::AFTER as $key) {
             $groups[$key] = $this->engine($lang, $key, self::ENGINE[$key][0], self::ENGINE[$key][1]);
         }
+        return self::ordered($groups, $this->order);
+    }
+
+    /**
+     * What modules added to a list, one group for each module under its key (`module:<name>`), the modules in $moduleNames first.
+     * Used for the bar and the footer alike.
+     * @param list<array{0:string,1:string,2?:string}> $moduleLinks
+     * @param list<string> $moduleNames modules to list even without a link
+     * @return array<string,array{label:string, audience:string, source:string, links:list<array{0:string,1:string,2:string,3:bool}>}>
+     */
+    private static function moduleGroups(array $moduleLinks, array $moduleNames): array
+    {
+        $groups = [];
+        foreach ($moduleNames as $name) {
+            $groups[self::MODULE . $name] = ['label' => 'Links from the ' . $name . ' module', 'audience' => 'all', 'source' => 'module', 'links' => []];
+        }
+        foreach ($moduleLinks as $l) {
+            $key = self::MODULE . ($l[2] ?? '');
+            $groups[$key] ??= ['label' => $l[1], 'audience' => 'all', 'source' => 'module', 'links' => []];
+            $groups[$key]['links'][] = [$l[0], $l[1], 'all', false];
+        }
+        return $groups;
+    }
+
+    /**
+     * $groups with the keys of $order first, in that order, and the rest after them as they were.
+     * @template T
+     * @param array<string,T> $groups @param list<string> $order
+     * @return array<string,T>
+     */
+    private static function ordered(array $groups, array $order): array
+    {
         $first = [];
-        foreach ($this->order as $key) {
+        foreach ($order as $key) {
             if (isset($groups[$key]) && !isset($first[$key])) {
                 $first[$key] = $groups[$key];
             }

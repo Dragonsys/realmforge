@@ -5,6 +5,7 @@
  * @var array $announcements the admin's notices to show now
  * @var ?\RealmForge\Core\Navigation $navigation the top bar (the engine's own when not given)
  * @var list<array{0:string,1:string,2?:string}> $moduleLinks links modules add: path, label and the module's name
+ * @var list<array{0:string,1:string,2?:string}> $footerLinks links modules add to the footer: path, label and the module's name
  * @var ?callable $hasEmpire whether the signed-in player has an empire in the running round
  * @var bool $adminPage true for an admin template, which always gets the engine's own width and style
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
@@ -17,6 +18,7 @@ $lang ??= new \RealmForge\Core\Lang('engine');
 $navigation ??= new \RealmForge\Core\Navigation();
 $navLinks = empty($gameOpen) ? [] : $navigation->links($lang, $player, $hasEmpire ?? static fn(): bool => false, !empty($admin),
     $moduleLinks ?? []);
+$footerNav = empty($gameOpen) ? [] : $navigation->footerLinks($footerLinks ?? []);
 $pageWidth ??= \RealmForge\Core\Sections::DEFAULT_WIDTH;
 $rulesetStyle ??= null;
 $themeStyle ??= null;
@@ -99,6 +101,10 @@ $licenceLink = '<a href="' . e(\RealmForge\Version::LICENCE_URL) . '">' . e($foo
         <?= $bar ?>
         <a href="/privacy"><?= e($footerLang->page('privacy')) ?></a>
         <?php endif; ?>
+        <?php foreach ($footerNav as $link): ?>
+        <?= $bar ?>
+        <a href="<?= e($link['href']) ?>"><?= e($link['label']) ?></a>
+        <?php endforeach; ?>
     </p>
 </footer>
 </body>
