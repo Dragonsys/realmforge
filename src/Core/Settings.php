@@ -154,11 +154,12 @@ final class Settings
     }
 
     /**
-     * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset and the navigation
-     * choices (NavigationSettings, which has its own button) stay.
+     * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset, the navigation
+     * choices (NavigationSettings, which has its own button) and the game list's opt-in (GameListSettings) stay.
      */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav)', ['n' => self::RULESET, 'nav' => NavigationSettings::NAME]);
+        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav, :list)',
+            ['n' => self::RULESET, 'nav' => NavigationSettings::NAME, 'list' => GameListSettings::NAME]);
     }
 }

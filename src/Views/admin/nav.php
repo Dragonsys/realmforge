@@ -2,7 +2,9 @@
 $adminPages = ['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements']
     + (!empty($gameOpen) ? ['/admin/navigation' => 'Navigation'] : [])
     + (!empty($hasMap) ? ['/admin/map' => 'Map'] : [])
-    + ['/admin/privacy' => 'Privacy', '/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
+    + ['/admin/privacy' => 'Privacy']
+    + (!empty($gameOpen) ? ['/admin/game-list' => 'Game list'] : [])
+    + ['/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
         '/admin/ruleset' => 'Ruleset'] + array_column($adminLinks ?? [], 1, 0);
 ?>
 <nav class="admin-nav" aria-label="Admin pages">

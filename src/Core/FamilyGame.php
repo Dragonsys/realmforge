@@ -55,6 +55,21 @@ interface FamilyGame
      */
     public function titles(int $roundId): array;
 
+    /** How many players (empires, characters, ships) are in play in the round: the number the game list shows. */
+    public function playerCount(int $roundId): int;
+
+    /**
+     * How many of the players in play in the round acted at or after $since (a Unix time): the game list's active players. It is
+     * never more than playerCount(). The empire family counts an empire whose last turn was spent then, or that was founded then.
+     */
+    public function activePlayerCount(int $roundId, int $since): int;
+
+    /**
+     * Whether a new player can join the running round now: a round is running (or a tournament is taking sign-ups) and
+     * the ruleset has not closed joining. False with no round.
+     */
+    public function signupOpen(): bool;
+
     /**
      * The round's settings for the public Round page and GET /api/v1/round, as sections the family words itself (it
      * knows its ruleset's language): each section has a `key`, a `title`, an optional `note` and its `rows`, each with a

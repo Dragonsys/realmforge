@@ -706,6 +706,7 @@ return [
     'footer.source' => 'Source code',
     'footer.licence' => 'CC BY-NC-SA 4.0',
     'footer.source_licence' => '{source} ({licence})',
+    'footer.find_games' => 'Find other games',
     'privacy.title' => 'Privacy Policy',
     'privacy.updated' => 'Last updated {date} (UTC).',
     'privacy.signup_link' => 'Read the Privacy Policy: what this game keeps about you, and why.',

@@ -16,6 +16,9 @@ return [
         // Show error details on the 500 page. Never on a public server.
         'debug' => false,
         'timezone' => 'UTC',
+        // The game's public address (https://example.org, no path), for the game list's listing. Empty: it is worked out
+        // from each request's host. Set it when a proxy or an alias makes the request's host differ from the address players use.
+        'url' => '',
     ],
 
     'database' => [

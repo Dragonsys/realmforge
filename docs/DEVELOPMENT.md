@@ -57,7 +57,7 @@ realmforge/
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
-│   │                      #   Navigation and NavigationSettings (the top bar), Sections (page sections, layout),
+│   │                      #   Navigation and NavigationSettings (the top bar), GameListSettings and GameListing (the game list), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
 │   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
 │   │                      #   themes), GameMap, MapSpec, MapGenerator, MapTopology, MapStore, MapHooks, MapReader
@@ -66,7 +66,7 @@ realmforge/
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
-│   │                      #   actions), Admin and AdminTools, Api, Cron, Modules, Navigation, Preferences,
+│   │                      #   actions), Admin and AdminTools, Api, Cron, GameList, Modules, Navigation, Preferences,
 │   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
@@ -113,7 +113,8 @@ which:
 5. answers `/webcron.php` (or `/cron`);
 6. runs due timed tasks after the page is sent, if page loads are allowed to;
 7. answers the JSON API under `/api/`, with no session;
-8. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
+8. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
+9. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
 The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the
 default). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
@@ -203,6 +204,7 @@ every family shares:
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
 | `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
+| `GameListSettings`, `GameListing` | The admin's opt-in to the public game list (off by default) and the listing file built from the live state at `/.well-known/game-listing.json` (see [GAME_LIST.md](GAME_LIST.md)) |
 | `Navigation`, `Lang` | The top bar (keys, hide, order, audience, the ruleset's links and the admin's override), and the engine's words: `term.*` and `page.*` names a ruleset renames (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)) |
 | `Sections`, `RulesetAssets`, `AssetFiles` | The page sections with stable keys (`$ui->open()`, `close()`, `place()`; `Sections::KEYS` is the list) and the ruleset's `layout` (columns, order, width); the files a ruleset package serves from `assets/`: stylesheets and raster images, with their content-hash version and cache headers (`AssetFiles` holds the rules, `RulesetAssets` finds the package; see [RULESETS.md](RULESETS.md#layout-and-style)) |
 | `Images` | The ruleset's pictures: `$img->tag()` in the views writes an `<img>` for the logo, the banner or a thing's icon, and `Images::warnings()` is the package check for the admin Ruleset page (see [RULESETS.md](RULESETS.md#images)) |

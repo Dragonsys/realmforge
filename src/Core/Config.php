@@ -70,6 +70,7 @@ final class Config
         foreach (['app' => 'debug', 'security' => 'allow_http_sessions'] as $section => $key) {
             $config[$section][$key] = filter_var($config[$section][$key], FILTER_VALIDATE_BOOLEAN);
         }
+        $config['app']['url'] = (string)($config['app']['url'] ?? '');
         $config['game']['ruleset'] = (string)$config['game']['ruleset'];
         $config['security']['admin_password'] = (string)$config['security']['admin_password'];
         $config['scheduler']['cron_key'] = (string)$config['scheduler']['cron_key'];

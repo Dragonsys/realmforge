@@ -41,11 +41,15 @@ class Session
         ];
     }
 
-    /** True when the request came over HTTPS, directly or through a proxy that says so. */
-    public static function isHttps(): bool
+    /**
+     * True when the request came over HTTPS, directly or through a proxy that says so.
+     * @param ?array<string,mixed> $server the request's server variables ($_SERVER when null)
+     */
+    public static function isHttps(?array $server = null): bool
     {
-        $direct = strtolower((string)($_SERVER['HTTPS'] ?? ''));
-        $proxied = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        $server ??= $_SERVER;
+        $direct = strtolower((string)($server['HTTPS'] ?? ''));
+        $proxied = strtolower((string)($server['HTTP_X_FORWARDED_PROTO'] ?? ''));
         return ($direct !== '' && $direct !== 'off') || $proxied === 'https';
     }
 

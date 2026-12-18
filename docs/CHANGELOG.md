@@ -7,6 +7,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A game can be listed on the public game list ([#72](https://github.com/Dragonsys/realmforge/issues/72)), a directory of
+  running games at `https://games.dragonsys.org` that players use to find a game to join. It is off until the admin turns
+  it on. The new admin page **Game list** has the opt-in, a description (1 to 500 characters of plain text), a choice
+  whether the player counts are public, and the list's address (default `https://games.dragonsys.org`, an `https://`
+  address with no path). Once the game is listed, the page shows the listing as it will be published and a "Join the
+  game list" link and a "Leave the game list" link to the list, built with the game's address URL-encoded. The game
+  publishes the listing at `GET /.well-known/game-listing.json`, built from its live state on every request: the game's
+  address, name, description, language, the engine and ruleset, whether sign-up is open, the player counts (all players and those active in the last 7 days; `null` when
+  hidden), the running round, the ruleset's favicon and when the details last changed. It answers with
+  `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`, with no session and no cookie, and answers a
+  plain `404` while the game is not listed. While it is listed, the page footer has a "Find other games" link to the
+  list's RealmForge view. The engine makes no outgoing request for this and needs no new PHP extension; the content
+  security policy is unchanged. The protocol, which every Dragonsys game engine follows, and RealmForge's side are in
+  [docs/GAME_LIST.md](docs/GAME_LIST.md). The new setting `app.url` (empty by default) sets the game's public address when
+  a proxy or a second name makes the request's host differ from it. `FamilyGame` gets `playerCount()` and `signupOpen()`.
+  The Settings page's "Go back to the config files" and the ruleset switch keep the game list's choices.
 - The admin Modules page is one table instead of cards, with a row for each module. A line above it counts the modules
   installed and how many are active and inactive (and off for this ruleset, or with the folder missing), then the ones
   in the folder that are not installed. The columns are the title (with the version and name under it), the description
