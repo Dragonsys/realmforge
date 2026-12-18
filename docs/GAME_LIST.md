@@ -379,8 +379,8 @@ These are for the list's own code, and are here so that engine builders know wha
 - Each client address (an IPv6 address counts by its /64) may start 20 reads in 10 minutes from the join, leave,
   register and unregister requests (one use for each request, whatever the answer); past that it gets `429` and the list
   makes no outgoing request. The list holds at most 2000 games. The numbers are settings of the list.
-- **Reserved engine keys:** `join`, `leave`, `register`, `unregister`, `look`, `looks`, `assets`, `cron`, `icon`, `public`,
-  `src`, `config`, `scripts`, `database`, `storage`, `tests` and `docs` cannot be an engine's key, since the engine
+- **Reserved engine keys:** `join`, `leave`, `register`, `unregister`, `privacy`, `look`, `looks`, `assets`, `cron`, `icon`,
+  `public`, `src`, `config`, `scripts`, `database`, `storage`, `tests` and `docs` cannot be an engine's key, since the engine
   could not have a page. The list refuses a listing that uses one.
 
 ## Adding the list to an engine
