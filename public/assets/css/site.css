@@ -192,6 +192,14 @@ fieldset { margin: 0.4rem 0; }
 .message-body { white-space: normal; margin: 1rem 0; }
 .report dl.facts { margin-top: 0.5rem; }
 form.stack.wide { max-width: 48rem; }
+form.stack.full { max-width: none; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem 1.25rem; align-items: end; margin: 0.4rem 0; }
+.field-grid > .field { display: grid; gap: 0.2rem; }
+form.stack .field-grid label { margin: 0; }
+.field-grid input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.field-grid > label.choice { align-self: center; }
+.facts-grid { align-items: start; }
+.field-grid > .span-all { grid-column: 1 / -1; }
 form.stack textarea { width: 100%; min-height: 12rem; box-sizing: border-box; font: inherit; }
 .message.mine { border-left: 3px solid var(--accent); }
 .waiting { border-color: var(--accent); }

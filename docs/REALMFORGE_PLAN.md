@@ -1,16 +1,16 @@
 # RealmForge: Design and Build Plan
 
-Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room
-audit and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and
-markets, rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on
-2026-12-11 with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's
-ruleset switch. The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
+Status: phases 1-8, 4b and 4c done (skeleton, study, engine contract, engine core, core separation, clean-room audit and
+relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and markets,
+rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on 2026-12-11 with
+game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's ruleset switch.
+The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.5.0. 0.2.0, the hooks every ruleset needs, was released on
 2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day). 0.4.0,
-pace, round shapes and module reach, on 2026-12-16. 0.5.0 is in progress: land and acre names (#171) are built;
-maps and images (#70) are built in four batches (see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)).
-Written 2026-12-09 from four game design docs (see the end); build order
-changed to engine-first on 2026-12-10 after reading the original games' manuals.
+pace, round shapes and module reach, on 2026-12-16. 0.5.0 is in progress: land and acre names (#171) are built; maps and
+images (#70) are built in four batches (see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)); the admin's
+player editor (#177) is built. Written 2026-12-09 from four game design docs (see the end); build order changed to
+engine-first on 2026-12-10 after reading the original games' manuals.
 
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
@@ -345,7 +345,8 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 
 | Table | Holds |
 |-------|-------|
-| `users` | Login name, email, bcrypt password, ban flag with reason and time |
+| `users` | Login name, email, bcrypt password, ban flag with reason and time, a timed lock (0.5.0) and a session version that ends sessions (0.5.0) |
+| `admin_log` | One row for every change an admin makes to a player (0.5.0): when, the player, the action key, what changed (JSON), the reason and the admin's address |
 | `rounds` | Ruleset, settings JSON (modifiers, goal, season), start/end, why it ended and who won (0.4.0), status (at most one active) |
 | `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, the daily clock's last day (0.4.0), whether it is in play, fallen or out and how often it started again (0.4.0), ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |

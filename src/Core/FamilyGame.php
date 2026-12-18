@@ -132,6 +132,13 @@ interface FamilyGame
     public function homePath(): string;
 
     /**
+     * What the admin's player editor may change in a player's game (docs/CORE_SPEC.md#admin-panel), or null for a family that
+     * offers nothing: the editor then shows only the account's half. The empire family edits the player's empire in the
+     * running round.
+     */
+    public function playerEditor(): ?PlayerEditor;
+
+    /**
      * Whether the player has an empire (a character, a ship...) in the running round, out of play or not; false with no
      * round running. The top navigation's audience `empire` asks.
      */

@@ -7,6 +7,35 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The admin's player editor ([#177](https://github.com/Dragonsys/realmforge/issues/177)): one page per player at
+  `/admin/players/{id}`, linked from the player's name on the Players page. The page is **one form** with a section for
+  the account and one for the player's game, filled in with the current values, and one **Reason** field and one **Save
+  changes** button at its end; the player's history follows the form. A save changes only what differs from the current
+  values (or is ticked) and lists what it did; with nothing changed it is an error ("Nothing to change."). **Account:**
+  the player's name (the sign-up rule, case as sign-up compares it), a **Banned** checkbox (tick to ban, untick to lift
+  the ban; the reason is kept with the ban), a **Locked until** UTC date and time (up to 365 days ahead; the player
+  cannot sign in, and their sessions and API tokens stop at once, like a ban; it lifts itself when the time passes, with
+  no task) with a **Lift the lock** checkbox, and the checkboxes **Reset the password** (a generated one, shown once
+  after saving, only its hash stored; it ends the player's sessions and revokes their API tokens) and **Sign out
+  everywhere and revoke API tokens**. The email is shown and cannot be changed. **Empire** (the empire family, through
+  the new `FamilyGame::playerEditor()` and `Core\PlayerEditor`): its name, exact amounts for every resource, land type,
+  building, unit, job and meter and the people and tax rate (whole numbers from 0 to 1,000,000, meters and the tax rate
+  within their bounds; the game's limits still trim, and the result says so), its turns, and the checkboxes **End
+  protection now** (while it is protected), **Give protection back** (where the game has protection) and **Bring back
+  into play** (while it is out of play; refused if it would fall again at once). Everything from one save runs in one
+  database transaction: when any part is refused (a bad value, a name that is taken, a return that falls again) nothing
+  is kept, not a change, not a reset password, not a log row. Each change writes its own row in the new **admin log**
+  (`admin_log`: when, player, action, what changed, reason, the admin's address; no password or hash, and
+  `admin_user_id` empty until players can be admins,
+  [#203](https://github.com/Dragonsys/realmforge/issues/203)), all with the save's one reason (1 to 255 characters),
+  and the rows appear in the player's history on the page. The Players list keeps its quick **Ban** and **Lift ban**
+  forms (each needs a reason; lifting a ban now needs one too). Migration `core/0015_player_editor.sql` adds `admin_log` and the `users` columns `locked_until`,
+  `lock_reason`, `locked_at` and `session_version`. A player's session now carries the account's session version, so a
+  reset or "sign out everywhere" ends it at its next request. New refusals: `account_locked`, `bad_reason`,
+  `bad_lock_until` and the editor's own (see `lang/engine/en.php`). `Players::cleanName()` and
+  `EmpireService::cleanName()` hold the name rules that sign-up and founding use, and `Defeat::reinstate()` brings back
+  a dead or out empire. `admin` joins the ruleset keys a ruleset may not take (`Rulesets::RESERVED`), since the log's
+  table starts with it. An add-on needs no change: `FamilyGame` gains a method, which only the empire family implements.
 - A listed game registers itself with the game list ([#199](https://github.com/Dragonsys/realmforge/issues/199)). When the
   admin turns the listing on, and when the admin saves its settings while it is on, the game posts its address
   (`url=<app.url>`) to `<list address>/register` once the save has committed, and the list reads the listing at once. When the

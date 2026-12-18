@@ -53,7 +53,7 @@ realmforge/
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth, PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
-│   │                      #   FamilyGame, Players, RoundService, NewsService, Clock, GameError, Hooks, Modules, ModuleList (the admin table),
+│   │                      #   FamilyGame, PlayerEditor, Players, PlayerAdmin and AdminLog (the admin's player editor), RoundService, NewsService, Clock, GameError, Hooks, Modules, ModuleList (the admin table),
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
@@ -66,13 +66,13 @@ realmforge/
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
-│   │                      #   actions), Admin and AdminTools, Api, Cron, GameList, Modules, Navigation, Preferences,
+│   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences,
 │   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
-│   │                      #   Protection, Battle, CombatService, OpService, ActionService, NightlyService,
+│   │                      #   Protection, EmpireEditor (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService, EmpireMap (the map's empire side) and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
@@ -202,7 +202,8 @@ every family shares:
 
 | Service | What it does |
 |---------|--------------|
-| `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email |
+| `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email, bans, timed locks, renames, generated passwords and the session version that ends sessions |
+| `PlayerAdmin`, `AdminLog`, `PlayerEditor` | The admin's player editor (see [CORE_SPEC.md](CORE_SPEC.md#admin-panel)): the editor's one form is saved in one transaction, with an `admin_log` row for each change (rename, a new password, ban and unban, a timed lock, sign out everywhere), and the family's half through `FamilyGame::playerEditor()`; `EmpireEditor` is the empire family's |
 | `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
 | `GameListSettings`, `GameListing`, `GameListRegistrar` | The admin's opt-in to the public game list (off by default), the listing file built from the live state at `/.well-known/game-listing.json`, and the game registering itself with the list (`ListTransport`: `CurlListTransport` or `StreamListTransport`; tests use `FakeList`, a local stand-in list) (see [GAME_LIST.md](GAME_LIST.md)) |
 | `Navigation`, `Lang` | The top bar (keys, hide, order, audience, the ruleset's links and the admin's override), and the engine's words: `term.*` and `page.*` names a ruleset renames (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)) |

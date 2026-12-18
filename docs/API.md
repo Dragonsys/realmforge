@@ -14,7 +14,8 @@ Authorization: Bearer rf_0123456789abcdef0123456789abcdef01234567
 ```
 
 A token can do anything its player can do in the game, so keep it secret, and delete it on the tokens page when a
-program no longer needs it. Tokens stop working while their player is banned.
+program no longer needs it. Tokens stop working while their player is banned or locked, and an admin's password reset
+or "sign out everywhere" deletes them.
 
 ## Limits
 

@@ -306,6 +306,25 @@ final class Defeat
         if ($e->status !== Empire::OUT) {
             throw new GameError('not_restorable', ['name' => $e->name]);
         }
+        $this->backIntoPlay($e);
+    }
+
+    /**
+     * Inside the empire's change, with the empire locked: bring an empire that is out of play back, `dead` or `out`, with the
+     * state it has now (the admin's player editor). Its alliances and treaties are not restored. The change's own defeat
+     * check follows: an empire that still meets the ruleset's defeat conditions falls again at once.
+     * @throws GameError not_out, map_full
+     */
+    public function reinstate(Empire $e): void
+    {
+        if ($e->inPlay()) {
+            throw new GameError('not_out', ['name' => $e->name]);
+        }
+        $this->backIntoPlay($e);
+    }
+
+    private function backIntoPlay(Empire $e): void
+    {
         $e->status = Empire::ACTIVE;
         $e->outAt = null;
         $e->outReason = null;

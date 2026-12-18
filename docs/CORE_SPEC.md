@@ -30,6 +30,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - A request is HTTPS when the server says so (`HTTPS` set and not `off`, any case) or a proxy says so
   (`X-Forwarded-Proto: https`, any case).
 - On the command line (scripts, tests) no cookie or session file is used: the data lives in memory for the run.
+- A signed-in player's session holds their id and the account's session version from sign-in. Each request finds the
+  account again (`Players::find()`), so a ban, a lock, "sign out everywhere" or a password reset (the admin's player
+  editor) ends the session at its next request.
 - Operations: get (with a default), set, has, remove, a new session id keeping the data (used at every sign-in), and a
   one-time message for the next page (text and kind, `ok` by default) that is gone once read.
 
@@ -226,7 +229,79 @@ does, not how; class and method names are RealmForge's own public interface, whi
   except the ruleset the admin switched to, the navigation choices and the game list's choices. Database details, passwords and keys never go
   in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
-  their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
+  their open sessions and API tokens stop working at once, and lifting the ban clears the reason. Lifting one needs a
+  reason too. Both are logged (see the player editor).
+- **Player editor** (`/admin/players/{id}`, reached from the player's name on the Players page): one page for one
+  player. It is **one form** (`POST /admin/players/{id}`, with the form token) in sections, the account and the
+  player's game, filled in with the current values, and ending in one required **Reason** of 1 to 255 characters
+  (trimmed, counted in characters) and one **Save changes** button; the player's history comes after the form. The core
+  owns the account half; the family owns the half about the player's game (`FamilyGame::playerEditor()`, below). A save
+  (`PlayerAdmin::save()`) does only what differs from the current values, or what a ticked checkbox asks for, in this
+  order: the player's name, the ban, the lock, a new password or a sign out, then the game's changes. Each change writes
+  its own log row, all with the save's reason. The whole save is one database transaction: when any part is refused (a
+  bad value, a taken name, a return that falls again at once) nothing is kept, no change and no log row; the page shows
+  the error and the form is filled in again from the stored values (what was typed is lost). A save that would change
+  nothing is an error, "Nothing to change."; otherwise the note lists what was done. The page also shows the player's
+  email, join date, last sign-in, ban or lock, and API token count.
+  - *Player name:* the same rule as sign-up (`Players::cleanName()`: 3 to 24 letters, digits, spaces, dots, dashes or
+    underscores, no two spaces in a row), and the name must be free. Names are compared as sign-up compares them, so
+    case does not matter and a player may change only the case of their own name.
+  - *Email:* shown as text and never editable, because it is personal information. There is no route or field for it.
+  - *Reset the password* (a checkbox): makes a random password of letters and digits that are hard to misread
+    (`hq7ke-m3x9a-w2pdn`, from `random_int`), stores only its bcrypt hash, ends the player's sessions, revokes their API
+    tokens, and shows the plain password once, on the page the save redirects to (the session holds it until that page
+    is read, and only when the save was kept; it is never in the database, the log or a flash message that a repeated
+    form could replay).
+  - *Banned* (a checkbox, ticked for a banned player; a hidden `0` is posted before it, so a form without the field
+    leaves the ban alone): ticking bans and unticking lifts the ban, with the save's reason as the ban's reason (the log
+    shows it). The Players list keeps its own quick forms (`POST /admin/players/{id}/ban` and `/unban`, each with a
+    reason, back to the list).
+  - *Timed lock:* `users.locked_until`, `lock_reason` and `locked_at`. The admin gives a UTC date and time in the
+    future (a `datetime-local` field, filled in while the account is locked; the same minute counts as no change), at
+    most `Players::MAX_LOCK` (365 days) ahead, and the save's reason. A locked account is shut out like a banned one:
+    sign-in is refused with `error.account_locked` (a correct password is told until when; a wrong one learns nothing),
+    an open session stops at its next request (`Players::find()`), and API tokens stop (`ApiTokens::authenticate()`).
+    Nothing runs to lift it: every check compares `locked_until` with the clock, so it opens by itself when the time
+    passes, and a session made before the lock works again then (as after a lifted ban). The **Lift the lock**
+    checkbox (shown while locked) ends it early; a new time together with it is refused. A new lock replaces one in force.
+  - *Sign out everywhere* (a checkbox): `users.session_version` goes up and every API token is deleted. A session stores
+    the version it signed in under (`PlayerAuth`), and `Players::find()` finds nobody for an older one, so the session
+    ends at its next request. The password reset does the same, so with both ticked there is one bump and one log row
+    (the reset's). The player can sign in again at once.
+  - *Admin log:* the table `admin_log` (`log_id`, `created_at`, `admin_user_id`, `admin_address`, `user_id`, `action`,
+    `changes`, `reason`; migration `core/0015_player_editor.sql`). `admin_user_id` is always empty until players can be
+    admins ([#203](https://github.com/Dragonsys/realmforge/issues/203)); `admin_address` is the client address
+    (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
+    `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, and the family's (the empire family:
+    `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
+    `empire.return`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
+    The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
+    page, with the time, what was done, the changes, the reason and the address.
+  - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
+    edit (the page then shows the account half only). `describe($userId)` gives the section to show (a heading, facts
+    and the `fields` of the one form, each with a name, a label, a type of `text`, `number`, `decimal`, `checkbox` or
+    `note`, and its current value; null when the player has nothing in the running round, and the page says so). The
+    page posts the family's fields under `game[...]`, and `apply($userId, $input)` makes every change that differs from
+    the current values or is ticked, in the order the family chooses, and returns one entry (the log key, the changes and
+    a note) for each, or none when nothing differs. The core knows no field's name. The changes run inside the caller's
+    transaction, which also holds the log rows. The core never names a family's code.
+  - *The empire family* (`Engine\EmpireEditor`) edits the player's empire in the running round. Its fields are the name,
+    the turns, the checkboxes for protection and the return, and the amounts; it applies them in this order: **name**
+    (the founding rule, `EmpireService::cleanName()`, unique in the round, its own `UPDATE`; a name as it is changes
+    nothing); **amounts** (a whole number from 0 to `EmpireService::MAX_COUNT` for every resource, land type, building,
+    unit and job the ruleset defines, a meter between its own lowest and highest value, and the people and the tax rate
+    between the ruleset's bounds; a field left blank or holding the amount the empire has is left alone, a key the
+    ruleset does not have is refused); **turns** (0 to the ruleset's most banked turns; blank or as it is, left alone);
+    **protection** (the checkbox *End protection now* sets `protection_ended_at`; *Give protection back* clears it
+    and, for DailyTurns, sets `turns_used` to 0, and for the timed models starts the clock again by setting `created_at`
+    to now (or the round's start, if later); refused where the ruleset has no protection or the empire already has all
+    of it, and the two together are refused); and last **Bring back into play** for an empire that is out
+    (`Defeat::reinstate()`: dead or out, with the state it has; refused, and nothing kept, when it would fall again at
+    once). The return comes last so that amounts set in the same save count when the empire is checked again. Amounts, turns and protection go through
+    `EmpireService::change()` with out-of-play empires allowed, so the lock, the rescoring, the game's limits and the
+    defeat check apply as for any change. A limit that trims an edit (workers over the people, buildings over the land)
+    shows in the note and in the log, which keeps the value that stuck and what was asked for. An empire whose edit
+    brings it down falls, and the note says so.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
 - **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in
@@ -519,7 +594,8 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - A token is `rf_` and 40 random hex digits. Only its SHA-256 hash is stored, so it is shown once.
 - A player may have `ApiTokens::MAX_PER_PLAYER` (5) tokens, each with a name of 1 to 64 characters, and may delete
   any of their own. A token's last use is recorded.
-- A token works only while its player is not banned.
+- A token works only while its player is not banned and not locked. An admin's password reset or "sign out everywhere"
+  deletes the player's tokens.
 - The JSON API itself is described in [API.md](API.md).
 
 ## Modules

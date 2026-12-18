@@ -6,7 +6,8 @@ fixes) the same day. 0.4.0, designed in seven parts
 ([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16. 0.5.0 is in progress: land and
 acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) and images and maps
 ([#70](https://github.com/Dragonsys/realmforge/issues/70), in four batches: images for rulesets and for modules, the map,
-and the map's rules) are built.
+and the map's rules) are built, and so is the admin's player editor
+([#177](https://github.com/Dragonsys/realmforge/issues/177)).
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -46,7 +47,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
-| **0.5.0** | Names, images and maps (in progress) | issues #171, #70 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
+| **0.5.0** | Names, images and maps (in progress) | issues #171, #70, #177 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -1208,11 +1209,12 @@ own look, names and navigation.
 
 ## 0.5.0: names, images and maps
 
-0.5.0 is in progress. Two items so far: **land and acre names**
-([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, and **images and maps**
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, all built. Every new setting defaults
-to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method has a
-default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
+0.5.0 is in progress. Three items so far: **land and acre names**
+([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, **images and maps**
+([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, all built, and the admin's
+**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177)), built (part 3). Every new setting
+defaults to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method
+has a default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
 ### Part 1: land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171))
 
@@ -1454,6 +1456,33 @@ Choices where this plan was silent:
   It has no travel time, so its attacks and ops stay instant.
 - *Add-on rulesets.* Nothing has to change. A ruleset with no `rules` looks exactly as before; one that wants them adds the
   key and needs `^0.5`.
+
+### Part 3: the admin's player editor ([#177](https://github.com/Dragonsys/realmforge/issues/177))
+
+One page per player, `/admin/players/{id}`, for what an admin has to do by hand: rename a player, give them a new
+password, ban or lock them, sign them out, and fix their game. The page is one form, filled in with the current values,
+with one reason and one save button at its end; options such as ending protection are checkboxes. Built in the core and
+the empire family; the rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-panel).
+
+- *Account half (core).* The player's name (the sign-up rule), a Banned checkbox, a lock time with a lift-the-lock
+  checkbox (`users.locked_until`, no task needed to lift it), reset the password (a generated one, shown once) and sign
+  out everywhere (`users.session_version` and the API tokens) as checkboxes, and the email shown but never editable.
+- *Game half (family).* `FamilyGame::playerEditor()` returns a `PlayerEditor`, so the core names no family:
+  `describe(int $userId): ?array` gives a heading, facts and the form's fields with their types (`text`, `number`,
+  `decimal`, `checkbox`, `note`) and current values, and `apply(int $userId, array $input): list<array{action, changes,
+  notice}>` makes every change that differs, or is ticked, and returns one entry for each. The empire family's
+  `EmpireEditor` renames the empire, sets exact amounts and turns, ends or gives back protection, and brings an empire
+  back into play (last, so amounts set in the same save count), all through `EmpireService::change()`.
+- *One save.* `PlayerAdmin::save()` does the account's changes and then the family's in one transaction (the name, the
+  ban, the lock, the password or sign out, then the game), so a refusal anywhere keeps nothing. The Players list keeps
+  its quick Ban and Lift ban forms.
+- *Admin log.* `admin_log` records every change, one row each, with the save's required reason, in the same transaction
+  as the changes. `admin_user_id` stays empty until players can be admins
+  ([#203](https://github.com/Dragonsys/realmforge/issues/203)).
+- *Decisions.* Every change needs a reason (1 to 255 characters), including lifting a ban. A lock lasts at most 365
+  days. A returned empire that the ruleset would defeat again at once is refused. Protection given back counts the turns
+  spent as none (DailyTurns) or starts the clock again now (the timed models). No migration of existing rows; the new
+  columns default to no lock and version 0. `RulesetInterface` is unchanged; an add-on ruleset needs no change.
 
 ## Later
 

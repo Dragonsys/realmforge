@@ -54,10 +54,7 @@ final class EmpireService
      */
     public function create(int $roundId, int $userId, string $name, array $choices): Empire
     {
-        $name = trim($name);
-        if (preg_match(self::NAME_PATTERN, $name) !== 1 || str_contains($name, '  ')) {
-            throw new GameError('bad_empire_name');
-        }
+        $name = self::cleanName($name);
         try {
             $state = $this->ruleset->newEmpire($choices);
         } catch (\InvalidArgumentException) {
@@ -628,6 +625,20 @@ final class EmpireService
             }
             $e->state = $s->with(['land' => $land, 'unsettled' => $s->unsettled - $total]);
         });
+    }
+
+    /**
+     * An empire name as founding takes it: trimmed, 3 to 32 letters, digits, spaces, dots, dashes or apostrophes, and no
+     * two spaces in a row. The admin's rename uses it too.
+     * @throws GameError bad_empire_name
+     */
+    public static function cleanName(string $name): string
+    {
+        $name = trim($name);
+        if (preg_match(self::NAME_PATTERN, $name) !== 1 || str_contains($name, '  ')) {
+            throw new GameError('bad_empire_name');
+        }
+        return $name;
     }
 
     /** @throws GameError bad_count */
