@@ -301,7 +301,14 @@ final class AdminFlowTest extends TestCase
             $page = $http->request('GET', '/admin/modules');
             $this->assertContains('War chronicle', $page['body']);
             $this->assertContains('Matches a tested version.', $page['body']);
-            $this->assertContains('Module API 2.', $page['body'], 'chronicle is on API 2 since its banner');
+            $this->assertContains('module API 2; this engine offers up to 2', $page['body'], 'chronicle is on API 2 since its banner');
+            $this->assertContains('<table class="modules-table">', $page['body'], 'the modules are one table (#179)');
+            $this->assertContains('1 more is in the modules folder, not installed.', $page['body']);
+            $this->assertContains('/admin/modules/chronicle/install', $page['body']);
+            foreach (['?sort=status&dir=desc', '?sort=installed&dir=asc', '?sort=nonsense&dir=sideways', '?sort[]=x&dir[]=y'] as $query) {
+                $this->assertSame(200, $http->request('GET', "/admin/modules$query")['status'], "sorting by $query is never an error");
+            }
+            $this->assertContains('aria-sort="descending"', $http->request('GET', '/admin/modules?sort=status&dir=desc')['body']);
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);

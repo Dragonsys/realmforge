@@ -30,15 +30,33 @@ most of the API 1 parts described below (not forms or the admin menu), and from 
 ## For admins
 
 Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if you set it). To add one, copy its
-folder there. The admin panel's **Modules** page then lists it:
+folder there. The admin panel's **Modules** page then lists it. The page is one table with a row for each module, and a
+line above it that counts the modules installed, and how many of them are active and inactive (and how many are off for
+this ruleset, or have lost their folder), then how many more are in the folder and not installed. The columns:
+
+| Column | What it shows |
+|--------|---------------|
+| Module | The module's title, with its version and name under it, and whether its files match a tested version. |
+| Description | The manifest's `description`, and the module's problems or its pictures' warnings. |
+| Status | **Active** (installed, switched on, running), **Inactive** (switched off, or switched on but not running, with the reason), **Off for this ruleset** (with the reason), **Not installed**, or **Folder missing** (installed, but its folder is gone). Each is a word with its own colour. |
+| Family | Yes or No, with the reason: whether the manifest's `families` lists this server's family (or `*`). |
+| Engine | Yes or No, with the reason: whether the module's `api` is one this core offers (1 up to its API version, 2). The manifest has no other engine range. |
+| Author | The manifest's `author`. |
+| Installed | When it was installed (UTC), and the version installed. |
+| Actions | The buttons below. |
+
+Click a column heading to sort by it (Module, Status, Family, Engine, Author or Installed); click it again to reverse the
+order. The sort is part of the address (`/admin/modules?sort=status&dir=desc`), so it works without JavaScript. When any
+module gives a `category`, the table is grouped by category, in alphabetical order, with the modules that give none
+last under "No category". On a narrow screen the table scrolls sideways.
 
 - **Install** checks the module, creates its tables and records it. A module starts switched off.
-- Each module is listed with its **module API** version, 1 or 2. A module that cannot be used, such as one on API 1
-  that names a hook point from API 2, shows the reason instead of Install.
+- A module that cannot be used, such as one on API 1 that names a hook point from API 2, shows the reason instead of
+  Install.
 - **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
   whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
-- A module with pictures ([Images](#images)) may show **Its pictures** under its name: a missing file or a passed limit.
+- A module with pictures ([Images](#images)) may show **Its pictures** in its Description cell: a missing file or a passed limit.
   It is only a warning, and the module runs.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
   (`mod_<name>_...`) and the state it kept through the host ([State between moves](#state-between-moves)) are kept, so
@@ -123,7 +141,8 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | Key | What it is |
 |-----|------------|
 | `name` | The folder's name. |
-| `title`, `description` | Shown in the admin panel. `description` is optional. |
+| `title`, `description` | Shown in the admin panel. `description` is optional, 1 to 300 characters; the Modules table shows it. |
+| `category` | Optional, 1 to 32 characters. The Modules table groups modules by it. It needs no `api`, since it only labels the module. |
 | `version` | `major.minor.patch`, with an optional `-label`. |
 | `author`, `license` | Who wrote it and its license. |
 | `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
@@ -134,7 +153,8 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
 | `settings`, `preferences` | Typed fields, see [Settings and preferences](#settings-and-preferences). |
 
-The admin panel shows every problem with a manifest, and a module with any problem cannot be installed.
+The admin panel shows every problem with a manifest, and a module with any problem cannot be installed. `description`
+and `category`, when present, must be text of the length above; a module without them is fine.
 
 ## The class and its hooks
 
@@ -597,7 +617,7 @@ modules/chronicle/
   installed, like any manifest problem.
 - **Limits and warnings.** At most 300 files, each at most 512 KB and 1024 pixels on a side (2400 for a file used only
   as the `banner`), the same limits as a ruleset's. They are warnings, not refusals: the admin's **Modules** page shows,
-  under the module, a file that is missing, one that is not a readable image and a limit that is passed, and the module
+  in the module's row, a file that is missing, one that is not a readable image and a limit that is passed, and the module
   runs anyway, with the text where a picture is missing.
 - **Serving.** `GET /module/assets/{module}/{file}` sends the file with its image type, `Cache-Control: public,
   max-age=31536000, immutable`, its length and `nosniff`, like a ruleset's picture. The address carries a version taken

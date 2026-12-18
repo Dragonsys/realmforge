@@ -7,6 +7,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The admin Modules page is one table instead of cards, with a row for each module. A line above it counts the modules
+  installed and how many are active and inactive (and off for this ruleset, or with the folder missing), then the ones
+  in the folder that are not installed. The columns are the title (with the version and name under it), the description
+  from `module.json`, the status (Active, Inactive, Off for this ruleset, Not installed or Folder missing, each a word
+  with its own colour), whether it supports this family, whether it supports this engine (its module API against the
+  one the core offers, with the reason in words), the author, when it was installed and the version installed, and the
+  actions (install or upgrade, switch on or off, settings, remove). Click a heading to sort by title, status, family,
+  engine, author or installed, and again to reverse it; the sort is in the address (`?sort=status&dir=desc`) and is done
+  on the server, so it needs no JavaScript. The rows group by the new optional manifest field `category` (1 to 32
+  characters), with the modules that name none last, and by nothing when no module names one. The manifest's optional
+  `description` is now checked too (1 to 300 characters). The table scrolls sideways on a phone
+  ([#179](https://github.com/Dragonsys/realmforge/issues/179)).
 - A module's setting or preference can be a drop-down list. The new field type `choice` (module API 2; an API 1 module
   that declares one is refused) takes `options`, an object of `"key": "label"` pairs (at least two; keys are lower-case
   letters, digits and `_`, starting with a letter), and a `default` that is one of the keys. module.json is refused at

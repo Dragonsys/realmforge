@@ -58,29 +58,84 @@ final class Modules
      * installed, switched on (`enabled`, as the admin set it) and running (`active`: switched on and not off for this
      * server). `off_reason` says in plain words why a module that works elsewhere is off here (offReason()), or is null.
      * `warnings` say what is wrong with its pictures (a missing file, a limit passed: ModuleImages::warnings()); they do not
-     * stop it.
-     * @return list<array{name:string, manifest:?array<string,mixed>, problems:list<string>, installed:?string,
-     *     enabled:bool, active:bool, off_reason:?string, verified:bool, warnings:list<string>}>
+     * stop it. `details` is the manifest as written when it can be read, even with problems (the admin page lists a broken
+     * module by its title and author), `installed_at` is when it was installed (a Unix time), and `family_support` and
+     * `engine_support` say whether the module supports this server's family and this core's module API, with the reason
+     * in words (support()).
+     * @return list<array{name:string, manifest:?array<string,mixed>, details:?array<string,mixed>, problems:list<string>,
+     *     installed:?string, installed_at:?int, enabled:bool, active:bool, off_reason:?string, verified:bool,
+     *     warnings:list<string>, family_support:array{ok:bool, note:string}, engine_support:array{ok:bool, note:string}}>
      */
     public function available(): array
     {
         $installed = $this->installed();
+        $at = $this->installedAt();
         $out = [];
         foreach (is_dir($this->dir) ? (scandir($this->dir) ?: []) : [] as $name) {
             if ($name[0] === '.' || !is_dir("$this->dir/$name")) {
                 continue;
             }
-            [$manifest, $problems] = $this->manifest($name);
+            [$details, $problems] = $this->inspect($name);
+            $manifest = $details !== null && $problems === [] ? $details : null;
             $off = $this->offReason($name);
             $enabled = $installed[$name]['enabled'] ?? false;
-            $out[] = ['name' => $name, 'manifest' => $manifest, 'problems' => $problems,
-                'installed' => $installed[$name]['version'] ?? null, 'enabled' => $enabled,
+            [$family, $engine] = $this->support($details);
+            $out[] = ['name' => $name, 'manifest' => $manifest, 'details' => $details, 'problems' => $problems,
+                'installed' => $installed[$name]['version'] ?? null, 'installed_at' => $at[$name] ?? null, 'enabled' => $enabled,
                 'active' => $enabled && $off === null && $manifest !== null && $manifest['version'] === $installed[$name]['version'],
                 'off_reason' => $off,
                 'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === [],
-                'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null)];
+                'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null),
+                'family_support' => $family, 'engine_support' => $engine];
         }
         return $out;
+    }
+
+    /**
+     * When each installed module was installed (a Unix time), by name; none before the modules table exists.
+     * @return array<string,int>
+     */
+    public function installedAt(): array
+    {
+        try {
+            $rows = $this->db->fetchAll('SELECT name, installed_at FROM modules');
+        } catch (\PDOException) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string)$r['name']] = (int)$r['installed_at'];
+        }
+        return $out;
+    }
+
+    /**
+     * Whether a module supports this server's family and this core's module API, each with the reason in plain words.
+     * A manifest that cannot be read, or has a wrong `families` or `api`, does not support them.
+     * @param ?array<string,mixed> $m the manifest as written
+     * @return array{0:array{ok:bool, note:string}, 1:array{ok:bool, note:string}} the family, then the engine
+     */
+    private function support(?array $m): array
+    {
+        $families = $m['families'] ?? null;
+        if (!is_array($families) || $families === [] || !array_is_list($families) || array_filter($families, 'is_string') !== $families) {
+            $family = ['ok' => false, 'note' => $m === null ? 'module.json cannot be read' : 'its families list is not valid'];
+        } elseif (in_array('*', $families, true)) {
+            $family = ['ok' => true, 'note' => 'all families'];
+        } elseif (in_array($this->family, $families, true)) {
+            $family = ['ok' => true, 'note' => "the $this->family family"];
+        } else {
+            $family = ['ok' => false, 'note' => 'it is for ' . implode(', ', $families) . ", and this server runs $this->family"];
+        }
+        $api = $m['api'] ?? null;
+        if (!is_int($api) || $api < 1) {
+            $engine = ['ok' => false, 'note' => $m === null ? 'module.json cannot be read' : 'it names no valid module API version'];
+        } elseif ($api > self::API) {
+            $engine = ['ok' => false, 'note' => "it needs module API $api, and this engine offers up to " . self::API];
+        } else {
+            $engine = ['ok' => true, 'note' => "module API $api; this engine offers up to " . self::API];
+        }
+        return [$family, $engine];
     }
 
     /**
@@ -161,6 +216,11 @@ final class Modules
         foreach (['title' => 64, 'author' => 100, 'license' => 64] as $k => $max) {
             if (!$text($k, $max)) {
                 $problems[] = "$k must be 1 to $max characters";
+            }
+        }
+        foreach (['description' => 300, 'category' => 32] as $k => $max) {
+            if (array_key_exists($k, $m) && !$text($k, $max)) {
+                $problems[] = "$k, when given, must be 1 to $max characters";
             }
         }
         if (!is_string($m['version'] ?? null) || preg_match(self::VERSION_PATTERN, $m['version']) !== 1) {

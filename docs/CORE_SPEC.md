@@ -505,6 +505,18 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
   pages or `ModuleContext`), and its `enabled` flag is not touched, so it runs again once the ruleset supports it. The
   Modules page (`Modules::available()`: `enabled` is the admin's switch, `active` is whether it runs, `off_reason`
   says why not) shows it as "Off for this ruleset" with the reason; the player's Preferences page leaves it out.
+- The admin Modules page (`ModulesController::index()`, `src/Views/admin/modules.php`) is one table with a row per module
+  folder, plus a row for each installed module whose folder is gone. `ModuleList::build()` makes the rows from
+  `Modules::available()` (which also gives `details`, the manifest as written, even with problems; `installed_at`; and
+  `family_support` and `engine_support`, each `{ok, note}`, from `families` and `api` against the server's family and
+  `Modules::API`) and the installed modules without a folder. Status is one of `active`, `off`, `inactive`, `new`
+  (not installed) and `gone`. The summary line counts the installed modules (not `new`) and, of those, the active,
+  inactive, off-for-this-ruleset and folder-missing ones. `?sort=` is one of `title`, `status`, `family`, `engine`,
+  `author` and `installed`, and `?dir=` is `asc` or `desc`; anything else means title, ascending (ties go by module
+  name). Rows group by the optional manifest `category` (alphabetical, those without one last as "No category"), with
+  no group headings when no module has one. The table sits in a scroll box (`.table-scroll`) and uses no inline script
+  or style. The manifest's optional `description` (1 to 300 characters) and `category` (1 to 32) are checked by
+  `Modules::inspect()`.
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
   `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
