@@ -18,6 +18,7 @@ use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\PlayerEditor;
 use RealmForge\Core\PlayerSettings;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
@@ -133,6 +134,8 @@ final class Game implements FamilyGame, RoundHooks
     private array $settings;
 
     private Random $random;
+
+    private ?EmpireEditor $editor = null;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -911,6 +914,13 @@ final class Game implements FamilyGame, RoundHooks
     public function homePath(): string
     {
         return '/empire';
+    }
+
+    /** The admin's editor of the player's empire in the running round (EmpireEditor). */
+    public function playerEditor(): PlayerEditor
+    {
+        return $this->editor ??= new EmpireEditor($this->db, $this->ruleset, $this->store, $this->empires, $this->protection,
+            $this->turns, $this->defeat, $this->rounds, $this->clock);
     }
 
     public function playerCount(int $roundId): int

@@ -6,6 +6,7 @@ namespace RealmForge\Core;
 
 use RealmForge\Controllers\AdminController;
 use RealmForge\Controllers\AdminMapController;
+use RealmForge\Controllers\AdminPlayerController;
 use RealmForge\Controllers\AdminToolsController;
 use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
@@ -208,13 +209,20 @@ final class App
         $router->post('/admin/rounds', [$admin, 'startRound']);
         $router->post('/admin/rounds/{id}/end', [$admin, 'endRound']);
         $router->get('/admin/players', [$tools, 'players']);
-        $router->post('/admin/players/{id}/ban', [$tools, 'ban']);
-        $router->post('/admin/players/{id}/unban', [$tools, 'unban']);
+
         $router->get('/admin/announcements', [$tools, 'announcements']);
         $router->post('/admin/announcements', [$tools, 'postAnnouncement']);
         $router->post('/admin/announcements/{id}/delete', [$tools, 'deleteAnnouncement']);
         $router->get('/admin/privacy', [$privacy, 'form']);
         if ($game !== null) {
+            $playerLog = new AdminLog($db, $clock);
+            $editor = new AdminPlayerController($view, $auth, $csrf, $session, $game->players(),
+                new PlayerAdmin($db, $game->players(), new ApiTokens($db, $clock), $playerLog, $game->playerEditor()), $playerLog,
+                $lang, $this->config);
+            $router->get('/admin/players/{id}', [$editor, 'show']);
+            $router->post('/admin/players/{id}', [$editor, 'save']);
+            $router->post('/admin/players/{id}/ban', [$editor, 'ban']);
+            $router->post('/admin/players/{id}/unban', [$editor, 'unban']);
             $navPage = new NavigationController($view, $auth, $csrf, $session, $navSettings, $lang, $game->navigation(),
                 $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->hooks()->owners('footer.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);

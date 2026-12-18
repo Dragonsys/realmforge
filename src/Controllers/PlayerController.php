@@ -83,6 +83,7 @@ class PlayerController
         return match ($outcome) {
             'ok' => $this->redirect($this->home),
             'throttled' => $this->loginError($this->lang->t('error.throttled'), $login, 429),
+            'locked' => $this->loginError($this->lang->t('error.account_locked', ['until' => (int)$this->auth->lockedUntil()]), $login, 403),
             default => $this->loginError($this->lang->t('error.bad_login'), $login, 401),
         };
     }
