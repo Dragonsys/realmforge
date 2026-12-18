@@ -159,6 +159,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- docs/GAME_LIST.md lists `privacy` among the engine keys the list reserves, since games-list 0.3.0 serves its
+  privacy policy at `/privacy` ([#201](https://github.com/Dragonsys/realmforge/issues/201)).
 - The test runner reports every PHP notice, warning and deprecation and fails the test that raised it (`@`-silenced
   calls and the runner's own "headers already sent" aside), so a call that a newer PHP deprecates fails in the tests and
   not on a live page ([#199](https://github.com/Dragonsys/realmforge/issues/199)).
