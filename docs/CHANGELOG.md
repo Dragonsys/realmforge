@@ -7,6 +7,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A listed game registers itself with the game list ([#199](https://github.com/Dragonsys/realmforge/issues/199)). When the
+  admin turns the listing on, and when the admin saves its settings while it is on, the game posts its address
+  (`url=<app.url>`) to `<list address>/register` once the save has committed, and the list reads the listing at once. When the
+  admin turns the listing off, the game posts to `<list address>/unregister`, and the list removes the game because its
+  listing now answers `404`. The request is server to server, with a 10 second timeout, `https` only (plain `http` only when
+  the list's address is on this computer, which the setting now allows for a test list), no redirect, and the user agent
+  `RealmForge/<version> (+<app.url>)`. It uses curl when the extension is loaded and PHP's http stream wrapper otherwise, so
+  no new extension is needed. The admin's Game list page shows the last result ("Listed on games.dragonsys.org (added ...)" with
+  a link to the game on the list, "The list refused it: ...", or "Could not reach the list: ...", the list's own words
+  escaped) and a **Register again** button (`POST /admin/game-list/register`, with the form token). The result is kept in the
+  `game_list_result` row of the `settings` table, which the Settings reset keeps. A failed request never blocks the save, and
+  with no good `app.url` the game sends nothing and the page says why. The Join and Leave links stay as the manual way.
+  docs/GAME_LIST.md now describes `/register` and `/unregister` for every engine, how to style a game's own page on the list,
+  the list's icons, table and feed, and is checked against the list's code.
 - A game can be listed on the public game list ([#72](https://github.com/Dragonsys/realmforge/issues/72)), a directory of
   running games at `https://games.dragonsys.org` that players use to find a game to join. It is off until the admin turns
   it on. The new admin page **Game list** has the opt-in, a description (1 to 500 characters of plain text), a choice
@@ -18,8 +32,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hidden), the running round, the ruleset's favicon and when the details last changed. It answers with
   `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`, with no session and no cookie, and answers a
   plain `404` while the game is not listed. While it is listed, the page footer has a "Find other games" link to the
-  list's RealmForge view. The engine makes no outgoing request for this and needs no new PHP extension; the content
-  security policy is unchanged. The protocol, which every Dragonsys game engine follows, and RealmForge's side are in
+  list's RealmForge view. The listing needs no new PHP extension, and the content security policy is unchanged. The protocol, which every Dragonsys game engine follows, and RealmForge's side are in
   [docs/GAME_LIST.md](docs/GAME_LIST.md). The new setting `app.url` (empty by default) sets the game's public address when
   a proxy or a second name makes the request's host differ from it. `FamilyGame` gets `playerCount()` and `signupOpen()`.
   The Settings page's "Go back to the config files" and the ruleset switch keep the game list's choices.
@@ -146,6 +159,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The test runner reports every PHP notice, warning and deprecation and fails the test that raised it (`@`-silenced
+  calls and the runner's own "headers already sent" aside), so a call that a newer PHP deprecates fails in the tests and
+  not on a live page ([#199](https://github.com/Dragonsys/realmforge/issues/199)).
 - The home page says a round "ends at" its end time, not "runs until"
   ([#191](https://github.com/Dragonsys/realmforge/issues/191)).
 - The Lang parameters `distance`, `reach` and `radius` are printed as given, like `place`, so a refusal can carry a ready

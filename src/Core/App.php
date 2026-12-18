@@ -219,10 +219,13 @@ final class App
                 $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->hooks()->owners('footer.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);
             $router->post('/admin/navigation', [$navPage, 'save']);
+            $registrar = new GameListRegistrar($db, $clock, GameListRegistrar::defaultTransport(), $gameListSettings,
+                (string)($this->config['app']['url'] ?? ''));
             $gameList = new GameListController($view, $auth, $csrf, $session, $gameListSettings,
-                new GameListing($gameListSettings, $game, $ruleset, $lang, $images, $clock, $baseUrl), $baseUrl);
+                new GameListing($gameListSettings, $game, $ruleset, $lang, $images, $clock, $baseUrl), $registrar, $baseUrl, (string)$ruleset['key']);
             $router->get('/admin/game-list', [$gameList, 'form']);
             $router->post('/admin/game-list', [$gameList, 'save']);
+            $router->post('/admin/game-list/register', [$gameList, 'register']);
             if ($game->map() !== null) {
                 $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
                 $router->get('/admin/map', [$adminMap, 'index']);

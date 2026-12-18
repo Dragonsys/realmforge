@@ -133,7 +133,10 @@ Environment variables override the files:
 | `ALLOW_HTTP_SESSIONS` | Sessions over plain HTTP (see below) |
 
 The game's public address, for the game list, is worked out from each request. Behind a proxy or under a second name,
-set `'app' => ['url' => 'https://example.org']` in `config/local.php` (an `https://` address with no path).
+set `'app' => ['url' => 'https://example.org']` in `config/local.php` (an `https://` address with no path). Set it on a game
+that is listed: the game registers itself with the list under that address, and sends nothing without it. The game then
+makes one small outgoing request to the list when the admin turns the listing on or off (curl, or PHP's http streams
+with `openssl`).
 
 ### Sessions over plain HTTP
 
