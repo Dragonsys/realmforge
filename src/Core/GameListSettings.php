@@ -35,7 +35,7 @@ final class GameListSettings
             'enabled' => ($data['enabled'] ?? false) === true,
             'description' => is_string($data['description'] ?? null) ? $data['description'] : '',
             'show_players' => ($data['show_players'] ?? true) !== false,
-            'address' => self::addressProblem($address) === null ? self::normalizeAddress($address) : self::DEFAULT_ADDRESS,
+            'address' => self::addressProblem($address, true) === null ? self::normalizeAddress($address) : self::DEFAULT_ADDRESS,
         ];
     }
 
@@ -85,7 +85,7 @@ final class GameListSettings
         } elseif ($enabled && $description === '') {
             $problems['description'] = 'is needed while the game is listed (1 to ' . self::DESCRIPTION_MAX . ' characters)';
         }
-        $problem = self::addressProblem($address);
+        $problem = self::addressProblem($address, true);
         if ($problem !== null) {
             $problems['address'] = $problem;
         }
@@ -104,21 +104,32 @@ final class GameListSettings
     }
 
     /**
-     * Why $address cannot be the list's address, or null when it can: an https:// address with a host (and maybe a port), no
-     * sign-in details, no path beyond a closing slash, no query and no fragment.
+     * Why $address cannot be an address, or null when it can: an https:// address with a host (and maybe a port), no sign-in
+     * details, no path beyond a closing slash, no query and no fragment. With $allowLocalHttp (the list's address) a plain
+     * http:// address is good too when its host is this computer (see isLocalHost()), so a test list can run beside the game.
      */
-    public static function addressProblem(string $address): ?string
+    public static function addressProblem(string $address, bool $allowLocalHttp = false): ?string
     {
         $wrong = 'must be an https:// address with no path, such as ' . self::DEFAULT_ADDRESS;
         if (strlen($address) > self::ADDRESS_MAX || preg_match('/[\s<>"\'\\\\?#]/', $address) === 1) {
             return $wrong;
         }
-        $url = str_starts_with($address, 'https://') ? parse_url($address) : false;
+        $https = str_starts_with($address, 'https://');
+        $url = $https || ($allowLocalHttp && str_starts_with($address, 'http://')) ? parse_url($address) : false;
         if (!is_array($url) || ($url['host'] ?? '') === '' || isset($url['user']) || isset($url['pass'])
-            || !in_array($url['path'] ?? '', ['', '/'], true) || filter_var($address, FILTER_VALIDATE_URL) === false) {
+            || !in_array($url['path'] ?? '', ['', '/'], true) || filter_var($address, FILTER_VALIDATE_URL) === false
+            || (!$https && !self::isLocalHost($url['host']))) {
             return $wrong;
         }
         return null;
+    }
+
+    /** Whether $host is this computer: `localhost`, a name ending in `.localhost` or `.test`, or an IPv4 address in 127.0.0.0/8. */
+    public static function isLocalHost(string $host): bool
+    {
+        $host = strtolower($host);
+        return $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')
+            || (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && str_starts_with($host, '127.'));
     }
 
     /** A good address without its closing slash. */

@@ -87,6 +87,24 @@ final class GameListSettingsTest extends DbTestCase
         $this->assertContains('https://', (string)GameListSettings::addressProblem('http://x.org'));
     }
 
+    public function testAPlainHttpListIsAllowedOnlyOnThisComputer(): void
+    {
+        foreach (['http://127.0.0.1:8080', 'http://localhost', 'http://localhost:3000/', 'http://lists.localhost', 'http://games.test', 'http://127.1.2.3'] as $local) {
+            $this->assertNull(GameListSettings::addressProblem($local, true), "a local list: $local");
+            $this->assertContains('https://', (string)GameListSettings::addressProblem($local), "the game's own address stays https: $local");
+        }
+        foreach (['http://games.dragonsys.org', 'http://192.168.1.5:8080', 'http://127.0.0.1.example.org', 'http://localhost.example.org', 'http://[::1]:8080',
+            'http://user@localhost', 'http://localhost/list', 'http://localhost?x=1'] as $other) {
+            $this->assertContains('https://', (string)GameListSettings::addressProblem($other, true), "refused: $other");
+        }
+        $s = $this->settings();
+        $this->assertSame([], $s->save(['enabled' => '1', 'description' => 'Local', 'address' => 'http://127.0.0.1:8080/']));
+        $this->assertSame('http://127.0.0.1:8080', $s->get()['address']);
+        $this->assertSame('http://127.0.0.1:8080/realmforge', $s->footerUrl());
+        $this->assertSame(['address'], array_keys($s->save(['description' => 'x', 'address' => 'http://games.dragonsys.org'])));
+        $this->assertSame('http://127.0.0.1:8080', $s->get()['address'], 'nothing was stored');
+    }
+
     public function testAStoredValueThatIsNotWholeReadsAsTheDefaults(): void
     {
         $this->db()->execute('INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, 5) ON DUPLICATE KEY UPDATE value = :v2, updated_at = 5',

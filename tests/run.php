@@ -16,6 +16,18 @@ require_once __DIR__ . '/../src/autoload.php';
 require_once __DIR__ . '/php/TestCase.php';
 require_once __DIR__ . '/php/DbTestCase.php';
 require_once __DIR__ . '/php/HttpServer.php';
+require_once __DIR__ . '/php/FakeList.php';
+
+// Any notice, warning or deprecation fails the test that caused it (an @-silenced call is left alone), so code that a
+// newer PHP deprecates is caught here and not on a live page.
+error_reporting(E_ALL);
+set_error_handler(static function (int $level, string $message, string $file, int $line): bool {
+    // The runner prints as it goes, so a page's header() call always finds output started: that one is the runner's own.
+    if ((error_reporting() & $level) === 0 || str_starts_with($message, 'Cannot modify header information')) {
+        return false;
+    }
+    throw new ErrorException($message, 0, $level, $file, $line);
+});
 
 // Keep tests away from this checkout's own config/local.php and public/setup/ folder.
 foreach ([

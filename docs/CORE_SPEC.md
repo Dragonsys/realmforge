@@ -314,11 +314,12 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ## The game list
 
 The game list is a public directory of running games (protocol and RealmForge's side: [GAME_LIST.md](GAME_LIST.md)). The
-engine only publishes a file about itself; it makes no outgoing request.
+engine publishes a file about itself and, when the admin turns the listing on or off, sends the list one small request with
+its own address (`GameListRegistrar`, see below); the list reads the file.
 
 - `GameListSettings` keeps the admin's choices as the server setting `game_list` (the `settings` table, JSON, no
   migration): `enabled` (off by default), `description` (1 to 500 characters of plain text, needed while enabled),
-  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment; default
+  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
   `https://games.dragonsys.org`). A form with a bad value stores nothing; a save runs in one transaction. The game is
   *listed* when it is enabled and has a description. `Settings::reset()` and the ruleset switch leave the setting alone.
 - `GET /.well-known/game-listing.json` (`GameListing`, answered by `App` before the session starts, so no cookie is ever
@@ -330,9 +331,16 @@ engine only publishes a file about itself; it makes no outgoing request.
   `FamilyGame::playerCount()`, `activePlayerCount()` (players whose last turn was in the last 7 days, `GameListing::ACTIVE_DAYS`) and
   `signupOpen()` give the family's numbers.
 - The game's address is `app.url` when set, else the request's scheme and host (`GameListing::baseUrl()`); no closing slash.
+- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, it posts `url=<app.url>`
+  to `<list>/register`; after a save that turns it off, to `<list>/unregister` (10 seconds, `https` only except for a list
+  on this computer, no redirect; `CurlListTransport`, or `StreamListTransport` without the curl extension, behind
+  `ListTransport`). With no good `app.url` it sends nothing. The last result is the `settings` row `game_list_result`, which
+  the Settings reset keeps; a failed request never blocks a save. `POST /admin/game-list/register` (admin, form token) is
+  the "Register again" button.
 - `GET /admin/game-list` and `POST /admin/game-list` (admin only, with the form token, only while the server runs a whole
-  game) show and save the choices. Listed, the page also shows the listing, pretty-printed and escaped, and the Join link
-  (`<list>/join?url=<game address, URL-encoded>`); the Leave link (`<list>/leave?url=...`) is always there. The links are
+  game) show and save the choices. Listed, the page also shows the result of the last registration (escaped), the Register
+  again button, the listing, pretty-printed and escaped, and the Join link (`<list>/join?url=<game address, URL-encoded>`);
+  the Leave link (`<list>/leave?url=...`) is always there. The links are
   plain links, so the Content-Security-Policy is the same as everywhere else. The page says the description and the
   player counts are public.
 
