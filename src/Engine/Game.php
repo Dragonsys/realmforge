@@ -913,6 +913,23 @@ final class Game implements FamilyGame, RoundHooks
         return '/empire';
     }
 
+    public function playerCount(int $roundId): int
+    {
+        return $this->store->countInPlay($roundId);
+    }
+
+    public function activePlayerCount(int $roundId, int $since): int
+    {
+        return $this->store->countInPlay($roundId, $since);
+    }
+
+    public function signupOpen(): bool
+    {
+        $round = $this->rounds->current();
+        return $round !== null && ($this->rounds->isOpen($round) || $this->rounds->signingUp($round))
+            && $this->roundEnd->joinClosed($round['round_id']) === null;
+    }
+
     public function hasEmpire(int $userId): bool
     {
         $round = $this->rounds->current();

@@ -219,10 +219,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ## Admin panel
 
 - **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
+- **Game list:** the opt-in to the public game list, its description and list address (see [The game list](#the-game-list)).
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
-  except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go
+  except the ruleset the admin switched to, the navigation choices and the game list's choices. Database details, passwords and keys never go
   in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
@@ -240,6 +241,8 @@ does, not how; class and method names are RealmForge's own public interface, whi
   are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
   installer, have no Privacy link (there is no page to go to), and a ruleset or the admin may hide the link with the
   navigation key `privacy` (the page itself stays).
+- While the game is listed on the game list, "Find other games" (language key `footer.find_games`) follows Privacy, linking to
+  the list's view for RealmForge (see [The game list](#the-game-list)).
 - Modules may add links after Privacy through the `footer.links` filter (module API 2): `[path, label]` pairs under the key
   `module:<name>`, printed with the same bars between the items on every page that shows the footer, the admin's pages
   included (see [Navigation](#navigation)).
@@ -307,6 +310,31 @@ does, not how; class and method names are RealmForge's own public interface, whi
   as none for the footer). It replaces the ruleset's `hide` and `order` and keeps its links; the ruleset has no footer
   lists. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
+
+## The game list
+
+The game list is a public directory of running games (protocol and RealmForge's side: [GAME_LIST.md](GAME_LIST.md)). The
+engine only publishes a file about itself; it makes no outgoing request.
+
+- `GameListSettings` keeps the admin's choices as the server setting `game_list` (the `settings` table, JSON, no
+  migration): `enabled` (off by default), `description` (1 to 500 characters of plain text, needed while enabled),
+  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment; default
+  `https://games.dragonsys.org`). A form with a bad value stores nothing; a save runs in one transaction. The game is
+  *listed* when it is enabled and has a description. `Settings::reset()` and the ruleset switch leave the setting alone.
+- `GET /.well-known/game-listing.json` (`GameListing`, answered by `App` before the session starts, so no cookie is ever
+  set) is built from the live state on every request. Listed: `200` with `Content-Type: application/json; charset=utf-8`,
+  `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`. Otherwise (or for a method other than `GET` and
+  `HEAD`, or a request whose host is not a plain name): a plain-text `404`, "Not found". The fields are
+  `format`, `url`, `name`, `description`, `language`, `engine`, `game`, `signup_open`, `players`, `active_players`, `round` (left out with
+  no round), `icon` (left out when the ruleset has no favicon) and `updated_at`; GAME_LIST.md says where each comes from.
+  `FamilyGame::playerCount()`, `activePlayerCount()` (players whose last turn was in the last 7 days, `GameListing::ACTIVE_DAYS`) and
+  `signupOpen()` give the family's numbers.
+- The game's address is `app.url` when set, else the request's scheme and host (`GameListing::baseUrl()`); no closing slash.
+- `GET /admin/game-list` and `POST /admin/game-list` (admin only, with the form token, only while the server runs a whole
+  game) show and save the choices. Listed, the page also shows the listing, pretty-printed and escaped, and the Join link
+  (`<list>/join?url=<game address, URL-encoded>`); the Leave link (`<list>/leave?url=...`) is always there. The links are
+  plain links, so the Content-Security-Policy is the same as everywhere else. The page says the description and the
+  player counts are public.
 
 ## Layout and sections
 

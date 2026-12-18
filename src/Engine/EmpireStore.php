@@ -52,6 +52,17 @@ final class EmpireStore
     }
 
     /**
+     * How many empires are in play in the round (the game list's player count). With $since, only those whose last turn was at
+     * or after that time; an empire that has not spent a turn yet counts from the time it was founded, as Targets does.
+     */
+    public function countInPlay(int $roundId, ?int $since = null): int
+    {
+        return (int)$this->db->fetchValue("SELECT COUNT(*) FROM empires WHERE round_id = :r AND status = 'active'"
+            . ($since === null ? '' : ' AND COALESCE(last_turn_at, created_at) >= :since'),
+            ['r' => $roundId] + ($since === null ? [] : ['since' => $since]));
+    }
+
+    /**
      * The empires in play in the round, oldest first, without locks: for the daily run, which sees them all. An empire
      * that is out of play is left out, as every run leaves it out ($all lists it too).
      * @return list<Empire>

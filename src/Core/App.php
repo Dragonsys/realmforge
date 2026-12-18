@@ -9,6 +9,7 @@ use RealmForge\Controllers\AdminMapController;
 use RealmForge\Controllers\AdminToolsController;
 use RealmForge\Controllers\ApiController;
 use RealmForge\Controllers\CronController;
+use RealmForge\Controllers\GameListController;
 use RealmForge\Controllers\HomeController;
 use RealmForge\Controllers\MapController;
 use RealmForge\Controllers\ModuleAssetsController;
@@ -33,7 +34,8 @@ use RealmForge\Services\Migrator;
  * 4. answers /webcron.php;
  * 5. runs due scheduler tasks on page loads when that is on;
  * 6. answers the JSON API under /api/ (no session, no cookies);
- * 7. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
+ * 7. answers the game list's listing at /.well-known/game-listing.json (no session, no cookies; 404 unless the admin listed the game);
+ * 8. registers the routes and dispatches. The game pages are only there while the ruleset is a whole game; the
  *    ruleset's family (GameFamily) builds the game and adds its own pages.
  */
 final class App
@@ -99,6 +101,11 @@ final class App
             return;
         }
 
+        if ($path === GameListing::PATH) {
+            $this->gameListing($db, $clock, $game, $ruleset, $method);
+            return;
+        }
+
         $session = Session::fromConfig($this->config);
         $csrf = new Csrf($session);
         $limiter = new RateLimiter($db);
@@ -143,6 +150,9 @@ final class App
         $view->share('footerLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('footer.links', [],
             ['player' => $playerAuth->player()])));
         $view->share('playerNotes', $game === null || $playerAuth->player() === null ? [] : self::notes($game, (int)$playerAuth->player()['user_id']));
+        $gameListSettings = new GameListSettings($db, $clock);
+        $baseUrl = GameListing::baseUrl($this->config, $_SERVER);
+        $view->share('gameListUrl', $game === null ? null : $gameListSettings->footerUrl());
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
         $home = new HomeController($view, $game, $lang);
@@ -209,6 +219,10 @@ final class App
                 $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->hooks()->owners('footer.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);
             $router->post('/admin/navigation', [$navPage, 'save']);
+            $gameList = new GameListController($view, $auth, $csrf, $session, $gameListSettings,
+                new GameListing($gameListSettings, $game, $ruleset, $lang, $images, $clock, $baseUrl), $baseUrl);
+            $router->get('/admin/game-list', [$gameList, 'form']);
+            $router->post('/admin/game-list', [$gameList, 'save']);
             if ($game->map() !== null) {
                 $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
                 $router->get('/admin/map', [$adminMap, 'index']);
@@ -343,6 +357,32 @@ final class App
             }
         }
         return $out;
+    }
+
+    /**
+     * The game list's listing (GameListing): JSON for anyone to read while the admin has the game listed, otherwise a plain 404
+     * that says nothing. Never a session, a cookie or a redirect, and the page's own 404 (which has the layout) is not used.
+     */
+    private function gameListing(Database $db, Clock $clock, ?FamilyGame $game, array $ruleset, string $method): void
+    {
+        $json = null;
+        if ($game !== null && in_array($method, ['GET', 'HEAD'], true)) {
+            $lang = new Lang($ruleset['key']);
+            $json = (new GameListing(new GameListSettings($db, $clock), $game, $ruleset, $lang,
+                new Images($game->images(), (string)$ruleset['key'], $lang, (string)$ruleset['name']), $clock,
+                GameListing::baseUrl($this->config, $_SERVER)))->json();
+        }
+        header('Content-Type: ' . ($json === null ? 'text/plain' : 'application/json') . '; charset=utf-8');
+        if ($json === null) {
+            http_response_code(404);
+            echo "Not found\n";
+            return;
+        }
+        // Anyone may read the listing from a browser (docs/GAME_LIST.md): it is public, and the endpoint sends no cookie,
+        // starts no session and accepts no credentials, so a wildcard origin exposes nothing.
+        header('Access-Control-Allow-Origin: *'); // NOSONAR php:S5122
+        header('Cache-Control: public, max-age=300');
+        echo $json;
     }
 
     /** The JSON API (ApiController); there is none while the ruleset is not a whole game. */

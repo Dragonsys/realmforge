@@ -59,7 +59,8 @@ drops it.
 [docs/INSTALL.md](docs/INSTALL.md) has the details; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains the code
 layout and the tests; [docs/API.md](docs/API.md) describes the JSON API for players' own tools, and
 [docs/RULESETS.md](docs/RULESETS.md) and [docs/MODULES.md](docs/MODULES.md) how to install and write rulesets and
-modules. [docs/ENGINE_PLAN.md](docs/ENGINE_PLAN.md) plans the engine releases after 0.1.0.
+modules. [docs/GAME_LIST.md](docs/GAME_LIST.md) explains the optional public game list, which an admin turns on in the
+admin panel. [docs/ENGINE_PLAN.md](docs/ENGINE_PLAN.md) plans the engine releases after 0.1.0.
 
 To try it locally:
 

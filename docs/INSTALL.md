@@ -78,6 +78,11 @@ Point the document root at `public/`. Requests for anything that is not a real f
 
 - **Development:** `php -S localhost:8000 -t public public/router.php`.
 
+The game list's file, `/.well-known/game-listing.json`, is a route like the others: the rewrite rules above send it to
+`index.php`, because no such file exists. Do not add a rule that blocks paths starting with a dot, or that sends
+`/.well-known/` somewhere else (some hosts' certificate tools do), or the list cannot read the game. The file answers
+`404` until the admin turns the listing on (admin → **Game list**).
+
 Behind Cloudflare or another proxy, set `'security' => ['client_ip_header' => 'HTTP_CF_CONNECTING_IP']` (the
 `$_SERVER` key of the proxy's real-address header) in `config/local.php`, so the sign-in and sign-up limits count
 real visitor addresses. Leave it empty without a proxy: anyone can send that header.
@@ -126,6 +131,9 @@ Environment variables override the files:
 | `CRON_KEY` | Key for `/webcron.php` |
 | `APP_DEBUG` | Show error details (never on a public server) |
 | `ALLOW_HTTP_SESSIONS` | Sessions over plain HTTP (see below) |
+
+The game's public address, for the game list, is worked out from each request. Behind a proxy or under a second name,
+set `'app' => ['url' => 'https://example.org']` in `config/local.php` (an `https://` address with no path).
 
 ### Sessions over plain HTTP
 

@@ -11,6 +11,7 @@
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
  * @var ?string $themeStyle URL of the generated theme stylesheet @var ?string $themeSheet URL of the theme's own stylesheet
  * @var \RealmForge\Core\Images $img the ruleset's pictures (none on admin pages)
+ * @var ?string $gameListUrl the footer's "Find other games" link, set while the game is listed (GameListSettings::footerUrl())
  * @var ?string $faviconUrl URL of the ruleset's favicon (the engine's own icon when null or not given)
  */
 $player ??= null;
@@ -100,6 +101,10 @@ $licenceLink = '<a href="' . e(\RealmForge\Version::LICENCE_URL) . '">' . e($foo
         <?php if (!empty($privacyPage) && $navigation->showsPrivacy()): ?>
         <?= $bar ?>
         <a href="/privacy"><?= e($footerLang->page('privacy')) ?></a>
+        <?php endif; ?>
+        <?php if (!empty($gameListUrl)): ?>
+        <?= $bar ?>
+        <a href="<?= e($gameListUrl) ?>" rel="noopener noreferrer"><?= e($footerLang->t('footer.find_games')) ?></a>
         <?php endif; ?>
         <?php foreach ($footerNav as $link): ?>
         <?= $bar ?>
