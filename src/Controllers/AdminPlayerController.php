@@ -6,6 +6,7 @@ namespace RealmForge\Controllers;
 
 use RealmForge\Core\AdminAuth;
 use RealmForge\Core\AdminLog;
+use RealmForge\Core\AdminRoles;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Lang;
@@ -19,7 +20,9 @@ use RealmForge\Core\View;
  * new password, ban, a timed lock, sign out everywhere) and the player's game as the family offers it (the empire: name,
  * amounts, turns, protection, a return into play), ending in one reason and one button, and the history of what admins
  * changed. A save runs in one transaction with its log rows (PlayerAdmin) and ends in a redirect back to the page with a
- * note, or with the error and nothing changed. The Players list keeps its quick ban and lift-ban forms.
+ * note, or with the error and nothing changed. The Players list keeps its quick ban and lift-ban forms. What the form offers
+ * and accepts depends on the admin's role (AdminRoles::PLAYER_FIELDS): a moderator has no password reset and no game section, a
+ * player whose role is above the admin's is shown but not editable, and only the server password sees the admin role select.
  */
 final class AdminPlayerController extends AdminPage
 {
@@ -34,6 +37,7 @@ final class AdminPlayerController extends AdminPage
         'player.sign_out' => 'Signed out everywhere', 'empire.rename' => 'Renamed the empire', 'empire.amounts' => 'Set amounts',
         'empire.turns' => 'Set turns', 'empire.protection_end' => 'Ended protection',
         'empire.protection_restore' => 'Gave protection back', 'empire.return' => 'Brought back into play',
+        'player.role' => 'Changed the admin role',
     ];
 
     /** Fields that hold a time (Unix seconds). */
@@ -85,6 +89,8 @@ final class AdminPlayerController extends AdminPage
             'pages' => max(1, (int)ceil($total / self::HISTORY_PER_PAGE)),
             'now' => time(),
             'maxLockDays' => intdiv(Players::MAX_LOCK, 86400),
+            'can' => $this->may($player),
+            'roles' => AdminRoles::ALL,
         ]);
     }
 
@@ -101,7 +107,8 @@ final class AdminPlayerController extends AdminPage
             return $this->redirect('/admin/players');
         }
         try {
-            $done = $this->admin->save($userId, $_POST, self::reason(), $this->address());
+            $done = $this->admin->save($userId, $_POST, self::reason(), $this->address(), $this->auth->userId(),
+                $this->auth->role() ?? AdminRoles::MODERATOR);
             if ($done['password'] !== null) {
                 $this->session->set(self::NEW_PASSWORD, ['user_id' => $userId, 'password' => $done['password']]);
             }
@@ -115,13 +122,15 @@ final class AdminPlayerController extends AdminPage
     /** The Players list's quick form: ban, back to the list. */
     public function ban(string $id): string
     {
-        return $this->fromList($id, 'The player is banned.', fn(int $u) => $this->admin->ban($u, self::reason(), $this->address()));
+        return $this->fromList($id, 'The player is banned.', fn(int $u) => $this->admin->ban($u, self::reason(), $this->address(), $this->auth->userId(),
+            $this->auth->role() ?? AdminRoles::MODERATOR));
     }
 
     /** The Players list's quick form: lift the ban, back to the list. */
     public function unban(string $id): string
     {
-        return $this->fromList($id, 'The ban is lifted.', fn(int $u) => $this->admin->unban($u, self::reason(), $this->address()));
+        return $this->fromList($id, 'The ban is lifted.', fn(int $u) => $this->admin->unban($u, self::reason(), $this->address(), $this->auth->userId(),
+            $this->auth->role() ?? AdminRoles::MODERATOR));
     }
 
     /**
@@ -141,6 +150,20 @@ final class AdminPlayerController extends AdminPage
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
         }
         return $this->redirect('/admin/players');
+    }
+
+    /**
+     * What the signed-in admin may use on the player's page: `form` is false for a player whose role is above theirs (shown, not
+     * editable), `password` and `game` follow their role, and `role` is the select for the admin role, for the server password only.
+     * @param array{admin_role:?string} $player
+     * @return array{form:bool, password:bool, game:bool, role:bool}
+     */
+    private function may(array $player): array
+    {
+        $role = $this->auth->role();
+        return ['form' => AdminRoles::rank($player['admin_role']) <= AdminRoles::rank($role),
+            'password' => AdminRoles::allowsField($role, 'reset_password'), 'game' => AdminRoles::allowsField($role, 'game'),
+            'role' => $this->auth->isServerPassword()];
     }
 
     private static function reason(): string

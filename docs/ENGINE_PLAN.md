@@ -47,7 +47,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
-| **0.5.0** | Names, images and maps (in progress) | issues #171, #70, #177 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
+| **0.5.0** | Names, images and maps (in progress) | issues #171, #70, #177, #203 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -1209,10 +1209,10 @@ own look, names and navigation.
 
 ## 0.5.0: names, images and maps
 
-0.5.0 is in progress. Three items so far: **land and acre names**
+0.5.0 is in progress. Four items so far: **land and acre names**
 ([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, **images and maps**
 ([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, all built, and the admin's
-**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177)), built (part 3). Every new setting
+**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177)), built (part 3), and **players as admins** ([#203](https://github.com/Dragonsys/realmforge/issues/203)), built (part 4). Every new setting
 defaults to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method
 has a default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
@@ -1477,12 +1477,32 @@ the empire family; the rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-panel).
   ban, the lock, the password or sign out, then the game), so a refusal anywhere keeps nothing. The Players list keeps
   its quick Ban and Lift ban forms.
 - *Admin log.* `admin_log` records every change, one row each, with the save's required reason, in the same transaction
-  as the changes. `admin_user_id` stays empty until players can be admins
-  ([#203](https://github.com/Dragonsys/realmforge/issues/203)).
+  as the changes. `admin_user_id` is the acting player admin's account (empty for the server password), since players can
+  be admins ([#203](https://github.com/Dragonsys/realmforge/issues/203), roles in [CORE_SPEC.md](CORE_SPEC.md#admin-roles)).
 - *Decisions.* Every change needs a reason (1 to 255 characters), including lifting a ban. A lock lasts at most 365
   days. A returned empire that the ruleset would defeat again at once is refused. Protection given back counts the turns
   spent as none (DailyTurns) or starts the clock again now (the timed models). No migration of existing rows; the new
   columns default to no lock and version 0. `RulesetInterface` is unchanged; an add-on ruleset needs no change.
+
+### Part 4: players as admins ([#203](https://github.com/Dragonsys/realmforge/issues/203))
+
+A player can be an admin, with one of three fixed roles, so that helping run a server does not mean sharing the server
+password. The rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-sign-in) and [CORE_SPEC.md](CORE_SPEC.md#admin-roles).
+
+- *Roles.* `users.admin_role`: `moderator`, `gamemaster` or `admin`, each including the one before, in one table in code
+  (`AdminRoles::PAGES`, route to lowest role; anything not listed needs `admin`). The guard, the menu and the forms all read it.
+- *Sign-in.* The server password stays as the fallback and acts as a full administrator. A player with a role signs in to the
+  game, opens `/admin/login` and types their own password again. The account is asked again on every admin request, so a
+  removed or changed role, a ban, a lock, a password reset, "sign out everywhere" or a game sign-out ends the session.
+- *Who gives roles.* Only the server password: the editor's one form shows it an Admin role select, saved with the same
+  reason in the same transaction, with its own `player.role` log row. Nobody changes their own role.
+- *The editor by role.* A moderator uses the name, Banned, the lock and sign out everywhere; a gamemaster also the password
+  reset and the game section (`AdminRoles::PLAYER_FIELDS`). The form leaves out what the role may not use, and
+  `PlayerAdmin::save()` refuses the whole save when a post carries it anyway (`role_not_allowed`).
+- *Decisions.* A player whose role is above the admin's cannot be changed by that admin (otherwise a gamemaster could reset
+  an administrator's password and sign in as them). A banned or locked player keeps the role but cannot get in. The admin log
+  records the acting account in `admin_user_id`, and the header names who is signed in. No migration of existing rows: the
+  new column defaults to no role.
 
 ## Later
 

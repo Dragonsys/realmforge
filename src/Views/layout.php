@@ -1,6 +1,7 @@
 <?php
 /**
- * @var string $content @var string $gameName @var bool $admin @var \RealmForge\Core\Csrf $csrf
+ * @var string $content @var string $gameName @var ?string $adminWho who is signed in to the admin panel ("server password", or the player and role)
+ * @var bool $admin @var \RealmForge\Core\Csrf $csrf @var bool $adminCandidate a signed-in player with an admin role, not yet in the admin panel
  * @var ?array $player the signed-in player, or null @var bool $gameOpen true when the ruleset is a whole game
  * @var array $announcements the admin's notices to show now
  * @var ?\RealmForge\Core\Navigation $navigation the top bar (the engine's own when not given)
@@ -68,10 +69,13 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
         <?php endif; ?>
         <?php if (!empty($admin)): ?>
             <a href="/admin">Admin</a>
+            <?php if (($adminWho ?? null) !== null): ?><span class="muted">(<?= e($adminWho) ?>)</span><?php endif; ?>
             <form method="post" action="/admin/logout" class="inline">
                 <?= $csrf->field() ?>
                 <button type="submit" class="link">Admin sign-out</button>
             </form>
+        <?php elseif (!empty($adminCandidate)): ?>
+            <a href="/admin/login">Admin</a>
         <?php endif; ?>
     </nav>
 </header>

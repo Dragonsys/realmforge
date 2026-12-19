@@ -9,7 +9,10 @@ use RealmForge\Core\Csrf;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
 
-/** What every admin page shares: the sign-in check, the form-token check, and redirects. */
+/**
+ * What every admin page shares: the sign-in check, the role check (AdminRoles::PAGES holds which page needs which role),
+ * the form-token check, and redirects.
+ */
 abstract class AdminPage
 {
     public function __construct(
@@ -19,10 +22,20 @@ abstract class AdminPage
         protected Session $session,
     ) {}
 
-    /** A redirect to the sign-in page when the admin is not signed in, otherwise null. */
+    /**
+     * A redirect to the sign-in page when the admin is not signed in, a redirect to the dashboard with a note when the page
+     * needs a higher role than theirs, otherwise null.
+     */
     protected function guard(): ?string
     {
-        return $this->auth->isAuthenticated() ? null : $this->redirect('/admin/login');
+        if (!$this->auth->isAuthenticated()) {
+            return $this->redirect('/admin/login');
+        }
+        if (!$this->auth->canOpen((string)($_SERVER['REQUEST_URI'] ?? ''))) {
+            $this->session->flash('Your admin role does not allow that.', 'error');
+            return $this->redirect('/admin');
+        }
+        return null;
     }
 
     /** As guard(), and for a form post also a valid form token; on failure it goes back to $back. */

@@ -9,6 +9,7 @@ namespace RealmForge\Core;
  * Which player this browser is signed in as. Signing in gives the session a new id; failed sign-ins and sign-ups are
  * rate-limited per client address. A session carries the account's session version from the time of sign-in, so an admin's
  * "sign out everywhere" or a password reset (which raise it) ends the session at its next request, as a ban or a lock does.
+ * Signing out also ends the player's admin session, if they have one.
  */
 class PlayerAuth
 {
@@ -96,6 +97,9 @@ class PlayerAuth
     {
         $this->session->remove(self::KEY);
         $this->session->remove(self::VERSION_KEY);
+        // a player admin's admin session lives only as long as their game session (AdminAuth)
+        $this->session->remove(AdminAuth::USER);
+        $this->session->remove(AdminAuth::VERSION);
         $this->session->regenerate();
         $this->player = null;
     }

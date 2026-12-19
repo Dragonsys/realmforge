@@ -110,15 +110,18 @@ final class App
         $session = Session::fromConfig($this->config);
         $csrf = new Csrf($session);
         $limiter = new RateLimiter($db);
-        $auth = new AdminAuth($session, $this->config, $limiter);
-        $lang = new Lang($ruleset['key']);
         $playerAuth = $game === null ? null : new PlayerAuth($session, $game->players(), $limiter);
+        $auth = new AdminAuth($session, $this->config, $limiter, $playerAuth, $game?->players());
+        $lang = new Lang($ruleset['key']);
         $view = new View([
             'config' => $this->config,
             'csrf' => $csrf,
             'ruleset' => $ruleset,
             'gameName' => (string)$ruleset['name'],
             'admin' => $auth->isAuthenticated(),
+            'adminWho' => $auth->describe(),
+            'adminCan' => $auth->canOpen(...),
+            'adminCandidate' => !$auth->isAuthenticated() && $auth->candidate() !== null,
             'lang' => $lang,
             'player' => $playerAuth?->player(),
             'gameOpen' => $game !== null,
@@ -305,6 +308,9 @@ final class App
             'ruleset' => $ruleset,
             'gameName' => (string)$ruleset['name'],
             'admin' => $auth->isAuthenticated(),
+            'adminWho' => $auth->describe(),
+            'adminCan' => $auth->canOpen(...),
+            'adminCandidate' => !$auth->isAuthenticated() && $auth->candidate() !== null,
             'lang' => $lang,
             'player' => null,
             'gameOpen' => false,

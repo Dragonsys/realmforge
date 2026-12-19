@@ -101,13 +101,13 @@ final class Players
      * Accounts for the admin panel, newest first; $search matches the start of the name or the email. `locked_until` is
      * set only while a lock is in force.
      * @return list<array{user_id:int, username:string, email:string, created_at:int, last_login:?int, banned:bool,
-     *     ban_reason:?string, banned_at:?int, locked_until:?int}>
+     *     ban_reason:?string, banned_at:?int, locked_until:?int, admin_role:?string}>
      */
     public function list(string $search = '', int $limit = 50, int $offset = 0): array
     {
         [$where, $params] = self::searchClause($search);
         $rows = $this->db->fetchAll(
-            "SELECT user_id, username, email, created_at, last_login, banned, ban_reason, banned_at, locked_until FROM users $where
+            "SELECT user_id, username, email, created_at, last_login, banned, ban_reason, banned_at, locked_until, admin_role FROM users $where
              ORDER BY user_id DESC LIMIT " . max(1, min(500, $limit)) . ' OFFSET ' . max(0, $offset),
             $params
         );
@@ -116,7 +116,7 @@ final class Players
             'last_login' => $r['last_login'] === null ? null : (int)$r['last_login'], 'banned' => (int)$r['banned'] === 1,
             'ban_reason' => $r['ban_reason'] === null ? null : (string)$r['ban_reason'],
             'banned_at' => $r['banned_at'] === null ? null : (int)$r['banned_at'],
-            'locked_until' => $this->activeLock($r['locked_until'])], $rows);
+            'locked_until' => $this->activeLock($r['locked_until']), 'admin_role' => self::role($r['admin_role'])], $rows);
     }
 
     public function count(string $search = ''): int
@@ -129,12 +129,12 @@ final class Players
      * One account for the admin's player editor, or null when there is none. `locked_until`, `lock_reason` and `locked_at`
      * are set only while a lock is in force.
      * @return array{user_id:int, username:string, email:string, created_at:int, last_login:?int, banned:bool,
-     *     ban_reason:?string, banned_at:?int, locked_until:?int, lock_reason:?string, locked_at:?int}|null
+     *     ban_reason:?string, banned_at:?int, locked_until:?int, lock_reason:?string, locked_at:?int, admin_role:?string}|null
      */
     public function get(int $userId): ?array
     {
         $r = $this->db->fetchOne('SELECT user_id, username, email, created_at, last_login, banned, ban_reason, banned_at,
-            locked_until, lock_reason, locked_at FROM users WHERE user_id = :id', ['id' => $userId]);
+            locked_until, lock_reason, locked_at, admin_role FROM users WHERE user_id = :id', ['id' => $userId]);
         if ($r === null) {
             return null;
         }
@@ -144,7 +144,14 @@ final class Players
             'banned' => (int)$r['banned'] === 1, 'ban_reason' => $r['ban_reason'] === null ? null : (string)$r['ban_reason'],
             'banned_at' => $r['banned_at'] === null ? null : (int)$r['banned_at'], 'locked_until' => $until,
             'lock_reason' => $until === null || $r['lock_reason'] === null ? null : (string)$r['lock_reason'],
-            'locked_at' => $until === null || $r['locked_at'] === null ? null : (int)$r['locked_at']];
+            'locked_at' => $until === null || $r['locked_at'] === null ? null : (int)$r['locked_at'],
+            'admin_role' => self::role($r['admin_role'])];
+    }
+
+    /** A stored `admin_role` as one of the three roles, or null (no role, or a value that is not a role). */
+    private static function role(mixed $stored): ?string
+    {
+        return is_string($stored) && AdminRoles::valid($stored) ? $stored : null;
     }
 
     /** A stored `locked_until` as the time the lock ends, or null when there is none or it has run out. */
@@ -275,6 +282,64 @@ final class Players
     {
         return $this->db->execute('UPDATE users SET locked_until = NULL, lock_reason = NULL, locked_at = NULL
             WHERE user_id = :id AND locked_until > :now', ['id' => $userId, 'now' => $this->clock->now()]) > 0;
+    }
+
+    /**
+     * True when $password is the account's password (the check sign-in makes), whatever the account's standing; false for a
+     * wrong password or no such account. It records no sign-in.
+     */
+    public function verifyPassword(int $userId, string $password): bool
+    {
+        $hash = $this->db->fetchValue('SELECT password_hash FROM users WHERE user_id = :id', ['id' => $userId]);
+        return is_string($hash) && $password !== '' && password_verify($password, $hash);
+    }
+
+    /** The player's admin role (AdminRoles), or null for none. */
+    public function adminRole(int $userId): ?string
+    {
+        return self::role($this->db->fetchValue('SELECT admin_role FROM users WHERE user_id = :id', ['id' => $userId]));
+    }
+
+    /**
+     * The player as the admin panel sees them on a request: only while they hold a role, are not banned or locked, and the
+     * session was made under the account's current session version. Every admin request asks again, so a role taken away or
+     * changed, a ban, a lock, a password reset or "sign out everywhere" takes effect on the next request.
+     * @return array{user_id:int, username:string, role:string}|null
+     */
+    public function adminAccount(int $userId, int $version): ?array
+    {
+        $row = $this->db->fetchOne(
+            'SELECT user_id, username, admin_role FROM users WHERE user_id = :id AND admin_role IS NOT NULL AND banned = 0
+             AND (locked_until IS NULL OR locked_until <= :now) AND session_version = :v',
+            ['id' => $userId, 'now' => $this->clock->now(), 'v' => $version]
+        );
+        $role = $row === null ? null : self::role($row['admin_role']);
+        return $row === null || $role === null ? null
+            : ['user_id' => (int)$row['user_id'], 'username' => (string)$row['username'], 'role' => $role];
+    }
+
+    /**
+     * Give the player an admin role, or take it away (null).
+     * @return array{from:?string, to:?string}
+     * @throws GameError bad_role, no_player, nothing_changed
+     */
+    public function setAdminRole(int $userId, ?string $role): array
+    {
+        if ($role !== null && !AdminRoles::valid($role)) {
+            throw new GameError('bad_role');
+        }
+        return $this->db->transaction(function (Database $db) use ($userId, $role): array {
+            $row = $db->fetchOne('SELECT admin_role FROM users WHERE user_id = :id FOR UPDATE', ['id' => $userId]);
+            if ($row === null) {
+                throw new GameError('no_player');
+            }
+            $from = self::role($row['admin_role']);
+            if ($from === $role) {
+                throw new GameError('nothing_changed');
+            }
+            $db->execute('UPDATE users SET admin_role = :role WHERE user_id = :id', ['role' => $role, 'id' => $userId]);
+            return ['from' => $from, 'to' => $role];
+        });
     }
 
     /** @return array{0:string, 1:array<string,string>} */
