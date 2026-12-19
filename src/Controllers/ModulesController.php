@@ -7,6 +7,7 @@ namespace RealmForge\Controllers;
 use RealmForge\Core\AdminAuth;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\ModuleError;
+use RealmForge\Core\ModuleList;
 use RealmForge\Core\Modules;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
@@ -37,6 +38,7 @@ final class ModulesController extends AdminPage
             'orphans' => $orphans,
             'sort' => is_string($_GET['sort'] ?? null) ? $_GET['sort'] : 'title',
             'dir' => is_string($_GET['dir'] ?? null) ? $_GET['dir'] : 'asc',
+            'show_all' => ($_GET['show'] ?? null) === ModuleList::SHOW_ALL,
         ]);
     }
 

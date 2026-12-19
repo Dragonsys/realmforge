@@ -3,13 +3,17 @@
  * @var list<array<string,mixed>> $modules Modules::available()
  * @var array<string,array{version:string, enabled:bool, installed_at?:?int}> $orphans installed modules whose folder is gone
  * @var string $sort @var string $dir the column the table sorts by and its direction (the page's ?sort= and ?dir=)
+ * @var bool $show_all list the modules that do not fit the running game too (the page's ?show=all)
  * @var array $config @var \RealmForge\Core\Csrf $csrf
  */
 use RealmForge\Core\ModuleList;
 
 include __DIR__ . '/nav.php';
 $verify = (bool)($config['modules']['verify'] ?? true);
-$table = ModuleList::build($modules, $orphans, $sort ?? 'title', $dir ?? 'asc');
+$table = ModuleList::build($modules, $orphans, $sort ?? 'title', $dir ?? 'asc', $show_all ?? false);
+/** The page's address with this sort, and with the list of every module when $all. */
+$link = static fn(string $by, string $way, bool $all): string => '/admin/modules?sort=' . e($by) . '&amp;dir=' . e($way)
+    . ($all ? '&amp;show=' . ModuleList::SHOW_ALL : '');
 /** A yes or no with its reason, in words as well as colour. */
 $support = static fn(array $s): string => '<span class="' . ($s['ok'] ? 'yes' : 'no') . '">' . ($s['ok'] ? 'Yes' : 'No') . '</span>'
     . '<span class="muted small-note block">' . e($s['note']) . '</span>';
@@ -21,10 +25,20 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
     <?php if ($verify): ?>A module is installed only when every file matches a tested version.
     <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed files are installed as they are.<?php endif; ?></p>
 
-<?php if ($table['rows'] === []): ?>
+<?php if ($table['rows'] === [] && $table['hidden'] === 0): ?>
     <p>There are no modules in the modules folder.</p>
 <?php else: ?>
 <p class="modules-summary" role="status"><?= e($table['summary']) ?></p>
+<?php if ($table['hideable'] > 0): ?>
+    <p class="modules-fit">
+        <?php if ($table['show_all']): ?>
+            <a href="<?= $link($table['sort'], $table['dir'], false) ?>">Hide modules that don't fit</a>
+        <?php else: ?>
+            <a href="<?= $link($table['sort'], $table['dir'], true) ?>">Show all modules (<?= (int)$table['hidden'] ?> hidden)</a>
+        <?php endif; ?>
+    </p>
+<?php endif; ?>
+<?php if ($table['rows'] !== []): ?>
 <div class="table-scroll" role="region" aria-label="Modules" tabindex="0">
 <table class="modules-table">
     <thead>
@@ -35,7 +49,7 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
                 $next = $here && $table['dir'] === 'asc' ? 'desc' : 'asc';
                 ?>
                 <th scope="col"<?= $here ? ' aria-sort="' . ($table['dir'] === 'asc' ? 'ascending' : 'descending') . '"' : '' ?>>
-                    <a href="/admin/modules?sort=<?= e($key) ?>&amp;dir=<?= e($next) ?>"><?= e($label) ?></a><?= $here ? ($table['dir'] === 'asc' ? ' <span aria-hidden="true">&#9650;</span>' : ' <span aria-hidden="true">&#9660;</span>') : '' ?>
+                    <a href="<?= $link($key, $next, $table['show_all']) ?>"><?= e($label) ?></a><?= $here ? ($table['dir'] === 'asc' ? ' <span aria-hidden="true">&#9650;</span>' : ' <span aria-hidden="true">&#9660;</span>') : '' ?>
                 </th>
                 <?php if ($key === 'title'): ?><th scope="col">Description</th><?php endif; ?>
             <?php endforeach; ?>
@@ -69,6 +83,7 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
                     </td>
                     <td>
                         <span class="status status-<?= e($row['status']) ?>"><?= e($row['status_label']) ?></span>
+                        <?php foreach ($row['fit'] as $why): ?><span class="small-note block"><?= e($why) ?>.</span><?php endforeach; ?>
                         <?php if ($row['status_note'] !== null): ?><span class="muted small-note block"><?= e($row['status_note']) ?>.</span><?php endif; ?>
                     </td>
                     <?php if ($row['kind'] === 'orphan'): ?>
@@ -114,4 +129,5 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
     <?php endforeach; ?>
 </table>
 </div>
+<?php endif; ?>
 <?php endif; ?>

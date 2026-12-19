@@ -671,12 +671,28 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
   `family_support` and `engine_support`, each `{ok, note}`, from `families` and `api` against the server's family and
   `Modules::API`) and the installed modules without a folder. Status is one of `active`, `off`, `inactive`, `new`
   (not installed) and `gone`. The summary line counts the installed modules (not `new`) and, of those, the active,
-  inactive, off-for-this-ruleset and folder-missing ones. `?sort=` is one of `title`, `status`, `family`, `engine`,
+  inactive, off-for-this-ruleset and folder-missing ones, then how many installed modules do not fit the game and how
+  many modules are hidden (see the next paragraph). `?sort=` is one of `title`, `status`, `family`, `engine`,
   `author` and `installed`, and `?dir=` is `asc` or `desc`; anything else means title, ascending (ties go by module
   name). Rows group by the optional manifest `category` (alphabetical, those without one last as "No category"), with
   no group headings when no module has one. The table sits in a scroll box (`.table-scroll`) and uses no inline script
   or style. The manifest's optional `description` (1 to 300 characters) and `category` (1 to 32) are checked by
   `Modules::inspect()`.
+- The Modules page hides, by default, the modules that do not fit the running game
+  ([#197](https://github.com/Dragonsys/realmforge/issues/197), which took in #196). `Modules::misfits()` gives each
+  module's `fit` (in `Modules::available()`): the reasons, in words, in this order, each when it applies: "Needs the
+  saga family" (`families` does not list the server's family; several read "saga or traders"), "Needs engine module API
+  3" (`api` is above `Modules::API`) and "Off for this ruleset: works with baronies, shires" (`rulesets` does not list the
+  running ruleset) or "Off for this ruleset: this ruleset gives it no entry under modules" (`needs_ruleset_entry` and
+  `FamilyGame::moduleLimits()` is null). A manifest that cannot be read or has a list that is not valid gives none: its
+  problems say what is wrong. `ModuleList::build()` leaves out a row whose `fit` is not empty **and that is not installed**;
+  an installed module is always listed, even one that no longer fits (after a ruleset switch), so it can be switched off,
+  explained or removed, and a module whose folder is gone is never a misfit. `?show=all` (`ModuleList::SHOW_ALL`; anything
+  else means the default) lists them all. Above the table the page links "Show all modules (n hidden)" (or, with
+  `?show=all`, "Hide modules that don't fit"), only when there is something to hide; both links, and the column headings,
+  keep the sort. Every listed row with a `fit` says it in words under its status, after the status word, never by colour
+  alone; a row that fits has no extra column or line. The summary line adds "n installed modules do not fit this game"
+  and "n modules that do not fit this game are hidden".
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
   `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.

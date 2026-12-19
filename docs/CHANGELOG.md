@@ -223,6 +223,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The admin Modules page hides, by default, the modules that do not fit the game you are running
+  ([#197](https://github.com/Dragonsys/realmforge/issues/197); it also covers
+  [#196](https://github.com/Dragonsys/realmforge/issues/196), closed into it, since a module that is hidden needs no
+  compatibility to show). A module that is not installed and does not support the running family, needs a newer module API
+  than the engine offers, or is off for the running ruleset is left out. A link above the table, "Show all modules (n
+  hidden)", lists every module, and "Hide modules that don't fit" goes back; the choice is the query parameter
+  `show=all`, so it works without script, and both links and the column headings keep the current sort. A module that is
+  installed is never hidden, even one that no longer fits (after a ruleset switch), so it can be switched off, explained
+  or removed. Every row that does not fit says why in words under its status ("Needs the saga family", "Needs engine
+  module API 3", "Off for this ruleset: works with baronies, shires"; all that apply are listed), never by colour alone;
+  a row that fits gets nothing extra. The summary line adds how many installed modules do not fit and how many modules
+  are hidden. `Modules::available()` gains `fit` (from the new `Modules::misfits()`), and `ModuleList::build()` takes a
+  `showAll` argument. The note under "Off for this ruleset" no longer repeats the old "it does not support this
+  ruleset (x)" line; the reasons above replace it.
 - docs/GAME_LIST.md lists `privacy` among the engine keys the list reserves, since games-list 0.3.0 serves its
   privacy policy at `/privacy` ([#201](https://github.com/Dragonsys/realmforge/issues/201)).
 - The test runner reports every PHP notice, warning and deprecation and fails the test that raised it (`@`-silenced

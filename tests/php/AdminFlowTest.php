@@ -305,7 +305,7 @@ final class AdminFlowTest extends TestCase
             $this->assertContains('<table class="modules-table">', $page['body'], 'the modules are one table (#179)');
             $this->assertContains('1 more is in the modules folder, not installed.', $page['body']);
             $this->assertContains('/admin/modules/chronicle/install', $page['body']);
-            foreach (['?sort=status&dir=desc', '?sort=installed&dir=asc', '?sort=nonsense&dir=sideways', '?sort[]=x&dir[]=y'] as $query) {
+            foreach (['?sort=status&dir=desc', '?sort=installed&dir=asc', '?sort=nonsense&dir=sideways', '?sort[]=x&dir[]=y', '?show=all', '?show[]=all'] as $query) {
                 $this->assertSame(200, $http->request('GET', "/admin/modules$query")['status'], "sorting by $query is never an error");
             }
             $this->assertContains('aria-sort="descending"', $http->request('GET', '/admin/modules?sort=status&dir=desc')['body']);
