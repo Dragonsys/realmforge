@@ -19,6 +19,7 @@ use RealmForge\Controllers\NavigationController;
 use RealmForge\Controllers\PlayerController;
 use RealmForge\Controllers\PreferencesController;
 use RealmForge\Controllers\PrivacyController;
+use RealmForge\Controllers\RestoreController;
 use RealmForge\Controllers\RulesetController;
 use RealmForge\Controllers\RulesetAssetsController;
 use RealmForge\Controllers\ThemeController;
@@ -28,6 +29,7 @@ use RealmForge\Services\Migrator;
 /**
  * Handles one web request (public/index.php calls it):
  *
+ * 0. while a restore runs (RestoreJob), answers only its progress page and the cron URL, which advances it (whileRestoring);
  * 1. sends a server with no database settings, or an empty database, to the installer at /setup/;
  * 2. lays the settings stored from the admin panel over the config, and builds the shared objects;
  * 3. while migrations are waiting (the code is newer than the database), answers only the admin sign-in and dashboard,
@@ -50,6 +52,10 @@ final class App
 
         if (!($this->config['database']['configured'] ?? false)) {
             $this->toSetup();
+            return;
+        }
+        if (RestoreJob::active(BackupService::directory((array)($this->config['backups'] ?? [])))) {
+            $this->whileRestoring($method, $uri, $path);
             return;
         }
         $db = new Database($this->config);
@@ -161,9 +167,9 @@ final class App
 
         $home = new HomeController($view, $game, $lang);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
+        $backups = new BackupService($db, $clock, (array)($this->config['backups'] ?? []), (string)$ruleset['key']);
         $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
-            new Announcements($db, $clock), new BackupService($db, $clock, (array)($this->config['backups'] ?? [])),
-            $this->config, $game?->players(), $game);
+            new Announcements($db, $clock), $backups, $this->config, $game?->players(), $game);
 
         $router = new Router();
         $router->get('/', [$home, 'index']);
@@ -250,6 +256,14 @@ final class App
         $router->post('/admin/backups', [$tools, 'startBackup']);
         $router->get('/admin/backups/{name}', [$tools, 'download']);
         $router->post('/admin/backups/{name}/delete', [$tools, 'deleteBackup']);
+        $restore = new RestoreController($view, $auth, $csrf, $session, new RestoreService($db, $clock, $backups,
+            (array)($this->config['backups'] ?? []), (string)$ruleset['key']), $this->config);
+        $router->get('/admin/restore', [$restore, 'progress']);
+        $router->get('/admin/restore/file/{name}', [$restore, 'confirmListed']);
+        $router->get('/admin/restore/upload/{id}', [$restore, 'confirmUpload']);
+        $router->post('/admin/restore/upload', [$restore, 'upload']);
+        $router->post('/admin/restore/upload/{id}/discard', [$restore, 'discard']);
+        $router->post('/admin/restore/start', [$restore, 'start']);
         $mods = new ModulesController($view, $auth, $csrf, $session, $modules);
         $router->get('/admin/modules', [$mods, 'index']);
         $router->post('/admin/modules/{name}/install', [$mods, 'install']);
@@ -259,7 +273,7 @@ final class App
         $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
         $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
         $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config),
-            new BackupService($db, $clock, (array)($this->config['backups'] ?? [])), $this->config, $ruleset,
+            $backups, $this->config, $ruleset,
             $game instanceof RoundHooks ? $game : null);
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);
         $router->post('/admin/ruleset', [$rulesetPage, 'switch']);
@@ -374,6 +388,85 @@ final class App
             }
         }
         return $out;
+    }
+
+    /**
+     * A request while a restore runs (RestoreService): the game is in maintenance. The database is whole at every moment (the
+     * restore switches its tables in with one statement), but the game is not started. The restore's own pages work for the admin
+     * who started it and for the server-password admin; the cron URL, with its key, advances the restore a step; every other
+     * page, the API and the game list's listing answer 503 "being updated".
+     */
+    private function whileRestoring(string $method, string $uri, string $path): void
+    {
+        header('Retry-After: ' . self::UPDATING_RETRY);
+        header('Cache-Control: no-store');
+        $dir = BackupService::directory((array)($this->config['backups'] ?? []));
+        $state = (new RestoreJob($dir))->read();
+        try {
+            $db = new Database($this->config);
+            $ruleset = Rulesets::load((string)($state['ruleset'] ?? Settings::serverRuleset($db, $this->config)));
+            $family = GameFamilies::forRuleset($ruleset);
+            $clock = new Clock();
+            $this->config = (new Settings($db, $clock))->apply($this->config);
+            $service = RestoreService::forServer($db, $clock, $this->config, (string)$ruleset['key']);
+        } catch (\Throwable $e) {
+            $this->unavailable($e);
+            return;
+        }
+        $lang = new Lang($ruleset['key']);
+        if ($path === '/webcron.php' || $path === '/cron') {
+            $refused = CronController::refusal($this->config, $_GET, $_SERVER);
+            $answer = $refused ?? ['status' => 200, 'body' => 'Restore: ' . $service->step()['state'] . "\n"];
+            http_response_code($answer['status']);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo $answer['body'];
+            return;
+        }
+        if ($path === '/api' || str_starts_with($path, '/api/') || $path === GameListing::PATH) {
+            http_response_code(503);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'updating', 'message' => $lang->t('updating.message')]);
+            return;
+        }
+
+        $session = Session::fromConfig($this->config);
+        $csrf = new Csrf($session);
+        $auth = new AdminAuth($session, $this->config, new RateLimiter($db));
+        $view = new View([
+            'config' => $this->config,
+            'csrf' => $csrf,
+            'ruleset' => $ruleset,
+            'gameName' => (string)$ruleset['name'],
+            'admin' => $auth->isAuthenticated(),
+            'adminWho' => $auth->describe(),
+            'adminCan' => $auth->canOpen(...),
+            'adminCandidate' => false,
+            'lang' => $lang,
+            'player' => null,
+            'gameOpen' => false,
+            'announcements' => [],
+            'migrating' => true,
+        ], $family->viewDir($ruleset['key']));
+        $admin = new AdminController($view, $auth, $csrf, $session, new Migrator($db, $ruleset['key'], null, $family->key()),
+            new Scheduler($db), $this->config);
+        $restore = new RestoreController($view, $auth, $csrf, $session, $service, $this->config);
+        $router = new Router();
+        $router->get('/admin/login', [$admin, 'loginForm']);
+        $router->post('/admin/login', [$admin, 'login']);
+        $router->post('/admin/logout', [$admin, 'logout']);
+        $router->get('/admin', static function (): string {
+            header('Location: /admin/restore', true, 303);
+            return '';
+        });
+        $router->get('/admin/restore', [$restore, 'progress']);
+        $router->post('/admin/restore/retry', [$restore, 'retry']);
+        $router->post('/admin/restore/cancel', [$restore, 'cancel']);
+        $router->post('/admin/restore/leave', [$restore, 'leave']);
+        (new OnceForms($session, $lang))->handle($method, static fn() => $router->dispatch($method, $uri,
+            static function () use ($view, $lang): string {
+                http_response_code(503);
+                return $view->render('updating', ['title' => $lang->t('updating.title'), 'message' => $lang->t('updating.message')]);
+            }));
     }
 
     /**

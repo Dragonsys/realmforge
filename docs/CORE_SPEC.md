@@ -245,7 +245,7 @@ note; the form token is checked after the role.
 |------|------|
 | `moderator` | The dashboard, the Players list with its Ban and Lift ban forms, the player editor and its history (its name, Banned, lock and Sign out everywhere parts), announcements |
 | `gamemaster` | The editor's Reset the password and the player's game section (`AdminRoles::PLAYER_FIELDS`), start and end a round, regenerate the map, run a task |
-| `admin` | Everything else: settings, modules, ruleset, navigation, privacy, game list, backups, migrations |
+| `admin` | Everything else: settings, modules, ruleset, navigation, privacy, game list, backups and restoring one, migrations |
 
 The server password counts as `admin`, and only it may give or take away a role (see the player editor below). An admin
 may look at the page of a player whose role is above theirs but cannot change them (`role_outranked`), so a gamemaster
@@ -257,6 +257,8 @@ cannot reset an administrator's password and sign in as them.
 
 - **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
 - **Game list:** the opt-in to the public game list, its description and list address (see [The game list](#the-game-list)).
+- **Backups:** the finished backups with download, delete and a **Restore** link, a button to start one, and an upload to restore
+  from a file (see [Backups](#backups) and [Restoring a backup](#restoring-a-backup)); administrator only.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
@@ -640,7 +642,54 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - It is written to `<name>.sql.gz.part`, a gzip member per run, and renamed to `<name>.sql.gz` when complete; only
   complete files (named `realmforge-YYYYMMDD-HHMMSS.sql.gz`) are listed, served or deleted. A failure marks the job
   failed, deletes the part file, and is shown in the admin panel.
-- After a backup finishes, the oldest beyond `backups.keep` are deleted.
+- After a backup finishes, the oldest beyond `backups.keep` are deleted (never the one a restore is reading).
+- A backup starts with a header: `-- RealmForge backup, <time> UTC`, then `-- engine: <version>`, `-- ruleset: <key>` and
+  `-- migrations: <the names in schema_migrations, split by spaces>`. Older backups lack the last three.
+
+### Restoring a backup
+
+The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpReader`, `BackupInspector`, `RestoreJob`,
+`SessionEpoch`; administrator only). The source is a finished backup on the Backups page or an uploaded `.sql.gz`.
+
+- **Routes** (all administrator-only: not in `AdminRoles::PAGES`): `GET /admin/restore/file/{name}` and
+  `GET /admin/restore/upload/{id}` (the confirm page), `POST /admin/restore/upload` (the upload: size-capped by
+  `backups.restore_max_mb`, stored as `restore-upload-<32 hex>.sql.gz`, read whole, deleted when refused; an upload nobody
+  confirmed is swept after a day), `POST /admin/restore/upload/{id}/discard`, `POST /admin/restore/start` (the box
+  `understood` and a `reason` of 1 to 255 characters, with the form token), `GET /admin/restore` (the progress page, which
+  does one step per visit and sends `Refresh: 1`), and `POST /admin/restore/retry`, `/cancel` and `/leave`.
+- **The reader** (`DumpReader`) takes only this, line by line: the header lines above; `SET NAMES utf8mb4;`;
+  `SET FOREIGN_KEY_CHECKS = 0;`; for each table `DROP TABLE IF EXISTS \`t\`;`, its `CREATE TABLE` in the form
+  `SHOW CREATE TABLE` prints (each line is a column, a key or a `CONSTRAINT`; every word must be one of the column types,
+  attributes and table options an ordinary table has, and the engine InnoDB, MyISAM, Aria or MEMORY) and its
+  `INSERT INTO \`t\` (\`a\`, \`b\`) VALUES` with one row per line, at most `BackupService::ROWS_PER_INSERT` (100) rows, each value a
+  quoted string (MySQL's escapes), a number or `NULL`; and a closing `SET FOREIGN_KEY_CHECKS = 1;`, which a complete file
+  must have. A table must be the engine's (a `CREATE TABLE` in `database/migrations/core`, `shared` or the ruleset's family
+  folder, or in the running ruleset's `migrations/`), the running ruleset's (`<key>_...`) or an installed module's
+  (`mod_<module>_...`), at most 56 characters, not starting `rfr_` or `rfo_`. The file is gzip (the header is checked, since
+  PHP would read plain text as it is) and may expand to at most `backups.restore_max_uncompressed_mb`. The reader gives back
+  the definition (rebuilt, for the spare table) and the rows as values; **nothing from the file is run as SQL**.
+- **Checks** (`BackupInspector`, the same for both sources, before anything changes and again while loading): the format; the
+  ruleset (the header, else the dumped `game.ruleset` setting, else the newest round's ruleset, else the one ruleset folder in
+  the dumped `schema_migrations`; none found: refused); it must be the running ruleset; every migration in the dump
+  must be one this code has (or a module's in the modules folder), and the header's engine version must not be newer. The
+  confirm page shows the backup and what is lost.
+- **The job** is the file `restore-job.json` in the backups folder (its existence is the maintenance flag, checked before the
+  database is opened; `restore-job.lock` serialises the steps). Steps: `backup` (BackupService), `load` (into `rfr_<table>`,
+  without the `CONSTRAINT` lines; the offset, table and a `dirty` flag are saved after each step, and a step that did not save is
+  redone from its table's `DROP`), `swap` (counts checked, one `RENAME TABLE`), `cleanup` (`rfo_*` dropped), `constraints`
+  (the `CONSTRAINT` lines added with foreign key checks off; then any `backup_jobs` row still `running`, which is the backup's own job as it was dumped, is deleted), `migrate` (`Migrator::migrate()`), `finish` (log rows, session
+  mark, the uploaded file deleted, the job file removed). While it exists `App` answers every page, the API, the game list
+  and the cron URL (without its key) with 503 "being updated"; `/admin/restore` and its buttons work for the administrator who
+  started it (a random token kept in their session; the accounts are being replaced, so their sign-in is not trusted) and for the server-password admin. A valid
+  `/webcron.php` call or `bin/scheduler.php` run advances the job a step. The live tables are never changed before the swap, so
+  a failure before it changes nothing (**Cancel** drops the spare tables); after it, the job stops in maintenance with the error.
+- **After:** `SessionEpoch::bump()` writes a new random mark to `session-epoch` in the backups folder; a session that
+  started under another mark is emptied at its next request, so every player and admin is signed out. The admin log row
+  (`backup.restore`, `user_id` 0, written after the restore, so the restored data cannot erase it) names the acting
+  admin (`admin_user_id`: the account when the restored accounts hold the same name under that id, otherwise empty, with
+  `admin_name` in `changes`), the address and the reason; `changes` holds the backup, its source, the backup taken first,
+  the engine version from (the backup's, if it says) and to, and the migrations applied. A `restore` line goes to
+  `scheduler_log` and to the PHP error log.
 
 ## API tokens
 

@@ -8,7 +8,8 @@ declare(strict_types=1);
  *   * * * * * php /path/to/realmforge/bin/scheduler.php
  *   --list         show the tasks and when each is next due
  *   --run=<task>   run one task now
- * Exits with 1 when a task failed. Hosts without a shell call /webcron.php instead (docs/INSTALL.md#timed-tasks).
+ * While a backup is being restored (RestoreService) the site is in maintenance and a run does one step of the restore instead of
+ * the tasks. Exits with 1 when a task failed. Hosts without a shell call /webcron.php instead (docs/INSTALL.md#timed-tasks).
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -17,10 +18,13 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/autoload.php';
 
+use RealmForge\Core\BackupService;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Config;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameSchedule;
+use RealmForge\Core\RestoreJob;
+use RealmForge\Core\RestoreService;
 use RealmForge\Core\Settings;
 
 $config = Config::load();
@@ -30,6 +34,11 @@ if (!($config['database']['configured'] ?? false)) {
 }
 $db = new Database($config);
 $config = (new Settings($db, new Clock()))->apply($config);
+if (RestoreJob::active(BackupService::directory((array)($config['backups'] ?? [])))) {
+    $step = RestoreService::forServer($db, new Clock(), $config, Settings::serverRuleset($db, $config))->step();
+    echo 'restore: ' . $step['state'] . "\n";
+    exit($step['state'] === 'failed' ? 1 : 0);
+}
 $scheduler = GameSchedule::build($db, $config);
 $options = getopt('', ['list', 'run:']);
 

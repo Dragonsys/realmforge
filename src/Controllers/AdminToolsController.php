@@ -234,6 +234,7 @@ final class AdminToolsController extends AdminPage
             'error' => $this->backups->lastError(),
             'enabled' => $this->backups->enabled(),
             'settings' => (array)($this->config['backups'] ?? []),
+            'uploadMb' => max(1, (int)(((array)($this->config['backups'] ?? []))['restore_max_mb'] ?? 256)),
         ]);
     }
 

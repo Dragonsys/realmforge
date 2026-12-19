@@ -8,6 +8,8 @@ namespace RealmForge\Core;
  * The visitor's session (docs/CORE_SPEC.md#session). PHP's session is opened the first time a value is read or
  * written. Its cookie is HttpOnly, SameSite=Lax and Secure.
  *
+ * A restore ends every session at once (SessionEpoch): a session started before it is emptied at its next request.
+ *
  * Browsers keep Secure cookies only from HTTPS sites and http://localhost. A server reached over plain HTTP on another
  * address, such as a test site on a home network, can drop the Secure flag on plain-HTTP requests with
  * security.allow_http_sessions (or ALLOW_HTTP_SESSIONS=1). Never on a public server.
@@ -18,11 +20,13 @@ class Session
 
     private const FLASH = '_flash';
 
-    public function __construct(private bool $allowHttp = false) {}
+    /** @param ?string $epochDir the backups folder, where SessionEpoch keeps its mark; none: sessions are never ended that way */
+    public function __construct(private bool $allowHttp = false, private ?string $epochDir = null) {}
 
     public static function fromConfig(array $config): self
     {
-        return new self((bool)($config['security']['allow_http_sessions'] ?? false));
+        return new self((bool)($config['security']['allow_http_sessions'] ?? false),
+            BackupService::directory((array)($config['backups'] ?? [])));
     }
 
     /**
@@ -111,6 +115,7 @@ class Session
                 // Secure unless the admin opted in to plain-HTTP sessions (cookieParams, tested in CoreUnitTest).
                 session_set_cookie_params(self::cookieParams($this->allowHttp, self::isHttps())); // NOSONAR php:S2092
                 session_start();
+                SessionEpoch::apply($_SESSION, SessionEpoch::current($this->epochDir));
             }
         }
         return $_SESSION;
