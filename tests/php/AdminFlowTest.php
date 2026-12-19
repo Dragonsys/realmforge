@@ -338,7 +338,7 @@ final class AdminFlowTest extends TestCase
             $this->assertSame('image/png', $image['headers']['content-type'] ?? '');
             $this->assertSame('public, max-age=31536000, immutable', $image['headers']['cache-control'] ?? '');
             $this->assertSame('nosniff', $image['headers']['x-content-type-options'] ?? '');
-            $this->assertNotContains('<img', $http->request('GET', '/admin/modules')['body'], 'admin pages show no pictures');
+            $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $http->request('GET', '/admin/modules')['body']), 'admin pages show no pictures');
 
             // A player's preference for it.
             $this->submit($http, '/signup', '/signup', ['username' => 'mia', 'email' => 'mia@example.test',

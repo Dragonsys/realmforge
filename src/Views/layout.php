@@ -13,7 +13,8 @@
  * @var ?string $themeStyle URL of the generated theme stylesheet @var ?string $themeSheet URL of the theme's own stylesheet
  * @var \RealmForge\Core\Images $img the ruleset's pictures (none on admin pages)
  * @var ?string $gameListUrl the footer's "Find other games" link, set while the game is listed (GameListSettings::footerUrl())
- * @var ?string $faviconUrl URL of the ruleset's favicon (the engine's own icon when null or not given)
+ * @var ?string $faviconUrl URL of the ruleset's favicon (the engine's own icon, touch icon and web app manifest when null or not given)
+ * The header shows the ruleset's logo ($img), or the engine's own logo where there is none (admin pages, the installer)
  */
 $player ??= null;
 $lang ??= new \RealmForge\Core\Lang('engine');
@@ -26,7 +27,10 @@ $rulesetStyle ??= null;
 $themeStyle ??= null;
 $themeSheet ??= null;
 $announcements ??= [];
+$ownIcon = ($faviconUrl ?? null) !== null;
 $faviconUrl ??= asset('/assets/favicon.png');
+$touchUrl = $ownIcon ? $faviconUrl : asset('/assets/apple-touch-icon.png');
+$logo = $img->tag('logo');
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
 <html lang="en">
@@ -35,7 +39,10 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
     <link rel="icon" type="image/png" href="<?= e($faviconUrl) ?>">
-    <link rel="apple-touch-icon" href="<?= e($faviconUrl) ?>">
+    <link rel="apple-touch-icon" href="<?= e($touchUrl) ?>">
+<?php if (!$ownIcon): ?>
+    <link rel="manifest" href="<?= e(asset('/site.webmanifest')) ?>">
+<?php endif; ?>
     <link rel="stylesheet" href="<?= e(asset('/assets/css/site.css')) ?>">
 <?php if ($themeStyle !== null): ?>
     <link rel="stylesheet" href="<?= e($themeStyle) ?>">
@@ -50,7 +57,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 </head>
 <body>
 <header class="site-header">
-    <a class="brand" href="/"><?= $img->tag('logo') ?><?= e($gameName) ?></a>
+    <a class="brand" href="/"><?php if ($logo !== ''): ?><?= $logo ?><?= e($gameName) ?><?php else: ?><?= \RealmForge\Core\Images::engineLogo() ?><?= $gameName === \RealmForge\Core\Images::ENGINE_NAME ? '' : e($gameName) ?><?php endif; ?></a>
     <nav>
         <?php if (!empty($gameOpen)): ?>
         <?php foreach ($navLinks as $link): ?>

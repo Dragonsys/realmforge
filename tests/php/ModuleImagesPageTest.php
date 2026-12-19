@@ -247,7 +247,7 @@ final class ModuleImagesPageTest extends TestCase
             $this->assertContains('assets/gone.png is missing (images.lost)', $page['body']);
             $this->assertContains('over the 512 KB limit', $page['body']);
             $this->assertContains('The module runs anyway', $page['body']);
-            $this->assertNotContains('<img', $page['body'], 'admin pages show no pictures');
+            $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $page['body']), 'admin pages show no pictures');
         } finally {
             $http->stop();
         }

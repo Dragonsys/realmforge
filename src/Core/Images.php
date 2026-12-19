@@ -59,6 +59,22 @@ final class Images
     {
     }
 
+    /** The engine's own logo (the "RealmForge" wordmark) in the web root, and the name its alt text carries. */
+    public const ENGINE_LOGO = '/assets/logo.png';
+    public const ENGINE_NAME = 'RealmForge';
+
+    /**
+     * The <img> tag of the engine's own logo, which the header shows where the ruleset has no logo of its own (every admin
+     * page, the installer, and a ruleset that sets none). The versioned URL, the file's width and height and no inline style;
+     * no lazy loading, since it sits at the top of the page. '' when the file is missing or unreadable.
+     */
+    public static function engineLogo(): string
+    {
+        $dims = self::dimensions(dirname(__DIR__, 2) . '/public' . self::ENGINE_LOGO);
+        return $dims === null ? '' : '<img class="img-logo" src="' . htmlspecialchars(asset(self::ENGINE_LOGO), ENT_QUOTES, 'UTF-8')
+            . '" width="' . $dims[0] . '" height="' . $dims[1] . '" alt="' . self::ENGINE_NAME . '">';
+    }
+
     /** Nothing to show: what the admin pages and a game with no ruleset package get. */
     public static function none(): self
     {
