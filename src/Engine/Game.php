@@ -951,6 +951,11 @@ final class Game implements FamilyGame, RoundHooks
         return $this->ruleset->navigation();
     }
 
+    public function rankingsHide(): array
+    {
+        return $this->ruleset->rankingsHide();
+    }
+
     public function layout(): array
     {
         return $this->ruleset->layout();

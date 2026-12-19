@@ -7,6 +7,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Rankings columns a ruleset can leave out, and headings it can word ([#209](https://github.com/Dragonsys/realmforge/issues/209)):
+  the new config key `rankings.hide` lists engine columns of the rankings table to drop, any of `land`, `population`,
+  `networth` and `title_points` (the schema refuses anything else), on the front page's Top list and on `/rankings`; a
+  hidden column has no heading, no cell and no sort link, and a `?sort=` on one gets the default order. For games whose
+  score is followers or a daily profit and that have no land or people to show. The headings are now language keys with the
+  engine's words as defaults: `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` and, for
+  the fallen table, `ranking.fallen.fate`, `ranking.fallen.cause` and `ranking.fallen.when`; the Land heading stays
+  `term.land`. A ruleset that sets nothing prints the same table as before. New `RulesetInterface::rankingsHide()` and
+  `FamilyGame::rankingsHide()`.
+
 - The admin's player editor ([#177](https://github.com/Dragonsys/realmforge/issues/177)): one page per player at
   `/admin/players/{id}`, linked from the player's name on the Players page. The page is **one form** with a section for
   the account and one for the player's game, filled in with the current values, and one **Reason** field and one **Save

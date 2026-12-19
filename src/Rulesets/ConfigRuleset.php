@@ -338,6 +338,13 @@ class ConfigRuleset implements RulesetInterface
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
     }
 
+    public function rankingsHide(): array
+    {
+        $hide = $this->config['rankings']['hide'] ?? [];
+        return is_array($hide) ? array_values(array_unique(array_filter(array_map('strval', $hide),
+            static fn(string $k): bool => in_array($k, RulesetSchema::RANKING_HIDE, true)))) : [];
+    }
+
     public function theme(): array
     {
         $themes = [];

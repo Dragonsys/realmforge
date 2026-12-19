@@ -23,18 +23,31 @@ class HomeController
             'round' => $round,
             'pending' => $round !== null && $this->game->rounds()->pending($round),
             'top' => $round === null ? [] : $this->game->rankings($round['round_id'], 10, ''),
+            'hideColumns' => $this->game?->rankingsHide() ?? [],
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
         ]);
+    }
+
+    /**
+     * The sort the rankings page may use: a column the ruleset hides (rankings.hide) is not sorted by, so a request for one
+     * gets the default order (an empty sort), and no other column is looked at here.
+     * @param list<string> $hide
+     */
+    public static function sortFor(string $sort, array $hide): string
+    {
+        return in_array($sort === 'points' ? 'title_points' : $sort, $hide, true) ? '' : $sort;
     }
 
     public function rankings(): string
     {
         $round = $this->game?->rounds()->current();
-        $sort = (string)($_GET['sort'] ?? '');
+        $hide = $this->game?->rankingsHide() ?? [];
+        $sort = self::sortFor((string)($_GET['sort'] ?? ''), $hide);
         return $this->view->render('rankings', [
             'title' => $this->lang?->page('rankings') ?? 'Rankings',
             'round' => $round,
             'sort' => $sort,
+            'hideColumns' => $hide,
             'rows' => $round === null ? [] : $this->game->rankings($round['round_id'], 500, $sort),
             'fallen' => $round === null ? [] : $this->game->fallen($round['round_id']),
             'titles' => $round === null ? [] : $this->game->titles($round['round_id']),
