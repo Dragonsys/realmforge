@@ -131,7 +131,7 @@ final class GamePagesTest extends TestCase
                 $this->assertContains('<div class="sections">', $html, $url);
                 $this->assertNotContains('class="columns', $html);
                 $this->assertNotContains('style=', $html, "$url has no inline style");
-                $this->assertNotContains('<img', $html, "$url shows no picture: the test ruleset sets none");
+                $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $html), "$url shows no picture: the test ruleset sets none");
                 preg_match_all('/data-section="([a-z_.]+)"/', $html, $keys);
                 $at = array_map(static fn(string $k): int|false => array_search($k, \RealmForge\Core\Sections::KEYS[$page], true), $keys[1]);
                 $this->assertTrue($at !== [] && !in_array(false, $at, true), "$url has sections of its page");

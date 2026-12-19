@@ -186,13 +186,13 @@ final class ImagesPageTest extends TestCase
         $admin = $this->server();
         try {
             $login = $admin->request('GET', '/admin/login')['body'];
-            $this->assertNotContains('<img', $login);
+            $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $login));
             $this->adminSignIn($admin);
             foreach (['/admin', '/admin/players', '/admin/ruleset', '/admin/settings', '/admin/navigation', '/admin/modules', '/admin/backups',
                 '/admin/privacy', '/admin/announcements'] as $url) {
                 $page = $admin->request('GET', $url);
                 $this->assertSame(200, $page['status'], $url);
-                $this->assertNotContains('<img', $page['body'], "$url shows no picture");
+                $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $page['body']), "$url shows no picture of the ruleset (the engine's logo is there)");
                 $this->assertNotContains('/ruleset/assets/logo.png', $page['body'], "$url has no logo");
                 $this->assertNotContains('style=', $page['body']);
             }
@@ -237,9 +237,7 @@ final class ImagesPageTest extends TestCase
             $this->assertContains('image/', $ico['headers']['content-type'] ?? '', '/favicon.ico is an image');
             $file = (string)file_get_contents(__DIR__ . '/../../public/favicon.ico');
             $this->assertSame($file, $ico['body'], 'the file in public/');
-            $this->assertSame("\0\0\1\0\1\0", substr($file, 0, 6), 'an ICO file with one image');
-            $this->assertSame("\x89PNG", substr($file, 22, 4), 'which is a PNG');
-            $this->assertSame(strlen($file), 22 + (int)unpack('V', substr($file, 14, 4))[1], 'and fills the rest of the file');
+            $this->assertSame("\0\0\1\0\3\0", substr($file, 0, 6), 'an ICO file with three images (16, 32 and 48 pixels)');
             // the engine's own icon is served from public/ too
             $own = $visitor->request('GET', '/assets/favicon.png');
             $this->assertSame(200, $own['status']);

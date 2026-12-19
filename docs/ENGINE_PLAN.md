@@ -1265,7 +1265,7 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 - **Favicon ([#185](https://github.com/Dragonsys/realmforge/issues/185)).** Built. A single `favicon` image, a square PNG of 16 to 512
   pixels (a warning, like the other limits), linked from every page's head with `rel="icon"` and `rel="apple-touch-icon"`. A
   ruleset with none, or a missing file, gets the engine's own icon (`public/assets/favicon.png`); `public/favicon.ico` is a real
-  file with the same picture, so a direct request is never a 404. `scripts/make_engine_favicon.php` generates both, and the
+  file with the same picture, so a direct request is never a 404. the engine's icon files were replaced by generated art in [#204](https://github.com/Dragonsys/realmforge/issues/204), and the
   demo (version 1.21.0) has a favicon of its own.
 - **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
   installed, enabled and verified module only, and name pictures in `module.json` (`images`: `banner`, `icon` and keys

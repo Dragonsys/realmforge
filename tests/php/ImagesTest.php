@@ -363,7 +363,7 @@ final class ImagesTest extends TestCase
                 $view = new View(['gameName' => 'Pack', 'admin' => false, 'csrf' => new Csrf(new Session())], $views);
                 $own = $view->render($template);
                 $this->assertContains($link(asset('/assets/favicon.png')), $own, "$where without a favicon links the engine's");
-                $this->assertContains('<link rel="apple-touch-icon" href="' . asset('/assets/favicon.png') . '">', $own, "$where: the touch icon");
+                $this->assertContains('<link rel="apple-touch-icon" href="' . asset('/assets/apple-touch-icon.png') . '">', $own, "$where: the engine's touch icon");
                 $this->assertSame(1, substr_count($own, 'rel="icon"'), "$where: one icon link");
                 $view->useFavicon($icon);
                 $html = $view->render($template);
