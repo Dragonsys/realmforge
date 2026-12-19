@@ -16,7 +16,7 @@ $link = static fn(int $p): string => '/admin/players?' . http_build_query(array_
     <p class="muted"><?= e($total) ?> player(s)<?= $search !== '' ? ' found' : '' ?>.</p>
     <?php if ($rows !== []): ?>
     <table>
-        <thead><tr><th>Player</th><th>Email</th><th>Joined (UTC)</th><th>Last sign-in</th><th>Ban</th></tr></thead>
+        <thead><tr><th>Player</th><th>Email</th><th>Joined (UTC)</th><th>Last sign-in</th><th>Admin role</th><th>Ban</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $p): ?>
             <tr class="<?= $p['banned'] ? 'bad' : '' ?>">
@@ -24,6 +24,7 @@ $link = static fn(int $p): string => '/admin/players?' . http_build_query(array_
                 <td><?= e($p['email']) ?></td>
                 <td><?= e(gmdate('Y-m-d', $p['created_at'])) ?></td>
                 <td><?= $p['last_login'] === null ? 'never' : e(gmdate('Y-m-d H:i', $p['last_login'])) ?></td>
+                <td><?= $p['admin_role'] === null ? '<span class="muted">none</span>' : e(\RealmForge\Core\AdminRoles::label($p['admin_role'])) ?></td>
                 <td>
                     <?php if ($p['banned']): ?>
                         Banned<?= $p['banned_at'] !== null ? ' ' . e(gmdate('Y-m-d', $p['banned_at'])) : '' ?>:

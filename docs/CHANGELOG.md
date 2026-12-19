@@ -25,9 +25,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   into play** (while it is out of play; refused if it would fall again at once). Everything from one save runs in one
   database transaction: when any part is refused (a bad value, a name that is taken, a return that falls again) nothing
   is kept, not a change, not a reset password, not a log row. Each change writes its own row in the new **admin log**
-  (`admin_log`: when, player, action, what changed, reason, the admin's address; no password or hash, and
-  `admin_user_id` empty until players can be admins,
-  [#203](https://github.com/Dragonsys/realmforge/issues/203)), all with the save's one reason (1 to 255 characters),
+  (`admin_log`: when, player, action, what changed, reason, the admin's address and `admin_user_id`, which names the
+  acting admin (empty for the server password, see
+  [#203](https://github.com/Dragonsys/realmforge/issues/203)); no password or hash), all with the save's one reason (1 to 255 characters),
   and the rows appear in the player's history on the page. The Players list keeps its quick **Ban** and **Lift ban**
   forms (each needs a reason; lifting a ban now needs one too). Migration `core/0015_player_editor.sql` adds `admin_log` and the `users` columns `locked_until`,
   `lock_reason`, `locked_at` and `session_version`. A player's session now carries the account's session version, so a
@@ -36,6 +36,31 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `EmpireService::cleanName()` hold the name rules that sign-up and founding use, and `Defeat::reinstate()` brings back
   a dead or out empire. `admin` joins the ruleset keys a ruleset may not take (`Rulesets::RESERVED`), since the log's
   table starts with it. An add-on needs no change: `FamilyGame` gains a method, which only the empire family implements.
+- Players as admins ([#203](https://github.com/Dragonsys/realmforge/issues/203)): a player can hold one of three **admin
+  roles**, each including the one before. A **moderator** has the dashboard, the Players list, the player editor's account
+  part (the name, **Banned**, a lock and lifting it, **Sign out everywhere**) and announcements; a **gamemaster** also
+  has the **Reset the password** checkbox and the whole game section of the editor, starts and ends rounds, regenerates
+  the map and runs tasks; an **admin** has everything else (settings, modules, ruleset, navigation, privacy, game list,
+  backups, migrations). One table, `AdminRoles::PAGES` (route to lowest role, anything not listed needs `admin`), decides
+  the pages, and `AdminRoles::PLAYER_FIELDS` the two parts of the editor's one form above a moderator; the admin guard
+  checks the table, and the admin menu, the dashboard and the editor show only what the role may use (a page above the
+  role goes back to the dashboard with a note; a moderator's editor has no password checkbox and a short note in place of
+  the game fields). `PlayerAdmin::save()` enforces the same on the server: a post that changes something above the
+  admin's role (a ticked password reset, game fields) is refused as a whole with `role_not_allowed`, and nothing is
+  saved. A player with a role signs in to the game as usual, opens `/admin/login` (the game header shows them an **Admin** link to it) and types their own password again;
+  the server password stays as the fallback way in and acts as a full administrator. Every admin request asks the
+  database again, so taking away or changing the role, a ban, a lock, a password reset, "sign out everywhere" or signing
+  out of the game ends the admin session (a role change applies at once), and the admin session times out as before.
+  Failed passwords of either kind share one count per client address. Only the server password can give or take away a
+  role: the editor shows it an **Admin role** select (none, moderator, gamemaster, administrator) in the Account section,
+  saved with the same reason in the same transaction, with its own log row (`player.role`); nobody changes their own. A
+  player cannot be changed by an admin whose role is below theirs (a gamemaster could otherwise reset an admin's password
+  and sign in as them): the editor then shows the player's facts and history with a notice and no form, and a post is
+  refused with `role_outranked`, as is the Players list's Ban and Lift ban. The admin log now records who acted
+  (`admin_user_id`, empty for the server password), the player's history shows it in a new **By** column, and the header
+  shows who is signed in to the panel. The Players list shows each player's role. Migration `core/0016_player_admins.sql`
+  adds `users.admin_role`. New refusals: `bad_role`, `role_server_only`, `role_self`, `role_outranked` and
+  `role_not_allowed` (see `lang/engine/en.php`).
 - A listed game registers itself with the game list ([#199](https://github.com/Dragonsys/realmforge/issues/199)). When the
   admin turns the listing on, and when the admin saves its settings while it is on, the game posts its address
   (`url=<app.url>`) to `<list address>/register` once the save has committed, and the list reads the listing at once. When the

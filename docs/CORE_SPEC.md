@@ -207,15 +207,49 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin sign-in
 
-- One admin password per server, stored as a password hash in the settings. With none set, nobody can sign in.
-- An empty password never matches.
-- Signing in starts a new session id and records "admin" and the time. A signed-in admin is signed out automatically
-  once the session is older than `security.admin_session_lifetime` seconds (an hour by default).
-- Failed passwords are counted per client address: after `security.admin_login_attempts` failures (5 by default) in
-  15 minutes, further tries are refused as throttled without checking the password. A correct password clears the
-  count.
-- The outcome of a try is `ok`, `wrong` or `throttled`.
-- Signing out forgets the admin flag and starts a new session id.
+There are two ways in. Both start a new session id and record the time, and a signed-in admin is signed out automatically
+once the session is older than `security.admin_session_lifetime` seconds (an hour by default).
+
+- **The server password** is the fallback and always works. It is one password per server, stored as a password hash in
+  the settings; with none set, this way in is closed. An empty password never matches. It signs in as a full
+  administrator who is no player (the admin log shows "server password").
+- **A player with an admin role** (`users.admin_role`, below) is signed in to the game as a player (`PlayerAuth`), opens
+  `/admin/login` and types their **own** password again, checked as player sign-in checks it (`Players::verifyPassword()`).
+  The sign-in page always offers the server password, and offers "Sign in as {name}" only while the player signed in to
+  the game holds a role; otherwise it says that admins sign in to the game first. A player who is not signed in to the game,
+  or has no role, is refused (`no_player`, `no_role`) and nothing is counted.
+- The admin session of a player stores the account id and the account's session version. **Every admin request asks the
+  database again** (`Players::adminAccount()`): the session ends when the account no longer has a role, is banned or
+  locked, or has a different session version (a password reset, "sign out everywhere"), or when the player signed in to
+  the game is no longer that player. Signing out of the game forgets the admin session too, and signing in to the game again
+  does not bring it back. A changed role (up or down) applies at once. A banned or locked player keeps the role but cannot
+  get in.
+- Failed passwords, of either kind, are counted together per client address: after `security.admin_login_attempts`
+  failures (5 by default) in 15 minutes, further tries are refused as throttled without checking the password. A correct
+  password clears the count.
+- The outcome of a try with the server password is `ok`, `wrong` or `throttled`; with the player's own password it is
+  `ok`, `wrong`, `throttled`, `no_player` or `no_role`.
+- Signing out of the admin panel forgets the admin session (not the game session) and starts a new session id.
+
+### Admin roles
+
+`users.admin_role` is empty for an ordinary player, or `moderator`, `gamemaster` or `admin` (migration
+`core/0016_player_admins.sql`). The roles are fixed in code (`AdminRoles`) and each includes the one before it. One table,
+`AdminRoles::PAGES`, maps each admin path to the lowest role that may open it; a path that is not in it needs `admin`.
+`AdminPage::guard()` looks the request's path up in it (so every admin page, every form and every page a module adds is
+covered, with no check of its own), and the admin menu, the dashboard's forms and the player editor's parts are drawn from
+the same lookup (the editor's one form from `AdminRoles::PLAYER_FIELDS`), so a role is never shown what it may not use. A page above the role sends the admin back to `/admin` with a
+note; the form token is checked after the role.
+
+| Role | Adds |
+|------|------|
+| `moderator` | The dashboard, the Players list with its Ban and Lift ban forms, the player editor and its history (its name, Banned, lock and Sign out everywhere parts), announcements |
+| `gamemaster` | The editor's Reset the password and the player's game section (`AdminRoles::PLAYER_FIELDS`), start and end a round, regenerate the map, run a task |
+| `admin` | Everything else: settings, modules, ruleset, navigation, privacy, game list, backups, migrations |
+
+The server password counts as `admin`, and only it may give or take away a role (see the player editor below). An admin
+may look at the page of a player whose role is above theirs but cannot change them (`role_outranked`), so a gamemaster
+cannot reset an administrator's password and sign in as them.
 - The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
   header holds a valid IP address.
 
@@ -268,15 +302,29 @@ does, not how; class and method names are RealmForge's own public interface, whi
     the version it signed in under (`PlayerAuth`), and `Players::find()` finds nobody for an older one, so the session
     ends at its next request. The password reset does the same, so with both ticked there is one bump and one log row
     (the reset's). The player can sign in again at once.
+  - *Admin role* (a select: none, moderator, gamemaster, administrator; in the Account section's grid, shown only to the
+    server password): the player's admin role. It is saved with the form's one reason, in the same transaction, with its own
+    `player.role` log row, `admin_role => {from, to}`, and counts as a change for "Nothing to change.".
+    `PlayerAdmin` refuses a player admin who changes it (`role_server_only`; `role_self` for their own account) and a role
+    that is not one of the three (`bad_role`); the select's current value is no change. A banned player may hold a role;
+    they cannot get in.
+  - *Who may do what:* the editor's parts follow the admin's role. A moderator may use the name, **Banned**, the lock and
+    **Sign out everywhere**; a gamemaster also **Reset the password** and every game field; `AdminRoles::PLAYER_FIELDS` is
+    the table (`reset_password` and `game` need a gamemaster; anything not listed, a moderator). The editor does not draw
+    what the role may not use (a moderator sees the game's facts and a note in place of its fields), and `PlayerAdmin::save()`
+    enforces it too: a post with a ticked `reset_password` or any `game` field from a moderator is refused as a whole
+    (`role_not_allowed`), nothing is saved. A player whose admin role is above the admin's is shown (facts, game facts,
+    history) without the form and with a notice, and a post for them, the Players list's Ban and Lift ban included, is
+    refused (`role_outranked`). An admin may change a player of their own role or below.
   - *Admin log:* the table `admin_log` (`log_id`, `created_at`, `admin_user_id`, `admin_address`, `user_id`, `action`,
-    `changes`, `reason`; migration `core/0015_player_editor.sql`). `admin_user_id` is always empty until players can be
-    admins ([#203](https://github.com/Dragonsys/realmforge/issues/203)); `admin_address` is the client address
-    (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
-    `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, and the family's (the empire family:
+    `changes`, `reason`; migration `core/0015_player_editor.sql`). `admin_user_id` is the acting player admin's account, or
+    empty when the server password acted (the editor's history shows the account's name, or "server password");
+    `admin_address` is the client address (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
+    `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, `player.role`, and the family's (the empire family:
     `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
     `empire.return`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
     The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
-    page, with the time, what was done, the changes, the reason and the address.
+    page, with the time, what was done, the changes, the reason, who made them (the player admin, or "server password") and the address.
   - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
     edit (the page then shows the account half only). `describe($userId)` gives the section to show (a heading, facts
     and the `fields` of the one form, each with a name, a label, a type of `text`, `number`, `decimal`, `checkbox` or

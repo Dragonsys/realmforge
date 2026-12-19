@@ -13,6 +13,7 @@
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
+$adminCan ??= static fn(string $path): bool => true;
 include __DIR__ . '/nav.php';
 ?>
 <h1>Admin</h1>
@@ -60,15 +61,18 @@ include __DIR__ . '/nav.php';
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
+        <?php if ($adminCan('/admin/rounds/1/end')): ?>
         <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
             <?= $csrf->field() ?>
             <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to end it now</label>
             <button type="submit" class="secondary">End the round now</button>
         </form>
+        <?php endif; ?>
         <p class="muted">Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and
             market for the next round.</p>
     <?php else: ?>
         <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
+        <?php if ($adminCan('/admin/rounds')): ?>
         <form method="post" action="/admin/rounds">
             <?= $csrf->field() ?>
             <label for="round-name">Round name</label>
@@ -115,6 +119,7 @@ include __DIR__ . '/nav.php';
             <?php endif; ?>
             <button type="submit">Start the round now</button>
         </form>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($past !== []): ?>
         <h3>Past rounds</h3>
@@ -138,10 +143,14 @@ include __DIR__ . '/nav.php';
         <p><?= count($pending) ?> migration(s) waiting. Back up the database first.</p>
         <p class="notice warn" role="status">Until they are applied, players and the API see "being updated" (503), and no
             scheduled task runs. Only the admin sign-in and this page work.</p>
+        <?php if ($adminCan('/admin/migrate')): ?>
         <form method="post" action="/admin/migrate">
             <?= $csrf->field() ?>
             <button type="submit">Apply <?= count($pending) ?> migration(s)</button>
         </form>
+        <?php else: ?>
+        <p class="muted">An administrator applies them.</p>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($changed !== []): ?>
         <p class="notice error">Changed since they were applied: <?= e(implode(', ', array_column($changed, 'name'))) ?>.</p>
@@ -172,10 +181,12 @@ include __DIR__ . '/nav.php';
                 <td><?= $t['last_run'] === null ? 'never' : e(gmdate('Y-m-d H:i:s', $t['last_run'])) ?></td>
                 <td><?= $t['next_run_in'] === 0 ? 'due' : 'in ' . e(round($t['next_run_in'] / 60, 1)) . ' min' ?></td>
                 <td>
+                    <?php if ($adminCan('/admin/tasks/x/run')): ?>
                     <form method="post" action="/admin/tasks/<?= e(rawurlencode($name)) ?>/run" class="inline">
                         <?= $csrf->field() ?>
                         <button type="submit" class="small">Run now</button>
                     </form>
+                    <?php endif; ?>
                 </td>
             </tr>
         <?php endforeach; ?>
