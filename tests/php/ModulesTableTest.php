@@ -77,15 +77,15 @@ final class ModulesTableTest extends DbTestCase
         $this->record('ghost', '0.9.0', true, self::T0 + 10800);
     }
 
-    /** @return array<string,mixed> the table's rows by module name */
+    /** @return array<string,mixed> the table's rows by module name (every module, as the page lists them with ?show=all) */
     private function rows(?string $sort = null, string $dir = 'asc'): array
     {
         $table = $this->table($sort, $dir);
         return array_column($table['rows'], null, 'name');
     }
 
-    /** @return array<string,mixed> */
-    private function table(?string $sort = null, string $dir = 'asc'): array
+    /** @return array<string,mixed> every module unless $all is false, which hides the ones that do not fit */
+    private function table(?string $sort = null, string $dir = 'asc', bool $all = true): array
     {
         $m = $this->modules();
         $orphans = array_diff_key($m->installed(), array_flip(array_column($m->available(), 'name')));
@@ -93,7 +93,7 @@ final class ModulesTableTest extends DbTestCase
         foreach ($orphans as $name => $o) {
             $orphans[$name] = $o + ['installed_at' => $at[$name] ?? null];
         }
-        return ModuleList::build($m->available(), $orphans, $sort ?? 'title', $dir);
+        return ModuleList::build($m->available(), $orphans, $sort ?? 'title', $dir, $all);
     }
 
     /** @return list<string> */
@@ -102,7 +102,7 @@ final class ModulesTableTest extends DbTestCase
         return array_column($this->table($sort, $dir)['rows'], 'name');
     }
 
-    private function page(?string $sort = null, string $dir = 'asc'): string
+    private function page(?string $sort = null, string $dir = 'asc', bool $all = true): string
     {
         $csrf = new class {
             public function field(): string
@@ -114,7 +114,7 @@ final class ModulesTableTest extends DbTestCase
         $orphans = array_diff_key($m->installed(), array_flip(array_column($m->available(), 'name')));
         return (new View(['config' => ['modules' => ['verify' => false]], 'csrf' => $csrf]))
             ->render('admin/modules', ['title' => 'Modules', 'modules' => $m->available(), 'orphans' => $orphans,
-                'sort' => $sort ?? 'title', 'dir' => $dir], null);
+                'sort' => $sort ?? 'title', 'dir' => $dir, 'show_all' => $all], null);
     }
 
     public function testTheSummaryCountsInstalledActiveAndInactive(): void
@@ -123,7 +123,7 @@ final class ModulesTableTest extends DbTestCase
         // chronicle is active; dormant is inactive; foreign is off for this ruleset; ghost's folder is gone;
         // fresh and toonew are in the folder, not installed
         $this->assertSame('4 modules are installed: 1 active, 1 inactive, 1 off for this ruleset, 1 with the folder missing. '
-            . '2 more are in the modules folder, not installed.', $this->table()['summary']);
+            . '2 more are in the modules folder, not installed. 1 installed module does not fit this game.', $this->table()['summary']);
         $this->assertContains('4 modules are installed: 1 active, 1 inactive', $this->page());
 
         $this->assertSame('No modules are installed.', ModuleList::build([], [])['summary']);
@@ -170,7 +170,7 @@ final class ModulesTableTest extends DbTestCase
         $this->assertContains('<span class="status status-active">Active</span>', $page);
         $this->assertContains('<span class="status status-inactive">Inactive</span>', $page);
         $this->assertContains('<span class="status status-off">Off for this ruleset</span>', $page);
-        $this->assertContains('it does not support this family (empire)', $page);
+        $this->assertContains('Needs the saga family', $page);
     }
 
     public function testTheStatusOfAModuleThatIsSwitchedOnButNotRunning(): void
@@ -243,11 +243,11 @@ final class ModulesTableTest extends DbTestCase
         $this->assertSame($this->order('title', 'asc'), $this->order('description', 'sideways'));
 
         // the headings link to the opposite direction of the column in force, and say so with aria-sort
-        $page = $this->page('status', 'asc');
+        $page = $this->page('status', 'asc', false);
         $this->assertContains('<th scope="col" aria-sort="ascending">', $page);
         $this->assertContains('href="/admin/modules?sort=status&amp;dir=desc"', $page);
         $this->assertContains('href="/admin/modules?sort=title&amp;dir=asc"', $page);
-        $page = $this->page('status', 'desc');
+        $page = $this->page('status', 'desc', false);
         $this->assertContains('<th scope="col" aria-sort="descending">', $page);
         $this->assertContains('href="/admin/modules?sort=status&amp;dir=asc"', $page);
         foreach (['title', 'status', 'family', 'engine', 'author', 'installed'] as $column) {
@@ -314,6 +314,163 @@ final class ModulesTableTest extends DbTestCase
         $this->assertContains('name="csrf_token"', $page);
         $this->assertNotContains(' style=', $page, 'no inline style: the Content-Security-Policy forbids it');
         $this->assertNotContains('<script', $page);
+    }
+
+    // ------------------------------------------------------------------ the modules that do not fit (#197, #196)
+
+    /** The fixture, and three more: one for other rulesets, one for everything but this, one installed for other rulesets. */
+    private function misfits(): void
+    {
+        $this->fixture();
+        $this->make('wrongset', ['rulesets' => ['baronies', 'shires'], 'author' => 'Cy']);
+        $this->make('everything', ['families' => ['saga'], 'api' => 99, 'rulesets' => ['baronies'], 'author' => 'Di']);
+        $this->make('oldset', ['rulesets' => ['baronies', 'shires'], 'author' => 'Ed']);
+        $this->record('oldset', '1.1.0', true, self::T0 + 1800);
+    }
+
+    public function testModulesThatDoNotFitAreHiddenByDefault(): void
+    {
+        $this->misfits();
+        $all = $this->table(null, 'asc', true);
+        $this->assertSame(['chronicle', 'dormant', 'everything', 'foreign', 'fresh', 'ghost', 'oldset', 'toonew', 'wrongset'],
+            array_column($all['rows'], 'name'));
+        $this->assertSame(0, $all['hidden']);
+
+        $table = $this->table(null, 'asc', false);
+        // not installed and not for this family, API or ruleset: hidden. Installed ones stay, fitting or not.
+        $this->assertSame(['chronicle', 'dormant', 'foreign', 'fresh', 'ghost', 'oldset'], array_column($table['rows'], 'name'));
+        $this->assertSame(3, $table['hidden']);
+        $this->assertSame(3, $table['hideable']);
+        $this->assertFalse($table['show_all']);
+        $this->assertSame([['chronicle', 'dormant', 'foreign', 'fresh', 'ghost', 'oldset']],
+            array_map(static fn(array $g): array => array_column($g['rows'], 'name'), $table['groups']), 'groups hold the shown rows');
+
+        $page = $this->page(null, 'asc', false);
+        $this->assertNotContains('<strong>Toonew</strong>', $page);
+        $this->assertNotContains('<strong>Wrongset</strong>', $page);
+        $this->assertNotContains('<strong>Everything</strong>', $page);
+        $this->assertContains('<strong>Fresh</strong>', $page, 'a module that fits is listed even when not installed');
+        $this->assertContains('3 modules that do not fit this game are hidden.', $page);
+        $this->assertContains('<a href="/admin/modules?sort=title&amp;dir=asc&amp;show=all">Show all modules (3 hidden)</a>', $page);
+        $this->assertNotContains('Hide modules that don', $page);
+        $this->assertNotContains('action="/admin/modules/toonew/install"', $page, 'a hidden module has no actions on the page');
+    }
+
+    public function testShowAllListsThemWithTheirReasonsAndKeepsTheSort(): void
+    {
+        $this->misfits();
+        $rows = $this->rows();
+        $this->assertSame([], $rows['chronicle']['fit'], 'a module that fits has no reason');
+        $this->assertSame([], $rows['fresh']['fit']);
+        $this->assertSame([], $rows['ghost']['fit'], 'a missing folder is not a misfit');
+        $this->assertSame(['Needs the saga family'], $rows['foreign']['fit']);
+        $this->assertSame(['Needs engine module API 99'], $rows['toonew']['fit']);
+        $this->assertSame(['Off for this ruleset: works with baronies, shires'], $rows['wrongset']['fit']);
+
+        $page = $this->page('status', 'desc', true);
+        $this->assertContains('Needs engine module API 99.', $page);
+        $this->assertContains('Off for this ruleset: works with baronies, shires.', $page);
+        $this->assertContains('<strong>Toonew</strong>', $page);
+        $this->assertNotContains('Show all modules', $page);
+        $this->assertContains('<a href="/admin/modules?sort=status&amp;dir=desc">Hide modules that don\'t fit</a>', $page);
+        // the column headings keep the full list, and the show link keeps the sort
+        $this->assertContains('href="/admin/modules?sort=title&amp;dir=asc&amp;show=all"', $page);
+        $this->assertContains('href="/admin/modules?sort=status&amp;dir=asc&amp;show=all"', $page, 'the sorted column links to its opposite');
+        $this->assertContains('<a href="/admin/modules?sort=status&amp;dir=desc&amp;show=all">Show all modules (3 hidden)</a>',
+            $this->page('status', 'desc', false));
+        $this->assertContains('href="/admin/modules?sort=installed&amp;dir=asc"', $this->page('installed', 'desc', false),
+            'without show=all the headings link without it');
+        $this->assertNotContains('<script', $page);
+        $this->assertNotContains(' style=', $page);
+    }
+
+    public function testAnInstalledModuleIsNeverHiddenAndSaysWhy(): void
+    {
+        $this->misfits();
+        // an installed module for another ruleset, one for another family, and one that needs a newer API
+        $this->record('toonew', '1.1.0', false, self::T0 + 5400);
+        $table = $this->table(null, 'asc', false);
+        $names = array_column($table['rows'], 'name');
+        foreach (['foreign', 'oldset', 'toonew'] as $installed) {
+            $this->assertTrue(in_array($installed, $names, true), "$installed is installed, so it is listed");
+        }
+        $this->assertSame(2, $table['hidden'], 'wrongset and everything stay hidden');
+        $this->assertSame(3, $table['installed_misfits']);
+        $rows = array_column($table['rows'], null, 'name');
+        $this->assertSame('off', $rows['oldset']['status']);
+        $this->assertSame(['Off for this ruleset: works with baronies, shires'], $rows['oldset']['fit']);
+        $this->assertSame('It stays switched on and runs again by itself on a ruleset that supports it', $rows['oldset']['status_note']);
+
+        $page = $this->page(null, 'asc', false);
+        $this->assertContains('Off for this ruleset: works with baronies, shires.', $page, 'in words where the status is');
+        $this->assertContains('Needs the saga family.', $page);
+        $this->assertContains('Needs engine module API 99.', $page);
+        $this->assertContains('action="/admin/modules/oldset/disable"', $page, 'it can be switched off');
+        $this->assertContains('action="/admin/modules/oldset/uninstall"', $page, 'and removed');
+        $this->assertContains('action="/admin/modules/foreign/uninstall"', $page);
+        $this->assertContains('2 modules that do not fit this game are hidden.', $page);
+        $this->assertContains('3 installed modules do not fit this game.', $page);
+    }
+
+    public function testEveryReasonThatAppliesIsListed(): void
+    {
+        $this->misfits();
+        $this->assertSame(['Needs the saga family', 'Needs engine module API 99', 'Off for this ruleset: works with baronies'],
+            $this->rows()['everything']['fit']);
+        $page = $this->page(null, 'asc', true);
+        $this->assertContains('Needs the saga family.', $page);
+        $this->assertContains('Needs engine module API 99.', $page);
+        $this->assertContains('Off for this ruleset: works with baronies.', $page);
+
+        // several families read as a list; "*" fits all
+        $this->make('wrongset', ['families' => ['saga', 'traders'], 'rulesets' => ['*']]);
+        $this->assertSame(['Needs the saga or traders family'], $this->rows()['wrongset']['fit']);
+        $this->make('wrongset', ['families' => ['*'], 'rulesets' => ['test', 'baronies']]);
+        $this->assertSame([], $this->rows()['wrongset']['fit'], 'the running ruleset is listed');
+    }
+
+    public function testTheSummaryCountsTheHiddenAndTheInstalledMisfits(): void
+    {
+        $this->misfits();
+        $this->assertSame('5 modules are installed: 1 active, 1 inactive, 2 off for this ruleset, 1 with the folder missing. '
+            . '4 more are in the modules folder, not installed. 2 installed modules do not fit this game.', $this->table(null, 'asc', true)['summary']);
+        $this->assertSame('5 modules are installed: 1 active, 1 inactive, 2 off for this ruleset, 1 with the folder missing. '
+            . '1 more is in the modules folder, not installed. 2 installed modules do not fit this game. '
+            . '3 modules that do not fit this game are hidden.', $this->table(null, 'asc', false)['summary']);
+
+        // one of each reads in the singular
+        self::remove($this->dir);
+        $this->db()->execute('DELETE FROM modules');
+        $this->make('foreign', ['families' => ['saga']]);
+        $this->make('toonew', ['api' => 99]);
+        $this->record('foreign', '1.1.0', true);
+        $this->assertSame('1 module is installed: 0 active, 0 inactive, 1 off for this ruleset. 1 installed module does not fit this game. '
+            . '1 module that does not fit this game is hidden.', $this->table(null, 'asc', false)['summary']);
+    }
+
+    public function testThePageOffersNoLinkWhenNothingIsHidden(): void
+    {
+        $this->fixture();
+        // toonew is hidden, so the link is there; remove the only module that is not installed and does not fit
+        $this->assertContains('Show all modules (1 hidden)', $this->page(null, 'asc', false));
+        self::remove("$this->dir/toonew");
+        $page = $this->page(null, 'asc', false);
+        $this->assertNotContains('Show all modules', $page);
+        $this->assertNotContains('Hide modules that don', $page);
+        $this->assertNotContains('are hidden', $page);
+        $this->assertNotContains('<p class="modules-fit">', $page);
+        $this->assertSame(0, $this->table(null, 'asc', false)['hidden']);
+        $this->assertSame(0, $this->table(null, 'asc', true)['hideable'], 'none left to hide');
+    }
+
+    public function testAFolderOfOnlyMisfitsShowsTheLinkAndNotAnEmptyMessage(): void
+    {
+        $this->make('toonew', ['api' => 99]);
+        $page = $this->page(null, 'asc', false);
+        $this->assertNotContains('There are no modules in the modules folder.', $page);
+        $this->assertContains('Show all modules (1 hidden)', $page);
+        $this->assertContains('No modules are installed. 1 module that does not fit this game is hidden.', $page);
+        $this->assertContains('<strong>Toonew</strong>', $this->page(null, 'asc', true));
     }
 
     private static function copy(string $from, string $to): void

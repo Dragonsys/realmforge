@@ -499,6 +499,7 @@ final class ModuleHostTest extends DbTestCase
             $this->assertTrue($row['enabled'], 'still switched on');
             $this->assertFalse($row['active'], 'but not running');
             $this->assertSame('this ruleset gives it no entry under modules', $row['off_reason']);
+            $this->assertSame(['Off for this ruleset: this ruleset gives it no entry under modules'], $row['fit'], 'a misfit, in words (#197)');
             $this->assertSame(['bettor' => ['version' => '1.0.0', 'enabled' => true]], $m->installed());
         }
 
@@ -581,9 +582,10 @@ final class ModuleHostTest extends DbTestCase
         $this->assertNull($m->offReason('bettor'));
 
         foreach ([['families', ['saga'], 'it does not support this family (empire)',
-                "it does not support this server's family (empire)"],
+                "it does not support this server's family (empire)", 'Needs the saga family'],
             ['rulesets', ['other'], 'it does not support this ruleset (test)',
-                "it does not support this server's ruleset (test)"]] as [$key, $list, $reason, $problem]) {
+                "it does not support this server's ruleset (test)", 'Off for this ruleset: works with other']]
+            as [$key, $list, $reason, $problem, $shown]) {
             $this->writeManifest('bettor', fn(array $man): array => [$key => $list] + $man);
             $log = $this->logged(fn() => $this->assertSame([], $m->boot($this->gameWith(['bettor' => []]))));
             $this->assertSame('', $log, "$key: no error log for an expected case");
@@ -595,7 +597,8 @@ final class ModuleHostTest extends DbTestCase
             $this->assertTrue($m->installed()['bettor']['enabled']);
             $page = $this->page($m);
             $this->assertContains('Off for this ruleset</span>', $page);
-            $this->assertContains($reason, $page);
+            $this->assertContains($shown . '.', $page, 'the page says why in words (#197)');
+            $this->assertSame([$shown], $row['fit']);
             $this->assertNotContains('It cannot be used', $page);
             $this->assertContains('/admin/modules/bettor/disable', $page);
             $this->assertSame([$problem], $m->manifest('bettor')[1], 'the manifest check still says so');

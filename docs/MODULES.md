@@ -32,18 +32,27 @@ most of the API 1 parts described below (not forms or the admin menu), and from 
 Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if you set it). To add one, copy its
 folder there. The admin panel's **Modules** page then lists it. The page is one table with a row for each module, and a
 line above it that counts the modules installed, and how many of them are active and inactive (and how many are off for
-this ruleset, or have lost their folder), then how many more are in the folder and not installed. The columns:
+this ruleset, or have lost their folder), then how many more are in the folder and not installed, how many installed
+modules do not fit this game, and how many modules are hidden. The columns:
 
 | Column | What it shows |
 |--------|---------------|
 | Module | The module's title, with its version and name under it, and whether its files match a tested version. |
 | Description | The manifest's `description`, and the module's problems or its pictures' warnings. |
-| Status | **Active** (installed, switched on, running), **Inactive** (switched off, or switched on but not running, with the reason), **Off for this ruleset** (with the reason), **Not installed**, or **Folder missing** (installed, but its folder is gone). Each is a word with its own colour. |
+| Status | **Active** (installed, switched on, running), **Inactive** (switched off, or switched on but not running, with the reason), **Off for this ruleset** (with the reason), **Not installed**, or **Folder missing** (installed, but its folder is gone). Each is a word with its own colour. A module that does not fit this game also says why in words under its status (see below). |
 | Family | Yes or No, with the reason: whether the manifest's `families` lists this server's family (or `*`). |
 | Engine | Yes or No, with the reason: whether the module's `api` is one this core offers (1 up to its API version, 2). The manifest has no other engine range. |
 | Author | The manifest's `author`. |
 | Installed | When it was installed (UTC), and the version installed. |
 | Actions | The buttons below. |
+
+By default the page hides the modules that do not fit the game you are running: a module that is not installed and is
+not for this server's family ("Needs the saga family"), needs a newer module API than this engine offers ("Needs engine
+module API 3"), or is off for the running ruleset ("Off for this ruleset: works with baronies, shires"). A link above
+the table, **Show all modules (n hidden)**, lists them too, and **Hide modules that don't fit** goes back; both keep the
+sort, and the choice is part of the address (`/admin/modules?show=all`), so it works without JavaScript. A module you
+have installed is never hidden, even when it no longer fits (after you switch the ruleset): it stays listed with the
+reasons, so you can switch it off or remove it. A module that fits has no such line.
 
 Click a column heading to sort by it (Module, Status, Family, Engine, Author or Installed); click it again to reverse the
 order. The sort is part of the address (`/admin/modules?sort=status&dir=desc`), so it works without JavaScript. When any
@@ -78,9 +87,9 @@ A module can be switched on and still not run on the server's ruleset. Such a mo
 adds no hook, no menu link and no page (`/m/<name>/` answers "not found"), and nothing is written to the error log,
 because it is an expected case. The Modules page shows it as **Off for this ruleset** with the reason:
 
-- "it does not support this ruleset (demo)" or "it does not support this family (empire)": the manifest's `rulesets`
-  or `families` does not list the server's;
-- "this ruleset gives it no entry under modules": the manifest says `"needs_ruleset_entry": true` (see
+- "Off for this ruleset: works with baronies, shires" or "Needs the saga family": the manifest's `rulesets` or
+  `families` does not list the server's (the list says which it does work with);
+- "Off for this ruleset: this ruleset gives it no entry under modules": the manifest says `"needs_ruleset_entry": true` (see
   [The host](#the-host)) and the ruleset has no entry for the module in its `modules` section.
 
 The module's switch is not touched, and Switch off still works. The module is loaded again as soon as the ruleset

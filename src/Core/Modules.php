@@ -61,10 +61,12 @@ final class Modules
      * stop it. `details` is the manifest as written when it can be read, even with problems (the admin page lists a broken
      * module by its title and author), `installed_at` is when it was installed (a Unix time), and `family_support` and
      * `engine_support` say whether the module supports this server's family and this core's module API, with the reason
-     * in words (support()).
+     * in words (support()). `fit` lists, in words, every way the module does not fit the running game (misfits()); it is
+     * empty when the module fits.
      * @return list<array{name:string, manifest:?array<string,mixed>, details:?array<string,mixed>, problems:list<string>,
      *     installed:?string, installed_at:?int, enabled:bool, active:bool, off_reason:?string, verified:bool,
-     *     warnings:list<string>, family_support:array{ok:bool, note:string}, engine_support:array{ok:bool, note:string}}>
+     *     warnings:list<string>, family_support:array{ok:bool, note:string}, engine_support:array{ok:bool, note:string},
+     *     fit:list<string>}>
      */
     public function available(): array
     {
@@ -86,7 +88,41 @@ final class Modules
                 'off_reason' => $off,
                 'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === [],
                 'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null),
-                'family_support' => $family, 'engine_support' => $engine];
+                'family_support' => $family, 'engine_support' => $engine, 'fit' => $this->misfits($name, $details)];
+        }
+        return $out;
+    }
+
+    /**
+     * Every way a module does not fit the running game, in words, for the Modules page, which hides a module that does not
+     * fit (docs/CORE_SPEC.md, "Modules page"): it is not for this server's family ("Needs the saga family"), it needs a newer
+     * module API than this engine offers ("Needs engine module API 3"), or it is off for the running ruleset ("Off for this
+     * ruleset: works with baronies, shires", or that the ruleset gives it no entry under modules). All that apply are listed,
+     * in that order. A manifest that cannot be read, or whose lists are not valid, says nothing here: its problems say what
+     * is wrong.
+     * @param ?array<string,mixed> $m the manifest as written
+     * @return list<string>
+     */
+    public function misfits(string $name, ?array $m): array
+    {
+        if ($m === null) {
+            return [];
+        }
+        $list = static fn(mixed $v): ?array => is_array($v) && $v !== [] && array_is_list($v) && array_filter($v, 'is_string') === $v ? $v : null;
+        $out = [];
+        $families = $list($m['families'] ?? null);
+        if ($families !== null && !in_array('*', $families, true) && !in_array($this->family, $families, true)) {
+            $out[] = 'Needs the ' . implode(' or ', $families) . ' family';
+        }
+        if (is_int($m['api'] ?? null) && $m['api'] > self::API) {
+            $out[] = 'Needs engine module API ' . $m['api'];
+        }
+        $rulesets = $list($m['rulesets'] ?? null);
+        if ($rulesets !== null && !in_array('*', $rulesets, true) && !in_array($this->ruleset, $rulesets, true)) {
+            $out[] = ModuleList::OFF_LABEL . ': works with ' . implode(', ', $rulesets);
+        } elseif ($rulesets !== null && ($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null
+            && $this->game->moduleLimits($name) === null) {
+            $out[] = ModuleList::OFF_LABEL . ': this ruleset gives it no entry under modules';
         }
         return $out;
     }
