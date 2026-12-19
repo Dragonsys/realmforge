@@ -153,7 +153,16 @@ The `backup` timed task writes a gzip SQL dump of the whole database to `storage
 a request. The admin panel's **Backups** page lists a backup once it is finished, downloads it, and can start one now;
 the newest `backups.keep` are kept. Keep `storage/` outside the web root (it is, when the root is `public/`).
 
-To restore one, which replaces every table:
+**Restoring from the admin panel.** The Backups page has a **Restore** link on each backup and a **Restore from a file**
+upload (a `.sql.gz` that RealmForge made; up to `backups.restore_max_mb`, 256 MB, and no more than PHP's `upload_max_filesize` and
+`post_max_size` allow, so raise those first for a big file). The file is checked whole before anything changes: only RealmForge's
+own format is taken, and a backup of another ruleset or from a newer version is refused. You confirm on the next page, which
+says that all live data is replaced and everyone is signed out. A fresh backup of the live data is taken first, and the site
+shows "being updated" while the restore runs, in steps (`backups.restore_step_seconds` seconds each) driven by the progress
+page, which you keep open, or by the cron job calling `/webcron.php` or `bin/scheduler.php`. An older backup gets the newer
+migrations afterwards.
+
+To restore one by hand instead, which replaces every table:
 
 ```sh
 gunzip < realmforge-20270115-080000.sql.gz | mysql -u realmforge -p realmforge

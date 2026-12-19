@@ -55,7 +55,8 @@ final class HttpServer
     }
 
     /**
-     * @param array<string,string>|string $form posted as application/x-www-form-urlencoded; a string is posted as JSON
+     * @param array<string,string>|string $form posted as application/x-www-form-urlencoded; a string is posted as JSON (or as its own
+     *     Content-Type, when $headers gives one, as a multipart upload does)
      * @param array<string,string> $headers
      * @return array{status:int, headers:array<string,string>, body:string}
      */
@@ -71,7 +72,9 @@ final class HttpServer
         $body = '';
         if ($method === 'POST') {
             $body = is_string($form) ? $form : http_build_query($form);
-            $lines[] = 'Content-Type: ' . (is_string($form) ? 'application/json' : 'application/x-www-form-urlencoded');
+            if (!array_key_exists('Content-Type', $headers)) {
+                $lines[] = 'Content-Type: ' . (is_string($form) ? 'application/json' : 'application/x-www-form-urlencoded');
+            }
         }
         $context = stream_context_create(['http' => [
             'method' => $method,
