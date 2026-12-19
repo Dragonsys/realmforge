@@ -29,6 +29,9 @@ use RealmForge\Shared\Features;
  */
 final class RulesetSchema
 {
+    /** The engine columns of the rankings table a ruleset may hide with `rankings.hide`. */
+    public const RANKING_HIDE = ['land', 'population', 'networth', 'title_points'];
+
     /** Keys inside a section: short lowercase words. */
     public const ITEM_KEY = '/^[a-z][a-z0-9_]{0,31}$/';
 
@@ -396,6 +399,7 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkRankings($c['rankings'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
         $this->checkMap($c['map'] ?? null, is_array($c['ops'] ?? null) ? array_map('strval', array_keys($c['ops'])) : []);
@@ -1123,6 +1127,37 @@ final class RulesetSchema
         }
         $this->bool($d, 'alliances', 'diplomacy');
         $this->bool($d, 'aid', 'diplomacy');
+    }
+
+    /** The rankings table (optional): `hide`, a list of the engine columns (RANKING_HIDE) to leave out of it. */
+    private function checkRankings(mixed $r): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r) || ($r !== [] && array_is_list($r))) {
+            $this->error('rankings', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($r) as $k) {
+            if ($k !== 'hide') {
+                $this->error("rankings.$k", 'is not a rankings setting (hide)');
+            }
+        }
+        if (!array_key_exists('hide', $r)) {
+            return;
+        }
+        if (!is_array($r['hide']) || !array_is_list($r['hide'])) {
+            $this->error('rankings.hide', 'must be a list of column keys (' . implode(', ', self::RANKING_HIDE) . ')');
+            return;
+        }
+        foreach ($r['hide'] as $i => $key) {
+            if (!is_string($key) || !in_array($key, self::RANKING_HIDE, true)) {
+                $this->error('rankings.hide', "names an unknown column '" . (is_scalar($key) ? $key : '?') . "' (one of " . implode(', ', self::RANKING_HIDE) . ')');
+            } elseif (array_search($key, $r['hide'], true) !== $i) {
+                $this->error('rankings.hide', "names '$key' twice");
+            }
+        }
     }
 
     /**

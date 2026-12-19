@@ -184,6 +184,14 @@ interface RulesetInterface
     public function navigation(): array;
 
     /**
+     * The engine columns the `rankings.hide` setting leaves out of the rankings table on the front page and the Rankings page
+     * (docs/RULESETS.md#rankings): any of `land`, `population`, `networth` and `title_points`, each once. Empty for a ruleset
+     * that sets nothing: every column the table always had.
+     * @return list<string>
+     */
+    public function rankingsHide(): array;
+
+    /**
      * The `layout` section with its defaults filled in (docs/RULESETS.md#layout): the page `width` (null when the ruleset sets
      * none: the engine's full width) and, per page with sections, its `columns`, `proportion` (null for equal columns) and
      * `place`: column name => the keys of the sections it holds, in order. No pages for a ruleset that sets nothing.

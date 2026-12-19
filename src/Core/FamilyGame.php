@@ -152,6 +152,13 @@ interface FamilyGame
     public function navigation(): array;
 
     /**
+     * The engine columns of the rankings table the ruleset's `rankings.hide` leaves out (Rulesets\RulesetInterface::rankingsHide()):
+     * `land`, `population`, `networth` and `title_points`. Empty when it hides none.
+     * @return list<string>
+     */
+    public function rankingsHide(): array;
+
+    /**
      * The ruleset's `layout` section with its defaults filled in (Rulesets\RulesetInterface::layout()), for the page views.
      * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
      */

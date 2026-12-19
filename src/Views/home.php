@@ -1,6 +1,6 @@
 <?php
 /**
- * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var array $titles
+ * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var list<string> $hideColumns @var array $titles
  * @var ?array $player @var bool $pending the round has not started yet (a tournament's sign-up) @var \RealmForge\Core\Lang $lang
  * @var \RealmForge\Core\Images $img
  */
