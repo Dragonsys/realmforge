@@ -153,6 +153,7 @@ final class ModuleHostTest extends DbTestCase
         $this->assertSame(2, Hooks::since('offer.accepted'));
         $this->assertSame(1, Hooks::since('empire.attack_resolved'));
         $this->assertSame(1, Hooks::since('nav.links'));
+        $this->assertSame(2, Hooks::since('footer.links'));
         $points = Hooks::CORE + Game::HOOKS;
         foreach (array_keys(Hooks::SINCE) as $point) {
             $this->assertTrue(isset($points[$point]), "$point is a real hook point");
@@ -168,14 +169,16 @@ final class ModuleHostTest extends DbTestCase
         $e = $this->assertThrows(ModuleError::class, fn() => $this->bettor->host());
         $this->assertContains('module API 1', $e->getMessage());
 
-        // chronicle is on API 1 (ModulesTest loads it and runs it in a game): its context refuses the host too
+        // a context built for an API 1 manifest refuses the host too, and the pictures (which came in API 2)
         [$manifest] = $this->modules()->manifest('chronicle');
-        $this->assertSame(1, $manifest['api'] ?? null);
-        $context = new ModuleContext('chronicle', $manifest, $this->db(), $this->clock, $this->game, $this->modules());
+        $this->assertSame(2, $manifest['api'] ?? null, 'chronicle is on API 2 since its banner');
+        $context = new ModuleContext('chronicle', ['api' => 1] + $manifest, $this->db(), $this->clock, $this->game, $this->modules());
         $this->assertSame(1, $context->api());
         $this->assertThrows(ModuleError::class, fn() => $context->host());
         $this->assertThrows(ModuleError::class, fn() => $context->random());
         $this->assertThrows(ModuleError::class, fn() => $context->limits());
+        $this->assertThrows(ModuleError::class, fn() => $context->image('banner', 'banner'));
+        $this->assertThrows(ModuleError::class, fn() => $context->images());
     }
 
     public function testAnApi1ModuleNamingAnApi2PointIsNotLoadedAndTheReasonIsShown(): void
@@ -201,9 +204,10 @@ final class ModuleHostTest extends DbTestCase
         $game = $this->newGame();
         $this->assertSame(['bettor'], array_keys($m->boot($game)));
         $this->assertTrue($game->hooks()->has('empire.defeated'));
+        $this->writeManifest('chronicle', fn(array $man): array => ['api' => 1, 'images' => []] + $man);   // API 1 has no pictures
         $page = $this->page($m);
-        $this->assertContains('Module API 2.', $page);
-        $this->assertContains('Module API 1.', $page, 'chronicle');
+        $this->assertContains('module API 2; this engine offers up to 2', $page);
+        $this->assertContains('module API 1; this engine offers up to 2', $page, 'chronicle, set back to API 1 with no pictures');
     }
 
     // ------------------------------------------------------------------ stakes and caps
@@ -460,6 +464,169 @@ final class ModuleHostTest extends DbTestCase
         $this->bettor->run($d->userId, 'spin', fn(Play $p) => $p->keep(['x' => 1]));
         $this->assertThrows(ModuleError::class, fn() => $this->bettor->run($d->userId, 'spin', fn(Play $p) => $p->settle(1)));
         $this->assertThrows(\LogicException::class, fn() => $this->bettor->run($d->userId, 'spin', fn(Play $p) => null, ['stake' => 5]));
+    }
+
+    // ------------------------------------------------------------------ a module that needs an entry
+
+    /** The listed row of a module. @return array<string,mixed> */
+    private function listed(Modules $m, string $name = 'bettor'): array
+    {
+        return array_values(array_filter($m->available(), static fn(array $a): bool => $a['name'] === $name))[0];
+    }
+
+    /** A game on the test ruleset with the `modules` section given. @param array<string,mixed> $modules */
+    private function gameWith(array $modules): Game
+    {
+        return new Game($this->db(), new ConfigRuleset(self::config($modules)), static::$config, $this->clock, $this->dice);
+    }
+
+    public function testAModuleThatNeedsAnEntryIsNotLoadedWithoutOneAndComesBackByItself(): void
+    {
+        $this->writeManifest('bettor', fn(array $m): array => ['needs_ruleset_entry' => true,
+            'hooks' => [['hook' => 'empire.defeated', 'method' => 'onDefeated']]] + $m);
+        $m = $this->modules();
+        $m->install('bettor');
+        $m->enable('bettor');
+
+        // a ruleset with no entry (or only one for another module): nothing of it loads, and nothing is logged
+        foreach ([[], ['casino' => ['resource' => 'gold']]] as $section) {
+            $game = $this->gameWith($section);
+            $log = $this->logged(fn() => $this->assertSame([], $m->boot($game), 'no entry, not loaded'));
+            $this->assertSame('', $log, 'an expected case is not an error');
+            $this->assertFalse($game->hooks()->has('empire.defeated'), 'no hook of it runs');
+            $this->assertSame('this ruleset gives it no entry under modules', $m->offReason('bettor'));
+            $row = $this->listed($m);
+            $this->assertTrue($row['enabled'], 'still switched on');
+            $this->assertFalse($row['active'], 'but not running');
+            $this->assertSame('this ruleset gives it no entry under modules', $row['off_reason']);
+            $this->assertSame(['Off for this ruleset: this ruleset gives it no entry under modules'], $row['fit'], 'a misfit, in words (#197)');
+            $this->assertSame(['bettor' => ['version' => '1.0.0', 'enabled' => true]], $m->installed());
+        }
+
+        // the admin's page says so, in plain words, and still offers to switch it off
+        $page = $this->page($m);
+        $this->assertContains('Off for this ruleset</span>', $page);
+        $this->assertContains('this ruleset gives it no entry under modules', $page);
+        $this->assertContains('/admin/modules/bettor/disable', $page);
+        $this->assertNotContains('It cannot be used', $page);
+
+        // an empty entry is an entry: it loads
+        $game = $this->gameWith(['bettor' => []]);
+        $this->assertSame(['bettor'], array_keys($m->boot($game)));
+        $this->assertTrue($game->hooks()->has('empire.defeated'));
+        $row = $this->listed($m);
+        $this->assertTrue($row['enabled'] && $row['active']);
+        $this->assertNull($row['off_reason']);
+        $this->assertNull($m->offReason('bettor'));
+        $this->assertNotContains('Off for this ruleset', $this->page($m));
+
+        // and a ruleset switch back to one without the entry takes it out again, with the switch untouched
+        $this->assertSame([], $m->boot($this->gameWith([])));
+        $this->assertTrue($m->installed()['bettor']['enabled']);
+        $this->assertSame(['bettor'], array_keys($m->boot($this->gameWith(['bettor' => ['resource' => 'gold']]))));
+    }
+
+    public function testSwitchingAModuleOnAndOffWorksWhileItIsOffForTheRuleset(): void
+    {
+        $this->writeManifest('bettor', fn(array $m): array => ['needs_ruleset_entry' => true] + $m);
+        $m = $this->modules();
+        $m->install('bettor');
+        $m->boot($this->gameWith([]));
+        $m->enable('bettor');
+        $this->assertTrue($m->installed()['bettor']['enabled']);
+        $this->assertSame([], $m->boot($this->gameWith([])));
+        $m->disable('bettor');
+        $this->assertFalse($this->listed($m)['enabled']);
+        $this->assertFalse($this->listed($m)['active']);
+        $this->assertSame('this ruleset gives it no entry under modules', $this->listed($m)['off_reason'], 'switched off, still told');
+    }
+
+    public function testAModuleWithoutTheKeyLoadsWithoutAnEntryAsBefore(): void
+    {
+        $m = $this->modules();
+        $m->install('bettor');
+        $m->enable('bettor');
+        $this->assertSame(['bettor'], array_keys($m->boot($this->gameWith([]))), 'bettor needs no entry to load');
+        $this->assertTrue($this->listed($m)['active']);
+        $this->assertNull($this->listed($m)['off_reason']);
+        $this->writeManifest('bettor', fn(array $man): array => ['needs_ruleset_entry' => false] + $man);
+        $this->assertSame(['bettor'], array_keys($m->boot($this->gameWith([]))), 'false is the default');
+    }
+
+    public function testNeedsRulesetEntryIsCheckedInTheManifest(): void
+    {
+        $m = $this->modules();
+        $this->writeManifest('bettor', fn(array $man): array => ['api' => 1, 'needs_ruleset_entry' => true] + $man);
+        $this->assertSame(['needs_ruleset_entry needs "api": 2, because the ruleset\'s modules section came in module API 2'],
+            $m->manifest('bettor')[1]);
+        $this->assertNull($m->manifest('bettor')[0]);
+        $e = $this->assertThrows(ModuleError::class, fn() => $m->install('bettor'));
+        $this->assertContains('needs_ruleset_entry needs "api": 2', $e->getMessage());
+
+        $this->writeManifest('bettor', fn(array $man): array => ['api' => 1, 'needs_ruleset_entry' => false] + $man);
+        $this->assertSame([], $m->manifest('bettor')[1], 'false on API 1 asks for nothing');
+        $this->writeManifest('bettor', fn(array $man): array => ['api' => 2, 'needs_ruleset_entry' => 'yes'] + $man);
+        $this->assertSame(['needs_ruleset_entry must be true or false'], $m->manifest('bettor')[1]);
+        $this->writeManifest('bettor', fn(array $man): array => ['needs_ruleset_entry' => true] + $man);
+        $this->assertSame([], $m->manifest('bettor')[1]);
+        $this->assertTrue($m->manifest('bettor')[0]['needs_ruleset_entry']);
+    }
+
+    public function testAModuleForAnotherFamilyOrRulesetIsSkippedQuietlyAndTheReasonIsShown(): void
+    {
+        $m = $this->modules();
+        $m->install('bettor');
+        $m->enable('bettor');
+        $game = $this->gameWith(['bettor' => []]);
+        $this->assertSame(['bettor'], array_keys($m->boot($game)));
+        $this->assertNull($m->offReason('bettor'));
+
+        foreach ([['families', ['saga'], 'it does not support this family (empire)',
+                "it does not support this server's family (empire)", 'Needs the saga family'],
+            ['rulesets', ['other'], 'it does not support this ruleset (test)',
+                "it does not support this server's ruleset (test)", 'Off for this ruleset: works with other']]
+            as [$key, $list, $reason, $problem, $shown]) {
+            $this->writeManifest('bettor', fn(array $man): array => [$key => $list] + $man);
+            $log = $this->logged(fn() => $this->assertSame([], $m->boot($this->gameWith(['bettor' => []]))));
+            $this->assertSame('', $log, "$key: no error log for an expected case");
+            $this->assertSame($reason, $m->offReason('bettor'));
+            $row = $this->listed($m);
+            $this->assertTrue($row['enabled'], 'the switch is not touched');
+            $this->assertFalse($row['active']);
+            $this->assertSame($reason, $row['off_reason']);
+            $this->assertTrue($m->installed()['bettor']['enabled']);
+            $page = $this->page($m);
+            $this->assertContains('Off for this ruleset</span>', $page);
+            $this->assertContains($shown . '.', $page, 'the page says why in words (#197)');
+            $this->assertSame([$shown], $row['fit']);
+            $this->assertNotContains('It cannot be used', $page);
+            $this->assertContains('/admin/modules/bettor/disable', $page);
+            $this->assertSame([$problem], $m->manifest('bettor')[1], 'the manifest check still says so');
+            $this->writeManifest('bettor', fn(array $man): array => [$key => ['*']] + $man);
+        }
+        $this->assertSame(['bettor'], array_keys($m->boot($this->gameWith(['bettor' => []]))), 'listed again, it runs again');
+
+        // a module that is really broken is still logged, and shows as one that cannot be used
+        $this->writeManifest('bettor', fn(array $man): array => ['class' => 'Missing', 'families' => ['saga']] + $man);
+        $this->assertNull($m->offReason('bettor'));
+        $log = $this->logged(fn() => $this->assertSame([], $m->boot($this->gameWith(['bettor' => []]))));
+        $this->assertContains('module bettor is not loaded', $log);
+        $this->assertContains('It cannot be used:', $this->page($m));
+    }
+
+    /** Run something and answer what it wrote to the error log. */
+    private function logged(callable $fn): string
+    {
+        $file = tempnam(sys_get_temp_dir(), 'rf_log');
+        $was = ini_set('error_log', $file);
+        try {
+            $fn();
+        } finally {
+            ini_set('error_log', (string)$was);
+        }
+        $text = (string)file_get_contents($file);
+        unlink($file);
+        return $text;
     }
 
     public function testTheRoundAndTheEmpireAreChecked(): void

@@ -3,7 +3,16 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16.
+([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16, and 0.5.0 on 2026-12-20:
+land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)), images and maps
+([#70](https://github.com/Dragonsys/realmforge/issues/70), in four batches: images for rulesets and for modules, the map,
+and the map's rules), the admin's player editor
+([#177](https://github.com/Dragonsys/realmforge/issues/177)), players as admins
+([#203](https://github.com/Dragonsys/realmforge/issues/203)), restoring a backup
+([#178](https://github.com/Dragonsys/realmforge/issues/178)), the public game list
+([#72](https://github.com/Dragonsys/realmforge/issues/72), [#199](https://github.com/Dragonsys/realmforge/issues/199)) and
+the engine's own branding ([#204](https://github.com/Dragonsys/realmforge/issues/204)), all built; the changelog has the
+rest.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -14,6 +23,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 - [0.2.0: the hooks every ruleset needs](#020-the-hooks-every-ruleset-needs)
 - [0.3.0: economy, diplomacy and management](#030-economy-diplomacy-and-management)
 - [0.4.0: pace, round shapes and module reach](#040-pace-round-shapes-and-module-reach)
+- [0.5.0: names, images and maps](#050-names-images-and-maps)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -42,6 +52,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
+| **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -249,8 +260,8 @@ type.
 Built in three batches under [#96](https://github.com/Dragonsys/realmforge/issues/96): the frame and round pools;
 upkeep debt and shared tax; the bank pieces. All three are done. Besides the plan, in batch 1: the contracts add a `Wallet` that a
 `Purse::change()` hands the feature; pools have a `resource` and `collects` (shares of upkeep and action costs);
-`daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page, which
-does not exist yet. In batch 2: debt lives in `empire_debt` and auto-pay in `empires.debt_auto_pay`; interest is added
+`daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page (the Round page of
+0.4.0 does not list them). In batch 2: debt lives in `empire_debt` and auto-pay in `empires.debt_auto_pay`; interest is added
 by the daily run; a shared tax of upkeep is charged on top of the upkeep rather than diverted from it; the daily payout
 is paid by the daily run, with `weight` (`equal`, `land`, `population`) as the default of `sharedTaxShare()`; and
 the rate is kept per round in `round_shared_tax`. In batch 3: `Purse` also lists a round's owners holding a resource,
@@ -267,8 +278,8 @@ first interest run in a round only starts its clock; and a safe resource also ca
   only when it misses the due share. A Debt section on the empire page and the API action `pay_debt`, and an auto-pay
   choice per empire that pays debt whenever it can.
 - **Round pools** (shared). A `pools` config section: named stores per round (`round_pools`) with a start amount.
-  Ticks and actions pay into them through the pools feature; `daily()` and `nightly()` read them through `World` and may pay out from them. The world page
-  and the API show each pool.
+  Ticks and actions pay into them through the pools feature; `daily()` and `nightly()` read them through `World` and may pay out from them.
+  The empire page and the API (`me`'s `pools`) show each pool.
 - **Shared tax** (empire, built on the shared pools). A `shared_tax` section built on a pool: a rate of income (or of upkeep) paid into the pool each
   tick, a drift that moves the rate at random within bounds, and a payout once a day (equal shares, or weighted by a
   hook `sharedTaxShare()`), paid on each empire's first turn of the day or by the daily run.
@@ -520,8 +531,8 @@ built behaviour matches them. The rankings answer of the API gains `fallen`, and
   did, the reason, and whether and from when it may start again), takes the empire out of its alliance, ends its
   treaties, withdraws its market listings and trade deals, drops its planned and queued actions and orders, and closes
   its offers (part 4). Attacks already on their way to it come home, and an attack aimed at it is refused with
-  `target_out`. The row and its final state stay, for the standings. A module hook `empire.defeated` (`empire_id`,
-  `state`, `reason`) fires inside the transaction.
+  `target_out`. The row and its final state stay, for the standings. A module hook `empire.defeated` (`empire_id`, `round_id`,
+  `state`, `reason` and `by`, the empire that brought it down or null) fires inside the transaction.
 - **Out of play** means skipped by every run (accrual, economy, nightly, daily, calendar, raiders striking), left out of
   `World`'s counts and totals, hidden from target lists and the directory's choices, and refused as a target by attacks,
   ops, aid, trade and the market (one check in `Protection::check()` and the target checks of the attack, op and action
@@ -832,8 +843,9 @@ working** and see exactly what they saw. A module on API 2 gets what follows; a 
   empires, since the daily run is not.
 - **More points in the same API:** `empire.defeated` (part 2), `offer.posted` and `offer.accepted` (part 4).
 - **Admin and docs.** The Modules page shows each module's API version. MODULES.md gains the host, `Play`, the new
-  points and the ruleset `modules` section. `chronicle` stays on API 1, which keeps a test that version 1 still loads
-  and runs; a test module on API 2 covers the rest.
+  points and the ruleset `modules` section. `chronicle` stays on API 1 in 0.4.0, which keeps a test that version 1 still
+  loads and runs; a test module on API 2 covers the rest. (0.5.0 moves it to API 2 for its banner; the tests then set a
+  manifest or a context back to API 1.)
 - **Tests.** A bet inside its cap settles and a bet over it is refused; a failed move rolls back the stake, the turn
   cost and the state together; state survives between moves and goes with the round; the daily limit;
   `empire.turn_ended` fires for every tick kind and its change respects `allow`; `round.daily` changes empires one by
@@ -850,12 +862,12 @@ working** and see exactly what they saw. A module on API 2 gets what follows; a 
 work inside `EmpireService::change()`. Choices where this plan was silent:
 
 - *Versions.* `Modules::API` is 2. `Hooks::SINCE` lists only the points that came after version 1 (`empire.defeated`,
-  `offer.posted`, `offer.accepted`; batch 2 adds `empire.turn_ended` and `round.daily`), and `Hooks::since()` answers
+  `offer.posted`, `offer.accepted`; batch 2 adds `empire.turn_ended` and `round.daily`; 0.5.0 adds `footer.links`), and `Hooks::since()` answers
   1 for the rest. A version 1 manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API
   2 ...`), so the module cannot be installed or loaded and the Modules page shows the reason; an installed one is left
   out at boot and logged. No shipped module listens to those points (`chronicle` listens to
-  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1. The Modules page prints "Module
-  API n." for each module.
+  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1 (until 0.5.0). The Modules page shows each
+  module's API version in its Engine column.
 - *Reaching the host.* `FamilyGame::moduleHost(string $module)` gives a host bound to the module's name, and
   `ModuleContext::host()` returns it (a `ModuleError` on API 1), so the ruleset's entry for the module is the one used.
 - *A move.* `play()` takes the round (`no_round`, `round_closed`), the empire (`no_empire`) and the module's limits
@@ -895,8 +907,8 @@ work inside `EmpireService::change()`. Choices where this plan was silent:
 - *Refusal keys* (all in `lang/engine/en.php`): `module_off`, `stake_too_high`, `daily_limit`, `bad_stake`,
   `module_not_allowed` and `pool_short`, besides the engine's `not_enough`, `no_turns` and the rest.
 - *Tests.* `tests/php/ModuleHostTest.php` runs the fixture module `tests/modules/bettor` (API 2), which plays whatever
-  move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` still loads and runs
-  `chronicle` on API 1. The demo ruleset has no `modules` entry, so it is unchanged.
+  move a test gives it, and changes its manifest to API 1 to prove the refusals; `ModulesTest` loads and runs
+  `chronicle` (on API 1 in 0.4.0, on API 2 since 0.5.0). The demo ruleset has no `modules` entry, so it is unchanged.
 
 **Built in batch 2** (the two hook points, `EmpireChange` and `host()->forEmpire()`). `Core\EmpireChange` is what a
 module asks with, `Core\EmpireChangeSet` is the `change` an event carries, `Engine\EmpireChanges` collects and applies
@@ -1083,7 +1095,7 @@ page and the admin's page (`/admin/privacy`, with a menu entry), and `Lang::avai
 offers (every two-letter file in `lang/engine` and the ruleset's `lang` folder; today `en`). Choices where this plan was
 silent: the footer is `RealmForge <version> | © <year> | Source code (CC BY-NC-SA 4.0) | Privacy`
 (the source and the licence link to the repository and the licence deed, `Version::SOURCE_URL` and
-`Version::LICENCE_URL`), the year is the clock's in UTC, and the admin pages share the footer (and its Privacy link).
+`Version::LICENCE_URL`), the year is the clock's in UTC, and the admin pages share the footer (and its Privacy link). Since 0.5.0 a module's `footer.links` follow Privacy, and a listed game adds a "Find other games" link.
 There is no Privacy link while migrations wait or in the installer. `/privacy` is registered whatever the ruleset, so it
 works with no game running. The page's language is `Lang::locale()`; a language with no text of its own shows the
 default in that language and never another language's text. The default is the language key `privacy.default`
@@ -1113,7 +1125,7 @@ the tabs use too. New interface methods: `RulesetInterface::navigation()` and `F
 
 **Built in batch 3** (the full-width layout, [#75](https://github.com/Dragonsys/realmforge/issues/75), and a ruleset's
 own layout and style, [#100](https://github.com/Dragonsys/realmforge/issues/100)). `Core\Sections` holds the 73 section
-keys of 16 pages and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
+keys of 16 pages (0.5.0's Map page makes it 76 keys of 17) and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
 prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. `Core\RulesetAssets` and
 `RulesetAssetsController` serve `GET /ruleset/assets/{file}`. New interface methods: `RulesetInterface::layout()` and
 `FamilyGame::layout()`. No migration. Choices where this plan was silent:
@@ -1200,13 +1212,341 @@ Choices where this plan was silent:
 that a player's action ends, offers and events, and the module host for the casino and lottery. Every ruleset gains its
 own look, names and navigation.
 
+## 0.5.0: names, images and maps
+
+0.5.0 was released on 2026-12-20. It has four planned items, all built: **land and acre names**
+([#171](https://github.com/Dragonsys/realmforge/issues/171)), **images and maps**
+([#70](https://github.com/Dragonsys/realmforge/issues/70), designed below in four batches), the admin's
+**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177), part 3) and **players as admins**
+([#203](https://github.com/Dragonsys/realmforge/issues/203), part 4). Part 5 lists what was added besides, from the
+engine's own issue list. Every new setting
+defaults to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method
+has a default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
+
+### Part 1: land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171))
+
+A ruleset may rename the land and the acre, as it can the empire and the alliance: `term.land`, `term.acre` and
+`term.acres` in its language file, so a space game can say "planets". Every player page, news line and refusal uses
+them, and a count takes the singular for exactly one. **Built** (see the changelog); a test scans the views for a bare
+"land" or "acre".
+
+### Part 2: images and maps ([#70](https://github.com/Dragonsys/realmforge/issues/70))
+
+Four batches, one issue and one PR each, in this order:
+
+| Batch | Content | Needs |
+|-------|---------|-------|
+| 1 | Images for rulesets (built): the `images` config section, `$img` in the views, the pages show the pictures, a logo and a banner, generated art for the demo | nothing |
+| 2 | Images for modules (built): a module's own `assets/` folder, its own route, `images` in `module.json` | batch 1 |
+| 3 | The map (built): storage per round, grid, hex and graph maps, a fixed layout or one generated at the round's start, empires placed at founding, the `/map` page, `GET /api/v1/map`, the admin's map | nothing |
+| 4 | Map rules (built): reach for attacks and ops, travel time, distance on targets, fog of war | batch 3 |
+
+Images come first: they are the smaller change, and the map's terrain art reuses them. The map is core and
+family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLAN.md)) and Saga for its tile maps.
+
+**Images** (batches 1 and 2).
+
+- **Config.** A top-level `images` section, kind to key to file, the file being one in the package's `assets/` folder.
+  The kinds are `logo`, `banner` and `favicon` (one file each; the favicon is a square PNG, added in [#185](https://github.com/Dragonsys/realmforge/issues/185)) and, each a list of key => file, `races`, `units`, `buildings`,
+  `land_types`, `ops`, `attack_types`, `resources` and `terrain` (the map's, used since batch 3). The schema refuses an
+  unknown kind, a key the matching section does not have, a name that is not a plain file name, and any extension but
+  `png`, `jpg`, `jpeg`, `webp` and `gif`. SVG is not accepted, for now: it is a document that can carry script.
+- **Serving.** The existing `/ruleset/assets/{file}` route serves them. The shared code moves to `Core\AssetFiles`, so
+  modules can use it in batch 2. The URL carries a version taken from the file's content, and an image is served with
+  `Cache-Control: public, max-age=31536000, immutable`, since the URL changes with the file (a stylesheet keeps its
+  day). The package hashes already cover every file of `assets/`. The Content-Security-Policy already allows `img-src
+  'self'` and stays as it is.
+- **In the views.** `Core\Images` builds the `<img>` tags, and the views get it as `$img`, the way they get `$ui`. A tag
+  has a size class (`img-icon`, `img-card` or `img-banner`, defined in `site.css`), never an inline style, the file's
+  own width and height, `loading="lazy"`, and an alt text that is the thing's name or empty when the page prints the
+  name beside the picture. A picture sits beside the text and never replaces it. A thing with no picture, a file that is
+  missing and an admin page all give no tag, and the page reads as it did.
+- **Where.** The header (logo), the front page and the Round page (banner), the founding form and the overview (race),
+  land, buildings, forces, the War page (the unit picker, ops and attack types), the market, and the stores and pools.
+  Admin pages show none.
+- **Limits and warnings.** At most 300 images a package, 512 KB each, 1024 pixels a side (2400 for the banner). A
+  package check reports a missing file, an unreadable image or a limit passed as a warning on the admin Ruleset page,
+  not a refusal: the game runs, and the text shows where a picture is missing.
+- **Art.** Generated, never taken from an original game. The engine's `scripts/make_demo_art.php` generates the demo's
+  pictures with PHP's GD: 26 small icons, a logo and a banner.
+- **Favicon ([#185](https://github.com/Dragonsys/realmforge/issues/185)).** Built. A single `favicon` image, a square PNG of 16 to 512
+  pixels (a warning, like the other limits), linked from every page's head with `rel="icon"` and `rel="apple-touch-icon"`. A
+  ruleset with none, or a missing file, gets the engine's own icon (`public/assets/favicon.png`); `public/favicon.ico` is a real
+  file with the same picture, so a direct request is never a 404. The engine's icon files were replaced by generated art in [#204](https://github.com/Dragonsys/realmforge/issues/204), and the
+  demo (version 1.21.0) has a favicon of its own.
+- **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
+  installed, enabled and verified module only, and name pictures in `module.json` (`images`: `banner`, `icon` and keys
+  of its own). The module's class gets `ModuleContext::image()`, its views `$modImg`. The chronicle module gets a
+  banner. Built; see "Built in batch 2" below.
+
+**Maps** (batches 3 and 4).
+
+- **Storage.** Core and family-neutral: places and occupants, never empires. Tables `maps`, `map_places`, `map_links`
+  and `map_occupants` (migration `core/0013_maps.sql`), all per round and cleared with the round.
+- **Kinds.** `grid` (4 or 8 neighbours), `hex` (axial coordinates, 6 neighbours) and `graph` (named places and weighted
+  links: sectors, planets, counties). The layout is fixed in the config, or generated at the round's start by a built-in
+  generator (terrain weights, then smoothing) that uses the game's dice, with a ruleset class hook as the escape hatch.
+  Limits: 2,500 cells, 500 places and 5,000 occupants.
+- **Placement.** At founding: spread out, random, fixed, or by a class hook. A full map refuses with `map_full`, and a
+  restart places the empire anew. The empire family places `empire`, `camp` (raider camps) and `item` (with an owner: a
+  holding) occupants.
+- **The page.** `/map` renders the map on the server as an inline SVG, with every position an attribute so the policy
+  holds, every place a link with a title, and a plain list of the places below as the text version. `?place=` shows a
+  place's details with no script. It has its own layout page.
+- **The API.** `GET /api/v1/map` is built from the same view as the page, so fog cannot leak through it. `me` gains
+  `empire.place`. The admin's `/admin/map` shows the whole map, and "regenerate" works only before the first empire
+  exists.
+- **Rules (batch 4).** As data: `rules.attack.max_distance`, `adjacent_only` and a `range` per attack type or op (refusal
+  `out_of_reach`), `rules.travel` (minutes per step), targets gain `distance` and `reach`, a filter and a sort, and fog is
+  `none`, `radius` or `explored`, applied to the page, the API, the target list and a module's reader alike. Class hooks
+  `mayReach()`, `travelMinutes()` and `sight()` are the escape hatch, and a round modifier may change `map.rules.*`.
+  Rankings are unchanged.
+
+**Decided** (2026-12-16):
+
+1. A missing image falls back to the text, with a warning on the admin Ruleset page, not a refusal.
+2. No SVG in packages for now.
+3. An image is cached for a year as immutable, since its URL changes with the file.
+4. The limits are 300 images a package and 512 KB each, 1024 pixels a side (2400 for the banner).
+5. The map is rendered as inline SVG with a text list below it: a CSS grid cannot place hexes or graphs without inline
+   style.
+6. A map is optional for a ruleset, and nothing changes without one.
+7. The generator is data first, with a class hook as the escape hatch.
+8. A past round does not keep its map in 0.5.0 (a snapshot for the Hall of Fame may come later).
+9. Modules get read-only map hooks now; writes later.
+10. Fog applies to the target list as well, as a ruleset setting; the rankings do not change.
+11. A fixed map names its places with language keys, a generated one with name templates.
+12. The admin changes the map only before the first empire exists, with a regenerate button.
+
+**Built in batch 1** (images for rulesets). One change, no migration. `Core\AssetFiles` holds what the asset route
+needs (names, types, the path inside the folder, the content version and the cache header); `RulesetAssets` keeps its
+public behaviour and finds the package of a ruleset. `Core\Images` is `$img` in every player template: `View` gives
+admin templates an empty one, so they show nothing. Choices where this plan was silent:
+
+- *The tag.* `$img->tag($kind, $key, $size, $named)`: `$named` says the page prints the name beside the picture (the
+  default), which gives `alt=""`; with `false` the alt text is the name from `Lang`. The banner's alt text is the game's
+  name, and so is the logo's when `$named` is false. The width and height come from `getimagesize()`, read once a
+  request. A file that cannot be read gives no tag.
+- *The header's logo (#211).* `Images::headerLogo()` gives the ruleset's logo as an `img-logo` tag at the header's height
+  (the engine's logo has the same), without lazy loading; its alt text is empty, or the game's name when `images.logo_has_name`
+  is true, which also leaves the name's text out of the header (`Images::logoHasName()`).
+- *The section.* `RulesetInterface::images()` returns every kind with its defaults: `logo` and `banner` as a file name
+  or null, `logo_has_name` as a bool (false), each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` was accepted
+  with any short lowercase key until the map named its terrain types; since batch 3 its keys must be terrain of the map
+  when the ruleset has one.
+- *Checks.* The schema checks names, kinds and keys. `Images::warnings()` is the package check (a missing or unreadable
+  file, 512 KB, 1024 pixels a side, 2400 for a file used only as the banner, 300 distinct files); the admin Ruleset page
+  shows what it finds for the running ruleset in a notice.
+- *Where a picture cannot go.* An `<option>` cannot hold an image, so the War page's attack-type and op selects keep
+  their text; the pictures show in the unit picker, the books list, the reports, the outgoing attacks and the outcome
+  headings. The market shows one beside each good, a unit's or a resource's.
+- *Art.* 26 icons, a logo and a banner, generated from shapes by `scripts/make_demo_art.php`, all under 16 KB.
+- *Round modifiers.* `peaceful` takes the attack types and ops out of the config, so `RoundModifiers::apply()` takes their
+  pictures out of `images` too; the schema would refuse a picture for something the ruleset no longer defines.
+- *The demo* is version 1.18.0, which needs 0.5 (`^0.5`).
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `images` section looks exactly as before; one that wants
+  pictures adds the section and the files, and needs `^0.5`.
+
+**Built in batch 2** (images for modules). One change, no migration. `Core\ModuleImages` is a module's `images` section
+and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served, and `ModuleAssetsController` answers
+`GET /module/assets/{module}/{file}`. Choices where this plan was silent:
+
+- *Module API.* Pictures are module API 2: `ModuleContext::image()` and `images()` throw a `ModuleError` on API 1, and
+  an API 1 manifest with files under `images` has a problem (an empty section is fine). There is no API 3, because this
+  is a small addition to API 2. The manifest has no engine range, so a module that needs 0.5 says so in its README.
+- *The helper.* `image($key, $size = 'icon', $alt = null)` gives the tag or an empty string. The alt text is empty
+  unless given, except `banner`, which defaults to the module's title. The size, the width and height, lazy loading and
+  the escaping are `Images::element()`, which batch 1's `Images::tag()` now uses too; `Images::fileWarnings()` and
+  `Images::dimensions()` are shared the same way, so there is one copy of each.
+- *The views.* A module's templates get its pictures as `$modImg` (`View::withModuleImages()`), not as `$img`: the
+  layout is rendered by the same view, and its logo must stay the ruleset's. `$img` is still the ruleset's pictures in a
+  module's page. `Modules::routes()` became an instance method, since it needs the module's pictures. Admin templates
+  get none.
+- *Serving.* A picture is served when the module is installed, switched on, running here (no `offReason()`), at the
+  installed version, and, with `modules.verify` on, the requested file is in the tested version's list with the same
+  SHA-256. Only that file is hashed, not the whole folder, so a module with 300 pictures does not cost 300 hashes a
+  request. With the check off, as for installing, the list does not matter. Only images are served: a module has no
+  stylesheet route. Every refusal is the same plain 404.
+- *Checks.* `ModuleImages::problems()` is part of the manifest check (a bad key, name, extension or SVG, an `images`
+  that is not an object, `images` on API 1); `ModuleImages::warnings()` finds a missing or unreadable file and the
+  limits of batch 1, and `Modules::available()` gives them as `warnings` for the admin Modules page.
+- *The menu.* A module's icon beside its menu link is not offered: a `nav.links` entry is a `[path, label]` pair, and
+  widening it touches the navigation, its admin page and every filter. It can come with a later change.
+- *Art.* The chronicle's banner (960 by 120, 5 KB) is generated by the new `scripts/make_module_art.php`; it and
+  `make_demo_art.php` share the drawing class, now in `scripts/art_canvas.php`. The chronicle is version 1.1.0 on module
+  API 2, with its page showing the banner first and its entry in `config/modules.php` replaced.
+- *Add-on modules.* Nothing has to change. A module that wants pictures says `"api": 2`, adds `images` and an `assets/`
+  folder, shows them with `$modImg` or `image()`, and adds its new tested-version entry (`scripts/module_hashes.php`).
+
+**Built in batch 3** (the map, [#70](https://github.com/Dragonsys/realmforge/issues/70)). One change, migration
+`core/0013_maps.sql`. The core holds the map: `MapSpec` (the section: defaults and checks, shared by the schema),
+`MapTopology` (who is next to whom, and distances), `MapGenerator`, `MapStore` (the four tables), `GameMap` (the
+service), `MapReader` (the read-only face for modules) and `MapDrawing` (the SVG's numbers). The empire family's
+`Engine\EmpireMap` builds the `GameMap` and says what the family keeps. Choices where this plan was silent:
+
+- *When it is made.* At the round's start, inside the transaction that starts the round (`Game::setUpRound`). A running
+  round that has no map yet (the ruleset gained one, or the server was updated) gets it the first time anything needs it
+  (`GameMap::ensure()`, safe when two requests race), with the empires already playing placed on it.
+- *The section.* `kind`, `width` and `height` (a grid or hex map) or `places` and `links` (a fixed graph) or `count`
+  and `density` (a generated graph), `neighbours` (4 or 8 on a grid; 6 for a hex map), `terrain` (each with `weight`,
+  `color` and `start`), `smoothing` (0 to 5), `name`, `layout` (rows of terrain keys for a fixed grid or hex map) and
+  `start` (`mode`, `per_place`, `places`). With no `terrain` there is one, `open`. A ruleset class gets two hooks,
+  `mapLayout()` (its own places and links) and `mapPlace()` (the place for a new occupant, used with `start.mode:
+  class`); `ConfigRuleset` answers null to both.
+- *Keys.* A grid or hex cell is `col_row`; a hex map stores axial `x` (q) and `y` (r) and keeps the column as
+  `q + floor(r/2)` in the key, so the key reads like a grid's. A graph's places have keys of their own (`p1` to `pN` when
+  generated).
+- *The generator.* Each cell draws its terrain by weight from the game's dice; then `smoothing` passes give a cell the
+  terrain more than half its neighbours have. A generated graph is a jittered grid of places linked right and down, plus
+  diagonal links with the chance `density`, so it is always connected. A layout from a class is checked by
+  `MapGenerator::problems()`; a bad one is a `LogicException`.
+- *Placement.* `spread` takes the free place farthest from every empire and camp (by steps, or by the links' weights on a
+  graph), ties by the dice; `random` takes any free place; `fixed` takes `start.places` in order; `class` asks the ruleset
+  and falls back to `spread` when it answers null. A place holds `start.per_place` empires (default 1) and is never on a
+  terrain with `start: false`; it holds one camp; an item any number, and items ignore `start`. An empire with no place
+  refuses with `map_full` and its founding is rolled back; a camp with no place stays off the map. A restart is placed
+  anew. An empire that falls (dead or out) leaves the map and its place is free; if it is brought back it is placed again.
+- *Names.* A place is named by the lang key `place.<key>` (a fixed map), else a fixed graph's key made readable, else
+  the `name` template (`{terrain}`, `{n}`, `{x}`, `{y}`). A terrain is named `terrain.<key>` or `name.<key>`. What stands
+  on a place is named by `EmpireMap` (an empire by its name, a camp by the ruleset's word for it).
+- *The page and the API.* `GET /map` and `GET /api/v1/map` both come from `GameMap::read()`, which is `view()` plus
+  `detail()`. The API answers `{map, place}`; an unknown `?place=` is the refusal `no_such_place` (404 on the page, 422
+  on the API). `me.empire.place` is null without a map. The `map` page has the sections `map.board`, `map.place` and
+  `map.places`. The nav link `map` shows only when the ruleset has a map. The terrain art uses the existing `terrain`
+  image kind; its keys must now be terrain of the map when the ruleset has one.
+- *The admin.* `/admin/map` and `POST /admin/map/regenerate` exist only for a ruleset with a map. Regenerate is refused
+  with `map_locked` once the round has an empire.
+- *Clearing.* `RoundService::end()` and `RulesetSwitch` delete the round's `maps` row; the other tables go with it
+  (foreign keys with `ON DELETE CASCADE`).
+- *Modules.* `ModuleContext::map()` (module API 2) gives a `MapReader`: `kind()`, `view()`, `places()`, `place()`,
+  `occupants()` and `whereIs()`. It is null for a ruleset with no map and has no write methods.
+- *Seams for batch 4.* `GameMap::view($roundId, $viewer)` is the one place the page, the API and the modules read the
+  map, so fog is applied there once. `FamilyGame::mapSubject()` says who is looking. `MapTopology::adjacency()` and
+  `distances()` give reach, travel time and target distance for every kind of map.
+- *The demo* is version 1.19.0: a hex map of nine by seven with five terrains, a lake that nobody starts on, and one
+  generated picture for each terrain.
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `map` section looks exactly as before.
+
+**Built in batch 4** (map rules, [#70](https://github.com/Dragonsys/realmforge/issues/70)). One change, migration
+`core/0014_map_seen.sql`. `MapSpec` holds the `rules` (checks and defaults), `GameMap` reads them (`checkReach()`,
+`travelMinutes()`, `reachFrom()`, `sight()`), and the empire family asks in `CombatService`, `OpService` and `Targets`.
+Choices where this plan was silent:
+
+- *No place, no rule.* Reach is refused only when both empires stand on the map and are out of reach. An attacker or a target
+  with no place (a map that was made late and is full, an empire that fell) is let through, and no travel time is added.
+  Raids and scouting of raider camps are not limited: a camp has a place, but the rules speak of empires, and a raid has no
+  travel time of its own to add to.
+- *Reach.* Distances are `MapTopology::distances()`: steps on a grid or hex map, link weights on a graph. `max_distance`,
+  `adjacent_only` and a type's `range` (a distance, `adjacent` or `any`) are all checked against it. A type's `range` replaces
+  the general limit for that type. `op` has its own `max_distance`, `adjacent_only` and `range`, and a setting it leaves out
+  follows `attack`'s. A list that asks without a type (`check()` with null, the War page's pickers and target list) asks
+  whether any type would reach. The check is in `CombatService::check()` and `OpService::checkReach()`, before anything is paid, so
+  it is a normal refusal with nothing spent; `cast()`, `castPlanned()`, `chance()` and `sendPlanned()` ask it too.
+- *Travel time.* One clear shape: `rules.travel.minutes_per_step`, minutes for each step of the distance. The family already has
+  delayed arrival (an attack type's `travel_minutes`, an op's `delay_minutes`), so the map's time is added to it: an attack that
+  had none may now be on its way, and an op that had none is queued. A turn or resource cost per step was left out: it would be a
+  second system beside the one the family has. Expeditions have no target and are not changed.
+- *Targets.* The rows gain `distance` (null without a place, a route or sight) and `reach` (true, false, or null where fog hides
+  the empire). The filter `reach` keeps only those known to be in reach, and the sort `distance` puts those with none last. The
+  attack and op pickers use the same check, so an empire out of reach appears under "Why is it not listed?".
+- *Fog.* One door, `GameMap::view()`: a place that is not in sight (or, for `explored`, not seen before) is left out of the
+  view together with its links, so nothing about it can leak through the page, the API or a module. A place seen before
+  is kept with its terrain and no occupants, and is marked `visible: false`. A viewer with no place sees nothing. In the target
+  list an empire out of sight stays (the rankings show it) with no distance and a null reach, and a refusal for it does not
+  say how far it is. A ruleset class can give a game fog that has none in its data (the view then says the mode is `custom`).
+- *Explored.* `map_seen` is written when a view or a target list is read for an empire (a place that is newly in sight is
+  inserted once), is per round, and goes with the round's map. An empire that falls or is placed anew forgets what it saw.
+- *Modules.* A reader with no player sees nothing under fog; `as($userId)` reads for a player. `whereIs()` now goes through
+  the view, so it answers null for a thing that fog hides.
+- *Round modifiers.* A modifier changes `map.rules` values like any config path (`set`, `scale`, `off`), and the schema checks the
+  result. `peaceful` takes the `range` entries of the attack types and ops it removes, as it does their pictures.
+- *Cost.* A game with no `rules` and no class hooks does no extra work: reach is not asked, and fog is off. The class hooks are
+  passed to the map only when the ruleset's class overrides them.
+- *The demo* is version 1.20.0 here (1.21.0 adds a favicon): an attack reach of five steps, three for a volley, scouting anywhere, and fog within four steps.
+  It has no travel time, so its attacks and ops stay instant.
+- *Add-on rulesets.* Nothing has to change. A ruleset with no `rules` looks exactly as before; one that wants them adds the
+  key and needs `^0.5`.
+
+### Part 3: the admin's player editor ([#177](https://github.com/Dragonsys/realmforge/issues/177))
+
+One page per player, `/admin/players/{id}`, for what an admin has to do by hand: rename a player, give them a new
+password, ban or lock them, sign them out, and fix their game. The page is one form, filled in with the current values,
+with one reason and one save button at its end; options such as ending protection are checkboxes. Built in the core and
+the empire family; the rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-panel).
+
+- *Account half (core).* The player's name (the sign-up rule), a Banned checkbox, a lock time with a lift-the-lock
+  checkbox (`users.locked_until`, no task needed to lift it), reset the password (a generated one, shown once) and sign
+  out everywhere (`users.session_version` and the API tokens) as checkboxes, and the email shown but never editable.
+- *Game half (family).* `FamilyGame::playerEditor()` returns a `PlayerEditor`, so the core names no family:
+  `describe(int $userId): ?array` gives a heading, facts and the form's fields with their types (`text`, `number`,
+  `decimal`, `choice`, `checkbox`, `note`) and current values, and `apply(int $userId, array $input): list<array{action, changes,
+  notice}>` makes every change that differs, or is ticked, and returns one entry for each. The empire family's
+  `EmpireEditor` renames the empire, sets exact amounts and turns, ends or gives back protection, and brings an empire
+  back into play (last, so amounts set in the same save count), all through `EmpireService::change()`.
+- *One save.* `PlayerAdmin::save()` does the account's changes and then the family's in one transaction (the name, the
+  ban, the lock, the password or sign out, then the game), so a refusal anywhere keeps nothing. The Players list keeps
+  its quick Ban and Lift ban forms.
+- *Admin log.* `admin_log` records every change, one row each, with the save's required reason, in the same transaction
+  as the changes. `admin_user_id` is the acting player admin's account (empty for the server password), since players can
+  be admins ([#203](https://github.com/Dragonsys/realmforge/issues/203), roles in [CORE_SPEC.md](CORE_SPEC.md#admin-roles)).
+- *Decisions.* Every change needs a reason (1 to 255 characters), including lifting a ban. A lock lasts at most 365
+  days. A returned empire that the ruleset would defeat again at once is refused. Protection given back counts the turns
+  spent as none (DailyTurns) or starts the clock again now (the timed models). No migration of existing rows; the new
+  columns default to no lock and version 0. `RulesetInterface` was unchanged by this part; the ruleset's own fields came later (part 5), with defaults, so an add-on ruleset needs no change.
+
+### Part 4: players as admins ([#203](https://github.com/Dragonsys/realmforge/issues/203))
+
+A player can be an admin, with one of three fixed roles, so that helping run a server does not mean sharing the server
+password. The rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-sign-in) and [CORE_SPEC.md](CORE_SPEC.md#admin-roles).
+
+- *Roles.* `users.admin_role`: `moderator`, `gamemaster` or `admin`, each including the one before, in one table in code
+  (`AdminRoles::PAGES`, route to lowest role; anything not listed needs `admin`). The guard, the menu and the forms all read it.
+- *Sign-in.* The server password stays as the fallback and acts as a full administrator. A player with a role signs in to the
+  game, opens `/admin/login` and types their own password again. The account is asked again on every admin request, so a
+  removed or changed role, a ban, a lock, a password reset, "sign out everywhere" or a game sign-out ends the session.
+- *Who gives roles.* Only the server password: the editor's one form shows it an Admin role select, saved with the same
+  reason in the same transaction, with its own `player.role` log row. Nobody changes their own role.
+- *The editor by role.* A moderator uses the name, Banned, the lock and sign out everywhere; a gamemaster also the password
+  reset and the game section (`AdminRoles::PLAYER_FIELDS`). The form leaves out what the role may not use, and
+  `PlayerAdmin::save()` refuses the whole save when a post carries it anyway (`role_not_allowed`).
+- *Decisions.* A player whose role is above the admin's cannot be changed by that admin (otherwise a gamemaster could reset
+  an administrator's password and sign in as them). A banned or locked player keeps the role but cannot get in. The admin log
+  records the acting account in `admin_user_id`, and the header names who is signed in. No migration of existing rows: the
+  new column defaults to no role.
+
+### Part 5: what else 0.5.0 holds
+
+Built from the engine's own issue list, each as its own change; the changelog has the details and CORE_SPEC.md and
+MODULES.md the rules.
+
+- **Restoring a backup** ([#178](https://github.com/Dragonsys/realmforge/issues/178)). The Backups page restores a finished
+  backup or an uploaded `.sql.gz`: `Core\DumpReader` and `Core\BackupInspector` accept only the format `BackupService`
+  writes, `Core\RestoreService` runs the job in steps (a fresh backup first, the dump loaded into spare tables, one atomic
+  `RENAME TABLE`, then the pending migrations) with the site in maintenance, and every session ends afterwards
+  (`Core\SessionEpoch`). No migration.
+- **The public game list** ([#72](https://github.com/Dragonsys/realmforge/issues/72),
+  [#199](https://github.com/Dragonsys/realmforge/issues/199)). An opt-in listing at `GET /.well-known/game-listing.json`, the
+  admin's Game list page, and registering with the list server to server (`Core\GameListRegistrar`). The protocol is in
+  [GAME_LIST.md](GAME_LIST.md).
+- **Modules.** The admin Modules page is one sortable table ([#179](https://github.com/Dragonsys/realmforge/issues/179)) that
+  hides the modules that do not fit the running game ([#197](https://github.com/Dragonsys/realmforge/issues/197)); the new
+  field type `choice` ([#189](https://github.com/Dragonsys/realmforge/issues/189)) and the filter hook `footer.links`
+  ([#188](https://github.com/Dragonsys/realmforge/issues/188)) are module API 2; a module that needs the ruleset's entry
+  (`needs_ruleset_entry`) or does not suit the running ruleset is no longer loaded
+  ([#176](https://github.com/Dragonsys/realmforge/issues/176)).
+- **Rulesets.** Their own fields in the admin's player editor, through `RulesetInterface::editorFields()` and
+  `editorSet()` ([#207](https://github.com/Dragonsys/realmforge/issues/207)); rankings columns a ruleset can leave out
+  (`rankings.hide`, [#209](https://github.com/Dragonsys/realmforge/issues/209)); a logo at the header's height with
+  `images.logo_has_name` ([#211](https://github.com/Dragonsys/realmforge/issues/211)).
+- **Branding** ([#204](https://github.com/Dragonsys/realmforge/issues/204)). The engine's logo, favicon and app icons,
+  generated by Dragonsys, and a web app manifest.
+
 ## Later
 
-- **Bigger engine features** from the engine's own issues: maps and images
-  ([#70](https://github.com/Dragonsys/realmforge/issues/70)), the Game Link List
-  ([#72](https://github.com/Dragonsys/realmforge/issues/72)), computer players
+- **Bigger engine features** from the engine's own issues: computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
-  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes.
+  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes. The Game Link
+  List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) was built in 0.5.0 (part 5).
 - **Group attacks and nations** (30) come with play between servers (phase 13 of
   [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md)).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;

@@ -55,6 +55,21 @@ interface FamilyGame
      */
     public function titles(int $roundId): array;
 
+    /** How many players (empires, characters, ships) are in play in the round: the number the game list shows. */
+    public function playerCount(int $roundId): int;
+
+    /**
+     * How many of the players in play in the round acted at or after $since (a Unix time): the game list's active players. It is
+     * never more than playerCount(). The empire family counts an empire whose last turn was spent then, or that was founded then.
+     */
+    public function activePlayerCount(int $roundId, int $since): int;
+
+    /**
+     * Whether a new player can join the running round now: a round is running (or a tournament is taking sign-ups) and
+     * the ruleset has not closed joining. False with no round.
+     */
+    public function signupOpen(): bool;
+
     /**
      * The round's settings for the public Round page and GET /api/v1/round, as sections the family words itself (it
      * knows its ruleset's language): each section has a `key`, a `title`, an optional `note` and its `rows`, each with a
@@ -117,6 +132,13 @@ interface FamilyGame
     public function homePath(): string;
 
     /**
+     * What the admin's player editor may change in a player's game (docs/CORE_SPEC.md#admin-panel), or null for a family that
+     * offers nothing: the editor then shows only the account's half. The empire family edits the player's empire in the
+     * running round.
+     */
+    public function playerEditor(): ?PlayerEditor;
+
+    /**
      * Whether the player has an empire (a character, a ship...) in the running round, out of play or not; false with no
      * round running. The top navigation's audience `empire` asks.
      */
@@ -130,6 +152,13 @@ interface FamilyGame
     public function navigation(): array;
 
     /**
+     * The engine columns of the rankings table the ruleset's `rankings.hide` leaves out (Rulesets\RulesetInterface::rankingsHide()):
+     * `land`, `population`, `networth` and `title_points`. Empty when it hides none.
+     * @return list<string>
+     */
+    public function rankingsHide(): array;
+
+    /**
      * The ruleset's `layout` section with its defaults filled in (Rulesets\RulesetInterface::layout()), for the page views.
      * @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>}
      */
@@ -141,6 +170,28 @@ interface FamilyGame
      * @return array{base:array<string,mixed>, themes:array<string,array<string,mixed>>, default:?string}
      */
     public function theme(): array;
+
+    /**
+     * The ruleset's `images` section with its defaults filled in (Rulesets\RulesetInterface::images()): the logo, the banner
+     * and a picture per race, unit, building and so on, as file names in the package's assets folder, for Images.
+     * @return array{logo:?string, banner:?string, favicon:?string, logo_has_name:bool, races:array<string,string>, units:array<string,string>,
+     *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
+     *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
+     */
+    public function images(): array;
+
+    /**
+     * The round's map (docs/CORE_SPEC.md#the-map), or null when the ruleset has no `map` section: the page, the API, the admin's
+     * page and modules read the map through it.
+     */
+    public function map(): ?GameMap;
+
+    /**
+     * The player as the map knows them in the running round, for the viewer of a map: `kind` (`empire`) and `ref` (its id), or
+     * null for a player with nothing on the map.
+     * @return ?array{kind:string, ref:int}
+     */
+    public function mapSubject(int $userId): ?array;
 
     /**
      * Paths of the game's own pages that its ruleset does not use, such as a market page for a game with no market. The

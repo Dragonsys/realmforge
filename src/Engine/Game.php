@@ -10,6 +10,7 @@ use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleHost;
@@ -17,6 +18,7 @@ use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\PlayerEditor;
 use RealmForge\Core\PlayerSettings;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
@@ -87,6 +89,8 @@ final class Game implements FamilyGame, RoundHooks
     public readonly Defeat $defeat;
     /** What ends a round from inside the game, and who may still join (the ruleset's `round` section). */
     public readonly RoundEnd $roundEnd;
+    /** The round's map, or null when the ruleset has no `map` section. */
+    public readonly ?GameMap $map;
     /** Who is in play, and the round's day (shared features read it). */
     public readonly Roster $roster;
     public readonly Hooks $hooks;
@@ -130,6 +134,8 @@ final class Game implements FamilyGame, RoundHooks
     private array $settings;
 
     private Random $random;
+
+    private ?EmpireEditor $editor = null;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
@@ -182,6 +188,11 @@ final class Game implements FamilyGame, RoundHooks
             $this->market, $this->trade, $this->combat, $this->hooks);
         $this->empires->useDefeat($this->defeat);
         $this->actions->useDefeat($this->defeat);
+        $this->map = (new EmpireMap($db, $ruleset, $lang, $this->raiders))->build($clock, $random);
+        $this->empires->useMap($this->map);
+        $this->defeat->useMap($this->map);
+        $this->combat->useMap($this->map);
+        $this->ops->useMap($this->map);
         $this->roster = new EmpireRoster($db, $ruleset, $clock);
         $rules = $ruleset->roundRules();
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
@@ -405,7 +416,7 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
-     * A new round: the land market's and the world market's opening stock, and the raider camps. A round with modifiers
+     * A new round: the land market's and the world market's opening stock, the raider camps and the map. A round with modifiers
      * is set up by the same game built on the modified ruleset (this one was built with no round running), so what the
      * modifiers change in the markets and camps is what the round starts with.
      */
@@ -427,6 +438,7 @@ final class Game implements FamilyGame, RoundHooks
         if ($this->raiders->enabled()) {
             $this->raiders->roundStarted($roundId, $now);
         }
+        $this->map?->roundStarted($roundId);
     }
 
     /**
@@ -904,6 +916,30 @@ final class Game implements FamilyGame, RoundHooks
         return '/empire';
     }
 
+    /** The admin's editor of the player's empire in the running round (EmpireEditor). */
+    public function playerEditor(): PlayerEditor
+    {
+        return $this->editor ??= new EmpireEditor($this->db, $this->ruleset, $this->store, $this->empires, $this->protection,
+            $this->turns, $this->defeat, $this->rounds, $this->clock);
+    }
+
+    public function playerCount(int $roundId): int
+    {
+        return $this->store->countInPlay($roundId);
+    }
+
+    public function activePlayerCount(int $roundId, int $since): int
+    {
+        return $this->store->countInPlay($roundId, $since);
+    }
+
+    public function signupOpen(): bool
+    {
+        $round = $this->rounds->current();
+        return $round !== null && ($this->rounds->isOpen($round) || $this->rounds->signingUp($round))
+            && $this->roundEnd->joinClosed($round['round_id']) === null;
+    }
+
     public function hasEmpire(int $userId): bool
     {
         $round = $this->rounds->current();
@@ -915,6 +951,11 @@ final class Game implements FamilyGame, RoundHooks
         return $this->ruleset->navigation();
     }
 
+    public function rankingsHide(): array
+    {
+        return $this->ruleset->rankingsHide();
+    }
+
     public function layout(): array
     {
         return $this->ruleset->layout();
@@ -923,6 +964,24 @@ final class Game implements FamilyGame, RoundHooks
     public function theme(): array
     {
         return $this->ruleset->theme();
+    }
+
+    public function images(): array
+    {
+        return $this->ruleset->images();
+    }
+
+    public function map(): ?GameMap
+    {
+        return $this->map;
+    }
+
+    /** The player's empire as the map knows it, in the running round: kind `empire` and its id, or null without one. */
+    public function mapSubject(int $userId): ?array
+    {
+        $round = $this->map === null ? null : $this->rounds->current();
+        $empire = $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+        return $empire === null ? null : ['kind' => 'empire', 'ref' => $empire->id];
     }
 
     /**

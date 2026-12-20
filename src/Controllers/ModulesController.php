@@ -7,6 +7,7 @@ namespace RealmForge\Controllers;
 use RealmForge\Core\AdminAuth;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\ModuleError;
+use RealmForge\Core\ModuleList;
 use RealmForge\Core\Modules;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
@@ -24,12 +25,20 @@ final class ModulesController extends AdminPage
         if (($guard = $this->guard()) !== null) {
             return $guard;
         }
+        $available = $this->modules->available();
+        $at = $this->modules->installedAt();
+        $orphans = [];
+        foreach (array_diff_key($this->modules->installed(), array_flip(array_column($available, 'name'))) as $name => $row) {
+            $orphans[$name] = $row + ['installed_at' => $at[$name] ?? null];
+        }
         return $this->view->render('admin/modules', [
             'title' => 'Modules',
             'flash' => $this->session->takeFlash(),
-            'modules' => $this->modules->available(),
-            'orphans' => array_diff_key($this->modules->installed(),
-                array_flip(array_column($this->modules->available(), 'name'))),
+            'modules' => $available,
+            'orphans' => $orphans,
+            'sort' => is_string($_GET['sort'] ?? null) ? $_GET['sort'] : 'title',
+            'dir' => is_string($_GET['dir'] ?? null) ? $_GET['dir'] : 'asc',
+            'show_all' => ($_GET['show'] ?? null) === ModuleList::SHOW_ALL,
         ]);
     }
 

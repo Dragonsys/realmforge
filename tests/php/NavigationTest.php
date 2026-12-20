@@ -135,6 +135,40 @@ final class NavigationTest extends TestCase
             array_column($catalog, 'key'), 'the admin\'s page lists a module even without a link to show');
     }
 
+    public function testTheFootersLinksAreKeyedByTheModuleHiddenAndOrderedApartFromTheBar(): void
+    {
+        $links = [['/m/a', 'A one', 'a'], ['/m/a/two', 'A two', 'a'], ['/m/b', 'B', 'b']];
+        $foot = static fn(Navigation $n, array $l): array => array_map(static fn(array $f): array => [$f['key'], $f['href'], $f['label']],
+            $n->footerLinks($l));
+        $all = [['module:a', '/m/a', 'A one'], ['module:a', '/m/a/two', 'A two'], ['module:b', '/m/b', 'B']];
+        $this->assertSame([], (new Navigation())->footerLinks([]), 'no module, no footer links');
+        $this->assertSame($all, $foot(new Navigation(), $links), 'by default in the order the hooks gave, under the module\'s key');
+        $this->assertSame($all, $foot(new Navigation([], ['hide' => [], 'order' => []]), $links), 'an override with nothing for the footer');
+        $this->assertSame([$all[2]], $foot(new Navigation([], ['hide' => [], 'order' => [], 'footer_hide' => ['module:a']]), $links),
+            'hiding module:a hides all its links');
+        $this->assertSame([$all[2], $all[0], $all[1]], $foot(new Navigation([], ['hide' => [], 'order' => [], 'footer_order' => ['module:b', 'nothing']]), $links),
+            'an ordered key comes first and the rest keep their order');
+        $this->assertSame([$all[2]], $foot(new Navigation([], ['hide' => [], 'order' => [], 'footer_hide' => ['module:a', 'module:a'],
+            'footer_order' => ['module:b']]), $links), 'hide and order together');
+
+        // the two lists are apart: the bar's choices leave the footer alone, and the footer's the bar
+        $this->assertSame($all, $foot(new Navigation(['hide' => ['module:a'], 'order' => ['module:b']], ['hide' => ['module:a'], 'order' => ['module:b']]), $links));
+        $override = ['hide' => [], 'order' => [], 'footer_hide' => ['module:a'], 'footer_order' => ['module:b']];
+        $this->assertSame(['/rankings', '/news', '/round', '/hall-of-fame', '/m/a', '/m/a/two', '/m/b'],
+            array_column($this->bar(override: $override, modules: $links), 0), 'the footer\'s choices leave the bar alone');
+
+        // a link to a page the ruleset does not use is left out, as in the bar
+        $this->assertSame([$all[2]], $foot(new Navigation([], null, ['/m/a']), $links));
+
+        $nav = new Navigation([], ['hide' => [], 'order' => [], 'footer_hide' => ['module:a'], 'footer_order' => ['module:b']]);
+        $rows = $nav->footerCatalog(['a', 'b']);
+        $this->assertSame(['module:b', 'module:a'], array_column($rows, 'key'), 'the admin\'s page lists a module even without a link');
+        $this->assertSame([true, false], array_column($rows, 'shown'));
+        $this->assertSame(['module', 'module'], array_column($rows, 'source'));
+        $this->assertSame(['module:a', 'module:b'], array_column((new Navigation())->footerCatalog(['a', 'b']), 'key'));
+        $this->assertSame([], (new Navigation())->footerCatalog([]));
+    }
+
     public function testTheAdminsChoicesWinOverTheRulesets(): void
     {
         $section = ['hide' => ['news'], 'order' => ['hall_of_fame'], 'links' => [
@@ -214,6 +248,35 @@ final class NavigationTest extends TestCase
         $this->assertContains('<span class="muted">ann</span>', $plain);
         $admin = (new View(['admin' => true] + $shared))->render('error', ['title' => 't', 'message' => 'm']);
         $this->assertContains('<a href="/admin">Admin</a>', $admin, 'the admin\'s controls follow the bar');
+    }
+
+    public function testTheLayoutPrintsTheFootersLinksAfterPrivacyAndEscapesThem(): void
+    {
+        $shared = ['gameName' => 'Nav Realm', 'admin' => false, 'csrf' => new Csrf(new Session()), 'lang' => $this->lang, 'gameOpen' => true,
+            'player' => null, 'navigation' => new Navigation(), 'moduleLinks' => [], 'privacyPage' => true,
+            'footerLinks' => [['/m/x?a=1&b="2"', 'Rules & <b>terms</b>', 'x'], ['/m/y', 'Second', 'y']],
+            'footerClock' => new \RealmForge\Core\Clock(1_800_000_000)];
+        $footer = function (array $changes) use ($shared): string {
+            $html = (new View($changes + $shared))->render('error', ['title' => 't', 'message' => 'm']);
+            $this->assertSame(1, preg_match('#<footer class="site-footer">(.*?)</footer>#s', $html, $m));
+            return trim((string)preg_replace('/\s+/', ' ', $m[1]));
+        };
+        $bar = '<span class="bar" aria-hidden="true">|</span>';
+        $this->assertContains("$bar <a href=\"/privacy\">Privacy</a> $bar <a href=\"/m/x?a=1&amp;b=&quot;2&quot;\">Rules &amp; &lt;b&gt;terms&lt;/b&gt;</a> "
+            . "$bar <a href=\"/m/y\">Second</a> </p>", $footer([]), 'after Privacy, separated the same way, escaped');
+        $this->assertNotContains('<b>', $footer([]));
+
+        $admin = (new Navigation([], ['hide' => ['privacy'], 'order' => [], 'footer_hide' => ['module:x']]));
+        $this->assertContains("$bar <a href=\"/m/y\">Second</a> </p>", $footer(['navigation' => $admin]), 'Privacy hidden, one link hidden');
+        $this->assertNotContains('/privacy', $footer(['navigation' => $admin]));
+        $this->assertNotContains('/m/x', $footer(['navigation' => $admin]));
+        $this->assertNotContains('/m/', $footer(['footerLinks' => []]), 'no links, no change');
+        $this->assertNotContains('/m/', $footer(['gameOpen' => false]), 'no game open, no module links');
+        $plain = $footer(['footerLinks' => [], 'privacyPage' => false]);
+        $this->assertNotContains('/privacy', $plain);
+        $this->assertSame(2, substr_count($plain, $bar), 'the footer as it was: version, year and source');
+        $none = (new View(array_diff_key($shared, ['footerLinks' => 1])))->render('error', ['title' => 't', 'message' => 'm']);
+        $this->assertNotContains('/m/', $none, 'a page given no footer links at all');
     }
 
     public function testThePathsAndAudiencesAreChecked(): void

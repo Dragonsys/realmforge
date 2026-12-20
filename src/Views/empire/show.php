@@ -17,7 +17,7 @@
  * @var ?array{unit:string, left:int, per_day:int, resets_at:int, shows_at:?int} $clock the daily clock (null without one)
  * @var bool $banks whether unspent turns are kept (false: a clock whose turns are lost at the refill) @var bool $ticks
  * whether spending a turn runs an economy tick (false: the economy runs in the nightly run)
- * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 $s = $empire->state;
 $fmt = static fn(int $n): string => \RealmForge\Engine\DayClock::format($clock['unit'] ?? 'turns', $n);
@@ -91,9 +91,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                     <button type="submit" class="small secondary">Leave protection now</button>
                 </form>
             <?php endif; ?></dd>
-        <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
+        <?php if ($s->race !== null): ?><dt>Race</dt><dd><?= $img->tag('races', $s->race) ?><?= e($lang->name($s->race, 'race')) ?></dd><?php endif; ?>
         <?php if ($tax !== null): ?><dt>Population</dt><dd><?= e($lang->number($s->population)) ?></dd><?php endif; ?>
-        <dt>Land</dt><dd><?= e($lang->number($s->totalLand())) ?> acres</dd>
+        <dt><?= e($lang->term('land', true)) ?></dt><dd><?= e($lang->counted($s->totalLand(), 'acre')) ?></dd>
         <?php if ($rules->unrestLevels() !== []): ?><dt>Mood</dt><dd><?= e($lang->name($s->unrest, 'level')) ?></dd><?php endif; ?>
         <?php foreach ($meters as $k => $m): ?>
             <dt><?= e($lang->name($k, 'meter')) ?></dt><dd><?= e($lang->number(round($s->meters[$k] ?? $m['start'], 1))) ?> of <?= e($lang->number($m['max'])) ?></dd>
@@ -148,13 +148,13 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 
 <?php if ($s->unsettled > 0 && $settleable !== []): ?>
 <?php $ui->open('empire.settle'); ?>
-    <h2>Land to settle</h2>
-    <p><?= e($lang->number($s->unsettled)) ?> acres wait for you to give them a type.</p>
+    <h2><?= e($lang->term('land', true)) ?> to settle</h2>
+    <p><?= e($lang->counted($s->unsettled, 'acre')) ?> <?= $s->unsettled === 1 ? 'waits for you to give it a type' : 'wait for you to give them a type' ?>.</p>
     <form method="post" action="/empire/act/settle" class="stack">
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/empire">
         <?php foreach ($settleable as $t): ?>
-            <label for="settle-<?= e((string)$t) ?>"><?= e($lang->name((string)$t, 'land_type')) ?></label>
+            <label for="settle-<?= e((string)$t) ?>"><?= $img->tag('land_types', (string)$t) ?><?= e($lang->name((string)$t, 'land_type')) ?></label>
             <input id="settle-<?= e((string)$t) ?>" name="land[<?= e((string)$t) ?>]" type="number" min="0" max="<?= e($s->unsettled) ?>" value="0">
         <?php endforeach; ?>
         <button type="submit">Settle</button>
@@ -167,7 +167,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <table>
         <tbody>
         <?php foreach ($rules->resources() as $k => $def): ?>
-            <tr><th><?= e($lang->name($k, 'resource')) ?></th><td class="num"><?= e($lang->number($s->resource($k))) ?></td></tr>
+            <tr><th><?= $img->tag('resources', $k) ?><?= e($lang->name($k, 'resource')) ?></th><td class="num"><?= e($lang->number($s->resource($k))) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -179,7 +179,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <tbody>
         <?php foreach ($pools as $k => $n): ?>
             <tr><th><?= e($lang->name($k, 'pool')) ?></th>
-                <td class="num"><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
+                <td class="num"><?= $img->tag('resources', (string)$poolDefs[$k]['resource']) ?><?= e($lang->number($n)) ?> <?= e($lang->name((string)$poolDefs[$k]['resource'], 'resource')) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -227,21 +227,21 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php include dirname(__DIR__) . '/partials/bonuses.php'; ?>
 
 <?php $ui->open('empire.land'); ?>
-    <h2>Land</h2>
+    <h2><?= e($lang->term('land', true)) ?></h2>
     <table>
-        <thead><tr><th>Type</th><th class="num">Acres</th></tr></thead>
+        <thead><tr><th>Type</th><th class="num"><?= e($lang->term('acres', true)) ?></th></tr></thead>
         <tbody>
         <?php foreach ($rules->landTypes() as $k => $def): ?>
-            <tr><td><?= e($lang->name($k, 'land_type')) ?></td><td class="num"><?= e($lang->number($s->land[$k] ?? 0)) ?></td></tr>
+            <tr><td><?= $img->tag('land_types', $k) ?><?= e($lang->name($k, 'land_type')) ?></td><td class="num"><?= e($lang->number($s->land[$k] ?? 0)) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
     <?php if ($market !== null): ?>
-        <h3>Land market</h3>
+        <h3><?= e($lang->term('land', true)) ?> market</h3>
         <p>
-            <?= e($lang->number($market['stock'])) ?> acres for sale at <?= e($lang->number($market['price'])) ?>
+            <?= e($lang->counted($market['stock'], 'acre')) ?> for sale at <?= e($lang->number($market['price'])) ?>
             <?= e($lang->name((string)$money, 'resource')) ?> each. You may buy <?= e($lang->number($market['allowance'])) ?> more
-            <?= $market['resets'] === null ? 'before your next turn' : 'until ' . e(gmdate('j M H:i', $market['resets'])) . ' UTC' ?><?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter acres even when none are for sale' : '' ?>.
+            <?= $market['resets'] === null ? 'before your next turn' : 'until ' . e(gmdate('j M H:i', $market['resets'])) . ' UTC' ?><?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter ' . e($lang->plural($market['starter'], 'acre')) . ' even when none are for sale' : '' ?>.
         </p>
         <form method="post" action="/empire/land" class="row">
             <?= $csrf->field() ?>
@@ -249,13 +249,13 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <select id="land_type" name="land_type">
                 <?php foreach ($rules->landTypes() as $k => $def): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'land_type')) ?></option><?php endforeach; ?>
             </select>
-            <label for="acres">Acres</label>
+            <label for="acres"><?= e($lang->term('acres', true)) ?></label>
             <input id="acres" name="acres" type="number" min="1" value="1">
             <button type="submit" class="small">Buy</button><?= $canAfford($afford['land'], 'acres') ?>
         </form>
     <?php endif; ?>
     <?php if ($releasable !== []): ?>
-        <h3>Release land</h3>
+        <h3>Release <?= e($lang->term('land')) ?></h3>
         <form method="post" action="/empire/act/release_land" class="row">
             <?= $csrf->field() ?>
             <input type="hidden" name="back" value="/empire">
@@ -263,7 +263,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <select id="release_type" name="land_type">
                 <?php foreach ($releasable as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'land_type')) ?></option><?php endforeach; ?>
             </select>
-            <label for="release_acres">Acres</label>
+            <label for="release_acres"><?= e($lang->term('acres', true)) ?></label>
             <input id="release_acres" name="acres" type="number" min="1" value="1">
             <button type="submit" class="small secondary">Release for nothing</button>
         </form>
@@ -274,7 +274,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.buildings'); ?>
     <h2>Buildings</h2>
     <?php if ($freeLand !== null): ?>
-        <p>Free land: <?= e($lang->number($freeLand['total'])) ?> of <?= e($lang->number($s->totalLand())) ?> acres<?php
+        <p>Free <?= e($lang->term('land')) ?>: <?= e($lang->number($freeLand['total'])) ?> of <?= e($lang->counted($s->totalLand(), 'acre')) ?><?php
             // per land type only for the types a building stands on
             $typed = array_intersect_key($freeLand['types'], array_flip(array_column($rules->buildings(), 'land')));
             ?><?= $typed === [] ? '' : ' (' . e(implode(', ', array_map(static fn(string $t, int $n): string => $lang->number($n) . ' ' . $lang->name($t, 'land_type'), array_keys($typed), $typed))) . ')' ?>.</p>
@@ -284,10 +284,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <tbody>
         <?php foreach ($rules->buildings() as $k => $def): ?>
             <tr>
-                <td><?= e($lang->name($k, 'building')) ?><?php
+                <td><?= $img->tag('buildings', $k) ?><?= e($lang->name($k, 'building')) ?><?php
                     $notes = [];
                     if (($def['build_turns'] ?? 0) > 0) { $notes[] = $def['build_turns'] . ' turn' . ($def['build_turns'] === 1 ? '' : 's'); }
-                    if (($def['acres'] ?? 0) > 0) { $notes[] = $lang->number($def['acres']) . ' acre' . ($def['acres'] === 1 ? '' : 's') . (isset($def['land']) ? ' of ' . $lang->name($def['land'], 'land_type') : ''); }
+                    if (($def['acres'] ?? 0) > 0) { $notes[] = $lang->counted($def['acres'], 'acre') . (isset($def['land']) ? ' of ' . $lang->name($def['land'], 'land_type') : ''); }
                     ?><?= $notes === [] ? '' : ' <span class="muted">(' . e(implode(', ', $notes)) . ')</span>' ?></td>
                 <td class="num"><?= e($lang->number($s->buildings[$k] ?? 0)) ?></td>
                 <?php if ($queued !== []): ?><td class="num"><?= e($lang->number($queued[$k] ?? 0)) ?></td><?php endif; ?>
@@ -324,7 +324,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <tbody>
             <?php foreach ($s->queue as $q): ?>
                 <tr>
-                    <td><?= e($lang->name($q['building'], 'building')) ?></td>
+                    <td><?= $img->tag('buildings', $q['building']) ?><?= e($lang->name($q['building'], 'building')) ?></td>
                     <td class="num"><?= e($lang->number($q['count'])) ?></td>
                     <td class="num"><?= e($lang->number(round($q['left'], 2))) ?></td>
                     <td>
@@ -431,7 +431,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php foreach ($rules->units() as $k => $def): ?>
             <?php if (!$trainable[$k] && ($s->units[$k] ?? 0) === 0) { continue; } ?>
             <tr>
-                <td><?= e($lang->name($k, 'unit')) ?></td>
+                <td><?= $img->tag('units', $k) ?><?= e($lang->name($k, 'unit')) ?></td>
                 <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
                 <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
                 <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>

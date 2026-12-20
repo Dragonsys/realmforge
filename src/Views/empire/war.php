@@ -14,10 +14,10 @@
  * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
  * @var list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array}> $reports the
  *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
- * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool}> $targets
+ * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
- *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes)
- * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang
+ *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes) @var bool $hasMap whether the ruleset has a map
+ * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 include dirname(__DIR__) . '/partials/items.php';
 // a cost in turns, a whole number or [lowest, highest], in the unit the game counts them in
@@ -50,14 +50,14 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <h2>Raid report <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <p><strong><?= $b['won'] ? 'Victory.' : 'Defeat.' ?></strong>
-            Your <?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
+            Your <?= $img->tag('attack_types', (string)$b['type']) ?><?= e($lang->name((string)$b['type'], 'attack_type')) ?> on <?= e($lang->name((string)$b['camp'], 'camp')) ?> struck with
             <?= e($lang->number((float)$b['attack'])) ?> against a defence of <?= e($lang->number((float)$b['defence'])) ?>.</p>
         <dl class="facts">
             <dt>You sent</dt><dd><?= e($items($b['sent'], 'unit')) ?></dd>
             <dt>You lost</dt><dd><?= e($items($b['attacker_losses'], 'unit')) ?></dd>
             <dt>They lost</dt><dd><?= e($items($b['defender_losses'], 'unit')) ?></dd>
             <?php if ($b['gains'] !== []): ?><dt>You took</dt><dd><?= e($items($b['gains'], 'resource')) ?></dd><?php endif; ?>
-            <?php if ($b['land'] !== []): ?><dt>Land won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
+            <?php if ($b['land'] !== []): ?><dt><?= e($lang->term('land', true)) ?> won</dt><dd><?= e($items($b['land'], 'land_type')) ?></dd><?php endif; ?>
         </dl>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'scout' && is_array($outcome['result']['result']['camp'] ?? null)): ?>
@@ -67,26 +67,26 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <dl class="facts">
             <dt>Forces</dt><dd><?= e($items($c['units'], 'unit')) ?></dd>
             <dt>Loot</dt><dd><?= e($items($c['loot'], 'resource')) ?></dd>
-            <dt>Land</dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
+            <dt><?= e($lang->term('land', true)) ?></dt><dd><?= e($items($c['land'], 'land_type')) ?></dd>
         </dl>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'op_chance' && is_array($outcome['result'] ?? null)): ?>
     <?php $r = $outcome['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?> on <?= e((string)$r['target']) ?></h2>
         <p>Your chance: <strong><?= e($lang->t('op_band.' . (int)$r['band'])) ?></strong>.</p>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && isset($outcome['result']['result']['queued'])): ?>
     <?php $r = $outcome['result']['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?></h2>
         <p>It is under way, and happens at <?= e($when((int)$r['due_at'])) ?>.</p>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
     <?php $ui->close(); ?>
 <?php elseif ($outcome !== null && $outcome['action'] === 'cast' && is_array($outcome['result']['result'] ?? null)): ?>
     <?php $r = $outcome['result']['result']; ?>
     <?php $ui->open('war.outcome', 'card report'); ?>
-        <h2><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
+        <h2><?= $img->tag('ops', (string)$r['op']) ?><?= e($lang->name((string)$r['op'], 'op')) ?> <span class="age">just now</span></h2>
         <?php if ((int)($outcome['result']['turns'] ?? 0) > 0): ?><p class="muted">It cost <?= e($turnCost($outcome['result']['turns'])) ?>.</p><?php endif; ?>
         <?php include dirname(__DIR__) . '/partials/op_report.php'; ?>
     <?php $ui->close(); ?>
@@ -102,8 +102,8 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php foreach ($reports as $rep): ?>
         <details class="report-entry<?= $rep['stale'] ? ' stale' : '' ?>">
             <summary><?= $rep['kind'] === 'battle'
-                ? e($lang->name((string)($rep['report']['type'] ?? ''), 'attack_type')) . ' on ' . e($rep['target'])
-                : e($lang->name((string)($rep['report']['op'] ?? ''), 'op')) . ' on ' . e($rep['target']) ?>
+                ? $img->tag('attack_types', (string)($rep['report']['type'] ?? '')) . e($lang->name((string)($rep['report']['type'] ?? ''), 'attack_type')) . ' on ' . e($rep['target'])
+                : $img->tag('ops', (string)($rep['report']['op'] ?? '')) . e($lang->name((string)($rep['report']['op'] ?? ''), 'op')) . ' on ' . e($rep['target']) ?>
                 <span class="age"><?= e($lang->ago($rep['age'])) ?></span></summary>
             <?php if ($rep['kind'] === 'battle') { $b = $rep['report']; include dirname(__DIR__) . '/partials/battle_report.php'; }
             else { $r = $rep['report']; include dirname(__DIR__) . '/partials/op_report.php'; } ?>
@@ -119,13 +119,13 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?= $csrf->field() ?>
         <input type="hidden" name="back" value="/empire/war">
         <span>Hide:</span>
-        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
-            if ($k === 'range' && !$combat) { continue; } ?>
+        <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'reach' => 'out of reach on the map', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
+            if ($k === 'range' && !$combat || $k === 'reach' && empty($hasMap)) { continue; } ?>
             <label class="inline"><input type="checkbox" name="hide[]" value="<?= e($k) ?>"<?= in_array($k, $filters['hide'], true) ? ' checked' : '' ?>> <?= e($label) ?></label>
         <?php endforeach; ?>
         <label for="targets-sort">Sort by</label>
         <select id="targets-sort" name="sort">
-            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => 'Land'] as $k => $label): ?>
+            <?php foreach (['rank' => 'Rank', 'score' => 'Score', 'land' => $lang->term('land', true)] + (!empty($hasMap) ? ['distance' => $lang->t('map.distance')] : []) as $k => $label): ?>
                 <option value="<?= e($k) ?>"<?= $filters['sort'] === $k ? ' selected' : '' ?>><?= e($label) ?></option>
             <?php endforeach; ?>
         </select>
@@ -135,13 +135,16 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th>Land</th><th></th></tr></thead>
+        <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><?php if (!empty($hasMap)): ?><th><?= e($lang->t('map.distance')) ?></th><?php endif; ?><th></th></tr></thead>
         <tbody>
         <?php foreach ($targets as $t): ?>
             <tr><td><?= e($lang->number($t['rank'])) ?></td><td><?= e($t['name']) ?></td>
                 <td><?= e($lang->number($t['score'])) ?></td><td><?= e($lang->number($t['land'])) ?></td>
+                <?php if (!empty($hasMap)): ?><td><?= $t['distance'] === null ? '<span class="muted">' . e($lang->t('map.unknown')) . '</span>'
+                    : e($lang->t($t['distance'] === 1 ? 'map.one_step' : 'map.n_steps', ['n' => $t['distance']])) ?></td><?php endif; ?>
                 <td class="muted"><?= e(implode(', ', array_keys(array_filter(['in protection' => $t['protected'],
-                    'out of range' => $t['range'], 'ally or ' . $lang->term('treaty') . ' partner' => $t['friend']])))) ?></td></tr>
+                    'out of range' => $t['range'], 'out of reach' => $t['reach'] === false,
+                    'ally or ' . $lang->term('treaty') . ' partner' => $t['friend']])))) ?></td></tr>
         <?php endforeach; ?>
         </tbody>
     </table>
@@ -200,7 +203,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <thead><tr><th>Attack</th><th>Target</th><th>Forces</th><th>Strikes</th></tr></thead>
         <tbody>
         <?php foreach ($outgoing as $a): ?>
-            <tr><td><?= e($lang->name($a['type'], 'attack_type')) ?></td>
+            <tr><td><?= $img->tag('attack_types', $a['type']) ?><?= e($lang->name($a['type'], 'attack_type')) ?></td>
                 <td><?= e(array_column($others, 'name', 'empire_id')[$a['target']] ?? '?') ?></td>
                 <td><?= e($items($a['units'], 'unit')) ?></td><td><?= e($when($a['arrives_at'])) ?></td></tr>
         <?php endforeach; ?>
@@ -214,7 +217,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <h2>Raider camps</h2>
     <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
     <table>
-        <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th>Land</th><th>Seen</th></tr></thead>
+        <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th><?= e($lang->term('land', true)) ?></th><th>Seen</th></tr></thead>
         <tbody>
         <?php foreach ($camps as $k): $seen = $known[$k] ?? null; ?>
             <tr<?= $seen !== null && $now - $seen['seen_at'] >= $staleAfter ? ' class="stale"' : '' ?>><td><?= e($lang->name($k, 'camp')) ?></td>
@@ -237,7 +240,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <label for="raid-type">Raid</label>
         <select id="raid-type" name="type" required>
             <?php foreach ($raidTypes as $k): $def = $rules->attackTypes()[$k]; ?>
-                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e($lang->number((int)round((float)$def['share'] * 100))) ?>% of the loot and land<?= is_array($def['attackers'] ?? 'all') ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
+                <option value="<?= e($k) ?>"><?= e($lang->name($k, 'attack_type')) ?>: takes <?= e($lang->number((int)round((float)$def['share'] * 100))) ?>% of the loot and <?= e($lang->term('land')) ?><?= is_array($def['attackers'] ?? 'all') ? ', sends only ' . e($unitList($def['attackers'])) : '' ?></option>
             <?php endforeach; ?>
         </select>
         <fieldset>
@@ -298,7 +301,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php foreach ($opGroups['groups'] as $g => $gdef):
         $spells = array_keys(array_filter($ops, static fn(array $d): bool => ($d['group'] ?? null) === $g)); ?>
         <li><strong><?= e($lang->name((string)$g, 'op_group')) ?></strong>:
-            <?= e(implode(', ', array_map(fn($k) => $lang->name((string)$k, 'op'), $spells))) ?>
+            <?= implode(', ', array_map(fn($k) => $img->tag('ops', (string)$k) . e($lang->name((string)$k, 'op')), $spells)) ?>
             <?php if (in_array($g, $learned, true)): ?> (learned)
             <?php elseif ($gdef['races'] !== [] && !in_array($s->race, $gdef['races'], true)): ?> (not for your people)
             <?php elseif (count($learned) < $maxGroups): ?>

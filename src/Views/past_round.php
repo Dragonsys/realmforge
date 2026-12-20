@@ -15,7 +15,7 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
         <p class="muted">No <?= e($lang->term('empires')) ?> took part.</p>
     <?php else: ?>
     <table>
-        <thead><tr><th>#</th><th><?= e($lang->term('empire', true)) ?></th><th>Player</th><?php if ($allied): ?><th><?= e($lang->term('alliance', true)) ?></th><?php endif; ?><th class="num">Land</th><?php if ($pointed): ?><th class="num">Title points</th><?php endif; ?><th class="num">Score</th></tr></thead>
+        <thead><tr><th>#</th><th><?= e($lang->term('empire', true)) ?></th><th>Player</th><?php if ($allied): ?><th><?= e($lang->term('alliance', true)) ?></th><?php endif; ?><th class="num"><?= e($lang->term('land', true)) ?></th><?php if ($pointed): ?><th class="num">Title points</th><?php endif; ?><th class="num">Score</th></tr></thead>
         <tbody>
         <?php foreach ($results as $r): ?>
             <tr>

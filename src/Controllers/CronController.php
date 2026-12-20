@@ -21,16 +21,29 @@ class CronController
 
     public function __construct(private Scheduler $scheduler, private array $config) {}
 
-    /** @return array{status:int, body:string} */
-    public function handle(array $query, array $server): array
+    /**
+     * The refusal for a request that has no valid cron key (404 while no key is set, 403 for a wrong one); null when the key is right.
+     * @param array<string,mixed> $config @return array{status:int, body:string}|null
+     */
+    public static function refusal(array $config, array $query, array $server): ?array
     {
-        $key = (string)($this->config['scheduler']['cron_key'] ?? '');
+        $key = (string)($config['scheduler']['cron_key'] ?? '');
         if (strlen($key) < self::MIN_KEY_LENGTH) {
             return ['status' => 404, 'body' => "Not found.\n"];
         }
         $given = (string)($server['HTTP_X_CRON_KEY'] ?? $query['key'] ?? '');
         if ($given === '' || !hash_equals($key, $given)) {
             return ['status' => 403, 'body' => "Wrong or missing cron key.\n"];
+        }
+        return null;
+    }
+
+    /** @return array{status:int, body:string} */
+    public function handle(array $query, array $server): array
+    {
+        $refused = self::refusal($this->config, $query, $server);
+        if ($refused !== null) {
+            return $refused;
         }
         return isset($query['list']) ? ['status' => 200, 'body' => $this->listing()] : $this->runDue();
     }

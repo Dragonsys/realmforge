@@ -117,13 +117,20 @@ final class NavigationGameTest extends DbTestCase
         $settings = new NavigationSettings($this->db(), $this->clock);
         $this->assertNull($settings->get(), 'none yet');
         $settings->save(['news', 'news', 'privacy'], ['round', 'guide', 'round']);
-        $this->assertSame(['hide' => ['news', 'privacy'], 'order' => ['round', 'guide']], $settings->get(), 'repeats are dropped');
-        $settings->save(['tokens'], []);
-        $this->assertSame(['hide' => ['tokens'], 'order' => []], $settings->get(), 'a second save replaces the first');
+        $this->assertSame(['hide' => ['news', 'privacy'], 'order' => ['round', 'guide'], 'footer_hide' => [], 'footer_order' => []],
+            $settings->get(), 'repeats are dropped');
+        $settings->save(['tokens'], [], ['module:a', 'module:a'], ['module:b', 'module:a', 'module:b']);
+        $this->assertSame(['hide' => ['tokens'], 'order' => [], 'footer_hide' => ['module:a'], 'footer_order' => ['module:b', 'module:a']],
+            $settings->get(), 'a second save replaces the first, and the footer has lists of its own');
+        $this->db()->execute("UPDATE settings SET value = '{\"hide\":[\"news\"],\"order\":[\"round\"]}' WHERE name = 'navigation'");
+        $this->assertSame(['hide' => ['news'], 'order' => ['round'], 'footer_hide' => [], 'footer_order' => []], $settings->get(),
+            'a choice saved before the footer had lists reads as none for the footer');
+        $settings->save(['tokens'], [], ['module:a'], []);
         $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM settings WHERE name = 'navigation'"));
 
         (new Settings($this->db(), $this->clock))->reset();
-        $this->assertSame(['hide' => ['tokens'], 'order' => []], $settings->get(), 'the Settings page\'s reset keeps it');
+        $this->assertSame(['hide' => ['tokens'], 'order' => [], 'footer_hide' => ['module:a'], 'footer_order' => []], $settings->get(),
+            'the Settings page\'s reset keeps it');
         $this->assertSame([], (new Settings($this->db(), $this->clock))->stored(), 'and it is no EDITABLE setting');
 
         $this->db()->execute("UPDATE settings SET value = 'not json' WHERE name = 'navigation'");

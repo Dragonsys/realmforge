@@ -1,10 +1,12 @@
 <?php
 /**
- * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var array $titles
+ * @var array $ruleset @var string $gameName @var bool $playable @var ?array $round @var array $top @var list<string> $hideColumns @var array $titles
  * @var ?array $player @var bool $pending the round has not started yet (a tournament's sign-up) @var \RealmForge\Core\Lang $lang
+ * @var \RealmForge\Core\Images $img
  */
 ?>
 <?php $ui->open('home.hero', 'hero'); ?>
+    <?= $img->tag('banner', null, 'banner') ?>
     <h1><?= e($gameName) ?></h1>
     <p class="lead"><?= e($ruleset['tagline'] ?? '') ?></p>
     <?php if (!$playable): ?>
@@ -16,7 +18,7 @@
             <p><?= e($round['name']) ?> opens for sign-up now and starts <?= e(gmdate('j M Y, H:i', $round['starts_at'])) ?> UTC.
                 Found your <?= e($lang->term('empire')) ?> before then; <a href="/round">the round's rules</a> say how it works.</p>
         <?php else: ?>
-            <p><?= e($round['name']) ?> runs until <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
+            <p><?= e($round['name']) ?> ends at <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
         <?php endif; ?>
         <?php if ($player === null): ?>
             <p><a class="button" href="/signup">Sign up and found <?= e($lang->aTerm('empire')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>

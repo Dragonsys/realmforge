@@ -6,7 +6,7 @@ namespace RealmForge\Core;
 
 /**
  * Players' personal API tokens. A token is "rf_" and 40 hex digits; only its SHA-256 hash is stored, so it is shown
- * once, when it is made. A banned player's tokens stop working.
+ * once, when it is made. The tokens of a banned or locked player stop working.
  */
 final class ApiTokens
 {
@@ -59,8 +59,14 @@ final class ApiTokens
             ['t' => $tokenId, 'u' => $userId]) > 0;
     }
 
+    /** Delete every one of the player's tokens (an admin's password reset or "sign out everywhere"): how many there were. */
+    public function revokeAll(int $userId): int
+    {
+        return $this->db->execute('DELETE FROM api_tokens WHERE user_id = :u', ['u' => $userId]);
+    }
+
     /**
-     * The token's owner, when the token is known and its player is not banned; records the use.
+     * The token's owner, when the token is known and its player is neither banned nor locked; records the use.
      * @return array{user_id:int, username:string, token_id:int}|null
      */
     public function authenticate(string $token): ?array
@@ -70,8 +76,8 @@ final class ApiTokens
         }
         $row = $this->db->fetchOne(
             'SELECT t.token_id, u.user_id, u.username FROM api_tokens t JOIN users u ON u.user_id = t.user_id
-             WHERE t.token_hash = :h AND u.banned = 0',
-            ['h' => hash('sha256', $token)]
+             WHERE t.token_hash = :h AND u.banned = 0 AND (u.locked_until IS NULL OR u.locked_until <= :now)',
+            ['h' => hash('sha256', $token), 'now' => $this->clock->now()]
         );
         if ($row === null) {
             return null;

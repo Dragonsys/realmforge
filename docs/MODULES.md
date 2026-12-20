@@ -6,7 +6,8 @@ event, a link in the menus. Every game family shares the module system. The desi
 write them.
 
 The example module, [`modules/chronicle`](../modules/chronicle), keeps a public page of the round's battles. It uses
-most of the API 1 parts described below (not forms or the admin menu), and none of API 2.
+most of the API 1 parts described below (not forms or the admin menu), and from API 2 only its banner
+([Images](#images)).
 
 ## Contents
 
@@ -18,23 +19,54 @@ most of the API 1 parts described below (not forms or the admin menu), and none 
 - [API versions](#api-versions)
 - [The host](#the-host)
 - [State between moves](#state-between-moves)
+- [The map](#the-map)
 - [Settings and preferences](#settings-and-preferences)
 - [Tables](#tables)
 - [Pages](#pages)
+- [Images](#images)
 - [Tested versions](#tested-versions)
 - [Trust](#trust)
 
 ## For admins
 
 Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if you set it). To add one, copy its
-folder there. The admin panel's **Modules** page then lists it:
+folder there. The admin panel's **Modules** page then lists it. The page is one table with a row for each module, and a
+line above it that counts the modules installed, and how many of them are active and inactive (and how many are off for
+this ruleset, or have lost their folder), then how many more are in the folder and not installed, how many installed
+modules do not fit this game, and how many modules are hidden. The columns:
+
+| Column | What it shows |
+|--------|---------------|
+| Module | The module's title, with its version and name under it, and whether its files match a tested version. |
+| Description | The manifest's `description`, and the module's problems or its pictures' warnings. |
+| Status | **Active** (installed, switched on, running), **Inactive** (switched off, or switched on but not running, with the reason), **Off for this ruleset** (with the reason), **Not installed**, or **Folder missing** (installed, but its folder is gone). Each is a word with its own colour. A module that does not fit this game also says why in words under its status (see below). |
+| Family | Yes or No, with the reason: whether the manifest's `families` lists this server's family (or `*`). |
+| Engine | Yes or No, with the reason: whether the module's `api` is one this core offers (1 up to its API version, 2). The manifest has no other engine range. |
+| Author | The manifest's `author`. |
+| Installed | When it was installed (UTC), and the version installed. |
+| Actions | The buttons below. |
+
+By default the page hides the modules that do not fit the game you are running: a module that is not installed and is
+not for this server's family ("Needs the saga family"), needs a newer module API than this engine offers ("Needs engine
+module API 3"), or is off for the running ruleset ("Off for this ruleset: works with baronies, shires"). A link above
+the table, **Show all modules (n hidden)**, lists them too, and **Hide modules that don't fit** goes back; both keep the
+sort, and the choice is part of the address (`/admin/modules?show=all`), so it works without JavaScript. A module you
+have installed is never hidden, even when it no longer fits (after you switch the ruleset): it stays listed with the
+reasons, so you can switch it off or remove it. A module that fits has no such line.
+
+Click a column heading to sort by it (Module, Status, Family, Engine, Author or Installed); click it again to reverse the
+order. The sort is part of the address (`/admin/modules?sort=status&dir=desc`), so it works without JavaScript. When any
+module gives a `category`, the table is grouped by category, in alphabetical order, with the modules that give none
+last under "No category". On a narrow screen the table scrolls sideways.
 
 - **Install** checks the module, creates its tables and records it. A module starts switched off.
-- Each module is listed with its **module API** version, 1 or 2. A module that cannot be used, such as one on API 1
-  that names a hook point from API 2, shows the reason instead of Install.
+- A module that cannot be used, such as one on API 1 that names a hook point from API 2, shows the reason instead of
+  Install.
 - **Switch on** loads it on every page, API call and timed task; **Switch off** stops it. Its data stays. A module
   whose folder holds another version than the installed one cannot be switched on until it is upgraded.
 - **Settings** appears for a module that has any.
+- A module with pictures ([Images](#images)) may show **Its pictures** in its Description cell: a missing file or a passed limit.
+  It is only a warning, and the module runs.
 - **Remove** deletes the module's record, settings and players' preferences. You choose whether its tables
   (`mod_<name>_...`) and the state it kept through the host ([State between moves](#state-between-moves)) are kept, so
   that installing it again finds its data, or dropped, which cannot be undone.
@@ -49,6 +81,22 @@ in `config/local.php`, while the Settings page has never been saved). Turn it ba
 
 Switching the server to another ruleset switches off the modules that do not support it.
 
+### Off for this ruleset
+
+A module can be switched on and still not run on the server's ruleset. Such a module is left out of the game: it
+adds no hook, no menu link and no page (`/m/<name>/` answers "not found"), and nothing is written to the error log,
+because it is an expected case. The Modules page shows it as **Off for this ruleset** with the reason:
+
+- "Off for this ruleset: works with baronies, shires" or "Needs the saga family": the manifest's `rulesets` or
+  `families` does not list the server's (the list says which it does work with);
+- "Off for this ruleset: this ruleset gives it no entry under modules": the manifest says `"needs_ruleset_entry": true` (see
+  [The host](#the-host)) and the ruleset has no entry for the module in its `modules` section.
+
+The module's switch is not touched, and Switch off still works. The module is loaded again as soon as the ruleset
+supports it (an admin switches to a ruleset that has the entry, or the ruleset gains it), with no need to switch it
+on again. A module with a real problem, such as a missing class file, is not "off for this ruleset": the page lists
+its problems and the error log names it.
+
 Players set a switched-on module's preferences on their **Preferences** page.
 
 ## A module's folder
@@ -59,6 +107,7 @@ modules/chronicle/
     Chronicle.php               the class the manifest names
     migrations/0001_battles.sql its tables, applied in name order
     views/chronicle.php         its page templates
+    assets/banner.png           its pictures, served at /module/assets/chronicle/ (Images)
     README.md                   what it does, its state, how to install it, its files, its license
 ```
 
@@ -75,10 +124,11 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
     "name": "chronicle",
     "title": "War chronicle",
     "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
-    "api": 1,
+    "api": 2,
+    "images": {"banner": "banner.png"},
     "class": "Chronicle",
     "families": ["empire"],
     "rulesets": ["*"],
@@ -100,16 +150,20 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | Key | What it is |
 |-----|------------|
 | `name` | The folder's name. |
-| `title`, `description` | Shown in the admin panel. `description` is optional. |
+| `title`, `description` | Shown in the admin panel. `description` is optional, 1 to 300 characters; the Modules table shows it. |
+| `category` | Optional, 1 to 32 characters. The Modules table groups modules by it. It needs no `api`, since it only labels the module. |
 | `version` | `major.minor.patch`, with an optional `-label`. |
 | `author`, `license` | Who wrote it and its license. |
 | `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
+| `images` | Optional, and only on `"api": 2`: the module's pictures, key => file name in its `assets/` folder (`banner`, `icon` and keys of its own). See [Images](#images). |
+| `needs_ruleset_entry` | Optional, `true` or `false` (default `false`), and only on `"api": 2`. A module that works only where the ruleset gives it an entry under `modules` (see [Limits in the ruleset](#limits-in-the-ruleset)) says `true`: without that entry it is not loaded, so it adds no hooks, menu link or pages. See [Off for this ruleset](#off-for-this-ruleset). |
 | `hooks` | The hook points it joins: `hook`, the class's public `method`, and an optional `priority` (default 10). |
 | `settings`, `preferences` | Typed fields, see [Settings and preferences](#settings-and-preferences). |
 
-The admin panel shows every problem with a manifest, and a module with any problem cannot be installed.
+The admin panel shows every problem with a manifest, and a module with any problem cannot be installed. `description`
+and `category`, when present, must be text of the length above; a module without them is fine.
 
 ## The class and its hooks
 
@@ -132,8 +186,12 @@ final class Chronicle extends Module
 - `host()`, the module host, for a module on API 2 ([The host](#the-host)); on API 1 it throws a `ModuleError`;
 - `change($event)`, this module's part of the `change` that an `empire.turn_ended` event carries, for a module on API 2
   ([below](#changing-an-empire-from-a-hook)); on API 1 it throws a `ModuleError`;
+- `image($key, $size, $alt)` and `images()`, the module's own pictures, for a module on API 2 ([Images](#images)); on
+  API 1 both throw a `ModuleError`;
 - `random()`, the game's dice (a `Random`), and `limits()`, the ruleset's entry for the module, for a module on API 2
   ([Dice and limits](#dice-and-limits-for-a-listener)); on API 1 both throw a `ModuleError`;
+- `map()`, a read-only reader of the running round's map, for a module on API 2 ([The map](#the-map)); on API 1 it throws
+  a `ModuleError`;
 - `db` (the database) and `clock`;
 - `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
@@ -166,6 +224,7 @@ Core points, in every family:
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
+| `footer.links` (API 2) | filter | a list of `[path, label]` links for the page footer, printed after Privacy; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 
 Links must be paths on this site (starting with one `/`); anything else is dropped.
@@ -177,6 +236,31 @@ links at once) or move it (see [RULESETS.md](RULESETS.md#navigation)); the modul
 module still decides who sees a link, through the `player` in the hook's context. The list a handler returns is read as
 before (`[path, label]`); which handler added each entry is worked out by comparing the list before and after each
 handler, so a handler that rewrites the list takes ownership of the entries it adds or changes.
+
+**A module's links in the footer.** `footer.links` works like `nav.links`: a handler adds `[path, label]` pairs, and
+the context holds the signed-in `player` (null for a visitor). The footer prints them after Privacy, with the same bars
+between the items, on every page that shows the footer, the admin's pages too. All the links one module adds share the
+key `module:<name>`, as in the top bar, but the footer keeps its own list: the Navigation page has a Footer links table
+(shown only while a module adds footer links) with a Show box and a position for each module, and what the admin saves
+there is stored apart from the bar's (`footer_hide` and `footer_order`). Hiding a module's key in the footer leaves its
+links in the bar, and the other way round. A ruleset's `navigation` section has no say over the footer's module links. A
+module that is switched off or that no longer returns a link has none in the footer. A module on API 1 cannot name the
+point (see [API versions](#api-versions)).
+
+```php
+public function footerLinks(array $links, array $context): array
+{
+    $links[] = ['/m/chronicle/rules', 'Chronicle rules'];
+    if ($context['player'] !== null) {
+        $links[] = ['/m/chronicle/mine', 'My battles'];
+    }
+    return $links;
+}
+```
+
+```json
+{"hook": "footer.links", "method": "footerLinks"}
+```
 
 The empire family's points:
 
@@ -200,14 +284,17 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
 - **API 2** adds the [host](#the-host) (`$this->module->host()`) with `Play`, the ruleset's limits for a module,
   [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
-  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted` and
-  `offer.accepted`. `Hooks::SINCE` lists the API version each of those points came in; every
-  other point is in API 1.
+  the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted`,
+  `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in; every
+  other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
+  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5, and
+  read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5, and the `choice`
+  [setting and preference type](#settings-and-preferences) (a drop-down list), also from 0.5.
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
 manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
-the module must say "api": 2 to use it`). To use the new points or the host, the module raises its `api` to 2. The
-example module, `chronicle`, stays on API 1.
+the module must say "api": 2 to use it`). To use the new points, the host or pictures, the module raises its `api` to 2.
+The example module, `chronicle`, moved to API 2 with version 1.1.0 for its banner, and uses nothing else from it.
 
 ## The host
 
@@ -287,6 +374,13 @@ What a module may do is the ruleset's decision, not the module's: the ruleset's 
 A module with no entry gets no host rights: every `play()` is refused with `module_off`, so rulesets and modules that
 know nothing of the host are unchanged. An entry may be empty, which allows moves with no stake and no resource.
 The schema checks the section, so a bad entry is named when the ruleset is loaded.
+
+A module whose pages and hooks make no sense without an entry (a lottery that can only play through the host) says
+`"needs_ruleset_entry": true` in its manifest. On a ruleset with no entry for it, even an empty one, it is not loaded
+at all, instead of showing a menu link and a page that can only say "not available in this game" and running its hooks
+for nothing; the admin's Modules page shows it as [off for this ruleset](#off-for-this-ruleset), and it comes back by
+itself on a ruleset that has the entry. A module that works without an entry (one that only listens, for example)
+leaves the key out. The key is refused on `"api": 1`, which has no host.
 
 ### Changing an empire from a hook
 
@@ -412,6 +506,33 @@ module's sight; it is saved and rolled back with the move, and the count restart
 State goes with the round's purge when the round ends. When the admin removes a module it is dropped or kept as the
 module's tables are, and a module installed again finds the kept state.
 
+## The map
+
+A module on API 2 may read the running round's map, when the ruleset has one (the `map` section,
+[RULESETS.md](RULESETS.md#the-map)). `$this->module->map()` answers a read-only `MapReader`, or null when the ruleset has
+no map; on API 1 it throws a `ModuleError`, like the other API 2 helpers. The reader has no way to place, move or remove
+anything: writes may come in a later API. It reads the round that is running now, through the same view as the Map page and
+`GET /api/v1/map`, so what a module sees is what the game shows. With fog of war (`map.rules.fog`, see
+[RULESETS.md](RULESETS.md#map-rules)) the reader of a module sees nothing by itself, since it has no player: call
+`$map->as($userId)` for the reader of what that player sees, from their own empire's place. A ruleset with no fog shows every reader the whole map.
+
+| Method | Answers |
+|--------|---------|
+| `kind()` | `grid`, `hex` or `graph`, from the ruleset |
+| `view()` | The map as the page reads it: `round_id`, `kind`, `width`, `height`, `neighbours`, `terrain`, `places` (each with `visible`), `links`, `you`, `fog` and `counts`; null when no round is running or it has no map yet |
+| `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name`, `visible` and `occupants` |
+| `place($key)` | One place with the places next to it (each with its step cost), or null |
+| `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp` or `item`), `ref` (its id), `place` (the key) and `name` |
+| `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null: also when fog hides it |
+| `as($userId)` | The same reader, for what that player sees (their fog); with no fog it changes nothing |
+
+```php
+$map = $this->module->map();
+if ($map !== null) {
+    $where = $map->whereIs('empire', $event['empire_id']);   // null when it is not on the map
+}
+```
+
 ## Settings and preferences
 
 Settings are set by the admin, on the module's settings page. Preferences are set by each player, on their
@@ -419,14 +540,29 @@ Preferences page. Both are declared in the manifest as fields:
 
 | Key | What it is |
 |-----|------------|
-| `type` | `bool`, `int` or `string`. |
+| `type` | `bool`, `int`, `string` or `choice`. A `choice` needs `"api": 2`. |
 | `label` | The form's label. |
 | `min`, `max` | For `int`, the range (default 0 up to the form's limit, 999,999,999; set `min` to allow negative values); for `string`, the length (default 0 to 255). |
-| `default` | Used until a value is saved. It must fit the type and range. |
+| `options` | Only for `choice`, and required there: an object of `"key": "label"` pairs, at least two. Each key is 1 to 64 lower-case letters, digits or `_`, starting with a letter; each label is text shown in the list. |
+| `default` | Used until a value is saved. It must fit the type and range; for a `choice` it must be one of the keys. |
 | `help` | Optional text shown after the field. |
 
-Values are checked against the type on save; nothing is saved while any value is wrong. An unticked `bool` box saves
-`false`. A stored value that no longer fits the manifest (after an upgrade) falls back to the default.
+A `choice` is shown as a drop-down list of the labels, and the module reads the saved key as a string:
+
+```json
+"settings": {
+    "placement": {"type": "choice", "label": "Where the link goes", "default": "header",
+        "options": {"header": "Top bar", "footer": "Footer"}}
+}
+```
+
+```php
+$where = $this->module->setting('placement');   // "header" or "footer"
+```
+
+Values are checked against the type on save; nothing is saved while any value is wrong, and a `choice` accepts only one
+of its keys. An unticked `bool` box saves `false`. A stored value that no longer fits the manifest (after an upgrade,
+or a `choice` whose key was dropped) falls back to the default.
 
 ## Tables
 
@@ -467,10 +603,66 @@ the rest) belong to the engine's pages, a ruleset's `layout` cannot place a modu
 does not call `$ui->open()`. Its content fills the page, and running text should stay readable on a wide window: put
 it in a `.card` (direct paragraphs and lists in a card stop at 75 characters) or give a table the room it needs.
 
+## Images
+
+A module may show pictures of its own: a banner across the top of its page, an icon, and any others it wants. As with a
+ruleset's pictures ([RULESETS.md](RULESETS.md#images)), a picture sits beside the text and never replaces it, so a
+module with no pictures looks exactly as before. Pictures need module API 2 (`"api": 2`) and RealmForge 0.5 or later;
+the manifest has no engine range, so a module that needs them says so in its README.
+
+```
+modules/chronicle/
+    module.json         "images": {"banner": "banner.png"}
+    assets/banner.png   the file
+```
+
+- **Files.** They go in the module's own `assets/` folder, one folder with no sub-folders. A name is plain: up to 64
+  letters, digits, dots, dashes and underscores, ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not
+  accepted, because it is a document that can carry script, and a module has no stylesheet route. The same file may be
+  used for several keys.
+- **`images` in `module.json`.** An object of key => file name. `banner` (across the module's page) and `icon` (the
+  module's own, beside its name) are the usual two; any other key is free for the module to use itself, written as a
+  short lower-case word (1 to 32 letters, digits and `_`, starting with a letter). The manifest check refuses
+  `images` that is not an object, a key that is not such a word, a file name that is not a plain name with one of those
+  extensions (SVG and `.css` included), and `images` with files on API 1. A module with such a problem cannot be
+  installed, like any manifest problem.
+- **Limits and warnings.** At most 300 files, each at most 512 KB and 1024 pixels on a side (2400 for a file used only
+  as the `banner`), the same limits as a ruleset's. They are warnings, not refusals: the admin's **Modules** page shows,
+  in the module's row, a file that is missing, one that is not a readable image and a limit that is passed, and the module
+  runs anyway, with the text where a picture is missing.
+- **Serving.** `GET /module/assets/{module}/{file}` sends the file with its image type, `Cache-Control: public,
+  max-age=31536000, immutable`, its length and `nosniff`, like a ruleset's picture. The address carries a version taken
+  from the file's content (`?v=` and the first 12 digits of its SHA-256), so a changed file has a new address. The
+  Content-Security-Policy (`img-src 'self'`) is unchanged. It serves a file only when the module is installed, switched
+  on and running on this server (the same conditions as its pages under `/m/<name>/`, so not while it is [off for this
+  ruleset](#off-for-this-ruleset)), the installed version is the one in the folder, the name is a valid image name of a
+  file inside `assets/` (a link that leads out of it does not count), and, with the tested-version check on, the file is
+  listed in the module's tested version with the same SHA-256. Everything else, including an unknown module, a missing
+  file, `..` and any other path trick, is a plain 404 that says nothing about why. Only the requested file is hashed.
+- **In the module's class.** `$this->module->image('banner', 'banner')` returns an `<img>` tag, or an empty string when
+  there is nothing to show: no such key, a file that is missing or cannot be read, or a module that is not serving its
+  files. The text then stays alone. The arguments are the key, the size (`icon`, the default, `card` or `banner`, the
+  classes `img-icon`, `img-card` and `img-banner` of the engine's stylesheet) and the alt text. The alt text is empty
+  unless given, since the page prints the words beside a picture; the `banner`'s default is the module's title. The tag
+  has the file's own width and height, `loading="lazy"` and no inline style, the same as a ruleset's. A module on API 1
+  that calls it gets a `ModuleError`. `$this->module->images()` gives the `ModuleImages` object that both use.
+- **In the module's views.** A template gets the module's own pictures as `$modImg`, with the same arguments:
+  `<?= $modImg->tag('banner', 'banner') ?>`. `$img` stays the ruleset's pictures, so a module's page can show both.
+  Admin pages show no pictures at all, and an admin template of a module gets none.
+- **Tested versions.** The files of `assets/` are part of the module's SHA-256 list like every other file ([Tested
+  versions](#tested-versions)), so an edited, added or missing picture stops an install until the new version is listed.
+- **The menu.** A menu link is a `[path, label]` pair, so a module's icon beside its link is not offered.
+- **Art.** Pictures are generated or drawn by the module's author and carry the module's license, never an original
+  game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The chronicle's banner is generated by `scripts/make_module_art.php`
+  (PHP's GD, no source art), so anyone can generate it again.
+
+The example module's banner is the first use: `module.json` says `"images": {"banner": "banner.png"}`, and its template
+starts with `<?= $modImg->tag('banner', 'banner') ?>`.
+
 ## Tested versions
 
-`config/modules.php` lists the tested module versions: for each, every file's SHA-256. When a version has been
-tested, print its entry and add it to the list:
+`config/modules.php` lists the tested module versions: for each, every file's SHA-256, the pictures in `assets/`
+included. When a version has been tested, print its entry and add it to the list:
 
 ```
 php scripts/module_hashes.php modules/chronicle

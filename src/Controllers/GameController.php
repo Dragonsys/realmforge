@@ -181,7 +181,7 @@ class GameController
             $type = (string)($_POST['land_type'] ?? '');
             $acres = self::count('acres');
             $this->game->land->buy($e->id, $type, $acres);
-            $this->session->flash('Bought ' . $this->lang->number($acres) . ' acres of ' . $this->lang->name($type, 'land_type') . '.');
+            $this->session->flash('Bought ' . $this->lang->counted($acres, 'acre') . ' of ' . $this->lang->name($type, 'land_type') . '.');
         });
     }
 

@@ -21,7 +21,8 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 2. Rounds that end, with game modes, map layouts and modifiers as data, so a round is set up in the admin panel.
 3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules, and since
    0.4.0 the Round settings page, round modifiers, goals and seasons, navigation, layout and themes, names for things
-   and the Privacy Policy page, each with a family side that Traders answers (`FamilyGame`).
+   and the Privacy Policy page, and since 0.5.0 pictures (the `images` section), the map, the admin's player editor and
+   admin roles, each with a family side that Traders answers (`FamilyGame`).
 4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
 
 ## Rulesets
@@ -123,7 +124,9 @@ the next round starts on Traders. bnt-enhanced keeps running, under its AGPL lic
 ## Build phases
 
 1. **Parity checklist and specs** (spec work): `docs/TRADERS_PARITY.md` from bnt-enhanced's docs and play.
-2. **Universe:** sectors, layouts, travel, the map.
+2. **Universe:** sectors, layouts, travel, the map. Sectors use the core's map, in its `graph` kind (named places with
+   weighted links, [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)), so Traders does not build a second map
+   store; a layout generator may fill it through the map's class hook.
 3. **Ships, ports and trade**; the Purse adapter for the shared bank.
 4. **Planets** and the planet economy.
 5. **Combat**, defences, salvage.

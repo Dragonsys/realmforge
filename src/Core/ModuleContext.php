@@ -7,6 +7,8 @@ namespace RealmForge\Core;
 /** What a module gets from the core: its name, the database, the clock, the game, its settings and preferences. */
 final class ModuleContext
 {
+    private ?ModuleImages $images = null;
+
     /** @param array<string,mixed> $manifest */
     public function __construct(
         public readonly string $name,
@@ -75,6 +77,40 @@ final class ModuleContext
     {
         $this->needsApi2('limits()');
         return $this->game->moduleLimits($this->name);
+    }
+
+    /**
+     * One of the module's own pictures (API 2: the `images` section of its manifest, files in its `assets/` folder) as an
+     * <img> tag, or '' when there is none to show: no such key, a file that is missing or unreadable, or a module that is not
+     * serving its files. The text stays either way. The size is icon, card or banner; the alt text is empty unless given,
+     * except for `banner`, which defaults to the module's title.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function image(string $key, string $size = 'icon', ?string $alt = null): string
+    {
+        $this->needsApi2('image()');
+        return $this->images()->tag($key, $size, $alt);
+    }
+
+    /** The module's pictures, which its views get as `$modImg` (API 2). @throws ModuleError for a module on API 1 */
+    public function images(): ModuleImages
+    {
+        $this->needsApi2('images()');
+        return $this->images ??= $this->modules->images($this->name);
+    }
+
+    /**
+     * The running round's map, read only (API 2): its places and who stands on them, as the game shows them to anyone. A module
+     * can look at the map and cannot place or move anything on it (writes may come later). With fog of war it sees nothing until
+     * it looks `as()` a player. Null when the ruleset has no `map` section.
+     * @throws ModuleError for a module on API 1, which never had it
+     */
+    public function map(): ?MapReader
+    {
+        $this->needsApi2('map()');
+        $map = $this->game->map();
+        return $map === null ? null : new MapReader($map, fn(): ?int => $this->game->rounds()->current()['round_id'] ?? null,
+            fn(int $userId): ?array => $this->game->mapSubject($userId));
     }
 
     private function needsApi2(string $what): void

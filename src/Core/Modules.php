@@ -19,6 +19,8 @@ final class Modules
      * what they always saw; version 2 adds the host (ModuleHost, Play) and the points Hooks::SINCE lists.
      */
     public const API = 2;
+    /** Where a module's pictures are served: /module/assets/{module}/{file} (assetPath()). */
+    public const ASSET_ROUTE = '/module/assets/';
     public const NAME_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/';
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
 
@@ -26,6 +28,8 @@ final class Modules
     private bool $verify;
     /** @var array<string,array<string,array<string,string>>> name => version => file => sha256 */
     private array $verified;
+    /** The game boot() last loaded modules into: offReason() asks it whether the ruleset has an entry for a module. */
+    private ?FamilyGame $game = null;
 
     /**
      * @param array<string,mixed> $config the server settings (modules.dir, modules.verify)
@@ -51,24 +55,123 @@ final class Modules
 
     /**
      * Every module folder, with its manifest (null when it cannot be read), its problems, and whether it is
-     * installed and switched on.
-     * @return list<array{name:string, manifest:?array<string,mixed>, problems:list<string>, installed:?string,
-     *     enabled:bool, verified:bool}>
+     * installed, switched on (`enabled`, as the admin set it) and running (`active`: switched on and not off for this
+     * server). `off_reason` says in plain words why a module that works elsewhere is off here (offReason()), or is null.
+     * `warnings` say what is wrong with its pictures (a missing file, a limit passed: ModuleImages::warnings()); they do not
+     * stop it. `details` is the manifest as written when it can be read, even with problems (the admin page lists a broken
+     * module by its title and author), `installed_at` is when it was installed (a Unix time), and `family_support` and
+     * `engine_support` say whether the module supports this server's family and this core's module API, with the reason
+     * in words (support()). `fit` lists, in words, every way the module does not fit the running game (misfits()); it is
+     * empty when the module fits.
+     * @return list<array{name:string, manifest:?array<string,mixed>, details:?array<string,mixed>, problems:list<string>,
+     *     installed:?string, installed_at:?int, enabled:bool, active:bool, off_reason:?string, verified:bool,
+     *     warnings:list<string>, family_support:array{ok:bool, note:string}, engine_support:array{ok:bool, note:string},
+     *     fit:list<string>}>
      */
     public function available(): array
     {
         $installed = $this->installed();
+        $at = $this->installedAt();
         $out = [];
         foreach (is_dir($this->dir) ? (scandir($this->dir) ?: []) : [] as $name) {
             if ($name[0] === '.' || !is_dir("$this->dir/$name")) {
                 continue;
             }
-            [$manifest, $problems] = $this->manifest($name);
-            $out[] = ['name' => $name, 'manifest' => $manifest, 'problems' => $problems,
-                'installed' => $installed[$name]['version'] ?? null, 'enabled' => $installed[$name]['enabled'] ?? false,
-                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === []];
+            [$details, $problems] = $this->inspect($name);
+            $manifest = $details !== null && $problems === [] ? $details : null;
+            $off = $this->offReason($name);
+            $enabled = $installed[$name]['enabled'] ?? false;
+            [$family, $engine] = $this->support($details);
+            $out[] = ['name' => $name, 'manifest' => $manifest, 'details' => $details, 'problems' => $problems,
+                'installed' => $installed[$name]['version'] ?? null, 'installed_at' => $at[$name] ?? null, 'enabled' => $enabled,
+                'active' => $enabled && $off === null && $manifest !== null && $manifest['version'] === $installed[$name]['version'],
+                'off_reason' => $off,
+                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === [],
+                'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null),
+                'family_support' => $family, 'engine_support' => $engine, 'fit' => $this->misfits($name, $details)];
         }
         return $out;
+    }
+
+    /**
+     * Every way a module does not fit the running game, in words, for the Modules page, which hides a module that does not
+     * fit (docs/CORE_SPEC.md, "Modules page"): it is not for this server's family ("Needs the saga family"), it needs a newer
+     * module API than this engine offers ("Needs engine module API 3"), or it is off for the running ruleset ("Off for this
+     * ruleset: works with baronies, shires", or that the ruleset gives it no entry under modules). All that apply are listed,
+     * in that order. A manifest that cannot be read, or whose lists are not valid, says nothing here: its problems say what
+     * is wrong.
+     * @param ?array<string,mixed> $m the manifest as written
+     * @return list<string>
+     */
+    public function misfits(string $name, ?array $m): array
+    {
+        if ($m === null) {
+            return [];
+        }
+        $list = static fn(mixed $v): ?array => is_array($v) && $v !== [] && array_is_list($v) && array_filter($v, 'is_string') === $v ? $v : null;
+        $out = [];
+        $families = $list($m['families'] ?? null);
+        if ($families !== null && !in_array('*', $families, true) && !in_array($this->family, $families, true)) {
+            $out[] = 'Needs the ' . implode(' or ', $families) . ' family';
+        }
+        if (is_int($m['api'] ?? null) && $m['api'] > self::API) {
+            $out[] = 'Needs engine module API ' . $m['api'];
+        }
+        $rulesets = $list($m['rulesets'] ?? null);
+        if ($rulesets !== null && !in_array('*', $rulesets, true) && !in_array($this->ruleset, $rulesets, true)) {
+            $out[] = ModuleList::OFF_LABEL . ': works with ' . implode(', ', $rulesets);
+        } elseif ($rulesets !== null && ($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null
+            && $this->game->moduleLimits($name) === null) {
+            $out[] = ModuleList::OFF_LABEL . ': this ruleset gives it no entry under modules';
+        }
+        return $out;
+    }
+
+    /**
+     * When each installed module was installed (a Unix time), by name; none before the modules table exists.
+     * @return array<string,int>
+     */
+    public function installedAt(): array
+    {
+        try {
+            $rows = $this->db->fetchAll('SELECT name, installed_at FROM modules');
+        } catch (\PDOException) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string)$r['name']] = (int)$r['installed_at'];
+        }
+        return $out;
+    }
+
+    /**
+     * Whether a module supports this server's family and this core's module API, each with the reason in plain words.
+     * A manifest that cannot be read, or has a wrong `families` or `api`, does not support them.
+     * @param ?array<string,mixed> $m the manifest as written
+     * @return array{0:array{ok:bool, note:string}, 1:array{ok:bool, note:string}} the family, then the engine
+     */
+    private function support(?array $m): array
+    {
+        $families = $m['families'] ?? null;
+        if (!is_array($families) || $families === [] || !array_is_list($families) || array_filter($families, 'is_string') !== $families) {
+            $family = ['ok' => false, 'note' => $m === null ? 'module.json cannot be read' : 'its families list is not valid'];
+        } elseif (in_array('*', $families, true)) {
+            $family = ['ok' => true, 'note' => 'all families'];
+        } elseif (in_array($this->family, $families, true)) {
+            $family = ['ok' => true, 'note' => "the $this->family family"];
+        } else {
+            $family = ['ok' => false, 'note' => 'it is for ' . implode(', ', $families) . ", and this server runs $this->family"];
+        }
+        $api = $m['api'] ?? null;
+        if (!is_int($api) || $api < 1) {
+            $engine = ['ok' => false, 'note' => $m === null ? 'module.json cannot be read' : 'it names no valid module API version'];
+        } elseif ($api > self::API) {
+            $engine = ['ok' => false, 'note' => "it needs module API $api, and this engine offers up to " . self::API];
+        } else {
+            $engine = ['ok' => true, 'note' => "module API $api; this engine offers up to " . self::API];
+        }
+        return [$family, $engine];
     }
 
     /**
@@ -95,15 +198,53 @@ final class Modules
      */
     public function manifest(string $name): array
     {
+        [$m, $problems] = $this->inspect($name);
+        return [$m !== null && $problems === [] ? $m : null, $problems];
+    }
+
+    /**
+     * Why a module that is fine in itself is off for this server, in plain words, or null: its manifest does not list this
+     * server's family or ruleset, or it has "needs_ruleset_entry" and the running ruleset has no entry for it under
+     * `modules` (an empty entry counts). A module with a broken manifest has problems instead, and the entry is known only
+     * once boot() has been given the game. The module's switch stays as the admin set it, so the module runs again by
+     * itself on a ruleset that supports it.
+     */
+    public function offReason(string $name): ?string
+    {
+        [$m, , $broken, $unsupported] = $this->inspect($name);
+        if ($m === null || $broken !== []) {
+            return null;
+        }
+        if ($unsupported !== []) {
+            return implode('; ', $unsupported);
+        }
+        if (($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null && $this->game->moduleLimits($name) === null) {
+            return 'this ruleset gives it no entry under modules';
+        }
+        return null;
+    }
+
+    /**
+     * Read and check a manifest.
+     * @return array{0:?array<string,mixed>, 1:list<string>, 2:list<string>, 3:list<string>} the manifest as written (null
+     *     when there is none), every problem, the problems that are not about the family or ruleset, and the reasons (in
+     *     plain words) that it does not support this server's family or ruleset
+     */
+    private function inspect(string $name): array
+    {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
-            return [null, ['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter']];
+            $problems = ['the folder name must be 2 to 32 lower-case letters, digits or _, starting with a letter'];
+            return [null, $problems, $problems, []];
         }
         $file = "$this->dir/$name/module.json";
         $m = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
         if (!is_array($m)) {
-            return [null, ['module.json is missing or is not a JSON object']];
+            $problems = ['module.json is missing or is not a JSON object'];
+            return [null, $problems, $problems, []];
         }
         $problems = [];
+        $support = [];
+        $unsupported = [];
         $text = static fn(string $k, int $max): bool => is_string($m[$k] ?? null) && $m[$k] !== '' && mb_strlen($m[$k]) <= $max;
         if (($m['name'] ?? null) !== $name) {
             $problems[] = "name must be \"$name\", the folder's name";
@@ -111,6 +252,11 @@ final class Modules
         foreach (['title' => 64, 'author' => 100, 'license' => 64] as $k => $max) {
             if (!$text($k, $max)) {
                 $problems[] = "$k must be 1 to $max characters";
+            }
+        }
+        foreach (['description' => 300, 'category' => 32] as $k => $max) {
+            if (array_key_exists($k, $m) && !$text($k, $max)) {
+                $problems[] = "$k, when given, must be 1 to $max characters";
             }
         }
         if (!is_string($m['version'] ?? null) || preg_match(self::VERSION_PATTERN, $m['version']) !== 1) {
@@ -129,13 +275,23 @@ final class Modules
             if (!is_array($list) || $list === [] || !array_is_list($list) || array_filter($list, 'is_string') !== $list) {
                 $problems[] = "$k must be a list of names, or [\"*\"] for all";
             } elseif (!in_array('*', $list, true) && !in_array($here, $list, true)) {
-                $problems[] = "it does not support this server's " . ($k === 'families' ? "family ($here)" : "ruleset ($here)");
+                $of = $k === 'families' ? "family ($here)" : "ruleset ($here)";
+                $problems[] = $support[] = "it does not support this server's $of";
+                $unsupported[] = "it does not support this $of";
+            }
+        }
+        if (array_key_exists('needs_ruleset_entry', $m)) {
+            if (!is_bool($m['needs_ruleset_entry'])) {
+                $problems[] = 'needs_ruleset_entry must be true or false';
+            } elseif ($m['needs_ruleset_entry'] && (!is_int($m['api'] ?? null) || $m['api'] < 2)) {
+                $problems[] = 'needs_ruleset_entry needs "api": 2, because the ruleset\'s modules section came in module API 2';
             }
         }
         $problems = [...$problems, ...$this->hookProblems($m['hooks'] ?? [], is_int($m['api'] ?? null) ? $m['api'] : 1),
+            ...ModuleImages::problems($m['images'] ?? null, is_int($m['api'] ?? null) ? $m['api'] : 1, array_key_exists('images', $m)),
             ...self::fieldProblems($m, 'settings'),
             ...self::fieldProblems($m, 'preferences')];
-        return [$problems === [] ? $m : null, $problems];
+        return [$m, $problems, array_values(array_diff($problems, $support)), $unsupported];
     }
 
     // ------------------------------------------------------------------ installing
@@ -259,6 +415,52 @@ final class Modules
         return $out;
     }
 
+    // ------------------------------------------------------------------ pictures
+
+    /**
+     * The path of a picture in a module's `assets/` folder, or null unless the module may serve it: a valid image file name
+     * that is in the folder (AssetFiles::path()), and a module that is installed, switched on, whose files are the installed
+     * version's, not off for this server (offReason()) and, with modules.verify on, whose file is one the tested version
+     * lists with the same SHA-256. Only the requested file is hashed, so a module with many pictures costs one hash a
+     * request. Only images are served; a module has no stylesheet route.
+     */
+    public function assetPath(string $name, string $file): ?string
+    {
+        $row = $this->installed()[$name] ?? null;
+        if ($row === null || !$row['enabled'] || !AssetFiles::isImage($file)) {
+            return null;
+        }
+        [$manifest] = $this->manifest($name);
+        if ($manifest === null || $manifest['version'] !== $row['version'] || $this->offReason($name) !== null) {
+            return null;
+        }
+        $path = AssetFiles::path("$this->dir/$name", $file);
+        if ($path === null) {
+            return null;
+        }
+        if ($this->verify) {
+            $sum = $this->verified[$name][$row['version']]["assets/$file"] ?? null;
+            if ($sum === null || !hash_equals($sum, (string)hash_file('sha256', $path))) {
+                return null;
+            }
+        }
+        return $path;
+    }
+
+    /** The URL of a picture with its content version (/module/assets/chronicle/banner.png?v=...), or null when assetPath() has none. */
+    public function assetUrl(string $name, string $file): ?string
+    {
+        return $this->assetPath($name, $file) === null ? null : AssetFiles::url(self::ASSET_ROUTE . $name . '/', "$this->dir/$name", $file);
+    }
+
+    /** A module's pictures (its manifest's `images`), as tags; none for a module with no readable manifest. */
+    public function images(string $name): ModuleImages
+    {
+        [$manifest] = $this->manifest($name);
+        return $manifest === null ? ModuleImages::none()
+            : new ModuleImages($name, ModuleImages::normalize($manifest['images'] ?? null), $this, (string)$manifest['title']);
+    }
+
     // ------------------------------------------------------------------ settings and preferences
 
     /** A module's settings: stored values over the manifest's defaults. @return array<string,bool|int|string> */
@@ -299,15 +501,17 @@ final class Modules
     // ------------------------------------------------------------------ loading
 
     /**
-     * Load every switched-on module into the game: build its class and add its hook handlers. A module whose files no
-     * longer load is logged and left out.
+     * Load every switched-on module into the game: build its class and add its hook handlers. A module that is off for
+     * this server (offReason(): it does not support the family or ruleset, or it needs a ruleset entry and has none) is
+     * left out quietly and stays switched on in the database. A module whose files no longer load is logged and left out.
      * @return array<string,Module> the loaded modules by name
      */
     public function boot(FamilyGame $game): array
     {
+        $this->game = $game;
         $loaded = [];
         foreach ($this->installed() as $name => $row) {
-            if (!$row['enabled']) {
+            if (!$row['enabled'] || $this->offReason($name) !== null) {
                 continue;
             }
             try {
@@ -323,12 +527,13 @@ final class Modules
      * Add the loaded modules' pages, each under /m/<name>/.
      * @param array<string,Module> $loaded
      */
-    public static function routes(array $loaded, Router $router, Web $web): void
+    public function routes(array $loaded, Router $router, Web $web): void
     {
         foreach ($loaded as $name => $module) {
             $views = dirname((string)(new \ReflectionClass($module))->getFileName()) . '/views';
-            $module->routes(new ModuleRoutes($router, $name), new Web($web->view->withDir($views), $web->csrf,
-                $web->session, $web->lang, $web->players, $web->config));
+            // the module's templates get its own pictures as $modImg (View::withModuleImages()); $img stays the ruleset's
+            $module->routes(new ModuleRoutes($router, $name), new Web($web->view->withDir($views)->withModuleImages($this->images($name)),
+                $web->csrf, $web->session, $web->lang, $web->players, $web->config));
         }
     }
 
@@ -446,27 +651,52 @@ final class Modules
         if (!is_array($fields) || ($fields !== [] && array_is_list($fields))) {
             return ["$section must be an object of fields"];
         }
+        $api = is_int($m['api'] ?? null) ? $m['api'] : 1;
         $problems = [];
         foreach ($fields as $key => $f) {
-            $type = is_array($f) ? ($f['type'] ?? null) : null;
-            $min = (int)($f['min'] ?? 0);
-            $max = (int)($f['max'] ?? ($type === 'int' ? PHP_INT_MAX : 255));
-            if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', (string)$key) !== 1 || !in_array($type, Field::TYPES, true)
-                || !is_string($f['label'] ?? null) || !Field::fits($type, $min, $max, $f['default'] ?? null)) {
-                $problems[] = "$section.$key needs a type (bool, int or string), a label and a default that fits";
+            $problem = self::fieldProblem("$section.$key", (string)$key, $f, $api);
+            if ($problem !== null) {
+                $problems[] = $problem;
             }
         }
         return $problems;
     }
 
-    /** @return array<string,array{0:string, 1:int, 2:int, 3:mixed}> key => [type, min, max, default] */
+    /** What is wrong with one declared field ($where names it), or null. */
+    private static function fieldProblem(string $where, string $key, mixed $f, int $api): ?string
+    {
+        $type = is_array($f) ? ($f['type'] ?? null) : null;
+        $generic = "$where needs a type (bool, int, string or choice), a label and a default that fits";
+        if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key) !== 1 || !in_array($type, Field::TYPES, true)
+            || !is_string($f['label'] ?? null)) {
+            return $generic;
+        }
+        if ($type !== 'choice') {
+            $max = (int)($f['max'] ?? ($type === 'int' ? PHP_INT_MAX : 255));
+            if (array_key_exists('options', $f)) {
+                return "$where has options, which only a choice has";
+            }
+            return Field::fits($type, (int)($f['min'] ?? 0), $max, $f['default'] ?? null) ? null : $generic;
+        }
+        if ($api < 2) {
+            return "$where is a choice, which came in module API 2, so the module must say \"api\": 2 to use it";
+        }
+        $problem = Field::optionsProblem($f['options'] ?? null);
+        if ($problem !== null) {
+            return "$where: $problem";
+        }
+        return Field::fits('choice', 0, 0, $f['default'] ?? null, $f['options'])
+            ? null : "$where: the default must be the key of one of the options";
+    }
+
+    /** @return array<string,array{0:string, 1:int, 2:int, 3:mixed, 4:array<string,string>}> key => [type, min, max, default, options] */
     private function fields(string $name, string $section): array
     {
         [$manifest] = $this->manifest($name);
         $out = [];
         foreach ((array)($manifest[$section] ?? []) as $key => $f) {
             $out[$key] = [(string)$f['type'], (int)($f['min'] ?? 0), (int)($f['max'] ?? ($f['type'] === 'int' ? PHP_INT_MAX : 255)),
-                $f['default']];
+                $f['default'], (array)($f['options'] ?? [])];
         }
         return $out;
     }
@@ -480,7 +710,7 @@ final class Modules
             foreach ($this->db->fetchAll($sql, $params) as $r) {
                 $key = (string)$r['name'];
                 $value = json_decode((string)$r['value'], true);
-                if (isset($fields[$key]) && Field::fits($fields[$key][0], $fields[$key][1], $fields[$key][2], $value)) {
+                if (isset($fields[$key]) && Field::fits($fields[$key][0], $fields[$key][1], $fields[$key][2], $value, $fields[$key][4])) {
                     $values[$key] = $value;
                 }
             }
@@ -498,8 +728,8 @@ final class Modules
         }
         $values = [];
         $problems = [];
-        foreach ($this->fields($name, $section) as $key => [$type, $min, $max]) {
-            [$value, $problem] = Field::parse($type, $min, $max, $input[$key] ?? null);
+        foreach ($this->fields($name, $section) as $key => [$type, $min, $max, , $options]) {
+            [$value, $problem] = Field::parse($type, $min, $max, $input[$key] ?? null, $options);
             if ($problem !== null) {
                 $problems[$key] = $problem;
             } else {

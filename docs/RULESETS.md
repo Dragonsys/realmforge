@@ -7,7 +7,7 @@ engine. A server runs one ruleset at a time. The design is in
 and for people who write them.
 
 The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
-config section (all but `messages` and `modules`), so a fresh install has a game to play and ruleset authors have a
+config section (all but `messages`, `modules` and `rankings`), so a fresh install has a game to play and ruleset authors have a
 working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
@@ -25,6 +25,8 @@ working example. The game rulesets
 - [Navigation](#navigation)
 - [Layout and style](#layout-and-style)
 - [Colours and themes](#colours-and-themes)
+- [Images](#images)
+- [The map](#the-map)
 - [Templates](#templates)
 - [Own rules](#own-rules)
 - [Tables](#tables)
@@ -37,7 +39,7 @@ working example. The game rulesets
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.5, and this engine is 0.4.0`.
+wrong with each, for example `it needs engine ^0.6, and this engine is 0.5.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -55,7 +57,7 @@ shows when the latest backup was made: make one first.
 
 - **Kept:** player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and every past
   round with its results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
-- **Deleted:** what is left of every round's empires, alliances and markets, the news, modules' saved state for the
+- **Deleted:** what is left of every round's empires, alliances, markets and maps, the news, modules' saved state for the
   rounds, the admin's choices on the Navigation page (their link keys belong to the old ruleset), and the old
   ruleset's own tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
 - **Modules** that do not support the new ruleset are switched off. Their data stays.
@@ -72,7 +74,8 @@ rulesets/<key>/
   config.php        every game number (required)
   lang/en.php       the ruleset's wording
   assets/           style.css, loaded after the engine's (see "Layout and style"), and the files of its themes: a
-                    stylesheet and a background image each (see "Colours and themes")
+                    stylesheet and a background image each (see "Colours and themes"), and its pictures (see
+                    "Images")
   views/            templates that replace the engine's
   src/              the ruleset's own classes
   migrations/       its own tables
@@ -83,7 +86,7 @@ The key is 2 to 20 lower-case letters or digits, starting with a letter, and is 
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`,
 `round`, ...: the list is `Rulesets::RESERVED`). Only the manifest and the config file are required, but every
 package should have a README; the demo ruleset has a manifest, a config file, its wording, its assets (a stylesheet,
-and a stylesheet and an image for its themes) and a README.
+a stylesheet and an image for its themes, and its pictures) and a README.
 
 ## The manifest
 
@@ -94,9 +97,9 @@ and a stylesheet and an image for its themes) and a README.
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.17.0",
+    "version": "1.21.0",
     "family": "empire",
-    "engine": "^0.4",
+    "engine": "^0.5",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -166,6 +169,8 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
+| `images` | Optional pictures (see "Images" below): `logo`, `banner`, `favicon` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
+| `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name`, `start` and `rules` (reach, travel time and fog of war). Nothing set: no map |
 | `layout` | Optional page layout (see "Layout and style" below): `width` (`narrow`, `normal`, `wide` or `full`) and, per page, `columns`, `proportion` and `place` (which section goes in which column, in what order). Nothing set: the engine's full-width grid |
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
@@ -177,9 +182,10 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `unrest` | `levels`, from best to worst; optionally `meter` and `thresholds` (from the best level down, the lowest meter value for each level but the last), so the meter sets the level |
 | `score` | Weights for `land`, `population`, and per key for `resources`, `units` and `buildings` |
 | `events` | Optional round-wide random events (a [shared feature](REALMFORGE_PLAN.md#shared-features)): `year_days` (the game year's length in round days, UTC days, or in-game days in a WorldCalendar game; 30, up to 3650), `per_year` (events drawn each year; 1, up to 20) and `list`, key => event. An event has a `weight` (1 to 1000; default 1), a `scope` (`'all'` by default, `['share' => 0.3]` that share of the empires in play drawn at random, at least one, or `['top' => 3]` or `['bottom' => 3]` (1 to 1000) the leaders or the laggards, ranked by `['by' => 'land']`, default `score`; `by` is score, land, population, networth or a ranking column), `resources` (resource => a whole number, above 0 gives and below 0 takes, or `['percent' => n]` of what the empire holds, from -100 to 1000; a take stops at what it has, and a resource with `trade: false` may be given or taken), `effects` (`modifiers` and `hours`, as an offer's, granted with the source `event:<key>`), `offer` (an `offers` kind posted to each empire it hits) and `hook` (true: also handed to `worldEvent()`, below). An event needs `resources`, `effects`, `offer` or `hook`. The first run in a game year draws that year's events (an event is not drawn twice in a year while others remain) and a due day for each; the task `events` strikes the ones due, once, and a year nobody ran in is not drawn later. Each empire hit gets the change, a private news item and a notice, and the round a public news item; the Round page lists the events that struck. Named by lang `event.<key>` (the name), `headline.<key>` (the public news) and `outcome.<key>` (the notice, which may use `{gave}`, `{took}`, `{event}` and, for an event with `effects`, `{effects}` and `{hours}`) |
-| `modules` | Optional limits for modules on module API 2 (see [MODULES.md](MODULES.md#the-host)): module name => `resource` (what it stakes and settles in), `max_stake` (at least 1) and `max_stake_share` (above 0, up to 1, of the player's balance of `resource`; the cap is the lower of the two, and with neither a stake is limited only by the balance), `daily` (moves a day for each player, counted in UTC days; 1 up to 100000), `turns` (the default turn cost of a move: a number or `[lowest, highest]`, rolled with the engine's dice; a WorldCalendar game ignores it) and `allow` (what the module may change besides its stake's resource: resource keys, meter keys, round pools as `pool.<key>`, and for the changes a module makes from `empire.turn_ended` and `round.daily`, [MODULES.md](MODULES.md#changing-an-empire-from-a-hook), timed effects as `effect.<modifier>` and news as `notice`; a change the list does not name is left out). `max_stake` and `max_stake_share` need a `resource`. A module with no entry gets no host rights and is refused with `module_off`; a stake over the cap is refused with `stake_too_high`, and a move past the day's count with `daily_limit`. An entry may be empty, which gives the host and nothing else |
+| `modules` | Optional limits for modules on module API 2 (see [MODULES.md](MODULES.md#the-host)): module name => `resource` (what it stakes and settles in), `max_stake` (at least 1) and `max_stake_share` (above 0, up to 1, of the player's balance of `resource`; the cap is the lower of the two, and with neither a stake is limited only by the balance), `daily` (moves a day for each player, counted in UTC days; 1 up to 100000), `turns` (the default turn cost of a move: a number or `[lowest, highest]`, rolled with the engine's dice; a WorldCalendar game ignores it) and `allow` (what the module may change besides its stake's resource: resource keys, meter keys, round pools as `pool.<key>`, and for the changes a module makes from `empire.turn_ended` and `round.daily`, [MODULES.md](MODULES.md#changing-an-empire-from-a-hook), timed effects as `effect.<modifier>` and news as `notice`; a change the list does not name is left out). `max_stake` and `max_stake_share` need a `resource`. A module with no entry gets no host rights and is refused with `module_off`; a stake over the cap is refused with `stake_too_high`, and a move past the day's count with `daily_limit`. An entry may be empty, which gives the host and nothing else. A module whose manifest says `needs_ruleset_entry` is off without an entry (not loaded: no hooks, menu link or pages), and the admin's Modules page shows it as "Off for this ruleset" |
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
+| `rankings` | Optional settings of the rankings table (the front page's Top list and the Rankings page): `hide`, a list of the engine's own columns to leave out, any of `land`, `population`, `networth` and `title_points` (each once; nothing else is allowed, and `score` always stays). For a game whose score is not about land and people (followers, a daily profit), so the table does not print columns of zeros. Default: nothing hidden, every column the table always had. A hidden column has no heading, no cell and no sort link, and a request for `/rankings?sort=` on it gets the default order. The API's rankings still list every field, and a ranking column of the ruleset's own (`ranking_columns`) is not hidden by this. The headings are the lang keys `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` and, in the fallen table, `ranking.fallen.fate`, `ranking.fallen.cause` and `ranking.fallen.when` (see "Names for things and pages"); the Land heading is `term.land` |
 
 ### The daily clock
 
@@ -507,14 +513,18 @@ engine's word.
 | `term.empire`, `term.empires` | empire, empires | what a player rules: headings, labels, buttons and the sentences of pages, news and refusals |
 | `term.alliance`, `term.alliances` | alliance, alliances | the alliance sections of the Diplomacy page, the Hall of Fame, news and refusals |
 | `term.treaty`, `term.treaties` | treaty, treaties | the treaty sections, the Day plans page, news and refusals |
+| `term.land` | land | the land as a whole, a mass noun: the Land heading, the land market, "Free land", "Land won", the Land column, "no land market", "First to the land" |
+| `term.acre`, `term.acres` | acre, acres | the unit of land: "300 acres for sale", "Bought 5 acres of Plains", the Acres label and column; one takes the singular, any other count the plural |
 | `page.empire` | `{Term.empire}` | the Empire tab and the page's name |
 | `page.my_empire` | My `{term.empire}` | the top bar's link to the empire page |
 | `page.your_empire` | Your `{term.empire}` | the title of the page while no round runs, and the tabs' label for screen readers |
 | `page.found` | Found your `{term.empire}` | the sign-up form's title |
 | `page.war`, `page.plans`, `page.diplomacy`, `page.market`, `page.bank`, `page.offers`, `page.messages` | War, Day plans, Diplomacy, Market, Bank, Offers, Messages | the tabs, the page titles and headings, and where one page names another |
 | `page.actions` | Actions | the ruleset's own actions page; a ruleset's other action pages are `page.<page key>` too |
-| `page.rankings`, `page.news`, `page.round`, `page.hall_of_fame` | Rankings, News, Round, Hall of Fame | the top bar, the page titles and the places that name them |
+| `page.rankings`, `page.news`, `page.round`, `page.map`, `page.hall_of_fame` | Rankings, News, Round, Map, Hall of Fame | the top bar, the page titles and the places that name them |
 | `page.tokens`, `page.preferences`, `page.privacy` | API tokens, Preferences, Privacy | the top bar, the page titles, and the footer's Privacy link |
+| `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` | Score, Population, Net worth, Title points | the headings of the rankings table on the front page and the Rankings page, and `ranking.score` also heads the fallen table's score column; the Land heading is `term.land`, and a ranking column's own heading is `ranking.<key>` |
+| `ranking.fallen.fate`, `ranking.fallen.cause`, `ranking.fallen.when` | Fate, Cause, When | the headings of the fallen empires' table below the rankings |
 
 Terms are lower case, singular and plural, as they stand in a sentence ("realm", "realms"). A text names one with
 `{term.empire}` (as written), `{Term.empire}` (first letter a capital), `{a_term.empire}` ("a realm", "an empire": the
@@ -529,6 +539,16 @@ A parameter's wording takes an article the same way: `{a_type}` and `{A_type}` (
 Arrow storm". `{a_<param>}` works for any parameter a sentence has, unless a parameter is itself called `a_<name>`,
 which is printed as it is.
 
+**Land and acres.** `term.land` is the land as a whole and `term.acre`/`term.acres` the unit it is counted in, so a game
+about planets sets `term.land` => `planets`, `term.acre` => `planet` and `term.acres` => `planets`; set all three.
+Wherever the engine prints a count it picks the word by the number, the singular for exactly one and the plural for any
+other ("1 planet", "5 planets", "0 planets"). A text does the same with `{term.acre:acres}`: the word after the colon
+is the parameter that holds the count, and the plural is `term.` plus the singular's name with an s (`term.acres`), so a
+ruleset that renames the unit sets both keys. The engine's sentences read the same with a singular or a plural
+word for the land ("You settled your new planets"). What stays: the names of the land types (`land_type.<key>` or
+`name.<key>`, "Plains"), the ruleset's own lines, the API's `acres` and `land` fields and every config key, and the
+admin pages.
+
 **Treaty types are named in full.** The engine's treaty sentences print a type's name on its own, with the article
 where the sentence had one ("signed {a_type}", "ended its {type} with {other}"), and add no `{term.treaty}` after
 it. A ruleset therefore names each type as it should read: `name.peace` => `Peace treaty`, `name.pact` => `Shield
@@ -538,13 +558,13 @@ overrides.
 
 What stays as it is: the engine's wording is English, so a language with different grammar words its own sentences in
 its own file; the names of the ruleset's own items (`name.<key>`) are worded as before; and words the engine does not
-rename (round, turn, land, score) are the engine's.
+rename (round, turn, score) are the engine's.
 
 The player views never say one of these names as plain text: a test (`NamesTest`) reads the engine's values for
 `term.*` and `page.*` and fails when a view under `src/Views` (the admin pages and the installer excepted) prints one
 as a literal, so a new view cannot bring a hard-coded one back. A ruleset's own template that replaces an engine one
-should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')` and `$lang->page('war')`
-the same way.
+should use `$lang->term('empire')`, `$lang->term('empire', true)`, `$lang->aTerm('empire')`,
+`$lang->counted($n, 'acre')` and `$lang->page('war')` the same way.
 
 ## Navigation
 
@@ -554,6 +574,7 @@ hides, orders and (for its own links) adds it:
 | Key | Link | Seen by |
 |-----|------|---------|
 | `rankings`, `news`, `round`, `hall_of_fame` | Rankings, News, Round, Hall of Fame | everyone |
+| `map` | Map (`/map`), after Round | everyone, only when the ruleset has a `map` section |
 | `module:<name>` | the links a module adds with the `nav.links` hook (see [MODULES.md](MODULES.md)); all of one module's links share the key | everyone, unless the module decides otherwise |
 | the key of a link the ruleset adds | see `links` below | its `audience` |
 | `empire` | My empire (`/empire`) | signed-in players |
@@ -582,8 +603,11 @@ name), a duplicate or engine-named link key, a bad label, a path that is not a p
 address, and a bad audience.
 
 The admin may override the ruleset's `hide` and `order` on the Navigation page (`/admin/navigation`, in the admin menu):
-every link with a Show box and a position, and the footer's Privacy link. It is stored as the server setting
-`navigation` (JSON, `hide` and `order`, in the `settings` table), wins over the ruleset's choices (both lists are
+every link with a Show box and a position, and the footer's Privacy link. Below them, while a module adds links to the footer
+with the `footer.links` hook (see [MODULES.md](MODULES.md)), a Footer links table lists each such module with a Show box and
+a position, the same way; the footer's list is kept apart from the bar's and the ruleset's section has no part in it. It is
+stored as the server setting `navigation` (JSON, `hide` and `order`, and `footer_hide` and `footer_order` for the footer,
+in the `settings` table), wins over the ruleset's choices (both lists are
 replaced; the ruleset's own links stay and can be hidden or moved) and can be undone with one button. The
 Settings page's reset leaves it alone; switching to another ruleset deletes it, since its keys belong to the old
 one. The form takes the admin's session and the form token like every admin form.
@@ -620,6 +644,7 @@ with the views, so a section cannot go missing from it:
 | `rankings` | `table`, `fallen`, `titles` |
 | `news` | `list` |
 | `round` | `season`, `round`, `pace`, `modifiers`, `limits`, `features`, `events`, `join`, `end`, `defeat` |
+| `map` | `board`, `place`, `places` (a ruleset with a `map` section) |
 | `hall_of_fame` | `latest`, `past` |
 | `past_round` | `fame`, `standings` |
 | `empire` | `since`, `report`, `overview`, `settings`, `settle`, `stores`, `pools`, `turns`, `bonuses`, `land`, `buildings`, `debt`, `workers`, `forces`, `news`, `abdicate` |
@@ -759,6 +784,245 @@ Two server settings, on the admin **Settings** page under "Themes": `themes.offe
 for all of the ruleset's) and `themes.default` (a theme key; empty for the ruleset's own `default_theme`). Each key must
 be one of the ruleset's themes, and the default must be among those offered. A ruleset with no themes has none to
 choose.
+
+## Images
+
+A ruleset may show pictures: a logo, a banner, a favicon (the icon in the browser's tab), and a small picture beside a race, a land type, a building, a unit, an
+op, an attack type or a resource. Everything is data: files in the package's `assets/` folder and an `images` section in
+`config.php`. A picture sits beside the text and never replaces it, so a ruleset with no `images` section looks exactly
+as before.
+
+```php
+'images' => [
+    'logo' => 'logo.png',                          // in the header, at its height, beside the game's name
+    'logo_has_name' => false,                      // true: the logo carries the name, so the header does not print it
+    'banner' => 'banner.png',                      // on the front page and the Round page
+    'favicon' => 'favicon.png',                    // the icon in the browser's tab: a square PNG
+    'races' => ['human' => 'race-human.png', 'elf' => 'race-elf.png'],
+    'units' => ['soldier' => 'unit-soldier.png'],
+    'buildings' => ['farm' => 'building-farm.png'],
+    'resources' => ['gold' => 'resource-gold.png'],
+],
+```
+
+| Key | Meaning | Shown |
+|-----|---------|-------|
+| `logo` | A file name | In the header, before the game's name, at the header's height (see "Logo in the header" below) |
+| `logo_has_name` | `true` or `false` (default `false`) | `true` when the logo already shows the game's name: the header then leaves the name's text out |
+| `banner` | A file name | At the top of the front page and the Round page |
+| `favicon` | A file name of a square PNG | As the icon in the browser's tab, on every page (see "Favicon" below) |
+| `races` | race key => file name | On the founding form (beside each choice of a race) and the overview |
+| `land_types` | land type key => file name | In the land table and the settle form |
+| `buildings` | building key => file name | In the buildings table and the queue |
+| `units` | unit key => file name | In the forces table, the unit pickers of the War page and the market's goods |
+| `ops` | op key => file name | In the War page's books, reports and outcomes |
+| `attack_types` | attack type key => file name | In the War page's reports, outcomes and outgoing attacks |
+| `resources` | resource key => file name | In the stores, the round pools and the market's goods |
+| `terrain` | terrain key => file name | On each place of the map (see "The map"); with a `map` section the key must be one of its terrain, without one any short lowercase key is accepted |
+
+- **Files.** A file is a plain name (letters, digits, dots, dashes and underscores) in the package's `assets/` folder,
+  ending in `.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`. SVG is not accepted: it is a document that can carry script.
+  The same file may be used for several keys. The `favicon` must be a PNG. Admin pages show no pictures (but the tab
+  still has the favicon, and the header shows the engine's own logo, see "Engine defaults").
+- **Schema.** The schema refuses an `images` section that is not a list, a kind that is not in the table, a key that is
+  not one of the matching section's (an unknown race, unit, building, land type, op, attack type or resource), a name
+  that is not a plain image file name, a `favicon` that is not a `.png` and a `logo_has_name` that is not `true` or `false`.
+- **Limits.** At most 300 images in a package, each at most 512 KB and at most 1024 pixels on a side (2400 for a file used only as the
+  banner or the logo, so a wide wordmark fits). A small icon is 32 to 64 pixels. The favicon is square, from 16 to 512 pixels a side. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
+  missing file, a file that is not a readable image and a limit passed for the running ruleset, and the game runs
+  anyway.
+- **Favicon.** Every page, admin pages and the installer too, links the favicon in its head:
+  `<link rel="icon" type="image/png" href="/ruleset/assets/<file>?v=<hash>">` and the same file as the
+  `apple-touch-icon`, so a phone's home screen uses it (a side of 180 pixels or more looks best there; 16 to 512 is
+  accepted). It comes through the same route and cache as the other pictures, and the Content-Security-Policy is
+  unchanged. A ruleset with no `favicon`, or a file that is missing or cannot be read, gets the engine's own icon
+  (`public/assets/favicon.png`, the anvil-and-tower mark; see "Engine defaults"). The package check warns about a favicon that is not a PNG, not
+  square or outside 16 to 512 pixels, and the page still links it. A browser or tool that asks for `/favicon.ico`
+  directly gets the engine's icon: a real file in `public/`, so it is never a 404. Browsers that read the page's link
+  show the ruleset's favicon.
+- **Engine defaults.** The engine has art of its own, which a ruleset's art always replaces. With no `favicon` the page
+  links the engine's icon (`public/assets/favicon.png`; `public/favicon.ico` for a direct request), its
+  `apple-touch-icon` (`public/assets/apple-touch-icon.png`) and its web app manifest (`/site.webmanifest`, named
+  RealmForge, icons `public/assets/icon-192.png` and `icon-512.png`, colour `#14161a`). A ruleset with a favicon links that
+  one for both icons and no manifest, so a home-screen shortcut never shows the engine's icon for the ruleset's game. With
+  no `logo`, the header shows the engine's logo (`public/assets/logo.png`, alt text "RealmForge") in its place, with the
+  game's name beside it; the engine's logo is also what the admin pages (which never show a ruleset's pictures) and the
+  installer show. A ruleset that sets a `logo` keeps it in the header on player pages, at the same height.
+- **Logo in the header.** The ruleset's `logo` is shown like the engine's own: at the header's height (2.2rem, class
+  `img-logo` in `site.css`) with the file's own proportions, so a wordmark such as 900 x 200 or 1800 x 400 keeps its
+  shape and a square logo just sits at that height, and without `loading="lazy"`, since it is at the top of every page.
+  By default the game's name is printed beside it and the logo's alt text is empty (a screen reader would read the name
+  twice). With `'logo_has_name' => true` the header prints the logo alone, and its alt text is the game's name. A ruleset
+  with no `logo` (or one whose file is missing) shows the engine's logo and keeps the name whatever `logo_has_name` says,
+  and the admin pages always show the engine's logo. The logo is wide-friendly in the package check: up to 2400 pixels a
+  side when no other picture uses the file.
+- **Fallback.** A thing with no entry, a file that is not in the folder and a file that cannot be read are shown by
+  their text alone, as if the ruleset had no picture for it. The page still renders.
+- **Size and style.** The engine's stylesheet has three size classes: `img-icon` (beside a name, as tall as the line),
+  `img-card` (in a card) and `img-banner` (across the page). The tag carries the file's own width and height, so the
+  page does not jump while it loads, `loading="lazy"` and no inline style (the Content-Security-Policy forbids one). A
+  ruleset's own `assets/style.css` may restyle the classes.
+- **Alt text.** The picture's alt text is the thing's name (the language file's `race.<key>`, `unit.<key>` and so on,
+  which the pages' own text uses), or empty where the page prints the name beside the picture, so a screen reader does
+  not read it twice. The banner's is the game's name. An `<option>` of a select cannot hold a picture, so the War
+  page's attack type and op selects stay text.
+- **Serving and caching.** The files come through the same route as a ruleset's stylesheet
+  (`/ruleset/assets/<file>?v=<hash>`, "Its own stylesheet"), so they are part of the package's hashes in
+  `config/rulesets.php`, and the Content-Security-Policy (`img-src 'self'`) is unchanged. The URL carries the first 12
+  hex digits of the file's SHA-256, so an image is served with `Cache-Control: public, max-age=31536000, immutable`:
+  a changed file has a new address. A stylesheet keeps `max-age=86400`.
+- **In a ruleset's own view.** A template of a ruleset's `views/` gets the pictures as `$img`:
+  `<?= $img->tag('units', $key, 'icon') ?>` writes the tag for a kind and a key (or `$img->tag('banner')`), the size
+  `icon`, `card` or `banner`; a fourth argument, `false`, says the page does not print the thing's name beside it, so
+  the alt text is the name. It writes nothing when there is no picture.
+- **Art.** Pictures are generated, never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The demo's
+  are generated by `scripts/make_demo_art.php` (PHP's GD, no source art), so anyone can generate them again. The engine's
+  own logo, favicon and app icons are images generated by Dragonsys (CC BY-NC-SA 4.0, credited in the README).
+- **Modules.** A module's own pictures are separate from the ruleset's: they live in the module's `assets/` folder and
+  come through `/module/assets/<module>/<file>`, and a module's page keeps `$img` as the ruleset's
+  ([MODULES.md](MODULES.md#images)).
+
+The demo ruleset sets a logo, a banner, a favicon, and pictures for its three races, three land types, seven buildings, four units,
+three ops, two attack types and four resources.
+
+## The map
+
+A ruleset may have a map: places that empires, raider camps and other things stand on. It is optional; a ruleset with no
+`map` section has no Map page, no Map link, no `/api/v1/map` and `empire.place` is null, and plays and looks as before.
+The map is made when a round starts and cleared when the round is cleared. It is drawn on the server as an inline SVG,
+so it needs no script and no inline style.
+
+```php
+'map' => [
+    'kind' => 'hex',
+    'width' => 9,
+    'height' => 7,
+    'terrain' => [
+        'meadow' => ['weight' => 5, 'color' => '#7aa65a'],
+        'forest' => ['weight' => 3, 'color' => '#3f7a4a'],
+        'lake' => ['weight' => 2, 'color' => '#4a78b0', 'start' => false],
+    ],
+    'smoothing' => 1,
+    'name' => '{terrain} {n}',
+    'start' => ['mode' => 'spread', 'per_place' => 1],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `kind` | `grid` (squares), `hex` (pointy-top hexagons, six neighbours) or `graph` (named places and links). Required |
+| `width`, `height` | Cells across and down, 1 to 100, for a grid or hex map generated by the engine. Together at most 2,500 cells |
+| `neighbours` | A grid's neighbours: 4 (the default) or 8, with the diagonals. A hex map has 6 |
+| `layout` | A fixed grid or hex map: a list of rows, each a string of terrain keys separated by spaces (or a list of keys). It gives the size; `width` and `height` may be left out |
+| `places` | A fixed graph: place key => `terrain`, `x` and `y` (all optional; a place with no position is spaced on a circle). At most 500 |
+| `links` | A fixed graph: a list of `[place, place]` or `[place, place, weight]` (the weight, at least 1, is the step cost; default 1). A link joins both ways |
+| `count`, `density` | A generated graph: how many places (2 to 500), and the chance (0 to 1, default 0.15) of a diagonal link besides the ones right and down |
+| `terrain` | Terrain key => `weight` (how common it is, 0 to 100, default 1; 0 is never drawn), `color` (`#rrggbb`, the fill of the place) and `start` (false: no empire or camp starts there; default true). With none there is one terrain, `open`. At least one terrain must allow starting |
+| `smoothing` | Passes (0 to 5, default 0) that give a cell the terrain most of its neighbours have, so each kind comes in patches |
+| `name` | The name template of a generated map's places: `{terrain}`, `{n}` (the place's number), `{x}` and `{y}`. Default `{terrain} {n}` |
+| `start` | Where empires go: `mode` (`spread`, the default, `random`, `fixed` or `class`), `per_place` (how many empires one place holds; default 1) and `places` (for `fixed`, the keys to take in order) |
+| `rules` | Optional rules of play on the map (see "Map rules" below): `attack` and `op` (reach), `travel` and `fog` |
+
+- **A fixed layout or a generated one.** Give `layout` (or, for a graph, `places`) and the map is as written. Without
+  them, the engine generates it when the round starts, from the game's dice: each cell draws a terrain by the weights,
+  then `smoothing` passes tidy it. The same dice make the same map. A generated graph has places `p1` to `pN` on a jittered
+  grid, linked right and down, so it is always connected.
+- **Keys.** A grid or hex cell's key is `column_row`, counted from 0 (`3_2`). A graph place has its key as written.
+  The limits are 2,500 cells, 500 places and 5,000 things on the map; the schema refuses a section over them.
+- **Placing.** An empire is placed when it is founded, when it starts over and when it is brought back; a fallen empire
+  leaves the map. `spread` takes the free place farthest from every empire and camp, `random` any free one, `fixed` the
+  next of `start.places`, `class` asks the ruleset's `mapPlace()` (below). A full map refuses the founding with
+  `map_full`; the empire is not made. Raider camps are placed when the map is made, one to a place.
+- **Names.** A fixed map's places are named in the lang file as `place.<key>`; a fixed graph with none shows its key
+  made readable. A generated map uses the `name` template. A terrain is named by `terrain.<key>` (or `name.<key>`).
+  These are worded by the ruleset like any name; `{place}` in a text is printed as given.
+- **Pictures.** The `terrain` kind of `images` (see "Images") gives a terrain a small picture drawn on each of its
+  places. Its keys must be terrain of the `map` section.
+- **The page.** The Map page (`/map`) draws the map, with every place a link to `/map?place=<key>`, which opens the
+  place's details (terrain, what stands on it, the places next to it, with the step cost on a graph) with no script, and a
+  plain list of the places under it as the text version. Its sections are `map.board`, `map.place` (only with a place
+  open) and `map.places`, so a `layout` may place them. The link `map` is in the top bar of a ruleset with a map (after
+  `round`), and can be hidden or moved like any other; the admin's menu has a Map page too.
+- **The API.** `GET /api/v1/map` answers `{"map": ..., "place": ...}` from the same view as the page (`?place=<key>` fills
+  `place`; an unknown key is the refusal `no_such_place`), and `me` has `empire.place`: the key, name, terrain,
+  terrain name, `x` and `y` of the empire's place, or null.
+- **The admin.** `/admin/map` shows the whole map. Its Regenerate button makes the map again, and works only before the
+  round's first empire exists; after that the refusal is `map_locked`.
+- **Hooks for a ruleset class.** `RulesetInterface::mapLayout(array $spec, Random $random): ?array` may return its own
+  `['places' => [['key', 'x', 'y', 'terrain'], ...], 'links' => [[a, b, weight], ...]]` instead of the generator's (null
+  uses the generator; the engine checks the result against the limits and the section's terrain), and
+  `mapPlace(string $kind, int $ref, array $free, array $occupants): ?string` picks the key of a place for a new
+  occupant when `start.mode` is `class` (null uses `spread`; the key must be one of `$free`). The `kind` is `empire`,
+  `camp` or `item`.
+- **Modules.** A module on API 2 may read the map with `ModuleContext::map()` ([MODULES.md](MODULES.md#the-map)).
+- **Rules.** `rules` sets reach, travel time and fog (next).
+
+The demo ruleset has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each, an attack
+reach of five steps and fog within four.
+
+### Map rules
+
+The `rules` key of the `map` section sets who may reach whom, how long a trip takes and how much of the map a player sees.
+It is optional, and so is each part: a map with no `rules` (or with parts left out) plays as it did before. A distance is
+counted in **steps** on a grid or hex map, and in the **links' weights** on a graph (a weight of 2 is two steps).
+
+```php
+'rules' => [
+    'attack' => ['max_distance' => 5, 'range' => ['volley' => 3]],
+    'op' => ['range' => ['scout' => 'any']],
+    'travel' => ['minutes_per_step' => 2],
+    'fog' => ['mode' => 'radius', 'radius' => 4],
+],
+```
+
+| Key | Meaning |
+|-----|---------|
+| `attack.max_distance` | The farthest an attack may reach, 0 to 10,000. 0 is the same place only. Not set: no limit |
+| `attack.adjacent_only` | True: only the places next to the attacker's (or its own place). Default false. On a graph, "next to" is a direct link, whatever its weight |
+| `attack.range` | Attack type => the reach of that type, which replaces the two settings above for it: a distance, `adjacent` or `any` (no limit) |
+| `op.max_distance`, `op.adjacent_only`, `op.range` | The same for ops, with op keys in `range`. A setting left out follows `attack`'s, so ops share the attack limits unless the ruleset says otherwise |
+| `travel.minutes_per_step` | Minutes a trip takes for each step, 0 to 1,440. Default 0: no time |
+| `fog.mode` | `none` (the default: everyone sees the whole map), `radius` (a player sees the places within `fog.radius` of its own place) or `explored` (the same, and a place once seen stays on the map with its terrain) |
+| `fog.radius` | How far a player sees, 0 to 10,000, in steps or link weights. 0 is its own place only. Needed with `radius` and `explored`, and not allowed with `none` |
+
+- **Reach.** An attack, or an op aimed at another empire, whose target is farther than its reach is refused with
+  `out_of_reach` before anything is spent: no turn, no unit, no cost. Reach is measured between the two empires' places by
+  the shortest route. A type with its own `range` ignores the general limit, so a siege may be short and a raid long.
+  The War page and its target list ask "can any type reach?", so a target is offered when some type could.
+- **No place, no rule.** The rules apply only when both empires stand on the map. An empire with no place (the ruleset has
+  no map yet in this round, or it fell and has not been placed again) is not limited, and neither is an attack on it. Raids
+  and scouting of raider camps are not limited either. The refusal does not tell how far an empire is that fog hides: it says
+  "somewhere out of sight".
+- **Travel time.** An attack, and an op aimed at another empire, takes `minutes_per_step` times the distance in minutes, **added
+  to** the attack type's own `travel_minutes` or the op's `delay_minutes`. The units of an attack that now has a travel time
+  are away from home until it arrives, and an op that now has a delay is queued, exactly as for those settings. Expeditions
+  (`orders`) have no target and are not changed. A distance of 0 takes no time.
+- **Targets.** The War page's target list, and `GET /api/v1/targets`, give each empire its `distance` and its `reach`: true
+  when the viewer may act on it from where it stands. With no map, no place, or no route, `distance` is null (and `reach` is
+  true unless a limit refuses it). The filter `reach` hides the empires that are not known to be in reach, and the sort
+  `distance` puts the nearest first, those with none last. The rankings are unchanged.
+- **Fog of war.** With fog a player sees only some places: the places in sight (their terrain and what stands on them), and,
+  for `explored`, the places seen before (their terrain only, drawn paler, with nothing on them: what they hold now is not
+  known). A place the player may not see is not in the list at all, nor are its links, and `?place=` for it is the refusal
+  `no_such_place`. A viewer with no place (a visitor, a player with no empire) sees nothing. The same view feeds the Map page,
+  `GET /api/v1/map`, the target list and a module's `map()` reader, so the fog is the same in all of them: in the target
+  list an empire whose place is hidden stays listed (the rankings show it) with `distance` and `reach` null. The admin's
+  `/admin/map` always shows everything. `explored` keeps what each empire has seen in the table `map_seen`; an empire that
+  falls or is placed anew forgets it, and the round's end clears it.
+- **Round modifiers.** A modifier may change any of these like any other number or switch in the config (`set`,
+  `scale` and `off` with a path such as `map.rules.attack.max_distance` or `map.rules.fog`). `peaceful`, which takes the
+  attack types and ops away, takes their `range` entries away too.
+- **Hooks for a ruleset class.** Three methods of `RulesetInterface`, each answering null in `ConfigRuleset` so that the
+  data above applies:
+  `mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool` (`$action` is `attack` or `op`,
+  `$type` the attack type or op, null when "any type" is asked; `$from` and `$to` each have `kind`, `ref`, `place` (the key),
+  `x`, `y` and `terrain`; true allows, false refuses with `out_of_reach`),
+  `travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int` (the minutes the
+  trip takes, replacing `$minutes`, which is what `travel` gives; added to the type's own time) and
+  `sight(array $viewer, array $distances): ?array` (`$viewer` has `kind`, `ref` and `place`, `$distances` maps every place that
+  can be reached to its distance; return the keys of the places seen, or null; the viewer's own place is always seen. A class
+  may give a game fog that the data does not have, and the view then says the fog `mode` is `custom`). A class that
+  overrides none of them costs the game nothing.
 
 ## Templates
 
@@ -920,6 +1184,68 @@ Battles, ops and settings that the config cannot describe use these hooks:
   `share` on a win; call it with `parent::` for the attack types you leave alone.
   For an attack type with no battle, `$battle` is empty and won, with a `roll` from 0 to 1 that the class may use
   (a missile shot down, a strike that backfires on the attacker).
+
+### Fields in the admin's player editor
+
+The player editor of the empire family (`/admin/players/{id}`, [CORE_SPEC.md](CORE_SPEC.md#admin-panel)) edits what every
+ruleset has: the name, the turns, protection, and an amount for each resource, land type, building, unit, job, meter, the
+people and the tax rate. State a ruleset keeps for itself (a stand's street, a style, a cook count in a table of its own) is
+not among them. A ruleset class adds those fields with two hooks; `ConfigRuleset` has no fields and refuses every name,
+so a ruleset that does not override them shows the editor it always had.
+
+- `editorFields(EmpireState $state, EditorContext $context)` returns the fields to show, in order, each filled in with the
+  current value. Every field is an array with a `name`, a `label`, a `type` and a `value` (text), and optionally a `group`
+  and a `note`. `name` is letters, digits and underscores, and brackets nest (`crew[cooks]`); it is unique in the list. The
+  engine moves it under `ruleset[...]`, so the form posts it as `game[ruleset][crew][cooks]` and it can never clash with an
+  engine field. A field with no `group` goes under the ruleset's name. The types are:
+  `text` (one line; `max_length`, 255 by default), `number` (whole) and `decimal` (four places), both with an optional `min`
+  and `max` (0 and 1,000,000 by default), `choice` (`options`: value => label, shown as a select), `checkbox` (an action,
+  done when ticked, so `value` is empty) and `note` (a paragraph in `label`, with no name or value). A field that breaks
+  these rules is a bug in the ruleset and ends in a `LogicException` on the page.
+- `editorSet($field, $value, EmpireState $state, EditorContext $context)` sets one field and returns the empire's state. The
+  engine has already checked the value against the field (a number in its bounds, one of a choice's options, a text within
+  `max_length`, a checkbox ticked) and left out every field that is blank or already holds its value, so the method gets
+  only real changes: a string, an int, a float, or `true` for a checkbox. It runs once for each changed field, in the
+  form's order, inside the one change of the empire that also works out the score and checks defeat. A ruleset that keeps
+  the value in the empire's `extra` returns `$state->with(['extra' => ...])`; one that keeps it in a table of its own writes
+  it through `$context->db` and returns `$state`. To refuse a value, throw a `GameError`: the whole save is rolled back, the
+  standard fields and the admin log with it, and the admin reads the error.
+- `EditorContext` holds `db` (the editor's transaction is open: this is the one ruleset hook with a database, for the
+  ruleset's own tables, whose names start `<key>_`), `empireId`, `userId`, `roundId` and `now`.
+
+The fields follow the amounts, and only a gamemaster or an administrator sees or posts them (a moderator gets no game
+section; a crafted post is refused with `role_not_allowed`, as for the standard fields). Each changed field is its own admin
+log row with the save's reason: the action is `empire.<key>.<field>` (brackets as dots: `empire.cornerkings.crew.cooks`;
+at most 48 characters) and the changes are `{<name>: {from, to}}`. When `editorSet()` keeps a value inside limits of its own,
+the next `editorFields()` shows what stuck, and the log row says what was `requested` besides.
+
+```php
+final class KingsRuleset extends ConfigRuleset
+{
+    public function editorFields(EmpireState $state, EditorContext $context): array
+    {
+        return [
+            ['name' => 'street', 'label' => 'Street', 'type' => 'choice', 'group' => 'Stand',
+                'options' => ['main' => 'Main Street', 'dock' => 'Dock Street'], 'value' => (string)($state->extra['street'] ?? 'main')],
+            ['name' => 'cooks', 'label' => 'Cooks', 'type' => 'number', 'min' => '0', 'max' => '10', 'group' => 'Stand',
+                'value' => (string)$context->db->fetchValue('SELECT cooks FROM cornerkings_stand WHERE empire_id = :id', ['id' => $context->empireId])],
+        ];
+    }
+
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState
+    {
+        if ($field === 'street') {
+            return $state->with(['extra' => ['street' => $value] + $state->extra]);
+        }
+        if ($field === 'cooks') {
+            $context->db->execute('INSERT INTO cornerkings_stand (empire_id, cooks) VALUES (:id, :n) ON DUPLICATE KEY UPDATE cooks = :n2',
+                ['id' => $context->empireId, 'n' => $value, 'n2' => $value]);
+            return $state;
+        }
+        return parent::editorSet($field, $value, $state, $context);
+    }
+}
+```
 
 ## Tables
 

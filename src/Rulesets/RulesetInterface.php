@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\GameError;
 use RealmForge\Core\Random;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
+use RealmForge\Engine\EditorContext;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
@@ -17,8 +19,8 @@ use RealmForge\Engine\World;
  * owns the numbers and the rules. ConfigRuleset implements all of it from rulesets/<key>/config.php, so a ruleset
  * with no special logic needs no PHP; one that has some extends ConfigRuleset and overrides only what differs.
  *
- * Every method here is a pure calculation: no database, no clock, no randomness except through what the engine
- * passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
+ * Every method here is a pure calculation: no database (editorFields() and editorSet() are the one exception), no clock, no
+ * randomness except through what the engine passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
  *
  * The lists the engine asks for are the ruleset's config sections after validation (RulesetSchema). Each entry is
  * keyed by a short lowercase key that the engine stores and the language file names.
@@ -184,6 +186,14 @@ interface RulesetInterface
     public function navigation(): array;
 
     /**
+     * The engine columns the `rankings.hide` setting leaves out of the rankings table on the front page and the Rankings page
+     * (docs/RULESETS.md#rankings): any of `land`, `population`, `networth` and `title_points`, each once. Empty for a ruleset
+     * that sets nothing: every column the table always had.
+     * @return list<string>
+     */
+    public function rankingsHide(): array;
+
+    /**
      * The `layout` section with its defaults filled in (docs/RULESETS.md#layout): the page `width` (null when the ruleset sets
      * none: the engine's full width) and, per page with sections, its `columns`, `proportion` (null for equal columns) and
      * `place`: column name => the keys of the sections it holds, in order. No pages for a ruleset that sets nothing.
@@ -200,6 +210,77 @@ interface RulesetInterface
      *   themes:array<string,array{colors:array<string,string>, font:?string, stylesheet:?string, background:?string}>, default:?string}
      */
     public function theme(): array;
+
+    /**
+     * The `images` section with its defaults filled in (docs/RULESETS.md#images): `logo`, `banner` and `favicon` (a file name in
+     * the package's assets/ folder, or null), `logo_has_name` (a bool, false when not set: the logo carries the game's name) and, per kind (races, units, buildings, land_types, ops, attack_types, resources,
+     * terrain), key => file name, empty for a kind with none. Nothing set for a ruleset that sets nothing.
+     * @return array{logo:?string, banner:?string, favicon:?string, logo_has_name:bool, races:array<string,string>, units:array<string,string>,
+     *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
+     *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
+     */
+    public function images(): array;
+
+    /**
+     * The `map` section with its defaults filled in (docs/RULESETS.md#map, MapSpec::normalize()), or null for a ruleset with
+     * no map: nothing about such a game changes. The kind (grid, hex or graph), the size or places, the terrain with its
+     * weights and colours, the smoothing, the name template, how empires are placed (`start`) and the `rules` (reach, travel
+     * time and fog: `attack`, `op`, `travel` and `fog`, each with its defaults, which change nothing).
+     * @return ?array<string,mixed>
+     */
+    public function map(): ?array;
+
+    /**
+     * The escape hatch for a map the built-in generator cannot make: the round's own layout, called once when the map is made
+     * (at the round's start, or when the admin regenerates it) with the normalized section and the game's dice, which it must
+     * use for any chance so the same dice give the same map. It returns `places` (each a `key`, whole `x` and `y` and a
+     * `terrain` of the section; a grid or hex cell's key is its column and row such as `3_2`) and `links` (each [place, place,
+     * weight], for a graph), within the limits (2,500 cells, 500 places); null (the default) uses the built-in generator.
+     * @param array<string,mixed> $spec
+     * @return ?array{places:list<array{key:string, x:int, y:int, terrain:string}>, links:list<array{0:string,1:string,2:int}>}
+     */
+    public function mapLayout(array $spec, Random $random): ?array;
+
+    /**
+     * The escape hatch for placement, called when `map.start.mode` is `class`: the key of the place a new occupant (kind
+     * `empire`, `camp` or `item`, with the game's own id for it) goes on, chosen from $free (the places with room for it, each
+     * a `key`, `seq`, `x`, `y` and `terrain`; $occupants is what stands on the map: `kind`, `ref` and `place`). Null (the
+     * default) places it by the spread mode. It must name one of $free; anything else is a bug in the ruleset and stops the move.
+     * @param list<array<string,mixed>> $free
+     * @param list<array{kind:string, ref:int, place:string}> $occupants
+     */
+    public function mapPlace(string $kind, int $ref, array $free, array $occupants): ?string;
+
+    /**
+     * The escape hatch for reach (`map.rules`, docs/RULESETS.md#map-rules): may one thing act on another? $action is `attack` or
+     * `op`, $type the attack type or op (null when any will do, as when the War page lists whom you may pick); $from and $to are
+     * the empires (`kind`, `ref`) and the places they stand on (`place` the key, `x`, `y`, `terrain`); $distance is the steps, or link
+     * weights, between them, null when no route joins them. True lets it through, false refuses it with `out_of_reach`, null (the
+     * default) leaves it to the data rules. Called only when both stand on the map.
+     * @param array<string,mixed> $from
+     * @param array<string,mixed> $to
+     */
+    public function mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool;
+
+    /**
+     * The escape hatch for travel time: the minutes a trip takes, added to the attack type's own `travel_minutes` or the op's
+     * `delay_minutes`. The arguments are those of mayReach(), and $minutes is what `map.rules.travel` gives. A whole number
+     * (0 or more) replaces it; null (the default) keeps it.
+     * @param array<string,mixed> $from
+     * @param array<string,mixed> $to
+     */
+    public function travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int;
+
+    /**
+     * The escape hatch for sight (fog of war): the keys of the places a viewer sees. $viewer is the empire (`kind`, `ref`) and its
+     * `place`; $distances is every place key that can be reached from it with its distance (the viewer's own place is always
+     * seen). A list of keys replaces the data rules, null (the default) keeps them. For the mode `explored`, the places returned are
+     * the ones that become known.
+     * @param array<string,mixed> $viewer
+     * @param array<string,int> $distances
+     * @return ?list<string>
+     */
+    public function sight(array $viewer, array $distances): ?array;
 
     /**
      * Message settings with their defaults filled in: `players` says whether players may write to each other (default
@@ -714,6 +795,36 @@ interface RulesetInterface
      *     end_round?:array<mixed>}>
      */
     public function worldEvent(string $key, World $world, array $empires, Random $random): array;
+
+    /**
+     * The ruleset's own fields for the admin's player editor (docs/RULESETS.md, "Fields in the admin's player editor"): state
+     * the ruleset keeps in its own config section, in the empire's `extra` or in tables of its own, which the editor's
+     * standard fields (resources, land, buildings, units, workers, meters, people and tax rate, turns, protection) do not
+     * reach. Each field has a `name` (letters, digits and underscores; `cooks[downtown]` makes a nested one), a `label`, a
+     * `type` and the current `value` (text). The types: `text` (at most `max_length` characters, 255 by default), `number`
+     * (whole) and `decimal`, which may have `min` and `max`, `choice` (`options`: value => label; the value is one of its
+     * keys), `checkbox` (an action, done when ticked; `value` is empty) and `note` (a paragraph in `label`, with no value). A
+     * field may carry a `group` title (the sub-heading it is shown under; the ruleset's name when it has none) and a `note`
+     * with a line of help. Only an administrator or gamemaster sees them. The default has none.
+     *
+     * This is the one hook with a database: `$context->db` is for a ruleset that keeps state in tables of its own.
+     *
+     * @return list<array{name:string, label:string, type:string, value:string, min?:string, max?:string, max_length?:int,
+     *     options?:array<string,string>, group?:string, note?:string}>
+     */
+    public function editorFields(EmpireState $state, EditorContext $context): array;
+
+    /**
+     * Set one of the fields editorFields() listed, to a value the editor has already checked against the field's type and
+     * bounds and found different from the current one (a checkbox: `true`, ticked). Called once for each field that changed,
+     * in the form's order, inside one change of the empire (its lock, its score and defeat check and its save), with the
+     * editor's transaction open. Return the empire's state with the change made (`$state` itself when the field lives in a
+     * table of the ruleset's own, written through `$context->db`). Throw a `GameError` to refuse a value: the whole save is
+     * rolled back, the other fields and the admin log included. The default refuses every field (`unknown_field`).
+     *
+     * @throws GameError
+     */
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState;
 
     /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
     public function nightlyHour(): ?int;

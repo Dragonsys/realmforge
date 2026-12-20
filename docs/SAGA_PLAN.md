@@ -31,8 +31,11 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
    modifiers, goals and seasons (through `RoundHooks` and `FamilyGame`), rounds that an action can end
    (`RoundService::close()`), top navigation, page sections and layout, colours and player-selectable themes, names
    for things (`term.*` and `page.*` language keys), the Privacy Policy page, and module API 2 (the `ModuleHost` and
-   `Play` interfaces). Saga answers the family's side of each: `roundInfo()`, `roundModifiers()`, `roundGoals()`,
-   `roundSeasons()`, `navigation()`, `layout()`, `theme()`, `moduleHost()` and the rest of `FamilyGame`.
+   `Play` interfaces). Since 0.5.0 the core also gives them pictures (the `images` section, with `Images` and the `$img`
+   helper in the views), the map (`GameMap`: grid, hex and graph kinds, a `/map` page and `GET /api/v1/map`, with
+   reach rules and fog of war), the admin's player editor and admin roles. Saga answers the family's side of each:
+   `roundInfo()`, `roundModifiers()`, `roundGoals()`, `roundSeasons()`, `navigation()`, `layout()`, `theme()`,
+   `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()` and the rest of `FamilyGame`.
    Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools, daily titles, offers and
    round-wide random events come from `src/Shared` instead of being built again. Saga registers its family in
    `config/families.php` (a `GameFamily` whose game implements `FamilyGame`), adds itself to `config/features.php`
@@ -83,7 +86,7 @@ src/Saga/            the Saga engine (ruleset-agnostic)
   InventoryService   items, equipment slots, stacking, carry limits
   CombatService      turn-based fights: PvE rounds, PvP against saved stats, group fights
   PlaceService       menu places (town, shop, inn, bank) and what each offers
-  MapService         grid maps: tiles, movement, fog of war, map-bound encounters
+  MapService         movement and map-bound encounters on the core's map (`GameMap`: grid and graph kinds, fog of war)
   EncounterService   random and scripted encounters (data-driven)
   QuestService       quests, steps, rewards, quest points
   EconomyService     shops, loans, lottery, prices (the bank is the shared `bank` feature)
@@ -149,13 +152,13 @@ Randomness goes through an injected `Random` (the core's `src/Core/Random.php`) 
 | `saga_inventory` | character, item, quantity, equipped slot, condition, extra (JSON: program strength, corruption) |
 | `saga_budgets` | character, budget key, left today |
 | `saga_fights` | log of fights and PvP for news, revenge lists and replays |
-| `saga_maps`, `saga_map_cells` | grid maps and cells (terrain, owner, contents), when a ruleset has maps |
 | `saga_events_seen`, `saga_quests` | per-character event and quest progress |
 | `saga_groups`, `saga_group_members` | teams, gangs, clans |
 | `saga_relations` | pairs of characters with an attitude score |
 | `saga_loans` | loans, when a ruleset uses them (bank accounts are the shared bank's tables) |
 
-Core tables (`users`, `rounds`, `news`, `messages`) are shared with the empire family.
+Core tables (`users`, `rounds`, `news`, `messages`, and the map's `maps`, `map_places`, `map_links` and `map_occupants`,
+where a character would be an occupant) are shared with the empire family.
 
 ## Modules
 
@@ -252,7 +255,8 @@ Each phase ends with passing tests and, from phase 3 on, a playable state.
 2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
 3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
 4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
-5. **Maps and encounters.** Grid maps, node graphs, fog of war, encounter tables; the JSON event format.
+5. **Maps and encounters.** The core's map for a ruleset's grids and node graphs (the core has fog of war), encounter
+   tables; the JSON event format.
 6. **`deckrunner` ruleset.**
 7. **Quests, groups, economy extras.** Quests and quest points, teams/gangs/clans, loans (the bank is
    the shared feature).

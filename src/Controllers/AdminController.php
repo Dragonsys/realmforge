@@ -41,13 +41,20 @@ class AdminController extends AdminPage
         if ($this->auth->isAuthenticated()) {
             return $this->redirect('/admin');
         }
-        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => null]);
+        return $this->loginPage(null);
     }
 
+    /**
+     * Sign in with the server password, or (the form's `mode` is `player`) as the player signed in to the game, who holds an
+     * admin role and types their own password again.
+     */
     public function login(): string
     {
         if (!$this->csrf->validRequest()) {
             return $this->loginError('The form expired. Please try again.', 400);
+        }
+        if (($_POST['mode'] ?? '') === 'player') {
+            return $this->loginAsPlayer();
         }
         $outcome = $this->auth->attempt((string)($_POST['password'] ?? ''), self::clientAddress($this->config, $_SERVER));
         return match ($outcome) {
@@ -185,10 +192,28 @@ class AdminController extends AdminPage
 
     // ------------------------------------------------------------------ helpers
 
+    private function loginAsPlayer(): string
+    {
+        $outcome = $this->auth->attemptAsPlayer((string)($_POST['own_password'] ?? ''), self::clientAddress($this->config, $_SERVER));
+        return match ($outcome) {
+            'ok' => $this->redirect('/admin'),
+            'throttled' => $this->loginError('Too many failed attempts. Wait 15 minutes and try again.', 429),
+            'no_player' => $this->loginError('Sign in to the game first, then come back here.', 403),
+            'no_role' => $this->loginError('This player is not an admin.', 403),
+            default => $this->loginError('That is not your password.', 401),
+        };
+    }
+
     private function loginError(string $error, int $status): string
     {
         http_response_code($status);
-        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => $error]);
+        return $this->loginPage($error);
+    }
+
+    /** The sign-in page: the server password always, and the player admin's form while a player with a role is signed in to the game. */
+    private function loginPage(?string $error): string
+    {
+        return $this->view->render('admin/login', ['title' => 'Admin sign-in', 'error' => $error, 'candidate' => $this->auth->candidate()]);
     }
 
     /**

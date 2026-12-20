@@ -60,30 +60,6 @@ final class AdminToolsController extends AdminPage
         ]);
     }
 
-    public function ban(string $id): string
-    {
-        if (($guard = $this->guardPost('/admin/players')) !== null) {
-            return $guard;
-        }
-        try {
-            $this->players?->ban(self::id($id), (string)($_POST['reason'] ?? ''));
-            $this->session->flash('The player is banned.');
-        } catch (GameError $e) {
-            $this->session->flash($e->key === 'bad_ban_reason' ? 'Give a reason of 1 to 255 characters.' : 'There is no such player.', 'error');
-        }
-        return $this->redirect('/admin/players');
-    }
-
-    public function unban(string $id): string
-    {
-        if (($guard = $this->guardPost('/admin/players')) !== null) {
-            return $guard;
-        }
-        $this->players?->unban(self::id($id));
-        $this->session->flash('The ban is lifted.');
-        return $this->redirect('/admin/players');
-    }
-
     // ------------------------------------------------------------------ announcements
 
     public function announcements(): string
@@ -258,6 +234,7 @@ final class AdminToolsController extends AdminPage
             'error' => $this->backups->lastError(),
             'enabled' => $this->backups->enabled(),
             'settings' => (array)($this->config['backups'] ?? []),
+            'uploadMb' => max(1, (int)(((array)($this->config['backups'] ?? []))['restore_max_mb'] ?? 256)),
         ]);
     }
 

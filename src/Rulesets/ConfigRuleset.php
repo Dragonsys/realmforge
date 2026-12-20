@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
+use RealmForge\Core\Images;
+use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
@@ -12,6 +14,7 @@ use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
 use RealmForge\Engine\Defeat;
+use RealmForge\Engine\EditorContext;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
@@ -336,6 +339,13 @@ class ConfigRuleset implements RulesetInterface
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
     }
 
+    public function rankingsHide(): array
+    {
+        $hide = $this->config['rankings']['hide'] ?? [];
+        return is_array($hide) ? array_values(array_unique(array_filter(array_map('strval', $hide),
+            static fn(string $k): bool => in_array($k, RulesetSchema::RANKING_HIDE, true)))) : [];
+    }
+
     public function theme(): array
     {
         $themes = [];
@@ -344,6 +354,41 @@ class ConfigRuleset implements RulesetInterface
         }
         return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
             'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
+    }
+
+    public function images(): array
+    {
+        return Images::normalize($this->config['images'] ?? null);
+    }
+
+    public function map(): ?array
+    {
+        return MapSpec::normalize($this->config['map'] ?? null);
+    }
+
+    public function mapLayout(array $spec, Random $random): ?array
+    {
+        return null;
+    }
+
+    public function mapPlace(string $kind, int $ref, array $free, array $occupants): ?string
+    {
+        return null;
+    }
+
+    public function mayReach(string $action, ?string $type, array $from, array $to, ?int $distance): ?bool
+    {
+        return null;
+    }
+
+    public function travelMinutes(string $action, ?string $type, array $from, array $to, ?int $distance, int $minutes): ?int
+    {
+        return null;
+    }
+
+    public function sight(array $viewer, array $distances): ?array
+    {
+        return null;
     }
 
     public function layout(): array
@@ -1564,6 +1609,18 @@ class ConfigRuleset implements RulesetInterface
     public function worldEvent(string $key, World $world, array $empires, Random $random): array
     {
         return [];
+    }
+
+    /** A config ruleset keeps no state of its own that the editor must reach; a ruleset class overrides this for its own fields. */
+    public function editorFields(EmpireState $state, EditorContext $context): array
+    {
+        return [];
+    }
+
+    /** Every field is refused here, since editorFields() lists none; a class that lists some overrides this to set them. */
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState
+    {
+        throw new GameError('unknown_field', ['name' => $field]);
     }
 
     public function nightlyHour(): ?int

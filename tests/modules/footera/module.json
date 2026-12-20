@@ -1,0 +1,16 @@
+{
+    "name": "footera",
+    "title": "Test footer A",
+    "description": "A test module on module API 2: it adds links to the footer (different ones for a visitor and a signed-in player) and one to the top bar.",
+    "version": "1.0.0",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0",
+    "api": 2,
+    "class": "Footera",
+    "families": ["empire"],
+    "rulesets": ["*"],
+    "hooks": [
+        {"hook": "footer.links", "method": "footer", "priority": 10},
+        {"hook": "nav.links", "method": "menu", "priority": 10}
+    ]
+}

@@ -19,6 +19,10 @@ namespace RealmForge\Core;
  * {a_term.empire} ("an empire", "a realm"), {A_term.empire} (the same at the start of a sentence) and {page.war}, so a
  * ruleset that renames `term.empire` renames it everywhere the engine speaks of it.
  *
+ * {term.acre:acres} is a unit's word chosen by a count: the parameter `acres` is the count, and the text reads `term.acre`
+ * for exactly one and `term.acres` (the singular's name with an s) for any other number, so "{acres} {term.acre:acres}"
+ * reads "1 acre" or "5 acres", or "1 planet" or "5 planets" in a ruleset that renames them.
+ *
  * {a_<param>} and {A_<param>} put "a" or "an" before a parameter's wording, rendered as {<param>} would be: a text
  * says "struck {target} with {a_type}" and the game reads "with an Arrow storm" (the same vowel rule as {a_term.x}).
  * A parameter that is itself called `a_<name>` is printed as it is.
@@ -27,7 +31,7 @@ final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail'];
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'owner', 'distance', 'reach', 'radius'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
     private const NESTING = 2;
@@ -93,7 +97,7 @@ final class Lang
 
     /**
      * The engine's name for a kind of thing a player rules or deals with (`term.<name>`: empire, empires, alliance,
-     * alliances, treaty, treaties), in lower case as stored, or with a capital first letter. A name the language has no
+     * alliances, treaty, treaties, land, acre, acres), in lower case as stored, or with a capital first letter. A name the language has no
      * word for is the name itself, with spaces for underscores.
      */
     public function term(string $name, bool $capital = false): string
@@ -118,6 +122,24 @@ final class Lang
         } finally {
             $this->depth--;
         }
+    }
+
+    /**
+     * The word of a unit for a count: `term.<name>` for exactly one, else `term.<name>s` ("acre" or "acres"; a ruleset
+     * that renames the unit sets both keys). A name with no plural key adds an s to the singular.
+     */
+    public function plural(int|float $n, string $name): string
+    {
+        if ($n == 1) {
+            return $this->term($name);
+        }
+        return $this->strings["term.{$name}s"] ?? $this->term($name) . 's';
+    }
+
+    /** A count with its unit's word, for a sentence in a view: "1 acre", "5 acres" (see plural()). */
+    public function counted(int|float $n, string $name): string
+    {
+        return $this->number($n) . ' ' . $this->plural($n, $name);
     }
 
     /** A term with its English article, for a sentence in a view: "an empire", "a realm" (as {a_term.<name>} does in a text). */
@@ -157,6 +179,11 @@ final class Lang
     /** @param array<string,mixed> $params */
     private function fill(string $text, array $params): string
     {
+        // {term.acre:acres}: the unit's word for the count in the parameter `acres`
+        $text = (string)preg_replace_callback('/\{term\.([a-z_]+):([a-z_]+)\}/', function (array $m) use ($params): string {
+            $n = $params[$m[2]] ?? null;
+            return is_numeric($n) ? $this->plural($n + 0, $m[1]) : $m[0];
+        }, $text);
         $text = $this->terms($text);
         return (string)preg_replace_callback('/\{([a-zA-Z_]+)\}/', function (array $m) use ($params): string {
             if (array_key_exists($m[1], $params)) {

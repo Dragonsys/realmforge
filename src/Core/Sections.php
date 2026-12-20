@@ -39,6 +39,7 @@ final class Sections
         'market' => ['market.waiting', 'market.recent', 'market.world', 'market.players', 'market.deals'],
         'bank' => ['bank.accounts', 'bank.holdings'],
         'offers' => ['offers.list'],
+        'map' => ['map.board', 'map.place', 'map.places'],
         'actions' => ['actions.list', 'actions.waiting'],
         'messages' => ['messages.list', 'messages.new', 'messages.thread', 'messages.reply', 'messages.delete'],
         'plans' => ['plans.planned', 'plans.plan'],

@@ -22,7 +22,7 @@ final class GameSchedule
             $limits = $db->execute('DELETE FROM rate_limits WHERE window_start < UNIX_TIMESTAMP() - 86400');
             return "removed $limits old rate-limit counters";
         }, 60);
-        $backups = new BackupService($db, new Clock(), (array)($config['backups'] ?? []));
+        $backups = new BackupService($db, new Clock(), (array)($config['backups'] ?? []), Settings::serverRuleset($db, $config));
         if ($backups->enabled()) {
             $scheduler->register('backup', static fn(): string => $backups->run(), 1);
         }

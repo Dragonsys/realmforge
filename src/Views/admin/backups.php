@@ -1,6 +1,6 @@
 <?php
 /**
- * @var array $files @var ?array $running @var ?string $error @var bool $enabled @var array $settings
+ * @var array $files @var ?array $running @var ?string $error @var bool $enabled @var array $settings @var int $uploadMb
  * @var \RealmForge\Core\Csrf $csrf
  */
 include __DIR__ . '/nav.php';
@@ -46,6 +46,7 @@ $size = static function (int $bytes): string {
                 <td><?= e(gmdate('Y-m-d H:i:s', $f['created_at'])) ?></td>
                 <td class="num"><?= e($size($f['size'])) ?></td>
                 <td>
+                    <a href="/admin/restore/file/<?= e(rawurlencode($f['name'])) ?>">Restore</a>
                     <form method="post" action="/admin/backups/<?= e(rawurlencode($f['name'])) ?>/delete" class="inline">
                         <?= $csrf->field() ?>
                         <button type="submit" class="small secondary">Delete</button>
@@ -55,7 +56,19 @@ $size = static function (int $bytes): string {
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="muted">To restore one: <code>gunzip &lt; realmforge-....sql.gz | mysql your_database</code> (or <code>mariadb</code>).
-        It replaces every table.</p>
+    <p class="muted"><strong>Restore</strong> replaces all the live data with the backup, after a fresh backup of it; you confirm first.
+        By hand: <code>gunzip &lt; realmforge-....sql.gz | mysql your_database</code> (or <code>mariadb</code>), which replaces every table.</p>
     <?php endif; ?>
+</section>
+<section class="card">
+    <h2>Restore from a file</h2>
+    <p>Upload a <code>.sql.gz</code> backup that RealmForge made (up to <?= e($uploadMb) ?> MB, and no more than your PHP settings
+        <code>upload_max_filesize</code> and <code>post_max_size</code> allow). The whole file is checked before anything changes: a file in any
+        other format, of another ruleset or from a newer version is refused and deleted. You confirm on the next page.</p>
+    <form method="post" action="/admin/restore/upload" enctype="multipart/form-data">
+        <?= $csrf->field() ?>
+        <label for="f-backup">Backup file</label>
+        <input id="f-backup" name="backup" type="file" accept=".gz,.sql.gz" required>
+        <button type="submit">Upload and check</button>
+    </form>
 </section>

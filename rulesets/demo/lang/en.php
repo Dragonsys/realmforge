@@ -24,6 +24,12 @@ return [
     'nav.guide' => 'Ruleset guide',
     // why a realm fell (defeat)
     'reason.no_land' => 'it lost its last acre',
+    // the terrain of the map
+    'terrain.meadow' => 'Meadow',
+    'terrain.forest' => 'Forest',
+    'terrain.hills' => 'Hills',
+    'terrain.marsh' => 'Marsh',
+    'terrain.lake' => 'Lake',
     // resources
     'name.gold' => 'Silver',
     'pool.temple_fund' => 'Temple fund',

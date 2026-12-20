@@ -1,4 +1,4 @@
-<?php /** @var ?array $round @var array $rows @var array $fallen the empires out of play, latest first @var string $sort @var array $titles @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var ?array $round @var array $rows @var array $fallen the empires out of play, latest first @var string $sort @var list<string> $hideColumns @var array $titles @var \RealmForge\Core\Lang $lang */ ?>
 <h1><?= e($lang->page('rankings')) ?></h1>
 <?php if ($round === null): ?>
     <p class="muted">No round is running.</p>
@@ -13,7 +13,7 @@
     <?php $ui->open('rankings.fallen'); ?>
         <h2>Fallen</h2>
         <table>
-            <thead><tr><th><?= e($lang->term('empire', true)) ?></th><th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th></tr></thead>
+            <thead><tr><th><?= e($lang->term('empire', true)) ?></th><th><?= e($lang->name('fallen.fate', 'ranking')) ?></th><th><?= e($lang->name('fallen.cause', 'ranking')) ?></th><th><?= e($lang->name('fallen.when', 'ranking')) ?></th><th class="num"><?= e($lang->name('score', 'ranking')) ?></th></tr></thead>
             <tbody>
             <?php foreach ($fallen as $f): ?>
                 <tr>

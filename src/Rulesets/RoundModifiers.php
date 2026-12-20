@@ -189,7 +189,7 @@ final class RoundModifiers
         }
         $problems = array_merge($problems, self::itemProblems($c, $out));
         if ($problems === []) {
-            $out = self::prune($c, $out);
+            $out = self::pruneMapRanges(self::pruneImages(self::prune($c, $out)));
             $out['round_active'] = $keys;
             $problems = (new RulesetSchema())->validate($out);
         }
@@ -386,6 +386,52 @@ final class RoundModifiers
             $c = is_array($c[$part] ?? null) ? $c[$part] : [];
         }
         return array_map('strval', array_keys($c));
+    }
+
+    /**
+     * Take the pictures of an attack type or an op out of the `images` section once the section that had it is gone or
+     * smaller (`peaceful` takes both away), so the schema, which refuses a picture for something the ruleset does not
+     * define, still passes.
+     * @param array<string,mixed> $after
+     * @return array<string,mixed>
+     */
+    private static function pruneImages(array $after): array
+    {
+        if (!is_array($after['images'] ?? null)) {
+            return $after;
+        }
+        foreach (['attack_types', 'ops'] as $section) {
+            if (is_array($after['images'][$section] ?? null)) {
+                $kept = array_intersect_key($after['images'][$section], is_array($after[$section] ?? null) ? $after[$section] : []);
+                if ($kept === []) {
+                    unset($after['images'][$section]);
+                } else {
+                    $after['images'][$section] = $kept;
+                }
+            }
+        }
+        return $after;
+    }
+
+    /**
+     * Take the `map.rules` ranges of an attack type or an op out once that section is gone or smaller (`peaceful` takes both away),
+     * as for the pictures: the schema refuses a range for something the ruleset does not define.
+     * @param array<string,mixed> $after
+     * @return array<string,mixed>
+     */
+    private static function pruneMapRanges(array $after): array
+    {
+        foreach (['attack' => 'attack_types', 'op' => 'ops'] as $group => $section) {
+            if (is_array($after['map']['rules'][$group]['range'] ?? null)) {
+                $kept = array_intersect_key($after['map']['rules'][$group]['range'], is_array($after[$section] ?? null) ? $after[$section] : []);
+                if ($kept === []) {
+                    unset($after['map']['rules'][$group]['range']);
+                } else {
+                    $after['map']['rules'][$group]['range'] = $kept;
+                }
+            }
+        }
+        return $after;
     }
 
     /**

@@ -18,6 +18,12 @@ class View
     /** The visitor's theme: the generated stylesheet (/theme.css) and the theme's own sheet from the package; player pages only. */
     private ?string $themeStyle = null;
     private ?string $themeSheet = null;
+    /** The URL of the ruleset's favicon (Images::favicon()), linked on every page, admin pages too; null for the engine's own. */
+    private ?string $favicon = null;
+    /** The ruleset's pictures, which every player template gets as $img (admin templates get none). */
+    private ?Images $images = null;
+    /** The pictures of the module whose page this is (withModuleImages()); every template gets them as $modImg. */
+    private ?ModuleImages $moduleImages = null;
 
     /** @param array<string,mixed> $shared variables every template gets (config, csrf, ruleset, ...) */
     public function __construct(private array $shared = [], ?string $rulesetViews = null)
@@ -46,6 +52,29 @@ class View
     {
         $this->themeStyle = $style;
         $this->themeSheet = $sheet;
+    }
+
+    /** The URL of the ruleset's favicon (Images::favicon()); every page links it, and the engine's own icon when null. */
+    public function useFavicon(?string $url): void
+    {
+        $this->favicon = $url;
+    }
+
+    /** The ruleset's pictures (Images), which player templates use as $img. */
+    public function useImages(Images $images): void
+    {
+        $this->images = $images;
+    }
+
+    /**
+     * A copy whose templates get a module's own pictures as `$modImg` (`$modImg->tag('banner', 'banner')`). Only the module's
+     * pages are rendered from it; the ruleset's pictures stay `$img` in every template, the layout included.
+     */
+    public function withModuleImages(ModuleImages $images): self
+    {
+        $copy = clone $this;
+        $copy->moduleImages = $images;
+        return $copy;
     }
 
     /** A copy that looks in $dir first: a module's own views. */
@@ -80,17 +109,17 @@ class View
         if ($layout !== null) {
             $this->sections->reset();
         }
-        $content = $this->renderFile($this->find($template), $data);
+        $admin = str_starts_with($template, 'admin/');
+        $content = $this->renderFile($this->find($template), $data, $admin);
         if ($layout === null) {
             return $content;
         }
         // sections a template kept aside and never placed still print, in the engine's order
         $content .= $this->sections->rest();
-        $admin = str_starts_with($template, 'admin/');
         return $this->renderFile($this->find($layout), ['content' => $content, 'adminPage' => $admin,
-            'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(),
+            'pageWidth' => $admin ? Sections::DEFAULT_WIDTH : $this->sections->width(), 'faviconUrl' => $this->favicon,
             'rulesetStyle' => $admin ? null : $this->style, 'themeStyle' => $admin ? null : $this->themeStyle,
-            'themeSheet' => $admin ? null : $this->themeSheet] + $data);
+            'themeSheet' => $admin ? null : $this->themeSheet] + $data, $admin);
     }
 
     private function find(string $template): string
@@ -107,11 +136,13 @@ class View
         throw new \RuntimeException("Template not found: $template");
     }
 
-    private function renderFile(string $__file, array $__data): string
+    private function renderFile(string $__file, array $__data, bool $__admin = false): string
     {
         extract($this->shared + $__data, EXTR_SKIP);
         extract($__data, EXTR_OVERWRITE);
         $ui = $this->sections;
+        $img = $__admin || $this->images === null ? Images::none() : $this->images;
+        $modImg = $__admin || $this->moduleImages === null ? ModuleImages::none() : $this->moduleImages;
         $__level = ob_get_level();
         ob_start();
         try {

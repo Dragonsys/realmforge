@@ -112,7 +112,7 @@ final class NavigationPageTest extends TestCase
             // before anything else: the demo's bar for a visitor, with its link on another site and no target
             $home = $visitor->request('GET', '/')['body'];
             $this->assertSame('<a href="/round">Round</a> <a href="/rankings">Standings</a> <a href="/news">News</a> '
-                . '<a href="/hall-of-fame">Hall of Fame</a> <a href="' . self::GUIDE . '" rel="noopener noreferrer">Ruleset guide</a> '
+                . '<a href="/map">Map</a> <a href="/hall-of-fame">Hall of Fame</a> <a href="' . self::GUIDE . '" rel="noopener noreferrer">Ruleset guide</a> '
                 . '<a href="/login">Sign in</a> <a href="/signup">Sign up</a>', $this->bar($home));
             $this->assertContains('<a href="/privacy">Privacy</a>', $home, 'the footer\'s link stays');
             $this->assertContains('<h1>Standings</h1>', $visitor->request('GET', '/rankings')['body']);
@@ -137,7 +137,7 @@ final class NavigationPageTest extends TestCase
             $this->assertContains('You already have a realm in this round.', $again['body'], 'a refusal speaks of realms too');
 
             // a signed-in player: My realm, and the tabs with the demo's page names
-            $this->assertSame(['Round', 'Standings', 'News', 'Hall of Fame', 'Ruleset guide', 'My realm', 'API tokens', 'Preferences'],
+            $this->assertSame(['Round', 'Standings', 'News', 'Map', 'Hall of Fame', 'Ruleset guide', 'My realm', 'API tokens', 'Preferences'],
                 $this->labels($again['body']));
             $tabs = (string)preg_replace('/\s+/', ' ', $again['body']);
             foreach (['<a href="/empire" aria-current="page">Realm</a>' => '/empire', '<a href="/empire/war">Marches</a>' => '/empire',
@@ -172,7 +172,7 @@ final class NavigationPageTest extends TestCase
             $this->adminSignIn($admin);
             $this->submit($admin, '/admin/modules', '/admin/modules/chronicle/install', []);
             $this->submit($admin, '/admin/modules', '/admin/modules/chronicle/enable', []);
-            $this->assertSame(['Round', 'Standings', 'News', 'Hall of Fame', 'War chronicle', 'Ruleset guide', 'Sign in', 'Sign up'],
+            $this->assertSame(['Round', 'Standings', 'News', 'Map', 'Hall of Fame', 'War chronicle', 'Ruleset guide', 'Sign in', 'Sign up'],
                 $this->labels($visitor->request('GET', '/')['body']), 'a module\'s link comes before the ruleset\'s');
 
             // the form: every key in the bar's order, the demo's choices in force, the module and the footer's link
@@ -184,11 +184,11 @@ final class NavigationPageTest extends TestCase
             $this->assertContains('<h1>Navigation</h1>', $body);
             $this->assertContains('<a href="/admin/navigation" aria-current="page">Navigation</a>', $body, 'it is in the admin menu');
             $this->assertContains('the ruleset\'s choices are in force.', $body);
-            $this->assertSame(['round', 'rankings', 'news', 'hall_of_fame', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences', 'privacy'],
+            $this->assertSame(['round', 'rankings', 'news', 'map', 'hall_of_fame', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences', 'privacy'],
                 $this->keys($body));
             $this->assertContains('name="show[module:chronicle]" value="1" checked', $body);
             $this->assertContains('name="position[round]" value="1"', $body);
-            $this->assertContains('name="position[module:chronicle]" value="5"', $body);
+            $this->assertContains('name="position[module:chronicle]" value="6"', $body);
             $this->assertNotContains('style=', $body);
 
             // a form with no token saves nothing
@@ -198,16 +198,16 @@ final class NavigationPageTest extends TestCase
             $this->assertSame(null, (new NavigationSettings(self::$db, new Clock()))->get(), 'nothing is stored');
 
             // hide News, the module and the guide, and put the Hall of Fame first: the admin's choices win
-            $show = ['round' => '1', 'rankings' => '1', 'hall_of_fame' => '1', 'empire' => '1', 'tokens' => '1', 'preferences' => '1', 'privacy' => '1'];
-            $position = ['hall_of_fame' => '0', 'round' => '2', 'rankings' => '3', 'news' => '4', 'module:chronicle' => '5', 'guide' => '6',
-                'empire' => '7', 'tokens' => '8', 'preferences' => '9'];
+            $show = ['round' => '1', 'rankings' => '1', 'map' => '1', 'hall_of_fame' => '1', 'empire' => '1', 'tokens' => '1', 'preferences' => '1', 'privacy' => '1'];
+            $position = ['hall_of_fame' => '0', 'round' => '2', 'rankings' => '3', 'news' => '4', 'map' => '5', 'module:chronicle' => '6', 'guide' => '7',
+                'empire' => '8', 'tokens' => '9', 'preferences' => '10'];
             $saved = $this->submit($admin, '/admin/navigation', '/admin/navigation', ['show' => $show, 'position' => $position]);
             $this->assertContains('The top bar is saved.', $saved['body']);
             $this->assertContains('your choices are in force now.', $saved['body']);
-            $this->assertSame(['Hall of Fame', 'Round', 'Standings', 'Sign in', 'Sign up'], $this->labels($visitor->request('GET', '/')['body']));
+            $this->assertSame(['Hall of Fame', 'Round', 'Standings', 'Map', 'Sign in', 'Sign up'], $this->labels($visitor->request('GET', '/')['body']));
             $stored = (new NavigationSettings(self::$db, new Clock()))->get();
             $this->assertSame(['news', 'module:chronicle', 'guide'], $stored['hide'] ?? null);
-            $this->assertSame(['hall_of_fame', 'round', 'rankings', 'news', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences'],
+            $this->assertSame(['hall_of_fame', 'round', 'rankings', 'news', 'map', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences'],
                 $stored['order'] ?? null);
             $this->assertContains('name="show[news]" value="1"', $saved['body'], 'News is on the form still');
             $this->assertNotContains('name="show[news]" value="1" checked', $saved['body']);
@@ -218,20 +218,20 @@ final class NavigationPageTest extends TestCase
             $this->assertSame(['news', 'module:chronicle', 'guide'], (new NavigationSettings(self::$db, new Clock()))->get()['hide'] ?? null);
 
             // the footer's link can be hidden; no key the form does not know is stored
-            $show = ['round' => '1', 'rankings' => '1', 'news' => '1', 'hall_of_fame' => '1', 'module:chronicle' => '1', 'guide' => '1',
+            $show = ['round' => '1', 'rankings' => '1', 'news' => '1', 'map' => '1', 'hall_of_fame' => '1', 'module:chronicle' => '1', 'guide' => '1',
                 'empire' => '1', 'tokens' => '1', 'preferences' => '1', 'module:nothing' => '1'];
             $saved = $this->submit($admin, '/admin/navigation', '/admin/navigation', ['show' => $show, 'position' => ['module:nothing' => '1']]);
             $this->assertNotContains('<a href="/privacy">Privacy</a>', $visitor->request('GET', '/')['body']);
             $stored = (new NavigationSettings(self::$db, new Clock()))->get();
             $this->assertSame(['privacy'], $stored['hide'] ?? null);
-            $this->assertSame(['hall_of_fame', 'round', 'rankings', 'news', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences'],
+            $this->assertSame(['hall_of_fame', 'round', 'rankings', 'news', 'map', 'module:chronicle', 'guide', 'empire', 'tokens', 'preferences'],
                 $stored['order'] ?? null, 'only the form\'s keys are kept, and links given no position stay in the order they had');
 
             // back to the ruleset's choices
             $reset = $this->submit($admin, '/admin/navigation', '/admin/navigation', ['reset' => '1']);
             $this->assertContains('The top bar follows the ruleset&#039;s choices again.', $reset['body']);
             $this->assertContains('the ruleset\'s choices are in force.', $reset['body']);
-            $this->assertSame(['Round', 'Standings', 'News', 'Hall of Fame', 'War chronicle', 'Ruleset guide', 'Sign in', 'Sign up'],
+            $this->assertSame(['Round', 'Standings', 'News', 'Map', 'Hall of Fame', 'War chronicle', 'Ruleset guide', 'Sign in', 'Sign up'],
                 $this->labels($visitor->request('GET', '/')['body']));
             $this->assertContains('<a href="/privacy">Privacy</a>', $visitor->request('GET', '/')['body']);
             $this->assertSame(null, (new NavigationSettings(self::$db, new Clock()))->get());

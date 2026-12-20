@@ -16,6 +16,9 @@ return [
         // Show error details on the 500 page. Never on a public server.
         'debug' => false,
         'timezone' => 'UTC',
+        // The game's public address (https://example.org, no path), for the game list's listing. Empty: it is worked out
+        // from each request's host. Set it when a proxy or an alias makes the request's host differ from the address players use.
+        'url' => '',
     ],
 
     'database' => [
@@ -98,8 +101,15 @@ return [
         'keep' => 7,
         // Rows written per scheduler run.
         'rows_per_run' => 5000,
-        // Where backups go; empty means storage/backups/ in the game's folder. Keep it outside the web root.
+        // Where backups go; empty means storage/backups/ in the game's folder. Keep it outside the web root. A restore keeps
+        // its job file, uploaded files and the session mark there too.
         'dir' => '',
+        // Restoring a backup from the admin panel: the largest .sql.gz (compressed megabytes) that may be uploaded, the most
+        // megabytes of SQL it may expand to (against a file that expands without end), and the seconds of work each request
+        // does of the restore (the progress page and the cron URL advance it a step at a time).
+        'restore_max_mb' => 256,
+        'restore_max_uncompressed_mb' => 4096,
+        'restore_step_seconds' => 15,
     ],
 
     'modules' => [

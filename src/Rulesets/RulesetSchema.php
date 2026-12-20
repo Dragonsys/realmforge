@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\Images;
+use RealmForge\Core\MapSpec;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
@@ -27,6 +29,9 @@ use RealmForge\Shared\Features;
  */
 final class RulesetSchema
 {
+    /** The engine columns of the rankings table a ruleset may hide with `rankings.hide`. */
+    public const RANKING_HIDE = ['land', 'population', 'networth', 'title_points'];
+
     /** Keys inside a section: short lowercase words. */
     public const ITEM_KEY = '/^[a-z][a-z0-9_]{0,31}$/';
 
@@ -394,8 +399,20 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkRankings($c['rankings'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
+        $this->checkMap($c['map'] ?? null, is_array($c['ops'] ?? null) ? array_map('strval', array_keys($c['ops'])) : []);
+        $this->checkImages($c['images'] ?? null, [
+            'races' => $raceKeys,
+            'units' => $unitKeys,
+            'buildings' => $buildingKeys,
+            'land_types' => $landKeys,
+            'ops' => is_array($c['ops'] ?? null) ? array_keys($c['ops']) : [],
+            'attack_types' => $this->attackTypeKeys,
+            'resources' => $resKeys,
+        ] + (is_array($c['map'] ?? null) && MapSpec::normalize($c['map']) !== null
+            ? ['terrain' => array_keys(MapSpec::normalize($c['map'])['terrain'])] : []));
         $this->checkProtection($c['protection'] ?? null);
         $this->checkManagement($c['management'] ?? null);
         $this->checkDefeat($c['defeat'] ?? null, $resKeys, $unitKeys, $buildingKeys);
@@ -1112,6 +1129,37 @@ final class RulesetSchema
         $this->bool($d, 'aid', 'diplomacy');
     }
 
+    /** The rankings table (optional): `hide`, a list of the engine columns (RANKING_HIDE) to leave out of it. */
+    private function checkRankings(mixed $r): void
+    {
+        if ($r === null) {
+            return;
+        }
+        if (!is_array($r) || ($r !== [] && array_is_list($r))) {
+            $this->error('rankings', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($r) as $k) {
+            if ($k !== 'hide') {
+                $this->error("rankings.$k", 'is not a rankings setting (hide)');
+            }
+        }
+        if (!array_key_exists('hide', $r)) {
+            return;
+        }
+        if (!is_array($r['hide']) || !array_is_list($r['hide'])) {
+            $this->error('rankings.hide', 'must be a list of column keys (' . implode(', ', self::RANKING_HIDE) . ')');
+            return;
+        }
+        foreach ($r['hide'] as $i => $key) {
+            if (!is_string($key) || !in_array($key, self::RANKING_HIDE, true)) {
+                $this->error('rankings.hide', "names an unknown column '" . (is_scalar($key) ? $key : '?') . "' (one of " . implode(', ', self::RANKING_HIDE) . ')');
+            } elseif (array_search($key, $r['hide'], true) !== $i) {
+                $this->error('rankings.hide', "names '$key' twice");
+            }
+        }
+    }
+
     /**
      * The top navigation (optional): `hide` and `order` (lists of link keys: an engine key, `module:<name>`, or a key of
      * `links`; `privacy`, the footer's link, may be hidden but not ordered) and `links`, the ruleset's own links (at most
@@ -1356,6 +1404,85 @@ final class RulesetSchema
         if (array_key_exists('background', $t) && (!is_string($t['background']) || !RulesetAssets::isImage($t['background']))) {
             $this->error("$p.background", 'must be the name of an image in the package\'s assets folder ('
                 . implode(', ', RulesetAssets::IMAGES) . ')');
+        }
+    }
+
+    /**
+     * The pictures (optional): `logo`, `banner` and `favicon` (a PNG), each the name of an image in the package's assets/ folder,
+     * `logo_has_name` (true or false: the logo carries the game's name, so the header does not print it), and per
+     * kind (Images::KEYED) a list of key => file name, where the key is one of the section the kind belongs to (races,
+     * units, buildings, land types, ops, attack types, resources; `terrain` takes the map's terrain keys, or any short
+     * lowercase key without a map). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
+     * jpeg, webp or gif: never SVG, which can carry script. Whether the files exist and how big they are is not
+     * refused here but warned about where the package is read (Images::warnings()); a picture that is missing leaves the
+     * text.
+     *
+     * @param array<string,list<int|string>> $keys the keys of each section a kind belongs to
+     */
+    private function checkImages(mixed $images, array $keys): void
+    {
+        if ($images === null) {
+            return;
+        }
+        if (!is_array($images) || ($images !== [] && array_is_list($images))) {
+            $this->error('images', 'must be a list of kind => pictures (' . implode(', ', [...Images::SINGLE, 'logo_has_name', ...array_keys(Images::KEYED)]) . ')');
+            return;
+        }
+        foreach ($images as $kind => $value) {
+            $p = "images.$kind";
+            if ($kind === 'logo_has_name') {
+                if (!is_bool($value)) {
+                    $this->error($p, 'must be true or false (true when the logo already shows the game\'s name, so the header leaves the name out)');
+                }
+                continue;
+            }
+            if (in_array($kind, Images::SINGLE, true)) {
+                $this->imageFile($value, $p);
+                if ($kind === 'favicon' && is_string($value) && RulesetAssets::isImage($value) && !str_ends_with(strtolower($value), '.png')) {
+                    $this->error($p, 'must be a PNG file (the favicon is linked as image/png)');
+                }
+                continue;
+            }
+            if (!isset(Images::KEYED[$kind])) {
+                $this->error($p, 'is not a kind of picture (' . implode(', ', [...Images::SINGLE, 'logo_has_name', ...array_keys(Images::KEYED)]) . ')');
+                continue;
+            }
+            if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+                $this->error($p, 'must be a list of key => file name');
+                continue;
+            }
+            foreach ($value as $key => $file) {
+                if (!isset($keys[$kind])) {
+                    // terrain: the map defines the keys
+                    if (preg_match(self::ITEM_KEY, (string)$key) !== 1) {
+                        $this->error("$p.$key", 'is not a short lowercase key');
+                    }
+                } elseif (!in_array((string)$key, array_map('strval', $keys[$kind]), true)) {
+                    $this->error("$p.$key", 'is not one of the ' . str_replace('_', ' ', $kind) . ' this ruleset defines');
+                }
+                $this->imageFile($file, "$p.$key");
+            }
+        }
+    }
+
+    /**
+     * The map (optional): its kind, size or places, terrain, smoothing, name template, placement and rules; MapSpec holds what each
+     * may be and says what is wrong (`$ops` are the op keys a `range` may name). A game with no `map` has none.
+     * @param list<string> $ops
+     */
+    private function checkMap(mixed $map, array $ops): void
+    {
+        foreach (MapSpec::problems($map, $this->attackTypeKeys, $ops) as [$path, $message]) {
+            $this->error($path, $message);
+        }
+    }
+
+    /** A picture's file name: a plain name with one of the image extensions (not SVG). */
+    private function imageFile(mixed $file, string $p): void
+    {
+        if (!is_string($file) || !RulesetAssets::isImage($file)) {
+            $this->error($p, 'must be the name of an image file in the package\'s assets folder (' . implode(', ', RulesetAssets::IMAGES)
+                . '; SVG is not accepted)');
         }
     }
 

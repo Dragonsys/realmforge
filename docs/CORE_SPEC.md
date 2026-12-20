@@ -30,6 +30,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - A request is HTTPS when the server says so (`HTTPS` set and not `off`, any case) or a proxy says so
   (`X-Forwarded-Proto: https`, any case).
 - On the command line (scripts, tests) no cookie or session file is used: the data lives in memory for the run.
+- A signed-in player's session holds their id and the account's session version from sign-in. Each request finds the
+  account again (`Players::find()`), so a ban, a lock, "sign out everywhere" or a password reset (the admin's player
+  editor) ends the session at its next request.
 - Operations: get (with a default), set, has, remove, a new session id keeping the data (used at every sign-in), and a
   one-time message for the next page (text and kind, `ok` by default) that is gone once read.
 
@@ -178,7 +181,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
 - A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is
   lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the core's reads
-  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`, `map`); other names are left out.
 - The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
   only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
   `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the
@@ -204,28 +207,165 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 ## Admin sign-in
 
-- One admin password per server, stored as a password hash in the settings. With none set, nobody can sign in.
-- An empty password never matches.
-- Signing in starts a new session id and records "admin" and the time. A signed-in admin is signed out automatically
-  once the session is older than `security.admin_session_lifetime` seconds (an hour by default).
-- Failed passwords are counted per client address: after `security.admin_login_attempts` failures (5 by default) in
-  15 minutes, further tries are refused as throttled without checking the password. A correct password clears the
-  count.
-- The outcome of a try is `ok`, `wrong` or `throttled`.
-- Signing out forgets the admin flag and starts a new session id.
+There are two ways in. Both start a new session id and record the time, and a signed-in admin is signed out automatically
+once the session is older than `security.admin_session_lifetime` seconds (an hour by default).
+
+- **The server password** is the fallback and always works. It is one password per server, stored as a password hash in
+  the settings; with none set, this way in is closed. An empty password never matches. It signs in as a full
+  administrator who is no player (the admin log shows "server password").
+- **A player with an admin role** (`users.admin_role`, below) is signed in to the game as a player (`PlayerAuth`), opens
+  `/admin/login` and types their **own** password again, checked as player sign-in checks it (`Players::verifyPassword()`).
+  The sign-in page always offers the server password, and offers "Sign in as {name}" only while the player signed in to
+  the game holds a role; otherwise it says that admins sign in to the game first. A player who is not signed in to the game,
+  or has no role, is refused (`no_player`, `no_role`) and nothing is counted.
+- The admin session of a player stores the account id and the account's session version. **Every admin request asks the
+  database again** (`Players::adminAccount()`): the session ends when the account no longer has a role, is banned or
+  locked, or has a different session version (a password reset, "sign out everywhere"), or when the player signed in to
+  the game is no longer that player. Signing out of the game forgets the admin session too, and signing in to the game again
+  does not bring it back. A changed role (up or down) applies at once. A banned or locked player keeps the role but cannot
+  get in.
+- Failed passwords, of either kind, are counted together per client address: after `security.admin_login_attempts`
+  failures (5 by default) in 15 minutes, further tries are refused as throttled without checking the password. A correct
+  password clears the count.
+- The outcome of a try with the server password is `ok`, `wrong` or `throttled`; with the player's own password it is
+  `ok`, `wrong`, `throttled`, `no_player` or `no_role`.
+- Signing out of the admin panel forgets the admin session (not the game session) and starts a new session id.
+
+### Admin roles
+
+`users.admin_role` is empty for an ordinary player, or `moderator`, `gamemaster` or `admin` (migration
+`core/0016_player_admins.sql`). The roles are fixed in code (`AdminRoles`) and each includes the one before it. One table,
+`AdminRoles::PAGES`, maps each admin path to the lowest role that may open it; a path that is not in it needs `admin`.
+`AdminPage::guard()` looks the request's path up in it (so every admin page, every form and every page a module adds is
+covered, with no check of its own), and the admin menu, the dashboard's forms and the player editor's parts are drawn from
+the same lookup (the editor's one form from `AdminRoles::PLAYER_FIELDS`), so a role is never shown what it may not use. A page above the role sends the admin back to `/admin` with a
+note; the form token is checked after the role.
+
+| Role | Adds |
+|------|------|
+| `moderator` | The dashboard, the Players list with its Ban and Lift ban forms, the player editor and its history (its name, Banned, lock and Sign out everywhere parts), announcements |
+| `gamemaster` | The editor's Reset the password and the player's game section (`AdminRoles::PLAYER_FIELDS`), start and end a round, regenerate the map, run a task |
+| `admin` | Everything else: settings, modules, ruleset, navigation, privacy, game list, backups and restoring one, migrations |
+
+The server password counts as `admin`, and only it may give or take away a role (see the player editor below). An admin
+may look at the page of a player whose role is above theirs but cannot change them (`role_outranked`), so a gamemaster
+cannot reset an administrator's password and sign in as them.
 - The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
   header holds a valid IP address.
 
 ## Admin panel
 
-- **Navigation:** the top bar's hidden links and their order (see [Navigation](#navigation)).
+- **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
+- **Game list:** the opt-in to the public game list, its description and list address (see [The game list](#the-game-list)).
+- **Backups:** the finished backups with download, delete and a **Restore** link, a button to start one, and an upload to restore
+  from a file (see [Backups](#backups) and [Restoring a backup](#restoring-a-backup)); administrator only.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
-  except the ruleset the admin switched to and the navigation choices. Database details, passwords and keys never go
+  except the ruleset the admin switched to, the navigation choices and the game list's choices. Database details, passwords and keys never go
   in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
-  their open sessions and API tokens stop working at once, and lifting the ban clears the reason.
+  their open sessions and API tokens stop working at once, and lifting the ban clears the reason. Lifting one needs a
+  reason too. Both are logged (see the player editor).
+- **Player editor** (`/admin/players/{id}`, reached from the player's name on the Players page): one page for one
+  player. It is **one form** (`POST /admin/players/{id}`, with the form token) in sections, the account and the
+  player's game, filled in with the current values, and ending in one required **Reason** of 1 to 255 characters
+  (trimmed, counted in characters) and one **Save changes** button; the player's history comes after the form. The core
+  owns the account half; the family owns the half about the player's game (`FamilyGame::playerEditor()`, below). A save
+  (`PlayerAdmin::save()`) does only what differs from the current values, or what a ticked checkbox asks for, in this
+  order: the player's name, the ban, the lock, a new password or a sign out, then the game's changes. Each change writes
+  its own log row, all with the save's reason. The whole save is one database transaction: when any part is refused (a
+  bad value, a taken name, a return that falls again at once) nothing is kept, no change and no log row; the page shows
+  the error and the form is filled in again from the stored values (what was typed is lost). A save that would change
+  nothing is an error, "Nothing to change."; otherwise the note lists what was done. The page also shows the player's
+  email, join date, last sign-in, ban or lock, and API token count.
+  - *Player name:* the same rule as sign-up (`Players::cleanName()`: 3 to 24 letters, digits, spaces, dots, dashes or
+    underscores, no two spaces in a row), and the name must be free. Names are compared as sign-up compares them, so
+    case does not matter and a player may change only the case of their own name.
+  - *Email:* shown as text and never editable, because it is personal information. There is no route or field for it.
+  - *Reset the password* (a checkbox): makes a random password of letters and digits that are hard to misread
+    (`hq7ke-m3x9a-w2pdn`, from `random_int`), stores only its bcrypt hash, ends the player's sessions, revokes their API
+    tokens, and shows the plain password once, on the page the save redirects to (the session holds it until that page
+    is read, and only when the save was kept; it is never in the database, the log or a flash message that a repeated
+    form could replay).
+  - *Banned* (a checkbox, ticked for a banned player; a hidden `0` is posted before it, so a form without the field
+    leaves the ban alone): ticking bans and unticking lifts the ban, with the save's reason as the ban's reason (the log
+    shows it). The Players list keeps its own quick forms (`POST /admin/players/{id}/ban` and `/unban`, each with a
+    reason, back to the list).
+  - *Timed lock:* `users.locked_until`, `lock_reason` and `locked_at`. The admin gives a UTC date and time in the
+    future (a `datetime-local` field, filled in while the account is locked; the same minute counts as no change), at
+    most `Players::MAX_LOCK` (365 days) ahead, and the save's reason. A locked account is shut out like a banned one:
+    sign-in is refused with `error.account_locked` (a correct password is told until when; a wrong one learns nothing),
+    an open session stops at its next request (`Players::find()`), and API tokens stop (`ApiTokens::authenticate()`).
+    Nothing runs to lift it: every check compares `locked_until` with the clock, so it opens by itself when the time
+    passes, and a session made before the lock works again then (as after a lifted ban). The **Lift the lock**
+    checkbox (shown while locked) ends it early; a new time together with it is refused. A new lock replaces one in force.
+  - *Sign out everywhere* (a checkbox): `users.session_version` goes up and every API token is deleted. A session stores
+    the version it signed in under (`PlayerAuth`), and `Players::find()` finds nobody for an older one, so the session
+    ends at its next request. The password reset does the same, so with both ticked there is one bump and one log row
+    (the reset's). The player can sign in again at once.
+  - *Admin role* (a select: none, moderator, gamemaster, administrator; in the Account section's grid, shown only to the
+    server password): the player's admin role. It is saved with the form's one reason, in the same transaction, with its own
+    `player.role` log row, `admin_role => {from, to}`, and counts as a change for "Nothing to change.".
+    `PlayerAdmin` refuses a player admin who changes it (`role_server_only`; `role_self` for their own account) and a role
+    that is not one of the three (`bad_role`); the select's current value is no change. A banned player may hold a role;
+    they cannot get in.
+  - *Who may do what:* the editor's parts follow the admin's role. A moderator may use the name, **Banned**, the lock and
+    **Sign out everywhere**; a gamemaster also **Reset the password** and every game field; `AdminRoles::PLAYER_FIELDS` is
+    the table (`reset_password` and `game` need a gamemaster; anything not listed, a moderator). The editor does not draw
+    what the role may not use (a moderator sees the game's facts and a note in place of its fields), and `PlayerAdmin::save()`
+    enforces it too: a post with a ticked `reset_password` or any `game` field from a moderator is refused as a whole
+    (`role_not_allowed`), nothing is saved. A player whose admin role is above the admin's is shown (facts, game facts,
+    history) without the form and with a notice, and a post for them, the Players list's Ban and Lift ban included, is
+    refused (`role_outranked`). An admin may change a player of their own role or below.
+  - *Admin log:* the table `admin_log` (`log_id`, `created_at`, `admin_user_id`, `admin_address`, `user_id`, `action`,
+    `changes`, `reason`; migration `core/0015_player_editor.sql`). `admin_user_id` is the acting player admin's account, or
+    empty when the server password acted (the editor's history shows the account's name, or "server password");
+    `admin_address` is the client address (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
+    `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, `player.role`, and the family's (the empire family:
+    `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
+    `empire.return`, and a ruleset's own fields as `empire.<ruleset key>.<field>`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
+    The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
+    page, with the time, what was done, the changes, the reason, who made them (the player admin, or "server password") and the address.
+  - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
+    edit (the page then shows the account half only). `describe($userId)` gives the section to show (a heading, facts
+    and the `fields` of the one form, each with a name, a label, a type of `text`, `number`, `decimal`, `choice`, `checkbox` or
+    `note`, and its current value; null when the player has nothing in the running round, and the page says so). The
+    page posts the family's fields under `game[...]`, and `apply($userId, $input)` makes every change that differs from
+    the current values or is ticked, in the order the family chooses, and returns one entry (the log key, the changes and
+    a note) for each, or none when nothing differs. The core knows no field's name. The changes run inside the caller's
+    transaction, which also holds the log rows. The core never names a family's code.
+  - *The empire family* (`Engine\EmpireEditor`) edits the player's empire in the running round. Its fields are the name,
+    the turns, the checkboxes for protection and the return, and the amounts; it applies them in this order: **name**
+    (the founding rule, `EmpireService::cleanName()`, unique in the round, its own `UPDATE`; a name as it is changes
+    nothing); **amounts** (a whole number from 0 to `EmpireService::MAX_COUNT` for every resource, land type, building,
+    unit and job the ruleset defines, a meter between its own lowest and highest value, and the people and the tax rate
+    between the ruleset's bounds; a field left blank or holding the amount the empire has is left alone, a key the
+    ruleset does not have is refused); **turns** (0 to the ruleset's most banked turns; blank or as it is, left alone);
+    **protection** (the checkbox *End protection now* sets `protection_ended_at`; *Give protection back* clears it
+    and, for DailyTurns, sets `turns_used` to 0, and for the timed models starts the clock again by setting `created_at`
+    to now (or the round's start, if later); refused where the ruleset has no protection or the empire already has all
+    of it, and the two together are refused); and last **Bring back into play** for an empire that is out
+    (`Defeat::reinstate()`: dead or out, with the state it has; refused, and nothing kept, when it would fall again at
+    once). The return comes last so that amounts set in the same save count when the empire is checked again. Amounts, turns and protection go through
+    `EmpireService::change()` with out-of-play empires allowed, so the lock, the rescoring, the game's limits and the
+    defeat check apply as for any change. A limit that trims an edit (workers over the people, buildings over the land)
+    shows in the note and in the log, which keeps the value that stuck and what was asked for. An empire whose edit
+    brings it down falls, and the note says so.
+  - *The ruleset's own fields* (empire family, [#207](https://github.com/Dragonsys/realmforge/issues/207)): a ruleset class
+    adds fields for state it keeps itself (a config section's numbers in the empire's `extra`, or tables of its own) with
+    `RulesetInterface::editorFields($state, $context)` and `editorSet($field, $value, $state, $context)`; the defaults list
+    none and refuse every name, so a ruleset without them shows the form it always had (RULESETS.md, "Fields in the admin's
+    player editor"). `describe()` appends the ruleset's fields after the amounts, each name moved under `ruleset[...]`
+    (posted as `game[ruleset][...]`, so it can never clash with an engine field), grouped under the ruleset's own titles.
+    Besides the standard types the editor has a `choice` (a select with `options`). `apply()` runs them after the amounts
+    and before the turns: each field is checked against its declared type and bounds (a number outside `min` and `max` is
+    `bad_amount`, a choice or text the field does not allow `bad_value`, a name it did not list `unknown_field`), a blank
+    field or one holding the current value is dropped, and the rest are set one at a time by `editorSet()` inside one
+    `EmpireService::change()` (lock, score, defeat check, save). Each changed field is its own log row, `empire.<ruleset
+    key>.<field>` with brackets as dots, `{from, to}` and, when the ruleset kept a value inside limits of its own, `requested`.
+    A refusal from the ruleset (a `GameError`) rolls back the whole save, standard fields and rows of the ruleset's own
+    tables included. The fields are part of the `game` section, so only a gamemaster or an administrator sees or posts them.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
 - **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in
@@ -240,6 +380,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
   are the language keys `footer.*`. The admin pages share the footer. A page shown while migrations wait, and the
   installer, have no Privacy link (there is no page to go to), and a ruleset or the admin may hide the link with the
   navigation key `privacy` (the page itself stays).
+- While the game is listed on the game list, "Find other games" (language key `footer.find_games`) follows Privacy, linking to
+  the list's view for RealmForge (see [The game list](#the-game-list)).
+- Modules may add links after Privacy through the `footer.links` filter (module API 2): `[path, label]` pairs under the key
+  `module:<name>`, printed with the same bars between the items on every page that shows the footer, the admin's pages
+  included (see [Navigation](#navigation)).
 
 ## Privacy Policy
 
@@ -263,14 +408,16 @@ does, not how; class and method names are RealmForge's own public interface, whi
 ## Names for things and pages
 
 - The engine's words for what a player rules and for its pages are language keys: `term.<name>` (lower case; `empire`,
-  `empires`, `alliance`, `alliances`, `treaty`, `treaties`) and `page.<key>` (a page or menu entry). `Lang` fills
-  `{term.x}`, `{Term.x}` (capital), `{a_term.x}` and `{A_term.x}` (with its article) and `{page.x}` in any text,
-  including a name looked up through `Lang::name()`, before it fills the parameters, so a name a player typed is never
-  read as one. A page's value may use terms (`page.empire` is `{Term.empire}`); two pages that name each other stop
-  after two steps. `{a_<param>}` and `{A_<param>}` put "a" or "an" before a parameter's wording (`{a_type}`: "an Arrow
-  storm"); a treaty type's name is the full phrase ("Peace treaty"), and no sentence adds `{term.treaty}` after it.
-  `Lang::term()`, `aTerm()`, `article()` and `page()` are for views; a name with no line is the key itself
-  (spaces for underscores; `page()` capitalises).
+  `empires`, `alliance`, `alliances`, `treaty`, `treaties`, `land`, `acre`, `acres`) and `page.<key>` (a page or menu
+  entry). `Lang` fills `{term.x}`, `{Term.x}` (capital), `{a_term.x}` and `{A_term.x}` (with its article) and
+  `{page.x}` in any text, including a name looked up through `Lang::name()`, before it fills the parameters, so a name
+  a player typed is never read as one. A page's value may use terms (`page.empire` is `{Term.empire}`); two pages that
+  name each other stop after two steps. `{a_<param>}` and `{A_<param>}` put "a" or "an" before a parameter's wording
+  (`{a_type}`: "an Arrow storm"); a treaty type's name is the full phrase ("Peace treaty"), and no sentence adds
+  `{term.treaty}` after it. `{term.acre:acres}` is a unit's word chosen by a count: `term.acre` when the parameter
+  `acres` is exactly 1, else `term.acres` (the singular's name with an s). `Lang::term()`, `aTerm()`, `article()`,
+  `plural($n, 'acre')`, `counted($n, 'acre')` ("1 acre", "5 acres") and `page()` are for views; a name with no line is
+  the key itself (spaces for underscores; `page()` capitalises).
 - A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
 - The player views, the page titles in the controllers and the empire tabs use them; admin pages and the installer keep
   the engine's own names. `NamesTest` scans every view under `src/Views` except `admin/` and `setup.php`: the text
@@ -282,7 +429,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 - `Core\Navigation` builds the top bar the layout prints, from the ruleset's `navigation` section
   (`FamilyGame::navigation()`), the admin's override and the pages the ruleset does not use (`FamilyGame::pagesOff()`).
-  Keys: `rankings`, `news`, `round`, `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
+  Keys: `rankings`, `news`, `round`, `map` (only for a ruleset with a map), `hall_of_fame`, `empire`, `tokens`, `preferences`, `module:<name>`, the ruleset's
   own link keys, and `privacy` for the footer's link (hide only). The order is the engine's, with the modules' and
   the ruleset's links between `hall_of_fame` and `empire`, and the keys of `order` first. Audiences: `all`, `players`
   (signed in), `empire` (signed in with an empire in the running round: `FamilyGame::hasEmpire()`, asked only when a
@@ -291,11 +438,50 @@ does, not how; class and method names are RealmForge's own public interface, whi
   sign-out and admin controls are not links of the bar and always follow it. Nothing set: the bar the engine always had.
 - `Hooks::applyOwned('nav.links')` returns each link with the name of the module whose handler put it there; the layout
   gets them as `[path, label, module]`.
+- `Hooks::applyOwned('footer.links')` does the same for the footer's links (context `player`, or null); the layout gets
+  them as `[path, label, module]` and `Navigation::footerLinks()` hides and orders them by module key, and leaves out a
+  link to a page in `pagesOff()`, like the bar's. The keys are the bar's `module:<name>`, but the two lists are separate.
 - The admin's Navigation page (`GET /admin/navigation`, `POST /admin/navigation`, admin-only, with the form token) lists
-  every link of the bar with a Show box and a position, plus the footer's Privacy link, and stores `hide` and `order`
-  as the server setting `navigation` (`NavigationSettings`, the `settings` table; no migration). It replaces the
-  ruleset's `hide` and `order` and keeps its links. A button deletes the setting. `Settings::reset()` keeps it; the
+  every link of the bar with a Show box and a position, plus the footer's Privacy link, and a Footer links table with
+  a Show box and a position for each module that adds footer links (the table is left out when none does). It stores
+  `hide` and `order` and, for the footer's module links, `footer_hide` and `footer_order` as the server setting
+  `navigation` (`NavigationSettings`, the `settings` table; no migration; a value saved before the footer had lists reads
+  as none for the footer). It replaces the ruleset's `hide` and `order` and keeps its links; the ruleset has no footer
+  lists. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
+
+## The game list
+
+The game list is a public directory of running games (protocol and RealmForge's side: [GAME_LIST.md](GAME_LIST.md)). The
+engine publishes a file about itself and, when the admin turns the listing on or off, sends the list one small request with
+its own address (`GameListRegistrar`, see below); the list reads the file.
+
+- `GameListSettings` keeps the admin's choices as the server setting `game_list` (the `settings` table, JSON, no
+  migration): `enabled` (off by default), `description` (1 to 500 characters of plain text, needed while enabled),
+  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
+  `https://games.dragonsys.org`). A form with a bad value stores nothing; a save runs in one transaction. The game is
+  *listed* when it is enabled and has a description. `Settings::reset()` and the ruleset switch leave the setting alone.
+- `GET /.well-known/game-listing.json` (`GameListing`, answered by `App` before the session starts, so no cookie is ever
+  set) is built from the live state on every request. Listed: `200` with `Content-Type: application/json; charset=utf-8`,
+  `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`. Otherwise (or for a method other than `GET` and
+  `HEAD`, or a request whose host is not a plain name): a plain-text `404`, "Not found". The fields are
+  `format`, `url`, `name`, `description`, `language`, `engine`, `game`, `signup_open`, `players`, `active_players`, `round` (left out with
+  no round), `icon` (left out when the ruleset has no favicon) and `updated_at`; GAME_LIST.md says where each comes from.
+  `FamilyGame::playerCount()`, `activePlayerCount()` (players whose last turn was in the last 7 days, `GameListing::ACTIVE_DAYS`) and
+  `signupOpen()` give the family's numbers.
+- The game's address is `app.url` when set, else the request's scheme and host (`GameListing::baseUrl()`); no closing slash.
+- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, it posts `url=<app.url>`
+  to `<list>/register`; after a save that turns it off, to `<list>/unregister` (10 seconds, `https` only except for a list
+  on this computer, no redirect; `CurlListTransport`, or `StreamListTransport` without the curl extension, behind
+  `ListTransport`). With no good `app.url` it sends nothing. The last result is the `settings` row `game_list_result`, which
+  the Settings reset keeps; a failed request never blocks a save. `POST /admin/game-list/register` (admin, form token) is
+  the "Register again" button.
+- `GET /admin/game-list` and `POST /admin/game-list` (admin only, with the form token, only while the server runs a whole
+  game) show and save the choices. Listed, the page also shows the result of the last registration (escaped), the Register
+  again button, the listing, pretty-printed and escaped, and the Join link (`<list>/join?url=<game address, URL-encoded>`);
+  the Leave link (`<list>/leave?url=...`) is always there. The links are
+  plain links, so the Content-Security-Policy is the same as everywhere else. The page says the description and the
+  player counts are public.
 
 ## Layout and sections
 
@@ -304,7 +490,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
   (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
-- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 16 pages, 73
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 76
   keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
   aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
   `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
@@ -325,15 +511,60 @@ does, not how; class and method names are RealmForge's own public interface, whi
   keys from `Sections::KEYS`; `columns` 1 to 3; `proportion` from `Sections::PROPORTIONS[columns]`; `place` columns
   from `Sections::COLUMNS` within `columns`; each key a section of that page, once on the page; `*` once, in `main`.
   `RulesetInterface::layout()` fills the defaults and `FamilyGame::layout()` hands it to `App`.
-- **A ruleset's stylesheet.** `Core\RulesetAssets` serves a file of the running ruleset's package at
-  `GET /ruleset/assets/{file}` (`RulesetAssetsController`). A name is 1 to 64 letters, digits, dots, dashes and
-  underscores, starts with a letter or digit, has no `..` and an extension in `RulesetAssets::TYPES` (`css`: `text/css;
-  charset=utf-8`, and the images of a theme's background: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image
-  type; no `svg`, which can carry script); the file must be inside the package's `assets/` folder after links are
-  resolved (`realpath`), or the answer is a plain 404. A response carries `Cache-Control: public, max-age=86400`.
-  `RulesetAssets::url()` adds `?v=` and the first 12 digits of the file's SHA-256 so a cache fetches a changed file at
-  once; the layout links `assets/style.css` after `site.css` and the generated theme sheet when the package has one.
-  The test ruleset has no package and no stylesheet.
+- **A package's files.** `Core\AssetFiles` holds the rules for serving files out of a package's `assets/` folder, so
+  every package type shares them (a ruleset's and a module's): a name is 1 to 64 letters, digits, dots, dashes and
+  underscores, starts with a letter or digit, has no `..` and an extension in `AssetFiles::TYPES` (`css`: `text/css;
+  charset=utf-8`, and the images: `png`, `jpg`, `jpeg`, `webp`, `gif`, each with its image type; no `svg`, which can
+  carry script); `path()` finds the file inside the folder after links are resolved (`realpath`), or null; `version()`
+  is the first 12 digits of the file's SHA-256, `url()` adds it as `?v=` so a cache fetches a changed file at once;
+  `cacheControl()` is `public, max-age=31536000, immutable` for an image (its URL changes with the file) and `public,
+  max-age=86400` for a stylesheet; `send()` writes the type, the cache header, the length and the file.
+- **A ruleset's stylesheet and pictures.** `Core\RulesetAssets` applies those rules to the running ruleset's package and
+  keeps its public methods: `GET /ruleset/assets/{file}` (`RulesetAssetsController`) answers with `AssetFiles::send()`,
+  or a plain 404 for a name that is not a served file of the package. The layout links `assets/style.css` after
+  `site.css` and the generated theme sheet when the package has one; the `images` section's pictures use the same route.
+  The test ruleset has no package, so no stylesheet and no pictures.
+- **Pictures.** `Core\Images` writes the `<img>` tags of the ruleset's `images` section (`RulesetInterface::images()`,
+  `FamilyGame::images()`; the schema's `checkImages()` refuses an unknown kind, a key the matching section lacks, a bad
+  name and any extension but the image types). `View` hands the views one as `$img`, the way it hands them `$ui`
+  (`View::useImages()`); an admin template gets an empty one, so admin pages show none. `$img->tag($kind, $key, $size,
+  $named)` gives an `<img>` with the class `img-icon`, `img-card` or `img-banner` (`site.css`), the versioned asset URL,
+  the file's own width and height (`getimagesize()`, once a request per file), `loading="lazy"` and no `style`
+  attribute, with the alt text empty when `$named` (the view prints the name beside it) and else the thing's name from
+  `Lang::name()` (the banner's is the game's name). No picture for a thing, a missing file or an unreadable one gives an
+  empty string, so the text stays. `Images::warnings()` is the package check the admin Ruleset page shows (a missing or
+  unreadable file, over 512 KB, over 1024 pixels a side or 2400 for a file used only as the banner or the logo, over 300 files): warnings, never a
+  refusal. The tag itself (`Images::element()`) and the check of one file (`Images::fileWarnings()`) are shared with a
+  module's pictures.
+- **The favicon.** `Images::SINGLE` has a third kind, `favicon` (the schema also needs its name to end in `.png`).
+  `Images::favicon()` gives its versioned asset URL, or null when none is set or the file is missing or unreadable;
+  `Images::warnings()` adds `Images::faviconWarnings()` for a file used as the favicon (not a PNG, not square, a side
+  outside 16 to 512 pixels: `MIN_FAVICON_SIDE`, `MAX_FAVICON_SIDE`). `App` gives that URL to the view
+  (`View::useFavicon()`), and `layout.php` writes `<link rel="icon" type="image/png">` and `<link
+  rel="apple-touch-icon">` in every page's head, admin pages and error pages included (they share the layout), with
+  the engine's own `public/assets/favicon.png` (through `asset()`) when the URL is null, with the engine's
+  `public/assets/apple-touch-icon.png` and `<link rel="manifest" href="/site.webmanifest">` (a static manifest in
+  `public/`, icons `assets/icon-192.png` and `icon-512.png`, colours `#14161a`); a ruleset's own favicon replaces the
+  touch icon and the manifest is left out. `public/favicon.ico` is a real file (16, 32 and 48 pixels), so
+  `GET /favicon.ico` is served by the web server (the top `.htaccess` and `public/.htaccess` pass real files, and
+  `router.php` returns false for them) and is never a 404. All of these are images generated by Dragonsys. The header's
+  logo is the ruleset's `$img->headerLogo()` (an `<img class="img-logo">` at the header's height like the engine's, no lazy
+  loading, alt text empty or, with `images.logo_has_name`, the game's name), or `Images::engineLogo()`
+  (`public/assets/logo.png`, alt text "RealmForge") when that is empty, which is always so on admin pages (they get no
+  `$img`) and in the installer; the game's name is printed after it unless it is the engine's own name, or the ruleset's
+  `$img->logoHasName()` is true (`images.logo_has_name`, off by default, and only with a logo that shows). The installer has no ruleset yet and links the
+  engine's icon. The plain-text pages (a failure, an unavailable server) have no head.
+- **A module's pictures** (module API 2). A manifest's `images` (key => file name in the module's `assets/`) is checked
+  by `ModuleImages::problems()` (an object; keys `ModuleImages::KEY_PATTERN`; names `AssetFiles::isImage()`; not on API
+  1) and warned about by `ModuleImages::warnings()` (a missing or unreadable file, the limits of `Images`), which
+  `Modules::available()` gives as `warnings` for the admin Modules page. `GET /module/assets/{module}/{file}`
+  (`ModuleAssetsController`, added with the module routes) sends `Modules::assetPath()`'s file with
+  `AssetFiles::send()`, or a plain 404: the module must be installed, switched on, at the installed version and not off
+  for this server (`offReason()`), the name a valid image name of a file inside `assets/`, and, with `modules.verify`
+  on, the file in the tested version's list with the same SHA-256 (only that file is hashed). `Modules::assetUrl()` adds
+  the content version. `ModuleImages::tag($key, $size, $alt)` builds the tag (`ModuleContext::image()` and `images()`,
+  which throw `ModuleError` on API 1; `$modImg` in a module's views through `View::withModuleImages()`, and none in an
+  admin template); the alt text is empty unless given, and the `banner`'s default is the module's title.
 - **Colours and themes.** `Core\Themes` is built per request from `FamilyGame::theme()` (`RulesetInterface::theme()`:
   the `theme` section as `base`, the `themes` entries and `default_theme`) and the server settings `themes.offered` and
   `themes.default`. A theme is `colors` (a hex colour for some of `Themes::COLORS`, the variables of `site.css`), a
@@ -356,6 +587,66 @@ does, not how; class and method names are RealmForge's own public interface, whi
   ruleset says. Their views have no sections.
 - **The Content-Security-Policy** is unchanged (`style-src 'self'`): `SectionsTest` scans the views for `style=`.
 
+## The map
+
+Core and family-neutral (docs/ENGINE_PLAN.md 0.5.0, batch 3). A game family has a map when its ruleset has a `map`
+section (`RulesetInterface::map()`, the section with its defaults from `MapSpec::normalize()`; the schema's `checkMap()`
+uses `MapSpec::problems()`). The core stores places and what stands on them and never an empire: an occupant is a kind
+(`empire`, `camp` or `item`), an id the family knows, a place, and for an item an owner (kind and id).
+
+- **Tables** (`database/migrations/core/0013_maps.sql` and `0014_map_seen.sql`, all InnoDB, utf8mb4, one map per round): `maps` (`round_id`, `kind`,
+  `width`, `height`, `neighbours`, `created_at`), `map_places` (`round_id`, `place_key`, `seq`, `x`, `y`, `terrain`),
+  `map_links` (`round_id`, `place_a`, `place_b`, `weight`; a graph's links, stored both ways) and `map_occupants`
+  (`round_id`, `kind`, `ref_id`, `place_key`, `owner_kind`, `owner_ref`, `placed_at`). Each table refers to the one before
+  it with `ON DELETE CASCADE`, so deleting a round's `maps` row clears the rest (`map_seen` too, see below). `RoundService::end()` and
+  `RulesetSwitch` do that (`MapStore::purgeRound()`), with the other play data.
+- **Making it.** `GameMap::roundStarted()` makes the map in the transaction that starts the round, from the ruleset's own
+  layout (`mapLayout()`) or the built-in `MapGenerator` and the game's dice. `ensure()` makes one for a running round that
+  has none, in a transaction, and a second request that loses the race reads the first one's map. `regenerate()` makes it
+  again while the round has no empire (`locked()`), and refuses with `map_locked` after.
+- **Limits.** 2,500 cells, 500 places and 5,000 occupants. An occupant past the limit refuses with `map_full`.
+- **Placing.** `GameMap::place($round, $kind, $ref, $owner)` puts a thing where the section's `start.mode` says and takes it
+  from where it stood. An empire is placed by `EmpireService::create()`, `startOver()` and `Defeat::restore()`, in the
+  transaction of the action, so a refused placement undoes it; a fallen empire is taken off (`vacate()`). The family
+  adds raider camps when the map is made (`EmpireMap`).
+- **Reading.** `GameMap::view($round, $viewer)` is the one view the Map page, `GET /api/v1/map` and `MapReader` read, with
+  `you` the viewer's place (`FamilyGame::mapSubject()`); `read()` adds one place's `detail()`. A place's name is its
+  `place.<key>` lang line, a fixed graph's key made readable, or the `name` template.
+- **Routes.** `GET /map` (`MapController`) and `GET /api/v1/map` (`ApiController`) exist only when the family has a map;
+  so do the admin's `GET /admin/map` and `POST /admin/map/regenerate` (`AdminMapController`, admin session and form
+  token). `?place=<key>` opens a place; an unknown key is `no_such_place` (404 page, 422 API). `me`'s `empire.place`
+  is the empire's place or null. The `map` link of `Navigation` shows only with a map (`Navigation`'s fourth
+  constructor argument).
+- **The drawing.** `MapDrawing::draw()` works out the SVG's numbers (squares, hexagons or circles, the lines of a graph,
+  the marks of what stands on a place) and the views print them as attributes, so there is no inline style and the
+  Content-Security-Policy is unchanged. Every place is a link with a `<title>`; `partials/map_places.php` is the plain list.
+- **Modules.** `ModuleContext::map()` (module API 2) gives a read-only `MapReader` over `GameMap::view()`.
+- **Rules** (batch 4, the section's `rules`, normalized by `MapSpec`): reach, travel time and fog, read in `GameMap`.
+  `checkReach($round, $action, $type, $kindA, $a, $kindB, $b)` refuses with `out_of_reach` (params `distance` and `reach`,
+  both ready phrases; `distance` is "somewhere out of sight" for a place the asker's fog hides). It does nothing when either
+  thing has no place or the round no map. `travelMinutes()` gives the minutes `travel.minutes_per_step` times the distance
+  (or the ruleset class's answer), which the family adds to its own travel time. `reachFrom()` gives the distance and the
+  reach of every thing of a kind from one thing (the target list). Distances are `MapTopology::distances()` over the
+  adjacency, read once per round and cached in the `GameMap` (a map does not change after it is made).
+  `$action` is `attack` or `op`. The empire family asks in `CombatService::check()` and `dispatch()` and in `OpService`
+  (`checkReach()`, `cast()`, `castPlanned()`, `chance()`); expeditions and raids on raider camps are not asked.
+- **Fog.** `GameMap::sight($round, $viewer)` says what a viewer sees: null for everything, else the `visible` places (in sight:
+  terrain and occupants) and the `known` ones (`explored` adds those seen before: terrain only). `view()` leaves out the places
+  that are not known, and the links to them, and the occupants of places that are not visible; each place has `visible` and the
+  view `fog` (`mode`, `radius`). A viewer with no place sees nothing. `view($round, $viewer, true)` and `read(..., true)` skip the
+  fog (the admin). `MapReader::as($userId)` reads as a player does. The viewer's own place is always seen.
+- **Seen places** (`database/migrations/core/0014_map_seen.sql`): `map_seen` (`round_id`, `viewer_kind`, `viewer_ref`,
+  `place_key`, `seen_at`; the key is all four first columns), written by `sight()` for the mode `explored` only, with
+  `ON DELETE CASCADE` from `map_places` so the round's end clears it. `place()` and `vacate()` forget a viewer's rows, so an
+  empire that falls or starts over begins with nothing explored.
+- **Hooks.** `MapHooks` has three more closures, `reach`, `travel` and `sight`, which the empire family builds from the
+  ruleset's `mayReach()`, `travelMinutes()` and `sight()` only when the class overrides them (`EmpireMap::own()`), so a
+  game with no class pays nothing for them.
+- **Refusals.** The map's refusals are `map_full`, `map_locked`, `no_such_place` and `out_of_reach`. `out_of_reach` is a normal
+  refusal: it is thrown inside the action's own checks, before the cost is paid, and so nothing is spent.
+- **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
+  `<image>`.
+
 ## Backups
 
 - The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when
@@ -366,31 +657,114 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - It is written to `<name>.sql.gz.part`, a gzip member per run, and renamed to `<name>.sql.gz` when complete; only
   complete files (named `realmforge-YYYYMMDD-HHMMSS.sql.gz`) are listed, served or deleted. A failure marks the job
   failed, deletes the part file, and is shown in the admin panel.
-- After a backup finishes, the oldest beyond `backups.keep` are deleted.
+- After a backup finishes, the oldest beyond `backups.keep` are deleted (never the one a restore is reading).
+- A backup starts with a header: `-- RealmForge backup, <time> UTC`, then `-- engine: <version>`, `-- ruleset: <key>` and
+  `-- migrations: <the names in schema_migrations, split by spaces>`. Older backups lack the last three.
+
+### Restoring a backup
+
+The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpReader`, `BackupInspector`, `RestoreJob`,
+`SessionEpoch`; administrator only). The source is a finished backup on the Backups page or an uploaded `.sql.gz`.
+
+- **Routes** (all administrator-only: not in `AdminRoles::PAGES`): `GET /admin/restore/file/{name}` and
+  `GET /admin/restore/upload/{id}` (the confirm page), `POST /admin/restore/upload` (the upload: size-capped by
+  `backups.restore_max_mb`, stored as `restore-upload-<32 hex>.sql.gz`, read whole, deleted when refused; an upload nobody
+  confirmed is swept after a day), `POST /admin/restore/upload/{id}/discard`, `POST /admin/restore/start` (the box
+  `understood` and a `reason` of 1 to 255 characters, with the form token), `GET /admin/restore` (the progress page, which
+  does one step per visit and sends `Refresh: 1`), and `POST /admin/restore/retry`, `/cancel` and `/leave`.
+- **The reader** (`DumpReader`) takes only this, line by line: the header lines above; `SET NAMES utf8mb4;`;
+  `SET FOREIGN_KEY_CHECKS = 0;`; for each table `DROP TABLE IF EXISTS \`t\`;`, its `CREATE TABLE` in the form
+  `SHOW CREATE TABLE` prints (each line is a column, a key or a `CONSTRAINT`; every word must be one of the column types,
+  attributes and table options an ordinary table has, and the engine InnoDB, MyISAM, Aria or MEMORY) and its
+  `INSERT INTO \`t\` (\`a\`, \`b\`) VALUES` with one row per line, at most `BackupService::ROWS_PER_INSERT` (100) rows, each value a
+  quoted string (MySQL's escapes), a number or `NULL`; and a closing `SET FOREIGN_KEY_CHECKS = 1;`, which a complete file
+  must have. A table must be the engine's (a `CREATE TABLE` in `database/migrations/core`, `shared` or the ruleset's family
+  folder, or in the running ruleset's `migrations/`), the running ruleset's (`<key>_...`) or an installed module's
+  (`mod_<module>_...`), at most 56 characters, not starting `rfr_` or `rfo_`. The file is gzip (the header is checked, since
+  PHP would read plain text as it is) and may expand to at most `backups.restore_max_uncompressed_mb`. The reader gives back
+  the definition (rebuilt, for the spare table) and the rows as values; **nothing from the file is run as SQL**.
+- **Checks** (`BackupInspector`, the same for both sources, before anything changes and again while loading): the format; the
+  ruleset (the header, else the dumped `game.ruleset` setting, else the newest round's ruleset, else the one ruleset folder in
+  the dumped `schema_migrations`; none found: refused); it must be the running ruleset; every migration in the dump
+  must be one this code has (or a module's in the modules folder), and the header's engine version must not be newer. The
+  confirm page shows the backup and what is lost.
+- **The job** is the file `restore-job.json` in the backups folder (its existence is the maintenance flag, checked before the
+  database is opened; `restore-job.lock` serialises the steps). Steps: `backup` (BackupService), `load` (into `rfr_<table>`,
+  without the `CONSTRAINT` lines; the offset, table and a `dirty` flag are saved after each step, and a step that did not save is
+  redone from its table's `DROP`), `swap` (counts checked, one `RENAME TABLE`), `cleanup` (`rfo_*` dropped), `constraints`
+  (the `CONSTRAINT` lines added with foreign key checks off; then any `backup_jobs` row still `running`, which is the backup's own job as it was dumped, is deleted), `migrate` (`Migrator::migrate()`), `finish` (log rows, session
+  mark, the uploaded file deleted, the job file removed). While it exists `App` answers every page, the API, the game list
+  and the cron URL (without its key) with 503 "being updated"; `/admin/restore` and its buttons work for the administrator who
+  started it (a random token kept in their session; the accounts are being replaced, so their sign-in is not trusted) and for the server-password admin. A valid
+  `/webcron.php` call or `bin/scheduler.php` run advances the job a step. The live tables are never changed before the swap, so
+  a failure before it changes nothing (**Cancel** drops the spare tables); after it, the job stops in maintenance with the error.
+- **After:** `SessionEpoch::bump()` writes a new random mark to `session-epoch` in the backups folder; a session that
+  started under another mark is emptied at its next request, so every player and admin is signed out. The admin log row
+  (`backup.restore`, `user_id` 0, written after the restore, so the restored data cannot erase it) names the acting
+  admin (`admin_user_id`: the account when the restored accounts hold the same name under that id, otherwise empty, with
+  `admin_name` in `changes`), the address and the reason; `changes` holds the backup, its source, the backup taken first,
+  the engine version from (the backup's, if it says) and to, and the migrations applied. A `restore` line goes to
+  `scheduler_log` and to the PHP error log.
 
 ## API tokens
 
 - A token is `rf_` and 40 random hex digits. Only its SHA-256 hash is stored, so it is shown once.
 - A player may have `ApiTokens::MAX_PER_PLAYER` (5) tokens, each with a name of 1 to 64 characters, and may delete
   any of their own. A token's last use is recorded.
-- A token works only while its player is not banned.
+- A token works only while its player is not banned and not locked. An admin's password reset or "sign out everywhere"
+  deletes the player's tokens.
 - The JSON API itself is described in [API.md](API.md).
 
 ## Modules
 
 - The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
-  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `admin.menu` (filter); each family adds its own
+  `offer.posted` and `offer.accepted` (listen) and `nav.links`, `footer.links` (API 2), `admin.menu` (filter); each family adds its own
   (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
   logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
   (not `round.daily`, which a family fires after its daily run, outside any, and not `player.signup` and `player.login`,
   which run after the account change is saved).
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
-  `Modules::API`), class file, families and rulesets (this server's, or `*`), hooks, and typed settings and
+  `Modules::API`), class file, families and rulesets (this server's, or `*`), `needs_ruleset_entry` (optional bool,
+  refused as `true` on API 1), `images` (optional; see "A module's pictures" above), hooks, and typed settings and
   preferences whose defaults fit. Every problem is listed.
+- `Modules::boot()` leaves out, without an error log, a switched-on module that is off for this server
+  (`Modules::offReason()`): its `families` or `rulesets` does not list the server's, or it has `needs_ruleset_entry`
+  and `FamilyGame::moduleLimits()` is null (an empty entry counts as one). Nothing of it loads (no hooks, nav link,
+  pages or `ModuleContext`), and its `enabled` flag is not touched, so it runs again once the ruleset supports it. The
+  Modules page (`Modules::available()`: `enabled` is the admin's switch, `active` is whether it runs, `off_reason`
+  says why not) shows it as "Off for this ruleset" with the reason; the player's Preferences page leaves it out.
+- The admin Modules page (`ModulesController::index()`, `src/Views/admin/modules.php`) is one table with a row per module
+  folder, plus a row for each installed module whose folder is gone. `ModuleList::build()` makes the rows from
+  `Modules::available()` (which also gives `details`, the manifest as written, even with problems; `installed_at`; and
+  `family_support` and `engine_support`, each `{ok, note}`, from `families` and `api` against the server's family and
+  `Modules::API`) and the installed modules without a folder. Status is one of `active`, `off`, `inactive`, `new`
+  (not installed) and `gone`. The summary line counts the installed modules (not `new`) and, of those, the active,
+  inactive, off-for-this-ruleset and folder-missing ones, then how many installed modules do not fit the game and how
+  many modules are hidden (see the next paragraph). `?sort=` is one of `title`, `status`, `family`, `engine`,
+  `author` and `installed`, and `?dir=` is `asc` or `desc`; anything else means title, ascending (ties go by module
+  name). Rows group by the optional manifest `category` (alphabetical, those without one last as "No category"), with
+  no group headings when no module has one. The table sits in a scroll box (`.table-scroll`) and uses no inline script
+  or style. The manifest's optional `description` (1 to 300 characters) and `category` (1 to 32) are checked by
+  `Modules::inspect()`.
+- The Modules page hides, by default, the modules that do not fit the running game
+  ([#197](https://github.com/Dragonsys/realmforge/issues/197), which took in #196). `Modules::misfits()` gives each
+  module's `fit` (in `Modules::available()`): the reasons, in words, in this order, each when it applies: "Needs the
+  saga family" (`families` does not list the server's family; several read "saga or traders"), "Needs engine module API
+  3" (`api` is above `Modules::API`) and "Off for this ruleset: works with baronies, shires" (`rulesets` does not list the
+  running ruleset) or "Off for this ruleset: this ruleset gives it no entry under modules" (`needs_ruleset_entry` and
+  `FamilyGame::moduleLimits()` is null). A manifest that cannot be read or has a list that is not valid gives none: its
+  problems say what is wrong. `ModuleList::build()` leaves out a row whose `fit` is not empty **and that is not installed**;
+  an installed module is always listed, even one that no longer fits (after a ruleset switch), so it can be switched off,
+  explained or removed, and a module whose folder is gone is never a misfit. `?show=all` (`ModuleList::SHOW_ALL`; anything
+  else means the default) lists them all. Above the table the page links "Show all modules (n hidden)" (or, with
+  `?show=all`, "Hide modules that don't fit"), only when there is something to hide; both links, and the column headings,
+  keep the sort. Every listed row with a `fit` says it in words under its status, after the status word, never by colour
+  alone; a row that fits has no extra column or line. The summary line adds "n installed modules do not fit this game"
+  and "n modules that do not fit this game are hidden".
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
-  `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
+  `offer.posted`, `offer.accepted`, `footer.links`) has a manifest problem and is not loaded; its reason shows on the Modules page.
 - A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
   on API 1 it throws `ModuleError`. `ModuleContext::random()` (`FamilyGame::random()`, the game's own dice, the same
   `Random` as `Play::random()`) and `ModuleContext::limits()` (`FamilyGame::moduleLimits()`: the module's
