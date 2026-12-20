@@ -7,7 +7,7 @@ engine. A server runs one ruleset at a time. The design is in
 and for people who write them.
 
 The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
-config section (all but `messages` and `modules`), so a fresh install has a game to play and ruleset authors have a
+config section (all but `messages`, `modules` and `rankings`), so a fresh install has a game to play and ruleset authors have a
 working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
@@ -39,7 +39,7 @@ working example. The game rulesets
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.5, and this engine is 0.4.0`.
+wrong with each, for example `it needs engine ^0.6, and this engine is 0.5.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -57,7 +57,7 @@ shows when the latest backup was made: make one first.
 
 - **Kept:** player accounts, messages, admin settings, announcements, the Privacy Policy, API tokens, and every past
   round with its results and Hall of Fame. The Hall of Fame shows the ruleset each round was played with.
-- **Deleted:** what is left of every round's empires, alliances and markets, the news, modules' saved state for the
+- **Deleted:** what is left of every round's empires, alliances, markets and maps, the news, modules' saved state for the
   rounds, the admin's choices on the Navigation page (their link keys belong to the old ruleset), and the old
   ruleset's own tables (`<key>_...`) with their migration records, so switching back later starts it afresh.
 - **Modules** that do not support the new ruleset are switched off. Their data stays.
@@ -97,7 +97,7 @@ a stylesheet and an image for its themes, and its pictures) and a README.
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.18.0",
+    "version": "1.21.0",
     "family": "empire",
     "engine": "^0.5",
     "author": "Dragonsys",
@@ -521,7 +521,7 @@ engine's word.
 | `page.found` | Found your `{term.empire}` | the sign-up form's title |
 | `page.war`, `page.plans`, `page.diplomacy`, `page.market`, `page.bank`, `page.offers`, `page.messages` | War, Day plans, Diplomacy, Market, Bank, Offers, Messages | the tabs, the page titles and headings, and where one page names another |
 | `page.actions` | Actions | the ruleset's own actions page; a ruleset's other action pages are `page.<page key>` too |
-| `page.rankings`, `page.news`, `page.round`, `page.hall_of_fame` | Rankings, News, Round, Hall of Fame | the top bar, the page titles and the places that name them |
+| `page.rankings`, `page.news`, `page.round`, `page.map`, `page.hall_of_fame` | Rankings, News, Round, Map, Hall of Fame | the top bar, the page titles and the places that name them |
 | `page.tokens`, `page.preferences`, `page.privacy` | API tokens, Preferences, Privacy | the top bar, the page titles, and the footer's Privacy link |
 | `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` | Score, Population, Net worth, Title points | the headings of the rankings table on the front page and the Rankings page, and `ranking.score` also heads the fallen table's score column; the Land heading is `term.land`, and a ranking column's own heading is `ranking.<key>` |
 | `ranking.fallen.fate`, `ranking.fallen.cause`, `ranking.fallen.when` | Fate, Cause, When | the headings of the fallen empires' table below the rankings |

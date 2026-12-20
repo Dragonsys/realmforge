@@ -21,7 +21,8 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 2. Rounds that end, with game modes, map layouts and modifiers as data, so a round is set up in the admin panel.
 3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules, and since
    0.4.0 the Round settings page, round modifiers, goals and seasons, navigation, layout and themes, names for things
-   and the Privacy Policy page, each with a family side that Traders answers (`FamilyGame`).
+   and the Privacy Policy page, and since 0.5.0 pictures (the `images` section), the map, the admin's player editor and
+   admin roles, each with a family side that Traders answers (`FamilyGame`).
 4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
 
 ## Rulesets

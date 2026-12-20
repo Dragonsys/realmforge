@@ -7,10 +7,11 @@ game pages for every feature, rulesets as add-on packages, the playable `demo` r
 The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.5.0. 0.2.0, the hooks every ruleset needs, was released on
 2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day). 0.4.0,
-pace, round shapes and module reach, on 2026-12-16. 0.5.0 is in progress: land and acre names (#171) are built; maps and
-images (#70) are built in four batches (see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)); the admin's
-player editor (#177) and players as admins (#203) are built. Written 2026-12-09 from four game design docs (see the end); build order changed to
-engine-first on 2026-12-10 after reading the original games' manuals.
+pace, round shapes and module reach, on 2026-12-16. 0.5.0, names, images and maps, on 2026-12-20: land and acre names
+(#171), images and maps (#70, four batches; see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)), the admin's
+player editor (#177), players as admins (#203), restoring a backup from the admin panel (#178), the public game list
+(#72, #199) and the engine's own branding (#204). Written 2026-12-09 from four game design docs (see the end); build
+order changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
 All four descend from the same 1990s BBS family (SRGames: Solar Realms Elite, Barren Realms Elite, The Arcadian
@@ -62,12 +63,14 @@ rulesets or realms on one server at once (designed for, built later as a feature
 ## Architecture
 
 ```
-public/            index.php (front controller), router.php, setup/ (installer), assets/
+public/            index.php (front controller), router.php, setup/ (installer), assets/, favicon.ico, site.webmanifest
 bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
-scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password
+scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password; make_demo_art and make_module_art
+                   generate the demo ruleset's and the chronicle module's pictures
 src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
                    NewsService, RoundService (with the Hall of Fame), modules, Navigation, Themes, Sections,
-                   PrivacyPolicy, the game family registry, ...
+                   PrivacyPolicy, Images, the map, backups and their restore, the admin's roles and player editor,
+                   the game list, the game family registry, ...
 src/Shared/        shared features (Pools, Bank, Titles, Offers, Events) and their contracts (see Shared features)
 src/Services/      Migrator
 src/Engine/        the empire family's services (ruleset-agnostic)
@@ -227,7 +230,9 @@ module is `chronicle`. See [MODULES.md](MODULES.md).
 a player through the host (`$this->module->host()->play()`: a stake, a turn cost and state kept between moves, within
 the limits of the ruleset's `modules` section) and changes an empire from `empire.turn_ended` and the core's
 `round.daily` (`ModuleContext::change()` and `host()->forEmpire()`). `empire.defeated`, `offer.posted` and
-`offer.accepted` came in API 2 as well, so a module on API 1 that names one is not loaded.
+`offer.accepted` came in API 2 as well, so a module on API 1 that names one is not loaded. 0.5.0 added to API 2 the
+`choice` field type for settings and preferences, the `footer.links` filter hook, pictures under `images` in
+`module.json`, read-only access to the map, and the manifest's `needs_ruleset_entry`.
 
 ### Shared features
 
@@ -347,6 +352,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 |-------|-------|
 | `users` | Login name, email, bcrypt password, ban flag with reason and time, a timed lock (0.5.0), a session version that ends sessions (0.5.0) and an admin role, empty for a player, or moderator, gamemaster or admin (0.5.0) |
 | `admin_log` | One row for every change an admin makes to a player (0.5.0): when, the player, the action key, what changed (JSON), the reason, the admin's address and the admin's account (empty for the server password) |
+| `maps`, `map_places`, `map_links`, `map_occupants`, `map_seen` | A round's map (0.5.0): its kind and size, the places, a graph's links, what stands on each place (empires, raider camps), and the places an empire has seen, for fog that is explored; all cleared with the round |
 | `rounds` | Ruleset, settings JSON (modifiers, goal, season), start/end, why it ended and who won (0.4.0), status (at most one active) |
 | `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, the daily clock's last day (0.4.0), whether it is in play, fallen or out and how often it started again (0.4.0), ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |
@@ -483,7 +489,10 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   then deletes the round's empires, alliances and markets. The next round starts by hand or on its own after a pause
   (`rounds` settings). The daily task gives the ruleset's `daily_prize`.
 - **Admin panel:** rounds, server settings, bans, announcements, backups, modules, the Navigation and Privacy Policy
-  pages (0.4.0) and the ruleset switch.
+  pages (0.4.0) and the ruleset switch. 0.5.0 adds the player editor (one form per player, every change in the admin
+  log), three admin roles a player can hold (moderator, gamemaster, admin; the server password stays a full
+  administrator), restoring a backup (a stepped job in maintenance mode), the game list's page, the map page and a
+  Modules table that hides what does not fit the running game.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **As built in phase 8, part 2** (decided 2026-12-10): the admin panel's settings page stores an allow-list of
   server settings in the database; bans carry a reason; announcements can expire. Backups are written in the
@@ -497,6 +506,13 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   (`term.*`, `page.*`) a ruleset renames; a ruleset also sets a page layout (width, columns, section order), colours
   and player-selectable themes, a top navigation, and may ship a stylesheet. The admin edits the navigation and the
   Privacy Policy page.
+- **Pictures and maps (0.5.0):** a ruleset may set an `images` section (a logo, a banner, a favicon and a picture for
+  each race, unit, building, land type, op, attack type, resource and terrain, files in its `assets/`) and a `map`
+  section (a grid, hex or graph map, generated or fixed, with rules for reach, travel time and fog); a module may ship
+  pictures too. The engine has a logo, a favicon and app icons of its own. The land and the acre are renamed through
+  `term.land`, `term.acre` and `term.acres`, and a ruleset may leave engine columns out of the rankings
+  (`rankings.hide`). A game can list itself on the public game list at games.dragonsys.org (off until the admin turns
+  it on; [GAME_LIST.md](GAME_LIST.md)).
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 
@@ -723,9 +739,9 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    web pages for every engine feature (attacks, covert ops and spells, diplomacy, alliances, messages, markets and
    trade deals); rulesets as add-on packages found by the installer; the `demo` ruleset; switching rulesets from the
    admin panel; then a review of every doc and the release. The engine is complete here.
-   **8c. Engine releases 0.2.0 to 0.4.0.** The engine features the game rulesets need, from the add-ons' list, in
-   three themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
-   released, and 0.4.0 followed on 2026-12-16.
+   **8c. Engine releases 0.2.0 to 0.5.0.** The engine features the game rulesets need, from the add-ons' list, in
+   four themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
+   released, 0.4.0 followed on 2026-12-16 and 0.5.0 on 2026-12-20.
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
