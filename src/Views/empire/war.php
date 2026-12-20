@@ -115,9 +115,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if (($combat || $ops !== []) && $others !== []): ?>
 <?php $ui->open('war.targets'); ?>
     <h2>Targets</h2>
-    <form method="post" action="/empire/act/target_filters" class="row filters">
+    <form method="post" action="<?= e($paths->url('/empire/act/target_filters')) ?>" class="row filters">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire/war">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
         <span>Hide:</span>
         <?php foreach (['protected' => 'in protection', 'range' => 'out of attack range', 'reach' => 'out of reach on the map', 'friends' => 'allies and ' . $lang->term('treaty') . ' partners', 'idle' => 'idle'] as $k => $label):
             if ($k === 'range' && !$combat || $k === 'reach' && empty($hasMap)) { continue; } ?>
@@ -156,7 +156,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($calendar): ?>
 <?php $ui->open('war.calendar'); ?>
     <p>In this game, attacks, covert ops, spells and expeditions are planned as one of your day's actions on
-        the <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page. Below is what is on its way.</p>
+        the <a href="<?= e($paths->url('/empire/plans')) ?>"><?= e($lang->page('plans')) ?></a> page. Below is what is on its way.</p>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
@@ -169,13 +169,13 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <p>No <?= e($lang->term('empire')) ?> can be attacked right now.</p>
         <?php $skipped = $attackSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
     <?php elseif ($owned === []): ?>
-        <p>You have no forces to send. Train some on the <a href="/empire"><?= e($lang->page('empire')) ?></a> page.</p>
+        <p>You have no forces to send. Train some on the <a href="<?= e($paths->url('/empire')) ?>"><?= e($lang->page('empire')) ?></a> page.</p>
     <?php else: ?>
         <p class="muted">An attack costs <?= e($turnCost($rules->combat()['turns'])) ?> unless its type says otherwise. <?= e($lang->term('empires', true)) ?> still under protection cannot
             attack or be attacked.</p>
-        <form method="post" action="/empire/act/attack" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/attack')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/war">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
             <?php $name = 'target'; $id = 'attack-target'; $label = 'Target'; $optional = false; $options = $attackTargets;
             include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <?php $skipped = $attackSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
@@ -230,9 +230,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     </table>
     <?php if ($raidTypes !== [] && $owned !== []): ?>
     <h3>Raid a camp</h3>
-    <form method="post" action="/empire/act/raid" class="stack">
+    <form method="post" action="<?= e($paths->url('/empire/act/raid')) ?>" class="stack">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire/war">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
         <label for="raid-camp">Camp</label>
         <select id="raid-camp" name="camp" required>
             <?php foreach ($camps as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'camp')) ?></option><?php endforeach; ?>
@@ -253,9 +253,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php endif; ?>
     <?php if ($scoutOps !== []): ?>
     <h3>Scout a camp</h3>
-    <form method="post" action="/empire/act/scout" class="stack">
+    <form method="post" action="<?= e($paths->url('/empire/act/scout')) ?>" class="stack">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire/war">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
         <label for="scout-camp">Camp</label>
         <select id="scout-camp" name="camp" required>
             <?php foreach ($camps as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'camp')) ?></option><?php endforeach; ?>
@@ -275,9 +275,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($ops !== [] && !$calendar): ?>
 <?php $ui->open('war.ops'); ?>
     <h2>Covert ops and spells</h2>
-    <form method="post" action="/empire/act/cast" class="stack">
+    <form method="post" action="<?= e($paths->url('/empire/act/cast')) ?>" class="stack">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire/war">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
         <label for="op">Op</label>
         <select id="op" name="op" required>
             <?php foreach ($ops as $k => $def): $blocked = $opBlocked[$k] ?? null; ?>
@@ -288,7 +288,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         include dirname(__DIR__) . '/partials/empire_select.php'; ?>
         <?php $skipped = $opSkipped; include dirname(__DIR__) . '/partials/skipped.php'; ?>
         <button type="submit">Cast</button>
-        <button type="submit" formaction="/empire/act/op_chance" class="secondary">Check the chance</button>
+        <button type="submit" formaction="<?= e($paths->url('/empire/act/op_chance')) ?>" class="secondary">Check the chance</button>
     </form>
 <?php $ui->close(); ?>
 <?php endif; ?>
@@ -305,9 +305,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
             <?php if (in_array($g, $learned, true)): ?> (learned)
             <?php elseif ($gdef['races'] !== [] && !in_array($s->race, $gdef['races'], true)): ?> (not for your people)
             <?php elseif (count($learned) < $maxGroups): ?>
-                <form method="post" action="/empire/act/learn_group" class="inline">
+                <form method="post" action="<?= e($paths->url('/empire/act/learn_group')) ?>" class="inline">
                     <?= $csrf->field() ?>
-                    <input type="hidden" name="back" value="/empire/war">
+                    <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
                     <input type="hidden" name="group" value="<?= e((string)$g) ?>">
                     <button type="submit">Learn</button>
                 </form>
@@ -322,9 +322,9 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php $ui->open('war.expeditions'); ?>
     <h2>Expeditions</h2>
     <?php if (!$calendar): ?>
-        <form method="post" action="/empire/act/send_order" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/send_order')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/war">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/war')) ?>">
             <label for="order">Expedition</label>
             <select id="order" name="order" required>
                 <?php foreach ($orders as $k => $def): ?>

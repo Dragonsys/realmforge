@@ -35,7 +35,7 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
         <?php elseif ($wantsTarget && $others === []): ?>
             <p class="muted">There is no other <?= e($lang->term('empire')) ?> to choose.</p>
         <?php else: ?>
-            <form method="post" action="/empire/act/act" class="row">
+            <form method="post" action="<?= e($paths->url('/empire/act/act')) ?>" class="row">
                 <?= $csrf->field() ?>
                 <input type="hidden" name="back" value="<?= e($back) ?>">
                 <input type="hidden" name="action" value="<?= e($key) ?>">

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\GamePaths;
 use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\ModuleLimits;
@@ -15,6 +16,7 @@ use RealmForge\Core\Sections;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
+use RealmForge\Engine\EmpirePaths;
 use RealmForge\Shared\Features;
 
 /**
@@ -399,6 +401,7 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkPaths($c['paths'] ?? null);
         $this->checkRankings($c['rankings'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
@@ -1233,6 +1236,73 @@ final class RulesetSchema
                 if (!$ok) {
                     $this->error("navigation.$list", "names an unknown link '" . (is_scalar($key) ? $key : '?') . "'"
                         . ($list === 'order' && $key === Navigation::PRIVACY ? ' (the Privacy link is in the footer and cannot be ordered)' : ''));
+                }
+            }
+        }
+    }
+
+    /**
+     * The web paths of the game's pages (optional): a list of engine path => the ruleset's own path, both without a leading
+     * slash (docs/RULESETS.md#paths). A key is the start, in whole segments, of one of the family's game paths
+     * (EmpirePaths::ROUTES: `empire`, `empire/actions`, `messages`) and has no placeholder. A value is one or more segments of
+     * lowercase letters, digits and dashes joined by `/`, whose first segment is none of GamePaths::RESERVED. No two of the
+     * resulting game routes may be able to answer the same request.
+     */
+    private function checkPaths(mixed $paths): void
+    {
+        if ($paths === null) {
+            return;
+        }
+        if (!is_array($paths) || ($paths !== [] && array_is_list($paths))) {
+            $this->error('paths', 'must be a list of engine path => path, such as \'empire\' => \'cart\'');
+            return;
+        }
+        $engine = EmpirePaths::paths();
+        $map = [];
+        foreach ($paths as $from => $to) {
+            $p = "paths.$from";
+            $from = (string)$from;
+            if ($from === '' || str_starts_with($from, '/') || str_ends_with($from, '/')) {
+                $this->error($p, 'must be an engine path without a slash at either end, such as empire or empire/actions');
+                continue;
+            }
+            if (str_contains($from, '{')) {
+                $this->error($p, 'must not hold a placeholder: name the start of the path (empire/offers), not {id}');
+                continue;
+            }
+            $known = false;
+            foreach ($engine as $path) {
+                $known = $known || array_slice(GamePaths::segments($path), 0, count(GamePaths::segments($from))) === GamePaths::segments($from);
+            }
+            if (!$known) {
+                $this->error($p, 'is not the start of a game page (' . implode(', ', array_unique(array_map(
+                    static fn(string $x): string => GamePaths::segments($x)[0], $engine))) . ' and what is under them)');
+                continue;
+            }
+            if (!is_string($to) || $to === '') {
+                $this->error($p, 'must be a path as text, such as \'cart\'');
+            } elseif (str_starts_with($to, '/') || str_ends_with($to, '/')) {
+                $this->error($p, "must have no slash at either end ('$to')");
+            } elseif (!GamePaths::valid($to)) {
+                $this->error($p, "must be one or more words of lowercase letters, digits and dashes, joined by / ('$to')");
+            } elseif (in_array(GamePaths::segments($to)[0], GamePaths::RESERVED, true)) {
+                $this->error($p, "starts with '" . GamePaths::segments($to)[0] . "', which the engine uses for its own pages");
+            } else {
+                $map[$from] = $to;
+            }
+        }
+        // the routes as the map puts them: two that could answer the same request are refused
+        $mapped = new GamePaths($map);
+        $urls = [];
+        foreach ($engine as $path) {
+            $urls[$path] = $mapped->url($path);
+        }
+        $reported = [];
+        foreach ($urls as $a => $urlA) {
+            foreach ($urls as $b => $urlB) {
+                if ($a < $b && GamePaths::collides($urlA, $urlB) && !isset($reported[$a . $b])) {
+                    $reported[$a . $b] = true;
+                    $this->error('paths', "would serve $a and $b at the same address (" . ($urlA === $urlB ? $urlA : "$urlA meets $urlB") . ')');
                 }
             }
         }

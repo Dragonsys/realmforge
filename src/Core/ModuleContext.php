@@ -19,6 +19,16 @@ final class ModuleContext
         private Modules $modules,
     ) {}
 
+    /**
+     * The address of one of the game's own pages as the running ruleset names it: pass the engine path (`/empire/bank`,
+     * `/messages/3`, a query string may follow). A module links to a game page with this and never writes the path by hand,
+     * because a ruleset may rename it (docs/RULESETS.md#paths). Its views get the same as `$paths->url(...)`.
+     */
+    public function gameUrl(string $path): string
+    {
+        return $this->game->paths()->url($path);
+    }
+
     /** The module API the manifest says it was written for (1 or 2). */
     public function api(): int
     {

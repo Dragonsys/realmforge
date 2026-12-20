@@ -74,9 +74,9 @@ $names = array_column($others, 'name', 'empire_id');
                     <?php endif; ?>
                     <td><?= $p['target'] === null ? '' : e($names[$p['target']] ?? '?') ?></td>
                     <td>
-                        <form method="post" action="/empire/act/cancel_plan" class="inline">
+                        <form method="post" action="<?= e($paths->url('/empire/act/cancel_plan')) ?>" class="inline">
                             <?= $csrf->field() ?>
-                            <input type="hidden" name="back" value="/empire/plans">
+                            <input type="hidden" name="back" value="<?= e($paths->url('/empire/plans')) ?>">
                             <input type="hidden" name="day" value="<?= e($p['day']) ?>">
                             <input type="hidden" name="slot" value="<?= e($p['slot']) ?>">
                             <button type="submit" class="small secondary">Cancel</button>
@@ -91,9 +91,9 @@ $names = array_column($others, 'name', 'empire_id');
 
 <?php $ui->open('plans.plan'); ?>
     <h2>Plan an action</h2>
-    <form method="post" action="/empire/act/plan" class="stack">
+    <form method="post" action="<?= e($paths->url('/empire/act/plan')) ?>" class="stack">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire/plans">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire/plans')) ?>">
         <label for="plan-day">Day</label>
         <select id="plan-day" name="day">
             <?php for ($d = $openDay; $d < $openDay + $queueDays; $d++): ?><option value="<?= e($d) ?>">Day <?= e($d + 1) ?></option><?php endfor; ?>

@@ -40,11 +40,11 @@ include dirname(__DIR__, 2) . '/partials/items.php';
         <dt>It gives</dt><dd><?= $gives === [] ? 'Something of the ruleset\'s own' : e(implode('; ', $gives)) ?></dd>
         <dt>Open until</dt><dd><?= e(gmdate('j M H:i', $o['expires_at'])) ?> UTC (<?= e($lang->span($o['expires_at'] - $now)) ?> left)</dd>
     </dl>
-    <form method="post" action="/empire/offers/<?= e($o['offer_id']) ?>/accept" class="inline">
+    <form method="post" action="<?= e($paths->url('/empire/offers/' . $o['offer_id'] . '/accept')) ?>" class="inline">
         <?= $csrf->field() ?>
         <button type="submit"<?= $short === [] ? '' : ' disabled' ?>>Take it</button>
     </form>
-    <form method="post" action="/empire/offers/<?= e($o['offer_id']) ?>/decline" class="inline">
+    <form method="post" action="<?= e($paths->url('/empire/offers/' . $o['offer_id'] . '/decline')) ?>" class="inline">
         <?= $csrf->field() ?>
         <button type="submit" class="secondary">Decline</button>
     </form>

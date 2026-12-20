@@ -30,13 +30,13 @@ foreach ($rules->units() as $k => $u) {
 $tradeable = array_diff_key($goods, [(string)$money => true]);
 // the picture beside a good's name: a unit's, or a resource's
 $pic = static fn(string $k): string => isset($rules->units()[$k]) ? $img->tag('units', $k) : $img->tag('resources', $k);
-$button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
+$button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf, $paths): string {
     $hidden = '';
     foreach ($fields as $k => $v) {
         $hidden .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
     }
-    return '<form method="post" action="/empire/act/' . e($action) . '" class="inline">' . $csrf->field()
-        . '<input type="hidden" name="back" value="/empire/market">' . $hidden
+    return '<form method="post" action="' . e($paths->url('/empire/act/' . $action)) . '" class="inline">' . $csrf->field()
+        . '<input type="hidden" name="back" value="' . e($paths->url('/empire/market')) . '">' . $hidden
         . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
 };
 ?>
@@ -74,9 +74,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
                 <td class="num"><?= e($lang->number($p['buy'])) ?></td>
                 <td class="num"><?= $p['sell'] > 0 ? e($lang->number($p['sell'])) : '<span class="muted">not bought</span>' ?></td>
                 <td>
-                    <form method="post" action="/empire/act/market_buy" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/market_buy')) ?>" class="row">
                         <?= $csrf->field() ?>
-                        <input type="hidden" name="back" value="/empire/market">
+                        <input type="hidden" name="back" value="<?= e($paths->url('/empire/market')) ?>">
                         <input type="hidden" name="resource" value="<?= e($k) ?>">
                         <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to buy">
                         <button type="submit" class="small">Buy</button><?php $a = $afford[$k] ?? null; if ($a !== null && $a['max'] > 0): ?>
@@ -86,9 +86,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
                         <?php endif; ?>
                     </form>
                     <?php if ($p['sell'] > 0): ?>
-                        <form method="post" action="/empire/act/market_sell" class="row">
+                        <form method="post" action="<?= e($paths->url('/empire/act/market_sell')) ?>" class="row">
                             <?= $csrf->field() ?>
-                            <input type="hidden" name="back" value="/empire/market">
+                            <input type="hidden" name="back" value="<?= e($paths->url('/empire/market')) ?>">
                             <input type="hidden" name="resource" value="<?= e($k) ?>">
                             <input name="amount" type="number" min="1" value="1" aria-label="How much <?= e($goods[$k] ?? $k) ?> to sell">
                             <button type="submit" class="small secondary">Sell</button>
@@ -122,9 +122,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
                         <?php if ($l['seller_id'] === $empire->id): ?>
                             <?= $trade['withdraw'] ? $button('cancel_listing', ['order' => $l['order_id']], 'Take down', true) : '<span class="muted">yours</span>' ?>
                         <?php else: ?>
-                            <form method="post" action="/empire/act/buy_listing" class="row">
+                            <form method="post" action="<?= e($paths->url('/empire/act/buy_listing')) ?>" class="row">
                                 <?= $csrf->field() ?>
-                                <input type="hidden" name="back" value="/empire/market">
+                                <input type="hidden" name="back" value="<?= e($paths->url('/empire/market')) ?>">
                                 <input type="hidden" name="order" value="<?= e($l['order_id']) ?>">
                                 <input name="amount" type="number" min="1" max="<?= e($l['amount']) ?>" value="<?= e($l['amount']) ?>" aria-label="How much to buy">
                                 <button type="submit" class="small">Buy</button>
@@ -137,9 +137,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
         </table>
     <?php endif; ?>
     <?php if ($tradeable !== []): ?>
-        <form method="post" action="/empire/act/list_goods" class="row">
+        <form method="post" action="<?= e($paths->url('/empire/act/list_goods')) ?>" class="row">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/market">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/market')) ?>">
             <label for="list-resource">Sell</label>
             <select id="list-resource" name="resource">
                 <?php foreach ($tradeable as $k => $label): ?><option value="<?= e($k) ?>"><?= e($label) ?></option><?php endforeach; ?>
@@ -176,9 +176,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
         </table>
     <?php endif; ?>
     <?php if ($others !== []): ?>
-        <form method="post" action="/empire/act/offer_deal" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/offer_deal')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/market">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/market')) ?>">
             <?php $name = 'target'; $id = 'deal-target'; $label = 'Offer to'; $optional = false; $options = $others; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <fieldset>
                 <legend>You give</legend>

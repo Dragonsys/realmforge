@@ -28,14 +28,14 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
                     $rate != 1 ? e(' at ' . $lang->number($rate) . ' each') : '' ?><?= $fee > 0 ? e(', fee ' . $pct($fee)) : '' ?></td>
                 <td class="num"><?= e($lang->number($resources[$a['to']] ?? 0)) ?> <?= e($res($a['to'])) ?></td>
                 <td>
-                    <form method="post" action="/empire/act/deposit" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/deposit')) ?>" class="row">
                         <?= $csrf->field() ?>
                         <input type="hidden" name="back" value="<?= e($back) ?>">
                         <input type="hidden" name="account" value="<?= e($k) ?>">
                         <input name="amount" type="number" min="1" max="<?= e(max(1, $resources[$a['from']] ?? 0)) ?>" value="1" aria-label="How much <?= e($res($a['from'])) ?> to put in">
                         <button type="submit" class="small"<?= ($resources[$a['from']] ?? 0) < 1 ? ' disabled' : '' ?>>Put in</button>
                     </form>
-                    <form method="post" action="/empire/act/withdraw" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/withdraw')) ?>" class="row">
                         <?= $csrf->field() ?>
                         <input type="hidden" name="back" value="<?= e($back) ?>">
                         <input type="hidden" name="account" value="<?= e($k) ?>">
@@ -63,7 +63,7 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
                 <td><?= e($lang->number($h['term'])) ?> days</td>
                 <td class="num"><?= e($pct($rates[$k] ?? (float)$h['rate'])) ?></td>
                 <td>
-                    <form method="post" action="/empire/act/invest" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/invest')) ?>" class="row">
                         <?= $csrf->field() ?>
                         <input type="hidden" name="back" value="<?= e($back) ?>">
                         <input type="hidden" name="holding" value="<?= e($k) ?>">
@@ -88,7 +88,7 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
                 <td class="num"><?= e($pct($h['rate'])) ?></td>
                 <td><?= e(gmdate('j M H:i', $h['due_at'])) ?> UTC</td>
                 <td>
-                    <form method="post" action="/empire/act/cash_in" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/cash_in')) ?>" class="row">
                         <?= $csrf->field() ?>
                         <input type="hidden" name="back" value="<?= e($back) ?>">
                         <input type="hidden" name="holding" value="<?= e($h['id']) ?>">

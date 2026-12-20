@@ -186,6 +186,14 @@ interface RulesetInterface
     public function navigation(): array;
 
     /**
+     * The `paths` section (docs/RULESETS.md#paths): the web paths this ruleset gives the game's own pages, as engine path => its
+     * own path, both without a leading slash (`'empire' => 'cart'` shows `/empire/bank` as `/cart/bank`). Entries that rename
+     * nothing are left out. Empty for a ruleset that sets none: every page keeps the engine's path.
+     * @return array<string,string>
+     */
+    public function paths(): array;
+
+    /**
      * The engine columns the `rankings.hide` setting leaves out of the rankings table on the front page and the Rankings page
      * (docs/RULESETS.md#rankings): any of `land`, `population`, `networth` and `title_points`, each once. Empty for a ruleset
      * that sets nothing: every column the table always had.

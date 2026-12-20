@@ -450,6 +450,36 @@ cannot reset an administrator's password and sign in as them.
   lists. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
 
+## Game paths
+
+- A family's game pages have engine paths (the empire family's are `Engine\EmpirePaths::ROUTES`: `/empire`, everything under
+  it, and `/messages` with `/messages/{id}`). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
+  gives some of them other addresses. `Core\GamePaths`, which a family hands out as `FamilyGame::paths()`, is the one place
+  that turns an engine path into the ruleset's address; the core and the family never write a game path by hand.
+- `GamePaths::url($path)`: `$path` is an engine path starting with one `/`, with a query string or fragment allowed and `{name}`
+  placeholders left as they are. The longest map key that is a whole-segment prefix of the path is replaced by its value
+  and the rest follows unchanged; a path no key starts, a path starting with `//` and anything that does not start with `/`
+  (an https:// address, a relative link) come back as given. With no map every path comes back as given.
+  `GamePaths::engine($path)` is the way back: an address of the ruleset becomes its engine path, anything else stays as
+  it is. `GamePaths::collides($a, $b)` says whether two route patterns can answer one request (equal segments, or a
+  `{placeholder}` against anything); `GamePaths::RESERVED` lists the first segments the engine owns, which a mapped path may
+  not start with.
+- Every template gets `$paths` (the running game's, or one with no map where there is no game). The layout's links, the
+  home page's, the empire pages' tabs, forms and `back` fields, and the shared bank and offers panels use it. The controllers
+  keep engine paths in their code and redirect through it, and read a form's `back` through `engine()` before checking it
+  against the game's pages. `Navigation` takes the game's `GamePaths` and prints a link to a game page (its own, a ruleset's or a
+  module's) at the mapped path while checking `pagesOff()` and the hide and order keys by the engine path. `FamilyGame::homePath()`
+  is the mapped empire path. A module gets it as `ModuleContext::gameUrl($path)`.
+- `Game::routes()` registers every route of `EmpirePaths::ROUTES` at its mapped path, and, for each route the map renamed, its
+  default path too, answering a redirect to the mapped path with the query string kept: 301 for GET and HEAD, 308 for POST
+  (the method and the form body are kept). A default path that is another route's mapped path (a swap) is not redirected.
+  `OnceForms` records only a 302 or 303 redirect, so a post moved by a 308 does not use up its one-time token.
+- Checks (`RulesetSchema::checkPaths()`): see docs/RULESETS.md#paths. Two routes whose mapped paths could answer the same
+  request, a value starting with a reserved segment and a key that is not the start of a game path are refused when the
+  ruleset loads. A module's routes (`/m/<name>/...`) and a ruleset class's (`/r/<key>/...`) cannot clash, because `m` and `r`
+  are reserved. A test (`GamePathsTest`) keeps `RESERVED` in step with the first segments `App` registers.
+- The JSON API's paths (`/api/v1/...`) are not mapped.
+
 ## The game list
 
 The game list is a public directory of running games (protocol and RealmForge's side: [GAME_LIST.md](GAME_LIST.md)). The

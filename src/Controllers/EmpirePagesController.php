@@ -58,7 +58,7 @@ final class EmpirePagesController
                 'actions' => $list,
                 'queued' => $this->game->actions->queued($e->id),
                 'protected' => $this->game->protection->active($e),
-                'back' => $page === 'actions' ? '/empire/actions' : '/empire/actions/' . $page,
+                'back' => $this->game->paths()->url($page === 'actions' ? '/empire/actions' : '/empire/actions/' . $page),
             ]);
     }
 
@@ -321,7 +321,8 @@ final class EmpirePagesController
      */
     public function act(string $action): string
     {
-        $back = (string)($_POST['back'] ?? '');
+        // the form says where it came from by the ruleset's path (an engine path is taken too); it is checked as an engine path
+        $back = $this->game->paths()->engine((string)($_POST['back'] ?? ''));
         if (!in_array($back, self::PAGES, true) && preg_match('#^/messages/\d{1,18}$#', $back) !== 1
             && preg_match('#^/(empire/actions|r/[a-z][a-z0-9_]{0,31})/[a-z][a-z0-9_]{0,31}$#', $back) !== 1) {
             $back = '/empire';
@@ -597,10 +598,11 @@ final class EmpirePagesController
         return '?';
     }
 
+    /** Send the visitor to $to, an engine path such as /empire/bank: the ruleset's own path for it is the one used. */
     private function redirect(string $to): string
     {
         if (!headers_sent()) {
-            header('Location: ' . $to, true, 303);
+            header('Location: ' . $this->game->paths()->url($to), true, 303);
         }
         return '';
     }

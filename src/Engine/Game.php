@@ -11,6 +11,7 @@ use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameMap;
+use RealmForge\Core\GamePaths;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleHost;
@@ -137,6 +138,9 @@ final class Game implements FamilyGame, RoundHooks
 
     private ?EmpireEditor $editor = null;
 
+    /** The web paths of the game's pages as the ruleset names them (its `paths` section). */
+    private GamePaths $paths;
+
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
         public readonly Database $db,
@@ -146,6 +150,7 @@ final class Game implements FamilyGame, RoundHooks
         ?Random $random = null,
     ) {
         $this->settings = $config;
+        $this->paths = new GamePaths($ruleset->paths());
         $this->hooks = new Hooks();
         $this->hooks->declare(self::HOOKS);
         $this->store = new EmpireStore($db, $clock, $ruleset);
@@ -913,7 +918,7 @@ final class Game implements FamilyGame, RoundHooks
 
     public function homePath(): string
     {
-        return '/empire';
+        return $this->paths->url('/empire');
     }
 
     /** The admin's editor of the player's empire in the running round (EmpireEditor). */
@@ -1126,37 +1131,84 @@ final class Game implements FamilyGame, RoundHooks
         }
     }
 
+    public function paths(): GamePaths
+    {
+        return $this->paths;
+    }
+
     public function routes(Router $router, Web $web): void
     {
         $pages = new EmpirePagesController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
         $play = new GameController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang, $pages);
-        $router->get('/empire', [$play, 'show']);
-        $router->post('/empire/new', [$play, 'create']);
-        $router->post('/empire/restart', [$play, 'restart']);
-        $router->post('/empire/abdicate', [$play, 'abdicate']);
-        $router->post('/empire/turns', [$play, 'turns']);
-        $router->post('/empire/build', [$play, 'build']);
-        $router->post('/empire/train', [$play, 'train']);
-        $router->post('/empire/release', [$play, 'release']);
-        $router->post('/empire/land', [$play, 'buyLand']);
-        $router->post('/empire/tax', [$play, 'tax']);
-        $router->get('/empire/war', [$pages, 'war']);
-        $router->get('/empire/plans', [$pages, 'plans']);
-        $router->get('/empire/diplomacy', [$pages, 'diplomacy']);
-        $router->get('/empire/market', [$pages, 'market']);
-        $router->get('/empire/bank', [$pages, 'bank']);
-        $router->get('/empire/offers', [$pages, 'offers']);
-        $router->post('/empire/offers/{id}/accept', [$pages, 'acceptOffer']);
-        $router->post('/empire/offers/{id}/decline', [$pages, 'declineOffer']);
-        $router->get('/messages', [$pages, 'messages']);
-        $router->get('/messages/{id}', [$pages, 'message']);
-        $router->post('/empire/act/{action}', [$pages, 'act']);
+        $handlers = [
+            'GET /empire' => [$play, 'show'],
+            'POST /empire/new' => [$play, 'create'],
+            'POST /empire/restart' => [$play, 'restart'],
+            'POST /empire/abdicate' => [$play, 'abdicate'],
+            'POST /empire/turns' => [$play, 'turns'],
+            'POST /empire/build' => [$play, 'build'],
+            'POST /empire/train' => [$play, 'train'],
+            'POST /empire/release' => [$play, 'release'],
+            'POST /empire/land' => [$play, 'buyLand'],
+            'POST /empire/tax' => [$play, 'tax'],
+            'GET /empire/war' => [$pages, 'war'],
+            'GET /empire/plans' => [$pages, 'plans'],
+            'GET /empire/diplomacy' => [$pages, 'diplomacy'],
+            'GET /empire/market' => [$pages, 'market'],
+            'GET /empire/bank' => [$pages, 'bank'],
+            'GET /empire/offers' => [$pages, 'offers'],
+            'POST /empire/offers/{id}/accept' => [$pages, 'acceptOffer'],
+            'POST /empire/offers/{id}/decline' => [$pages, 'declineOffer'],
+            'GET /messages' => [$pages, 'messages'],
+            'GET /messages/{id}' => [$pages, 'message'],
+            'POST /empire/act/{action}' => [$pages, 'act'],
+        ];
         if ($this->actions->enabled()) {
-            $router->get('/empire/actions', [$pages, 'actions']);
-            $router->get('/empire/actions/{page}', [$pages, 'actions']);
+            $handlers['GET /empire/actions'] = [$pages, 'actions'];
+            $handlers['GET /empire/actions/{page}'] = [$pages, 'actions'];
+        }
+        // the pages go to the ruleset's paths (its `paths` section); each default path it renamed answers with a redirect
+        $served = [];
+        foreach (EmpirePaths::ROUTES as [$method, $path]) {
+            if (isset($handlers["$method $path"])) {
+                $router->add($method, $this->paths->url($path), $handlers["$method $path"]);
+                $served[] = $this->paths->url($path);
+            }
+        }
+        foreach (EmpirePaths::ROUTES as [$method, $path]) {
+            if (isset($handlers["$method $path"]) && $this->paths->url($path) !== $path && !self::meets($path, $served)) {
+                $router->add($method, $path, $this->movedTo($method === 'GET' ? 301 : 308));
+            }
         }
         if ($this->ruleset instanceof RulesetPages) {
             $this->ruleset->routes(new ModuleRoutes($router, $this->ruleset->key(), '/r/'), $web);
         }
+    }
+
+    /** Whether a path can answer the same request as one of $served. @param list<string> $served */
+    private static function meets(string $path, array $served): bool
+    {
+        foreach ($served as $other) {
+            if (GamePaths::collides($path, $other)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The handler of a default path the ruleset renamed: it sends the request on to the ruleset's path with the query string
+     * kept, 301 for a page (GET and HEAD) and 308 for a post, which keeps the method and the form.
+     * @return callable(string...):string
+     */
+    private function movedTo(int $status): callable
+    {
+        return function () use ($status): string {
+            $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+            if (!headers_sent()) {
+                header('Location: ' . $this->paths->url($uri), true, $status);
+            }
+            return '';
+        };
     }
 }

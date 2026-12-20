@@ -128,8 +128,15 @@ interface FamilyGame
      */
     public function notes(int $userId): array;
 
-    /** The page a signed-in player starts from, for example /empire. */
+    /** The page a signed-in player starts from, for example /empire (or the path the ruleset gives it). */
     public function homePath(): string;
+
+    /**
+     * The web paths the ruleset gives the game's own pages (its `paths` section): url() turns an engine path such as
+     * /empire/bank into the address to link, post to or redirect to. Views get it as `$paths`, modules through
+     * ModuleContext::gameUrl().
+     */
+    public function paths(): GamePaths;
 
     /**
      * What the admin's player editor may change in a player's game (docs/CORE_SPEC.md#admin-panel), or null for a family that

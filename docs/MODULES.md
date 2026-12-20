@@ -196,7 +196,8 @@ final class Chronicle extends Module
 - `game`, the running game (`FamilyGame`: `rounds()`, `rankings()`, `roundInfo()` and so on);
 - `settings()`, `setting($key)` and `preferences($userId)`;
 - `table('battles')`, which gives `mod_chronicle_battles`;
-- `path('x')`, which gives `/m/chronicle/x`.
+- `path('x')`, which gives `/m/chronicle/x`;
+- `gameUrl('/empire/bank')`, the address of a page of the game itself as the running ruleset names it (a ruleset may rename `/empire` and `/messages`; see [RULESETS.md](RULESETS.md#paths)): link to a game page with it, never with a hand-written path. A module's templates get the same as `$paths->url(...)`.
 
 A hook point either lets handlers **listen** or **filter**:
 

@@ -12,7 +12,7 @@
         your <?= e($lang->term('empire')) ?> now: nobody joins after the start, and everyone starts equal.</p>
     <?php endif; ?>
     <p>Choose a name for your realm in <?= e($round['name']) ?>. You cannot change it later in this round.</p>
-    <form method="post" action="/empire/new">
+    <form method="post" action="<?= e($paths->url('/empire/new')) ?>">
         <?= $csrf->field() ?>
         <label for="name"><?= e($lang->term('empire', true)) ?> name</label>
         <input id="name" name="name" type="text" required minlength="3" maxlength="32">
