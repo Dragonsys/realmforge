@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\GameError;
 use RealmForge\Core\Random;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
+use RealmForge\Engine\EditorContext;
 use RealmForge\Engine\EmpireState;
 use RealmForge\Engine\TickContext;
 use RealmForge\Engine\TickReport;
@@ -17,8 +19,8 @@ use RealmForge\Engine\World;
  * owns the numbers and the rules. ConfigRuleset implements all of it from rulesets/<key>/config.php, so a ruleset
  * with no special logic needs no PHP; one that has some extends ConfigRuleset and overrides only what differs.
  *
- * Every method here is a pure calculation: no database, no clock, no randomness except through what the engine
- * passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
+ * Every method here is a pure calculation: no database (editorFields() and editorSet() are the one exception), no clock, no
+ * randomness except through what the engine passes in. That keeps rules testable and lets the engine run a tick inside its own transaction.
  *
  * The lists the engine asks for are the ruleset's config sections after validation (RulesetSchema). Each entry is
  * keyed by a short lowercase key that the engine stores and the language file names.
@@ -793,6 +795,36 @@ interface RulesetInterface
      *     end_round?:array<mixed>}>
      */
     public function worldEvent(string $key, World $world, array $empires, Random $random): array;
+
+    /**
+     * The ruleset's own fields for the admin's player editor (docs/RULESETS.md, "Fields in the admin's player editor"): state
+     * the ruleset keeps in its own config section, in the empire's `extra` or in tables of its own, which the editor's
+     * standard fields (resources, land, buildings, units, workers, meters, people and tax rate, turns, protection) do not
+     * reach. Each field has a `name` (letters, digits and underscores; `cooks[downtown]` makes a nested one), a `label`, a
+     * `type` and the current `value` (text). The types: `text` (at most `max_length` characters, 255 by default), `number`
+     * (whole) and `decimal`, which may have `min` and `max`, `choice` (`options`: value => label; the value is one of its
+     * keys), `checkbox` (an action, done when ticked; `value` is empty) and `note` (a paragraph in `label`, with no value). A
+     * field may carry a `group` title (the sub-heading it is shown under; the ruleset's name when it has none) and a `note`
+     * with a line of help. Only an administrator or gamemaster sees them. The default has none.
+     *
+     * This is the one hook with a database: `$context->db` is for a ruleset that keeps state in tables of its own.
+     *
+     * @return list<array{name:string, label:string, type:string, value:string, min?:string, max?:string, max_length?:int,
+     *     options?:array<string,string>, group?:string, note?:string}>
+     */
+    public function editorFields(EmpireState $state, EditorContext $context): array;
+
+    /**
+     * Set one of the fields editorFields() listed, to a value the editor has already checked against the field's type and
+     * bounds and found different from the current one (a checkbox: `true`, ticked). Called once for each field that changed,
+     * in the form's order, inside one change of the empire (its lock, its score and defeat check and its save), with the
+     * editor's transaction open. Return the empire's state with the change made (`$state` itself when the field lives in a
+     * table of the ruleset's own, written through `$context->db`). Throw a `GameError` to refuse a value: the whole save is
+     * rolled back, the other fields and the admin log included. The default refuses every field (`unknown_field`).
+     *
+     * @throws GameError
+     */
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState;
 
     /** The hour (0-23, the server's UTC) of the nightly run, or null for none. */
     public function nightlyHour(): ?int;

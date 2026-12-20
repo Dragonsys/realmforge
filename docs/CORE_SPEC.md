@@ -324,12 +324,12 @@ cannot reset an administrator's password and sign in as them.
     `admin_address` is the client address (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
     `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, `player.role`, and the family's (the empire family:
     `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
-    `empire.return`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
+    `empire.return`, and a ruleset's own fields as `empire.<ruleset key>.<field>`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
     The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
     page, with the time, what was done, the changes, the reason, who made them (the player admin, or "server password") and the address.
   - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
     edit (the page then shows the account half only). `describe($userId)` gives the section to show (a heading, facts
-    and the `fields` of the one form, each with a name, a label, a type of `text`, `number`, `decimal`, `checkbox` or
+    and the `fields` of the one form, each with a name, a label, a type of `text`, `number`, `decimal`, `choice`, `checkbox` or
     `note`, and its current value; null when the player has nothing in the running round, and the page says so). The
     page posts the family's fields under `game[...]`, and `apply($userId, $input)` makes every change that differs from
     the current values or is ticked, in the order the family chooses, and returns one entry (the log key, the changes and
@@ -352,6 +352,20 @@ cannot reset an administrator's password and sign in as them.
     defeat check apply as for any change. A limit that trims an edit (workers over the people, buildings over the land)
     shows in the note and in the log, which keeps the value that stuck and what was asked for. An empire whose edit
     brings it down falls, and the note says so.
+  - *The ruleset's own fields* (empire family, [#207](https://github.com/Dragonsys/realmforge/issues/207)): a ruleset class
+    adds fields for state it keeps itself (a config section's numbers in the empire's `extra`, or tables of its own) with
+    `RulesetInterface::editorFields($state, $context)` and `editorSet($field, $value, $state, $context)`; the defaults list
+    none and refuse every name, so a ruleset without them shows the form it always had (RULESETS.md, "Fields in the admin's
+    player editor"). `describe()` appends the ruleset's fields after the amounts, each name moved under `ruleset[...]`
+    (posted as `game[ruleset][...]`, so it can never clash with an engine field), grouped under the ruleset's own titles.
+    Besides the standard types the editor has a `choice` (a select with `options`). `apply()` runs them after the amounts
+    and before the turns: each field is checked against its declared type and bounds (a number outside `min` and `max` is
+    `bad_amount`, a choice or text the field does not allow `bad_value`, a name it did not list `unknown_field`), a blank
+    field or one holding the current value is dropped, and the rest are set one at a time by `editorSet()` inside one
+    `EmpireService::change()` (lock, score, defeat check, save). Each changed field is its own log row, `empire.<ruleset
+    key>.<field>` with brackets as dots, `{from, to}` and, when the ruleset kept a value inside limits of its own, `requested`.
+    A refusal from the ruleset (a `GameError`) rolls back the whole save, standard fields and rows of the ruleset's own
+    tables included. The fields are part of the `game` section, so only a gamemaster or an administrator sees or posts them.
 - **Announcements:** 1 to 500 characters, shown at the top of every page until they expire (1 to 8760 hours) or, with
   no expiry, until they are deleted.
 - **Privacy:** the Privacy Policy, one text per language (`Lang::available()`: `en`, and any two-letter file in

@@ -29,6 +29,9 @@ final class EmpireEditor implements PlayerEditor
     /** The groups of amounts the editor sets, in the order the form shows them. `state` holds the people and the tax rate. */
     private const GROUPS = ['resources', 'land', 'buildings', 'units', 'workers', 'meters', 'state'];
 
+    /** The types of field a ruleset may add (RulesetInterface::editorFields()). */
+    private const OWN_TYPES = ['text', 'number', 'decimal', 'choice', 'checkbox', 'note'];
+
     private Lang $lang;
 
     public function __construct(
@@ -87,7 +90,8 @@ final class EmpireEditor implements PlayerEditor
             'label' => 'Whole numbers from 0 to ' . $this->lang->number(EmpireService::MAX_COUNT) . '. The game\'s limits still apply: '
                 . 'workers never outnumber the people and buildings must fit the land, so a value that breaks them is trimmed. '
                 . 'An amount left as it is changes nothing.'];
-        return ['heading' => $term, 'facts' => $facts, 'fields' => array_merge($fields, $this->amountFields($e->state))];
+        $own = array_values(array_map(static fn(array $f): array => $f['field'], $this->ownFields($e)));
+        return ['heading' => $term, 'facts' => $facts, 'fields' => array_merge($fields, $this->amountFields($e->state), $own)];
     }
 
     public function apply(int $userId, array $input): array
@@ -102,11 +106,16 @@ final class EmpireEditor implements PlayerEditor
             $done = [
                 isset($input['name']) ? $this->rename($e, (string)$input['name']) : null,
                 isset($input['amount']) ? $this->amounts($e, is_array($input['amount']) ? $input['amount'] : []) : null,
+            ];
+            foreach (isset($input['ruleset']) ? $this->rulesetFields($userId, $input['ruleset']) : [] as $own) {
+                $done[] = $own;
+            }
+            array_push($done,
                 isset($input['turns']) ? $this->setTurns($e, (string)$input['turns']) : null,
                 self::ticked($input, 'protection_end') ? $this->endProtection($e) : null,
                 self::ticked($input, 'protection_restore') ? $this->restoreProtection($e) : null,
                 self::ticked($input, 'return') ? $this->bringBack($e) : null,
-            ];
+            );
             return array_values(array_filter($done));
         });
     }
@@ -355,6 +364,188 @@ final class EmpireEditor implements PlayerEditor
             . ($trimmed === [] ? '' : ' The game\'s limits changed ' . implode('; ', $trimmed) . '.')
             . ($after->inPlay() ? '' : ' The ' . $this->lang->term('empire') . ' fell because of this change.');
         return ['action' => 'empire.amounts', 'changes' => $changes, 'notice' => $notice];
+    }
+
+    // ------------------------------------------------------------------ the ruleset's own fields
+
+    /**
+     * The fields the ruleset adds (RulesetInterface::editorFields()), each as the form shows it: the name moves under
+     * `ruleset[...]` (the form posts it as `game[ruleset][...]`, so it can never be the name of an engine field), and a
+     * field with no group goes under the ruleset's name. Checked here, since a wrong field is the ruleset's bug: a name of
+     * letters, digits and underscores (`cooks[downtown]` nests), a known type, each name once.
+     * @return array<string, array{field:array<string,mixed>, def:array<string,mixed>}> keyed by the ruleset's own name
+     */
+    private function ownFields(Empire $e): array
+    {
+        $out = [];
+        foreach ($this->ruleset->editorFields($e->state, $this->context($e)) as $def) {
+            $name = (string)$def['name'];
+            $type = (string)$def['type'];
+            $note = $type === 'note';
+            if (($note ? $name !== '' : preg_match('/^[A-Za-z][A-Za-z0-9_]*(\[[A-Za-z0-9_]+\])*$/', $name) !== 1)
+                || !in_array($type, self::OWN_TYPES, true) || isset($out[$name])
+                || ($type === 'choice' && (!is_array($def['options'] ?? null) || $def['options'] === []))) {
+                throw new \LogicException("The ruleset '{$this->ruleset->key()}' lists a bad editor field '$name' of type '$type'.");
+            }
+            $field = $def + ['value' => '', 'group' => $this->ruleset->name()];
+            if ($type === 'number' || $type === 'decimal') {
+                $field += ['min' => '0', 'max' => (string)EmpireService::MAX_COUNT];
+            }
+            $field['name'] = $note ? '' : (string)preg_replace('/^([^\[]+)/', 'ruleset[$1]', $name);
+            $out[$note ? 'note#' . count($out) : $name] = ['field' => $field, 'def' => $def + ['value' => '']];
+        }
+        return $out;
+    }
+
+    private function context(Empire $e): EditorContext
+    {
+        return new EditorContext($this->db, $e->id, $e->userId, $e->roundId, $this->clock->now());
+    }
+
+    /**
+     * Apply the ruleset's own fields the form posts (`game[ruleset][...]`), each checked against what the ruleset declared
+     * and dropped when it is as it is now; the ones that differ are set in one change of the empire, in the form's order,
+     * through RulesetInterface::editorSet(). One log entry for each field. A field left blank is left as it is.
+     * @return list<array{action:string, changes:array<string,mixed>, notice:string}>
+     * @throws GameError unknown_field, bad_amount, bad_value, or whatever the ruleset refuses with
+     */
+    private function rulesetFields(int $userId, mixed $asked): array
+    {
+        if (!is_array($asked)) {
+            throw new GameError('unknown_field', ['name' => 'ruleset']);
+        }
+        $e = $this->empireOf($userId) ?? throw new GameError('admin_no_empire');
+        $posted = self::flatten($asked);
+        $defs = $this->ownFields($e);
+        foreach (array_keys($posted) as $name) {
+            if (!isset($defs[$name]) || $defs[$name]['def']['type'] === 'note') {
+                throw new GameError('unknown_field', ['name' => $name]);
+            }
+        }
+        $wanted = [];   // name => [the declared field, from, to]
+        foreach ($defs as $name => ['def' => $def]) {
+            if (!isset($posted[$name]) || $def['type'] === 'note') {
+                continue;
+            }
+            $change = $this->ownChange($def, $posted[$name]);
+            if ($change !== null) {
+                $wanted[$name] = [$def, ...$change];
+            }
+        }
+        if ($wanted === []) {
+            return [];
+        }
+        $context = $this->context($e);
+        $after = $this->empires->change($e->id, function (Empire $x) use ($wanted, $context): void {
+            $state = $x->state;
+            foreach ($wanted as $name => [, , $to]) {
+                $state = $this->ruleset->editorSet($name, $to, $state, $context);
+            }
+            $x->state = $state;
+        }, true);
+        $now = $this->ownFields($after);   // what stuck: a ruleset may keep a value inside its own limits
+        $done = [];
+        foreach ($wanted as $name => [$def, $from, $to]) {
+            $changes = [$name => ['from' => $from, 'to' => $to]];
+            $kept = $def['type'] === 'checkbox' ? null : $now[$name]['def']['value'] ?? null;
+            $stuck = $kept === null || self::sameValue($def, $kept, $to) ? $to : self::typed($def, $kept);
+            if ($stuck !== $to) {
+                $changes[$name] = ['from' => $from, 'to' => $stuck, 'requested' => $to];
+            }
+            $label = (string)($def['label'] ?? $name);
+            $shown = (string)(($def['options'] ?? [])[(string)$stuck] ?? $stuck);
+            $limited = $stuck === $to ? '' : " (asked for $to; the game's limits kept it there)";
+            $done[] = ['action' => self::actionOf($this->ruleset->key(), $name), 'changes' => $changes,
+                'notice' => $def['type'] === 'checkbox' ? "$label: done." : "$label is now $shown$limited."];
+        }
+        return $done;
+    }
+
+    /**
+     * One posted value against its declared field: null when it leaves the field as it is (blank, equal to the current
+     * value, a checkbox not ticked or already ticked), else [from, to] as typed values.
+     * @param array<string,mixed> $def
+     * @return ?array{0:string|int|float|bool, 1:string|int|float|bool}
+     * @throws GameError bad_amount, bad_value
+     */
+    private function ownChange(array $def, string $text): ?array
+    {
+        $type = (string)$def['type'];
+        $label = (string)($def['label'] ?? $def['name']);
+        $current = (string)($def['value'] ?? '');
+        if ($type === 'checkbox') {
+            return in_array($text, ['', '0'], true) || $current === '1' ? null : [false, true];
+        }
+        $text = trim($text);
+        if ($text === '') {
+            return null;
+        }
+        if ($type === 'text') {
+            $max = max(1, (int)($def['max_length'] ?? 255));
+            if (mb_strlen($text) > $max) {
+                throw new GameError('bad_value', ['name' => $label]);
+            }
+            return $text === $current ? null : [$current, $text];
+        }
+        if ($type === 'choice') {
+            if (!array_key_exists($text, (array)$def['options'])) {
+                throw new GameError('bad_value', ['name' => $label]);
+            }
+            return $text === $current ? null : [$current, $text];
+        }
+        $whole = $type === 'number';
+        $low = isset($def['min']) ? (float)$def['min'] : 0.0;
+        $high = isset($def['max']) ? (float)$def['max'] : (float)EmpireService::MAX_COUNT;
+        $valid = $whole ? preg_match('/^-?\d{1,9}$/', $text) === 1 : preg_match('/^-?\d{1,7}(\.\d{1,4})?$/', $text) === 1;
+        $to = $valid ? ($whole ? (int)$text : round((float)$text, 4)) : null;
+        if ($to !== null && self::sameValue($def, $current, $to)) {
+            return null;
+        }
+        if ($to === null || $to < $low || $to > $high) {
+            throw new GameError('bad_amount', ['name' => $label, 'min' => $def['min'] ?? '0', 'max' => $def['max'] ?? (string)EmpireService::MAX_COUNT]);
+        }
+        return [self::typed($def, $current), $to];
+    }
+
+    /** A field's text as its type's value: a whole number, a decimal to four places, or the text. @param array<string,mixed> $def */
+    private static function typed(array $def, string $text): string|int|float
+    {
+        return match ($def['type']) {
+            'number' => (int)$text,
+            'decimal' => round((float)$text, 4),
+            default => $text,
+        };
+    }
+
+    /** Whether text $a and the value $b are the same value for the field's type. @param array<string,mixed> $def */
+    private static function sameValue(array $def, string $a, string|int|float|bool $b): bool
+    {
+        return in_array($def['type'], ['number', 'decimal'], true) ? self::typed($def, $a) == $b : $a === (string)$b;
+    }
+
+    /**
+     * Posted nested fields as bracket names: ['cooks' => ['downtown' => '3']] is 'cooks[downtown]' => '3'.
+     * @param array<mixed> $posted
+     * @return array<string,string>
+     */
+    private static function flatten(array $posted, string $prefix = ''): array
+    {
+        $out = [];
+        foreach ($posted as $key => $value) {
+            $name = $prefix === '' ? (string)$key : $prefix . '[' . $key . ']';
+            if (is_array($value)) {
+                $out += self::flatten($value, $name);
+            } else {
+                $out[$name] = is_scalar($value) ? (string)$value : '';
+            }
+        }
+        return $out;
+    }
+
+    /** The admin log's action for a ruleset field: `empire.<ruleset key>.<field>`, brackets as dots, within the column's 48 characters. */
+    private static function actionOf(string $rulesetKey, string $name): string
+    {
+        return substr('empire.' . $rulesetKey . '.' . str_replace(['][', '[', ']'], ['.', '.', ''], $name), 0, 48);
     }
 
     // ------------------------------------------------------------------ turns

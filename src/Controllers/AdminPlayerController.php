@@ -73,7 +73,7 @@ final class AdminPlayerController extends AdminPage
         $this->session->remove(self::NEW_PASSWORD);
         $page = max(1, (int)($_GET['h'] ?? 1));
         $total = $this->log->countForPlayer($userId);
-        $history = array_map(fn(array $r): array => $r + ['label' => self::ACTIONS[$r['action']] ?? $r['action'],
+        $history = array_map(fn(array $r): array => $r + ['label' => self::ACTIONS[$r['action']] ?? self::label($r['action']),
             'lines' => self::lines($r['changes'])], $this->log->forPlayer($userId, self::HISTORY_PER_PAGE, ($page - 1) * self::HISTORY_PER_PAGE));
         return $this->view->render('admin/player', [
             'title' => 'Players',
@@ -174,6 +174,13 @@ final class AdminPlayerController extends AdminPage
     private function address(): string
     {
         return AdminController::clientAddress($this->config, $_SERVER);
+    }
+
+    /** What a log action nobody listed reads as: a ruleset's own field (`empire.<ruleset>.<field>`) is "Set <field>". */
+    private static function label(string $action): string
+    {
+        $parts = explode('.', $action, 3);
+        return count($parts) === 3 && $parts[0] === 'empire' ? 'Set ' . str_replace(['_', '.'], ' ', $parts[2]) : $action;
     }
 
     /**

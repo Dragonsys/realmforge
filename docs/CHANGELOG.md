@@ -16,6 +16,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file used only as the banner or the logo be up to 2400 pixels a side (it was 1024 for a logo). A ruleset with no logo,
   and every admin page, still shows the engine's logo with the name. New `Images::headerLogo()` and
   `Images::logoHasName()`; `RulesetInterface::images()` also returns `logo_has_name`.
+- A ruleset's own fields in the admin's player editor ([#207](https://github.com/Dragonsys/realmforge/issues/207)): a ruleset
+  that keeps game state of its own (in the empire's `extra`, in a config section's numbers or in tables of its own) can now
+  have an administrator or gamemaster edit it from the player editor. New hooks `RulesetInterface::editorFields($state,
+  $context)`, which lists the fields (types `text`, `number`, `decimal`, `choice`, `checkbox` and `note`, with a `group`,
+  bounds and the current values), and `editorSet($field, $value, $state, $context)`, which sets one changed field inside the
+  save's one transaction; `ConfigRuleset` lists none and refuses every name, so existing rulesets need no change. A new
+  `Engine\EditorContext` hands the hooks the database, the empire, the player, the round and the time. The editor checks each
+  value against its declared type and bounds, drops what is blank or unchanged, posts the fields as `game[ruleset][...]` (they
+  cannot clash with the engine's own) and logs each changed field as its own admin log row, `empire.<ruleset key>.<field>`,
+  with the save's reason; a refusal rolls back the whole save, the standard fields and the ruleset's own tables with it. The
+  player editor page gains a `choice` field (a select). New error `bad_value`. See RULESETS.md, "Fields in the admin's
+  player editor".
 - Rankings columns a ruleset can leave out, and headings it can word ([#209](https://github.com/Dragonsys/realmforge/issues/209)):
   the new config key `rankings.hide` lists engine columns of the rankings table to drop, any of `land`, `population`,
   `networth` and `title_points` (the schema refuses anything else), on the front page's Top list and on `/rankings`; a
