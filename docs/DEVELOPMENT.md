@@ -31,7 +31,7 @@ realmforge/
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
-│   │                      #   idempotency, the Privacy Policy, the maps
+│   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat)
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
@@ -57,7 +57,7 @@ realmforge/
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
-│   │                      #   Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes (the game list), Sections (page sections, layout),
+│   │                      #   Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
 │   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
 │   │                      #   themes), GameMap, MapSpec, MapGenerator, MapTopology, MapStore, MapHooks, MapReader
@@ -73,7 +73,7 @@ realmforge/
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
-│   │                      #   Protection, EmpireEditor (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
+│   │                      #   Protection, EmpireEditor and EditorContext (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService, EmpireMap (the map's empire side) and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
@@ -106,16 +106,19 @@ specs and the plans, never with an original open. The core's own behaviour is wr
 `public/index.php` loads the settings (`Config::load()`), sets the timezone and hands the request to `Core\App`,
 which:
 
-1. sends a server with no database settings, or an empty database, to the installer at `/setup/`;
-2. lays the settings stored from the admin panel over the config;
-3. while migrations are waiting (the code is newer than the database), answers only the admin sign-in, dashboard and
+1. while a restore of a backup runs (`restore-job.json` in the backups folder), answers only the restore's progress page
+   for the admin and the cron URL, which advances it; every other page says 503 "being updated"
+   (`App::whileRestoring()`);
+2. sends a server with no database settings, or an empty database, to the installer at `/setup/`;
+3. lays the settings stored from the admin panel over the config;
+4. while migrations are waiting (the code is newer than the database), answers only the admin sign-in, dashboard and
    apply-migrations; every other page, the API and `/webcron.php` say 503 "being updated" (`App::whileMigrating()`);
-4. starts the game and boots the modules;
-5. answers `/webcron.php` (or `/cron`);
-6. runs due timed tasks after the page is sent, if page loads are allowed to;
-7. answers the JSON API under `/api/`, with no session;
-8. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
-9. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
+5. starts the game and boots the modules;
+6. answers `/webcron.php` (or `/cron`);
+7. runs due timed tasks after the page is sent, if page loads are allowed to;
+8. answers the JSON API under `/api/`, with no session;
+9. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
+10. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
 The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the
 default). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
@@ -210,7 +213,7 @@ every family shares:
 | `GameListSettings`, `GameListing`, `GameListRegistrar` | The admin's opt-in to the public game list (off by default), the listing file built from the live state at `/.well-known/game-listing.json`, and the game registering itself with the list (`ListTransport`: `CurlListTransport` or `StreamListTransport`; tests use `FakeList`, a local stand-in list) (see [GAME_LIST.md](GAME_LIST.md)) |
 | `Navigation`, `Lang` | The top bar (keys, hide, order, audience, the ruleset's links and the admin's override), and the engine's words: `term.*` and `page.*` names a ruleset renames (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)) |
 | `Sections`, `RulesetAssets`, `AssetFiles` | The page sections with stable keys (`$ui->open()`, `close()`, `place()`; `Sections::KEYS` is the list) and the ruleset's `layout` (columns, order, width); the files a ruleset package serves from `assets/`: stylesheets and raster images, with their content-hash version and cache headers (`AssetFiles` holds the rules, `RulesetAssets` finds the package; see [RULESETS.md](RULESETS.md#layout-and-style)) |
-| `Images` | The ruleset's pictures: `$img->tag()` in the views writes an `<img>` for the logo, the banner or a thing's icon, and `Images::warnings()` is the package check for the admin Ruleset page (see [RULESETS.md](RULESETS.md#images)) |
+| `Images` | The ruleset's pictures: `$img->tag()` in the views writes an `<img>` for the logo, the banner or a thing's icon, `Images::headerLogo()` the header's logo (the ruleset's or the engine's), and `Images::warnings()` is the package check for the admin Ruleset page (see [RULESETS.md](RULESETS.md#images)) |
 | `Themes` | A ruleset's colours and themes: the generated `/theme.css` (`ThemeController`), which theme a visitor gets (their saved choice, the admin's `themes.offered` and `themes.default`, the ruleset's default) and the swatches (see [RULESETS.md](RULESETS.md#colours-and-themes)) |
 | `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |

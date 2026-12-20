@@ -3,11 +3,16 @@
 Status: agreed, written 2026-12-11 (#50). 0.2.0 (parts 1-5) was released on 2026-12-12, and 0.3.0
 (parts 1-8, designed in [#87](https://github.com/Dragonsys/realmforge/issues/87)) on 2026-12-14, followed by 0.3.1 (doc
 fixes) the same day. 0.4.0, designed in seven parts
-([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16. 0.5.0 is in progress: land and
-acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)) and images and maps
+([#133](https://github.com/Dragonsys/realmforge/issues/133)), was released on 2026-12-16, and 0.5.0 on 2026-12-20:
+land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171)), images and maps
 ([#70](https://github.com/Dragonsys/realmforge/issues/70), in four batches: images for rulesets and for modules, the map,
-and the map's rules) are built, and so is the admin's player editor
-([#177](https://github.com/Dragonsys/realmforge/issues/177)).
+and the map's rules), the admin's player editor
+([#177](https://github.com/Dragonsys/realmforge/issues/177)), players as admins
+([#203](https://github.com/Dragonsys/realmforge/issues/203)), restoring a backup
+([#178](https://github.com/Dragonsys/realmforge/issues/178)), the public game list
+([#72](https://github.com/Dragonsys/realmforge/issues/72), [#199](https://github.com/Dragonsys/realmforge/issues/199)) and
+the engine's own branding ([#204](https://github.com/Dragonsys/realmforge/issues/204)), all built; the changelog has the
+rest.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -47,7 +52,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.2.0** | The hooks every ruleset needs | 8, 22, 28, 10, 11, 14, 15, 6, 16, 5, 7 | `baronies`' full version; the first playable `sovereign`; most of `seventh` and `cornerkings`' actions |
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
-| **0.5.0** | Names, images and maps (in progress) | issues #171, #70, #177, #203 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
+| **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -255,8 +260,8 @@ type.
 Built in three batches under [#96](https://github.com/Dragonsys/realmforge/issues/96): the frame and round pools;
 upkeep debt and shared tax; the bank pieces. All three are done. Besides the plan, in batch 1: the contracts add a `Wallet` that a
 `Purse::change()` hands the feature; pools have a `resource` and `collects` (shares of upkeep and action costs);
-`daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page, which
-does not exist yet. In batch 2: debt lives in `empire_debt` and auto-pay in `empires.debt_auto_pay`; interest is added
+`daily_prize.pool` pays the prize out of a pool; and the pools show on the empire page rather than a world page (the Round page of
+0.4.0 does not list them). In batch 2: debt lives in `empire_debt` and auto-pay in `empires.debt_auto_pay`; interest is added
 by the daily run; a shared tax of upkeep is charged on top of the upkeep rather than diverted from it; the daily payout
 is paid by the daily run, with `weight` (`equal`, `land`, `population`) as the default of `sharedTaxShare()`; and
 the rate is kept per round in `round_shared_tax`. In batch 3: `Purse` also lists a round's owners holding a resource,
@@ -273,8 +278,8 @@ first interest run in a round only starts its clock; and a safe resource also ca
   only when it misses the due share. A Debt section on the empire page and the API action `pay_debt`, and an auto-pay
   choice per empire that pays debt whenever it can.
 - **Round pools** (shared). A `pools` config section: named stores per round (`round_pools`) with a start amount.
-  Ticks and actions pay into them through the pools feature; `daily()` and `nightly()` read them through `World` and may pay out from them. The world page
-  and the API show each pool.
+  Ticks and actions pay into them through the pools feature; `daily()` and `nightly()` read them through `World` and may pay out from them.
+  The empire page and the API (`me`'s `pools`) show each pool.
 - **Shared tax** (empire, built on the shared pools). A `shared_tax` section built on a pool: a rate of income (or of upkeep) paid into the pool each
   tick, a drift that moves the rate at random within bounds, and a payout once a day (equal shares, or weighted by a
   hook `sharedTaxShare()`), paid on each empire's first turn of the day or by the daily run.
@@ -526,8 +531,8 @@ built behaviour matches them. The rankings answer of the API gains `fallen`, and
   did, the reason, and whether and from when it may start again), takes the empire out of its alliance, ends its
   treaties, withdraws its market listings and trade deals, drops its planned and queued actions and orders, and closes
   its offers (part 4). Attacks already on their way to it come home, and an attack aimed at it is refused with
-  `target_out`. The row and its final state stay, for the standings. A module hook `empire.defeated` (`empire_id`,
-  `state`, `reason`) fires inside the transaction.
+  `target_out`. The row and its final state stay, for the standings. A module hook `empire.defeated` (`empire_id`, `round_id`,
+  `state`, `reason` and `by`, the empire that brought it down or null) fires inside the transaction.
 - **Out of play** means skipped by every run (accrual, economy, nightly, daily, calendar, raiders striking), left out of
   `World`'s counts and totals, hidden from target lists and the directory's choices, and refused as a target by attacks,
   ops, aid, trade and the market (one check in `Protection::check()` and the target checks of the attack, op and action
@@ -857,11 +862,11 @@ working** and see exactly what they saw. A module on API 2 gets what follows; a 
 work inside `EmpireService::change()`. Choices where this plan was silent:
 
 - *Versions.* `Modules::API` is 2. `Hooks::SINCE` lists only the points that came after version 1 (`empire.defeated`,
-  `offer.posted`, `offer.accepted`; batch 2 adds `empire.turn_ended` and `round.daily`), and `Hooks::since()` answers
+  `offer.posted`, `offer.accepted`; batch 2 adds `empire.turn_ended` and `round.daily`; 0.5.0 adds `footer.links`), and `Hooks::since()` answers
   1 for the rest. A version 1 manifest naming one of them is a manifest problem (`hooks[0]: ... came in module API
   2 ...`), so the module cannot be installed or loaded and the Modules page shows the reason; an installed one is left
   out at boot and logged. No shipped module listens to those points (`chronicle` listens to
-  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1. The Modules page shows each
+  `empire.attack_resolved` and `nav.links`), so it is untouched and stays on API 1 (until 0.5.0). The Modules page shows each
   module's API version in its Engine column.
 - *Reaching the host.* `FamilyGame::moduleHost(string $module)` gives a host bound to the module's name, and
   `ModuleContext::host()` returns it (a `ModuleError` on API 1), so the ruleset's entry for the module is the one used.
@@ -1090,7 +1095,7 @@ page and the admin's page (`/admin/privacy`, with a menu entry), and `Lang::avai
 offers (every two-letter file in `lang/engine` and the ruleset's `lang` folder; today `en`). Choices where this plan was
 silent: the footer is `RealmForge <version> | © <year> | Source code (CC BY-NC-SA 4.0) | Privacy`
 (the source and the licence link to the repository and the licence deed, `Version::SOURCE_URL` and
-`Version::LICENCE_URL`), the year is the clock's in UTC, and the admin pages share the footer (and its Privacy link).
+`Version::LICENCE_URL`), the year is the clock's in UTC, and the admin pages share the footer (and its Privacy link). Since 0.5.0 a module's `footer.links` follow Privacy, and a listed game adds a "Find other games" link.
 There is no Privacy link while migrations wait or in the installer. `/privacy` is registered whatever the ruleset, so it
 works with no game running. The page's language is `Lang::locale()`; a language with no text of its own shows the
 default in that language and never another language's text. The default is the language key `privacy.default`
@@ -1120,7 +1125,7 @@ the tabs use too. New interface methods: `RulesetInterface::navigation()` and `F
 
 **Built in batch 3** (the full-width layout, [#75](https://github.com/Dragonsys/realmforge/issues/75), and a ruleset's
 own layout and style, [#100](https://github.com/Dragonsys/realmforge/issues/100)). `Core\Sections` holds the 73 section
-keys of 16 pages and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
+keys of 16 pages (0.5.0's Map page makes it 76 keys of 17) and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
 prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. `Core\RulesetAssets` and
 `RulesetAssetsController` serve `GET /ruleset/assets/{file}`. New interface methods: `RulesetInterface::layout()` and
 `FamilyGame::layout()`. No migration. Choices where this plan was silent:
@@ -1209,10 +1214,12 @@ own look, names and navigation.
 
 ## 0.5.0: names, images and maps
 
-0.5.0 is in progress. Four items so far: **land and acre names**
-([#171](https://github.com/Dragonsys/realmforge/issues/171)), built, **images and maps**
-([#70](https://github.com/Dragonsys/realmforge/issues/70)), designed below in four batches, all built, and the admin's
-**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177)), built (part 3), and **players as admins** ([#203](https://github.com/Dragonsys/realmforge/issues/203)), built (part 4). Every new setting
+0.5.0 was released on 2026-12-20. It has four planned items, all built: **land and acre names**
+([#171](https://github.com/Dragonsys/realmforge/issues/171)), **images and maps**
+([#70](https://github.com/Dragonsys/realmforge/issues/70), designed below in four batches), the admin's
+**player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177), part 3) and **players as admins**
+([#203](https://github.com/Dragonsys/realmforge/issues/203), part 4). Part 5 lists what was added besides, from the
+engine's own issue list. Every new setting
 defaults to today's behaviour: a ruleset that sets none plays and looks as on 0.4. Every new `RulesetInterface` method
 has a default in `ConfigRuleset`, and the `demo` ruleset gains a small use of each new setting.
 
@@ -1261,11 +1268,11 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
   package check reports a missing file, an unreadable image or a limit passed as a warning on the admin Ruleset page,
   not a refusal: the game runs, and the text shows where a picture is missing.
 - **Art.** Generated, never taken from an original game. The engine's `scripts/make_demo_art.php` generates the demo's
-  pictures with PHP's GD: about 25 small icons, a logo and a banner.
+  pictures with PHP's GD: 26 small icons, a logo and a banner.
 - **Favicon ([#185](https://github.com/Dragonsys/realmforge/issues/185)).** Built. A single `favicon` image, a square PNG of 16 to 512
   pixels (a warning, like the other limits), linked from every page's head with `rel="icon"` and `rel="apple-touch-icon"`. A
   ruleset with none, or a missing file, gets the engine's own icon (`public/assets/favicon.png`); `public/favicon.ico` is a real
-  file with the same picture, so a direct request is never a 404. the engine's icon files were replaced by generated art in [#204](https://github.com/Dragonsys/realmforge/issues/204), and the
+  file with the same picture, so a direct request is never a 404. The engine's icon files were replaced by generated art in [#204](https://github.com/Dragonsys/realmforge/issues/204), and the
   demo (version 1.21.0) has a favicon of its own.
 - **Modules (batch 2).** A module may ship its own `assets/` folder, served by `/module/assets/{module}/{file}` for an
   installed, enabled and verified module only, and name pictures in `module.json` (`images`: `banner`, `icon` and keys
@@ -1472,7 +1479,7 @@ the empire family; the rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-panel).
   out everywhere (`users.session_version` and the API tokens) as checkboxes, and the email shown but never editable.
 - *Game half (family).* `FamilyGame::playerEditor()` returns a `PlayerEditor`, so the core names no family:
   `describe(int $userId): ?array` gives a heading, facts and the form's fields with their types (`text`, `number`,
-  `decimal`, `checkbox`, `note`) and current values, and `apply(int $userId, array $input): list<array{action, changes,
+  `decimal`, `choice`, `checkbox`, `note`) and current values, and `apply(int $userId, array $input): list<array{action, changes,
   notice}>` makes every change that differs, or is ticked, and returns one entry for each. The empire family's
   `EmpireEditor` renames the empire, sets exact amounts and turns, ends or gives back protection, and brings an empire
   back into play (last, so amounts set in the same save count), all through `EmpireService::change()`.
@@ -1485,7 +1492,7 @@ the empire family; the rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-panel).
 - *Decisions.* Every change needs a reason (1 to 255 characters), including lifting a ban. A lock lasts at most 365
   days. A returned empire that the ruleset would defeat again at once is refused. Protection given back counts the turns
   spent as none (DailyTurns) or starts the clock again now (the timed models). No migration of existing rows; the new
-  columns default to no lock and version 0. `RulesetInterface` is unchanged; an add-on ruleset needs no change.
+  columns default to no lock and version 0. `RulesetInterface` was unchanged by this part; the ruleset's own fields came later (part 5), with defaults, so an add-on ruleset needs no change.
 
 ### Part 4: players as admins ([#203](https://github.com/Dragonsys/realmforge/issues/203))
 
@@ -1507,12 +1514,39 @@ password. The rules are in [CORE_SPEC.md](CORE_SPEC.md#admin-sign-in) and [CORE_
   records the acting account in `admin_user_id`, and the header names who is signed in. No migration of existing rows: the
   new column defaults to no role.
 
+### Part 5: what else 0.5.0 holds
+
+Built from the engine's own issue list, each as its own change; the changelog has the details and CORE_SPEC.md and
+MODULES.md the rules.
+
+- **Restoring a backup** ([#178](https://github.com/Dragonsys/realmforge/issues/178)). The Backups page restores a finished
+  backup or an uploaded `.sql.gz`: `Core\DumpReader` and `Core\BackupInspector` accept only the format `BackupService`
+  writes, `Core\RestoreService` runs the job in steps (a fresh backup first, the dump loaded into spare tables, one atomic
+  `RENAME TABLE`, then the pending migrations) with the site in maintenance, and every session ends afterwards
+  (`Core\SessionEpoch`). No migration.
+- **The public game list** ([#72](https://github.com/Dragonsys/realmforge/issues/72),
+  [#199](https://github.com/Dragonsys/realmforge/issues/199)). An opt-in listing at `GET /.well-known/game-listing.json`, the
+  admin's Game list page, and registering with the list server to server (`Core\GameListRegistrar`). The protocol is in
+  [GAME_LIST.md](GAME_LIST.md).
+- **Modules.** The admin Modules page is one sortable table ([#179](https://github.com/Dragonsys/realmforge/issues/179)) that
+  hides the modules that do not fit the running game ([#197](https://github.com/Dragonsys/realmforge/issues/197)); the new
+  field type `choice` ([#189](https://github.com/Dragonsys/realmforge/issues/189)) and the filter hook `footer.links`
+  ([#188](https://github.com/Dragonsys/realmforge/issues/188)) are module API 2; a module that needs the ruleset's entry
+  (`needs_ruleset_entry`) or does not suit the running ruleset is no longer loaded
+  ([#176](https://github.com/Dragonsys/realmforge/issues/176)).
+- **Rulesets.** Their own fields in the admin's player editor, through `RulesetInterface::editorFields()` and
+  `editorSet()` ([#207](https://github.com/Dragonsys/realmforge/issues/207)); rankings columns a ruleset can leave out
+  (`rankings.hide`, [#209](https://github.com/Dragonsys/realmforge/issues/209)); a logo at the header's height with
+  `images.logo_has_name` ([#211](https://github.com/Dragonsys/realmforge/issues/211)).
+- **Branding** ([#204](https://github.com/Dragonsys/realmforge/issues/204)). The engine's logo, favicon and app icons,
+  generated by Dragonsys, and a web app manifest.
+
 ## Later
 
-- **Bigger engine features** from the engine's own issues: the Game Link List
-  ([#72](https://github.com/Dragonsys/realmforge/issues/72)), computer players
+- **Bigger engine features** from the engine's own issues: computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
-  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes.
+  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes. The Game Link
+  List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) was built in 0.5.0 (part 5).
 - **Group attacks and nations** (30) come with play between servers (phase 13 of
   [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md)).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;

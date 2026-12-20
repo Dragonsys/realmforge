@@ -5,6 +5,7 @@
 - [Web server setup](#web-server-setup)
 - [Timed tasks](#timed-tasks)
 - [Settings](#settings)
+- [Admin roles](#admin-roles)
 - [Backups](#backups)
 - [JSON API](#json-api)
 - [Rulesets](#rulesets)
@@ -50,7 +51,9 @@ yourself and run the installer again.
 After the install, look at the **Privacy** page in the admin menu. Until you write a Privacy Policy there, the game
 shows the engine's default text at `/privacy` (linked from the footer and the sign-up form), which says what the engine
 itself stores. If your server, a module or a ruleset keeps anything more, write your own text there, one for each
-language the game offers. The **Navigation** page next to it hides and reorders the links of the top bar.
+language the game offers. The **Navigation** page next to it hides and reorders the links of the top bar (and the
+footer links modules add). The **Game list** page is where you opt in to the public game list, which is off until you
+do ([GAME_LIST.md](GAME_LIST.md)).
 
 ## Web server setup
 
@@ -110,8 +113,8 @@ visitors do not wait for them. Once cron is set up, turn that off: **Run due tas
 panel's Settings page, or `'scheduler' => ['run_on_page_load' => false]` in `config/local.php` (see
 [Settings](#settings) for which one wins).
 
-A task that fails is rolled back completely and tried again on the next run. Admin -> Scheduler shows each task's
-last run and the latest results.
+A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
+dashboard shows each task's last run and the latest results.
 
 ## Settings
 
@@ -146,6 +149,22 @@ signed in, and the installer's forms expire. For such a site only, set
 `'security' => ['allow_http_sessions' => true]` in `config/local.php` (or `ALLOW_HTTP_SESSIONS=1`): the cookie then
 drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Never turn this on for a public server.
 
+## Admin roles
+
+The admin password you chose at install is the **server password**: it opens `/admin` as a full administrator, and it
+stays the way in when nothing else works. A player can also hold an admin role, which only the server password can
+give or take away, on that player's page (**Players**, then the player's name, the **Admin role** select):
+
+- **Moderator:** the dashboard, the Players list and a player's account part (name, ban, lock, sign out everywhere), and
+  announcements.
+- **Gamemaster:** also the password reset, a player's game fields, rounds, the map and running a timed task.
+- **Administrator:** everything else (settings, modules, ruleset, navigation, privacy, game list, backups, migrations).
+
+A player with a role signs in to the game as usual, then opens `/admin/login` (the game header shows an **Admin**
+link) and types their own password again. Taking the role away, a ban, a lock or a password reset ends their admin
+session at once. Every change an admin makes to a player is written to the admin log with the admin's name and a reason,
+and shown in the player's history.
+
 ## Backups
 
 The `backup` timed task writes a gzip SQL dump of the whole database to `storage/backups/` (or `backups.dir`) every
@@ -155,7 +174,8 @@ the newest `backups.keep` are kept. Keep `storage/` outside the web root (it is,
 
 **Restoring from the admin panel.** The Backups page has a **Restore** link on each backup and a **Restore from a file**
 upload (a `.sql.gz` that RealmForge made; up to `backups.restore_max_mb`, 256 MB, and no more than PHP's `upload_max_filesize` and
-`post_max_size` allow, so raise those first for a big file). The file is checked whole before anything changes: only RealmForge's
+`post_max_size` allow, so raise those first for a big file; it may expand to at most `backups.restore_max_uncompressed_mb`,
+4096 MB, of SQL). The file is checked whole before anything changes: only RealmForge's
 own format is taken, and a backup of another ruleset or from a newer version is refused. You confirm on the next page, which
 says that all live data is replaced and everyone is signed out. A fresh backup of the live data is taken first, and the site
 shows "being updated" while the restore runs, in steps (`backups.restore_step_seconds` seconds each) driven by the progress

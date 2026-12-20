@@ -10,7 +10,7 @@ declare(strict_types=1);
 return [
     'demo' => [
         '1.21.0' => [
-            'README.md' => '7e260371db83ab6ad8e6def2d87caf71a299df9ca0dfc74a3722692886c8a9e5',
+            'README.md' => 'a653ab0368fb86d39a083b0c2249d5a07eabaee01e216e5fa1db101c73638c65',
             'assets/attack-raid.png' => 'fea034147f4cf08c47240a9d78d522c8ac96013ca8cbd62b0fbe8834a82b10e1',
             'assets/attack-volley.png' => '204bff512578e48b64ff8cd02d61db04bf1fed63750712170a9fe687673d2d4a',
             'assets/banner.png' => '3f1d341450f9e7107b7c10733c2c88b2d0f09f91a01c49e4650c1be5a532e348',

@@ -181,7 +181,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
 - A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is
   lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the core's reads
-  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`); other names are left out.
+  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`, `map`); other names are left out.
 - The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
   only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
   `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the
@@ -490,7 +490,7 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
-- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 16 pages, 73
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 76
   keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
   aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
   `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
@@ -524,7 +524,6 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   or a plain 404 for a name that is not a served file of the package. The layout links `assets/style.css` after
   `site.css` and the generated theme sheet when the package has one; the `images` section's pictures use the same route.
   The test ruleset has no package, so no stylesheet and no pictures.
-  The test ruleset has no package and no stylesheet.
 - **Pictures.** `Core\Images` writes the `<img>` tags of the ruleset's `images` section (`RulesetInterface::images()`,
   `FamilyGame::images()`; the schema's `checkImages()` refuses an unknown kind, a key the matching section lacks, a bad
   name and any extension but the image types). `View` hands the views one as `$img`, the way it hands them `$ui`
@@ -765,7 +764,7 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
   and "n modules that do not fit this game are hidden".
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
-  `offer.posted`, `offer.accepted`) has a manifest problem and is not loaded; its reason shows on the Modules page.
+  `offer.posted`, `offer.accepted`, `footer.links`) has a manifest problem and is not loaded; its reason shows on the Modules page.
 - A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
   on API 1 it throws `ModuleError`. `ModuleContext::random()` (`FamilyGame::random()`, the game's own dice, the same
   `Random` as `Play::random()`) and `ModuleContext::limits()` (`FamilyGame::moduleLimits()`: the module's

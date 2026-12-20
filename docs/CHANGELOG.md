@@ -3,7 +3,7 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.5.0-dev
+## [0.5.0] - 2026-12-20
 
 ### Added
 
@@ -161,7 +161,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`, with no session and no cookie, and answers a
   plain `404` while the game is not listed. While it is listed, the page footer has a "Find other games" link to the
   list's RealmForge view. The listing needs no new PHP extension, and the content security policy is unchanged. The protocol, which every Dragonsys game engine follows, and RealmForge's side are in
-  [docs/GAME_LIST.md](docs/GAME_LIST.md). The new setting `app.url` (empty by default) sets the game's public address when
+  [GAME_LIST.md](GAME_LIST.md). The new setting `app.url` (empty by default) sets the game's public address when
   a proxy or a second name makes the request's host differ from it. `FamilyGame` gets `playerCount()` and `signupOpen()`.
   The Settings page's "Go back to the config files" and the ruleset switch keep the game list's choices.
 - The admin Modules page is one table instead of cards, with a row for each module. A line above it counts the modules
@@ -203,8 +203,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   "land", "acre" or "acres" in a player view
   ([#171](https://github.com/Dragonsys/realmforge/issues/171)).
 - [ENGINE_PLAN.md](ENGINE_PLAN.md) designs 0.5.0's maps and images in four batches (images for rulesets, images for
-  modules, the map, map rules), and the status lines of REALMFORGE_PLAN.md and ENGINE_PLAN.md say 0.5.0 is in progress.
-  TRADERS_PLAN.md says its sectors will use the map's `graph` kind.
+  modules, the map, map rules), and the status lines of REALMFORGE_PLAN.md and ENGINE_PLAN.md say 0.5.0 is released.
+  SAGA_PLAN.md and TRADERS_PLAN.md list what the core gives every family from 0.5.0 (pictures, the map, the player editor),
+  and TRADERS_PLAN.md says its sectors will use the map's `graph` kind.
 - Images for rulesets. A ruleset may set an `images` section: a `logo` and a `banner`, and per kind (`races`, `units`,
   `buildings`, `land_types`, `ops`, `attack_types`, `resources`, `terrain`) a picture for each key, files in the
   package's `assets/` folder. The schema refuses an unknown kind, a key the matching section does not have, a name that
@@ -271,18 +272,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   takes the ranges of the attack types and ops it removes. A ruleset with no `rules` is unchanged. The demo is version 1.20.0
   with an attack reach of five steps (three for a volley, scouting anywhere) and fog within four. Part of
   [#70](https://github.com/Dragonsys/realmforge/issues/70) (batch 4).
-
 - A favicon for each ruleset. The `images` section takes a third single picture, `favicon`: a square PNG in the package's
   `assets/` (the schema refuses any other extension, and SVG as everywhere). Every page's head now links it with
   `<link rel="icon" type="image/png">` and `<link rel="apple-touch-icon">`, admin pages included, through the same
   versioned URL and year-long cache as the other pictures, so the Content-Security-Policy is unchanged. A ruleset with
-  none, and a favicon whose file is missing or unreadable, gets the engine's own icon, a generated anvil at
+  none, and a favicon whose file is missing or unreadable, gets the engine's own icon at
   `public/assets/favicon.png`; `public/favicon.ico` is a real file with the same picture (a PNG inside an ICO), so a
   request for `/favicon.ico` is answered by the web server and never a 404 (Apache with the top `.htaccess`, and PHP's
   built-in server through `router.php`). The package check warns about a favicon that is not a PNG, not square or outside
   16 to 512 pixels a side. `Images::favicon()` and `Images::faviconWarnings()` are new, `View::useFavicon()` gives the
   layout its URL, and `RulesetInterface::images()` and `FamilyGame::images()` now include `favicon` (null when unset).
-  `scripts/make_engine_favicon.php` generates the engine's two files and `scripts/make_demo_art.php` the demo's. The
+  `scripts/make_demo_art.php` generates the demo's. The
   demo is version 1.21.0 with a 128 pixel favicon of its own (the hearth fire in its shield) [#185](https://github.com/Dragonsys/realmforge/issues/185).
 
 ### Changed
@@ -312,7 +312,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   phrase ([#70](https://github.com/Dragonsys/realmforge/issues/70), batch 4).
 - CI pulls the MariaDB and MySQL images for its test jobs from AWS's public mirror of Docker Hub, since Docker Hub
   refused GitHub's runners ([#181](https://github.com/Dragonsys/realmforge/issues/181)).
-- The demo ruleset is version 1.18.0 and needs RealmForge 0.5 (`^0.5`): it sets the `images` section.
+- The demo ruleset is version 1.21.0 and needs RealmForge 0.5 (`^0.5`): it sets the `images` section (with a favicon of its own) and the `map` section (with rules).
 - The `chronicle` module is version 1.1.0 and on module API 2 (it was 1.0.0 on API 1): its page starts with a banner,
   and it needs RealmForge 0.5. A module on API 1 is unaffected, and so is every other module.
 
