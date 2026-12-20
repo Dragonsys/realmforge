@@ -174,7 +174,7 @@ interface FamilyGame
     /**
      * The ruleset's `images` section with its defaults filled in (Rulesets\RulesetInterface::images()): the logo, the banner
      * and a picture per race, unit, building and so on, as file names in the package's assets folder, for Images.
-     * @return array{logo:?string, banner:?string, favicon:?string, races:array<string,string>, units:array<string,string>,
+     * @return array{logo:?string, banner:?string, favicon:?string, logo_has_name:bool, races:array<string,string>, units:array<string,string>,
      *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
      *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
      */

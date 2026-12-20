@@ -1320,8 +1320,11 @@ admin templates an empty one, so they show nothing. Choices where this plan was 
   default), which gives `alt=""`; with `false` the alt text is the name from `Lang`. The banner's alt text is the game's
   name, and so is the logo's when `$named` is false. The width and height come from `getimagesize()`, read once a
   request. A file that cannot be read gives no tag.
+- *The header's logo (#211).* `Images::headerLogo()` gives the ruleset's logo as an `img-logo` tag at the header's height
+  (the engine's logo has the same), without lazy loading; its alt text is empty, or the game's name when `images.logo_has_name`
+  is true, which also leaves the name's text out of the header (`Images::logoHasName()`).
 - *The section.* `RulesetInterface::images()` returns every kind with its defaults: `logo` and `banner` as a file name
-  or null, each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` was accepted
+  or null, `logo_has_name` as a bool (false), each other kind as key => file (empty when unset). `FamilyGame::images()` passes it on. `terrain` was accepted
   with any short lowercase key until the map named its terrain types; since batch 3 its keys must be terrain of the map
   when the ruleset has one.
 - *Checks.* The schema checks names, kinds and keys. `Images::warnings()` is the package check (a missing or unreadable

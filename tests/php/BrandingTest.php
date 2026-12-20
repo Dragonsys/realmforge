@@ -147,13 +147,71 @@ final class BrandingTest extends TestCase
             // the ruleset's logo wins on a player page, and the engine's is not shown
             $view->useImages(new Images(Images::normalize(['logo' => 'logo.png']), 'pack', null, 'Hearthvale', $dir));
             $player = $view->render('plain');
-            $this->assertContains('<a class="brand" href="/"><img class="img-icon" src="/ruleset/assets/logo.png?v=', $player, 'the ruleset\'s logo');
-            $this->assertContains('alt="" loading="lazy">Hearthvale</a>', $player, 'with the name beside it');
-            $this->assertNotContains('class="img-logo"', $player, 'not the engine\'s');
+            $this->assertContains('<a class="brand" href="/"><img class="img-logo" src="/ruleset/assets/logo.png?v=', $player, 'the ruleset\'s logo, at the header\'s height');
+            $this->assertContains('width="64" height="64" alt="">Hearthvale</a>', $player, 'with the name beside it');
+            $this->assertNotContains('class="img-icon"', $player, 'not an icon');
+            $this->assertNotContains('loading=', $player, 'not lazy: it is at the top of the page');
+            $this->assertNotContains($engine, $player, 'not the engine\'s');
             // an admin page never shows the ruleset's pictures: the engine's logo, whatever the ruleset sets
             $admin = $view->render('admin/plain');
             $this->assertContains('<a class="brand" href="/">' . $engine . 'Hearthvale</a>', $admin, 'the admin page');
             $this->assertNotContains('class="img-icon"', $admin);
+        } finally {
+            RulesetPackagesTest::remove($dir);
+            self::clean($views);
+        }
+    }
+
+    public function testAWordmarkLogoThatCarriesTheNameHidesTheNameAndSaysItInItsAltText(): void
+    {
+        $dir = RulesetPackagesTest::package('pack', [], [], ['assets/mark.png' => ImagesTest::png(450, 100)]);
+        [$views, $view] = $this->view('Hearth & "Vale"');
+        $images = static fn(array $section): Images => new Images(Images::normalize($section), 'pack', null, 'Hearth & "Vale"', $dir);
+        try {
+            $engine = Images::engineLogo();
+            $view->useImages($images(['logo' => 'mark.png', 'logo_has_name' => true]));
+            $html = $view->render('plain');
+            $this->assertSame(1, preg_match('#<a class="brand" href="/"><img class="img-logo" src="/ruleset/assets/mark\.png\?v=[0-9a-f]{12}" '
+                . 'width="450" height="100" alt="Hearth &amp; &quot;Vale&quot;"></a>#', $html), 'the wordmark alone, the name as its alt text');
+            $this->assertNotContains('loading=', $html, 'not lazy loaded');
+            $this->assertNotContains('img-icon', $html);
+            $this->assertNotContains($engine, $html, 'not the engine\'s logo');
+            // an admin page never shows the ruleset's logo: the engine's, with the name beside it
+            $this->assertContains('<a class="brand" href="/">' . $engine . 'Hearth &amp; &quot;Vale&quot;</a>', $view->render('admin/plain'));
+            // the setting is off unless set: the name is printed, the logo's alt text stays empty
+            foreach ([[], ['logo_has_name' => false]] as $extra) {
+                $view->useImages($images(['logo' => 'mark.png'] + $extra));
+                $this->assertContains('width="450" height="100" alt="">Hearth &amp; &quot;Vale&quot;</a>', $view->render('plain'), 'name shown by default');
+            }
+            // a logo that is missing keeps the name, whatever the setting says
+            $view->useImages($images(['logo' => 'gone.png', 'logo_has_name' => true]));
+            $this->assertContains('<a class="brand" href="/">' . $engine . 'Hearth &amp; &quot;Vale&quot;</a>', $view->render('plain'));
+            // no logo at all with the setting on: the engine's logo and the name, as without it
+            $view->useImages($images(['logo_has_name' => true]));
+            $this->assertContains('<a class="brand" href="/">' . $engine . 'Hearth &amp; &quot;Vale&quot;</a>', $view->render('plain'));
+        } finally {
+            RulesetPackagesTest::remove($dir);
+            self::clean($views);
+        }
+    }
+
+    public function testASquareLogoSitsAtTheHeaderHeightWithTheNameShownBesideIt(): void
+    {
+        $dir = RulesetPackagesTest::package('pack', [], [], ['assets/square.png' => ImagesTest::png(64, 64)]);
+        [$views, $view] = $this->view();
+        try {
+            $img = new Images(Images::normalize(['logo' => 'square.png']), 'pack', null, 'Hearthvale', $dir);
+            $tag = $img->headerLogo();
+            $this->assertSame(1, preg_match('#^<img class="img-logo" src="/ruleset/assets/square\.png\?v=[0-9a-f]{12}" width="64" height="64" alt="">$#', $tag), $tag);
+            $this->assertFalse($img->logoHasName());
+            $view->useImages($img);
+            $this->assertContains($tag . 'Hearthvale</a>', $view->render('plain'));
+            $this->assertSame('', Images::none()->headerLogo());
+            $this->assertFalse(Images::none()->logoHasName());
+            // the same tag whatever the size class of other uses: the logo's other tag() keeps its icon
+            $this->assertContains('class="img-icon"', $img->tag('logo'));
+            $css = (string)file_get_contents(self::PUBLIC . '/assets/css/site.css');
+            $this->assertContains('.brand .img-logo { height: 2.2rem;', $css, 'the header height the engine\'s logo has');
         } finally {
             RulesetPackagesTest::remove($dir);
             self::clean($views);

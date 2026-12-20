@@ -106,7 +106,8 @@ final class ImagesPageTest extends TestCase
         preg_match_all('/<img [^>]*>/', $html, $tags);
         foreach ($tags[0] as $tag) {
             $this->assertSame(1, preg_match('/^<img class="img-(icon|card|banner)" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.png\?v=[0-9a-f]{12}" '
-                . 'width="\d+" height="\d+" alt="[^"]*" loading="lazy">$/', $tag), "$where: $tag is a well-formed tag");
+                . 'width="\d+" height="\d+" alt="[^"]*" loading="lazy">$/', $tag) | preg_match('/^<img class="img-logo" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.png\?v=[0-9a-f]{12}" '
+                . 'width="\d+" height="\d+" alt="[^"]*">$/', $tag), "$where: $tag is a well-formed tag");
         }
     }
 
@@ -122,8 +123,8 @@ final class ImagesPageTest extends TestCase
             // the front page and the Round page, for a visitor: the logo in the header and the banner, whose alt text is the game's name
             foreach (['/' => 'the front page', '/round' => 'the Round page'] as $url => $where) {
                 $html = $visitor->request('GET', $url)['body'];
-                $this->assertContains('<a class="brand" href="/"><img class="img-icon" src="' . self::url('logo.png') . '"', $html, "$where: the logo");
-                $this->assertContains('alt="" loading="lazy">Hearthvale</a>', $html, "$where: the name stays beside the logo");
+                $this->assertContains('<a class="brand" href="/"><img class="img-logo" src="' . self::url('logo.png') . '"', $html, "$where: the logo");
+                $this->assertContains('alt="">Hearthvale</a>', $html, "$where: the name stays beside the logo");
                 $this->assertContains('<img class="img-banner" src="' . self::url('banner.png') . '"', $html, "$where: the banner");
                 $this->assertContains('alt="Hearthvale" loading="lazy">', $html, "$where: the banner's alt text is the game's name");
                 $this->assertTidy($html, $where);
