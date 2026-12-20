@@ -5,6 +5,28 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.6.0-dev
 
+### Added
+
+- Web paths a ruleset names for the game's own pages ([#206](https://github.com/Dragonsys/realmforge/issues/206)): the new
+  optional config key `paths` maps engine paths to the ruleset's own, such as `'empire' => 'cart'` and `'empire/actions' =>
+  'cart/street'` (both without a leading slash). The longest key that starts a path wins and the rest of it (`{id}`,
+  `{page}`, `{action}`, a query string) follows, so `/empire/bank` is `/cart/bank` and `/empire/actions/rites` is
+  `/cart/street/rites`. It covers `/empire` and everything under it and `/messages`; the core pages, the admin, setup, the
+  assets, the JSON API (`/api/v1`) and the pages of modules and ruleset classes keep their paths. Every link, form action,
+  `back` field and redirect of the engine's pages, the top bar, the front page, the layout's notes and the shared bank and
+  offers panels goes through the new `Core\GamePaths` (`$paths->url('/empire/bank')` in a template,
+  `FamilyGame::paths()` in PHP, `ModuleContext::gameUrl()` for a module), so no hand-written `/empire` path is left; the
+  controllers redirect through it and read a form's `back` as either the new or the engine path. With a map set, each
+  default path it moved still answers with a redirect to the new one, query string kept: 301 for GET and HEAD, 308 for POST.
+  `OnceForms` no longer records a 301, 307 or 308 as a finished form, so a post moved by a 308 still runs at its new address.
+  `RulesetSchema` refuses a `paths` that is not text to text, a key that does not start a game path or has a placeholder or
+  a slash at an end, a value with anything but lowercase letters, digits, dashes and `/` between whole segments, a value
+  starting with a segment the engine owns (`GamePaths::RESERVED`: `admin`, `api`, `setup`, `assets`, `ruleset`, `module`,
+  `modules`, `m`, `r`, `login`, `logout`, `register`, `signup`, `rankings`, `round`, `news`, `map`, `hall-of-fame`,
+  `account`, `privacy` and more) and two game routes that could answer the same request; a module's routes sit under
+  `/m/` and `/r/`, which are reserved, so they cannot clash. New `RulesetInterface::paths()` (empty for a ruleset that sets
+  none), `FamilyGame::paths()`, `Engine\EmpirePaths::ROUTES`. The demo ruleset sets none. See RULESETS.md, "Paths".
+
 ### Changed
 
 - The demo ruleset is version 1.21.1, which also runs on RealmForge 0.6 (`^0.5 || ^0.6`).

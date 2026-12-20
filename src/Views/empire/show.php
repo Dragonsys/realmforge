@@ -76,18 +76,18 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <?php if ($turnsCap !== null): ?>
                 <br><span class="<?= $turnsCap['full'] ? 'warn' : ($turnsCap['near'] ? 'warn' : 'muted') ?>"><?= $turnsCap['full']
                     ? 'Full: new turns are being lost.' : 'Full in ' . e($lang->span($turnsCap['full_in'])) . '.' ?></span>
-                <form method="post" action="/empire/act/turns_reminder" class="inline">
+                <form method="post" action="<?= e($paths->url('/empire/act/turns_reminder')) ?>" class="inline">
                     <?= $csrf->field() ?>
-                    <input type="hidden" name="back" value="/empire">
+                    <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                     <input type="hidden" name="on" value="<?= $reminder ? '0' : '1' ?>">
                     <button type="submit" class="link"><?= $reminder ? 'Stop the inbox reminder' : 'Remind me in my inbox when nearly full' ?></button>
                 </form>
             <?php endif; ?></dd>
         <dt>Protection</dt><dd><?= $protected > 0 ? (($clock === null) ? e($lang->number($protected)) . ' more turns' : e($fmt($protected)) . ' more') : 'over' ?>
             <?php if ($protected > 0 && $rules->combat()['leave_protection']): ?>
-                <form method="post" action="/empire/act/leave_protection" class="inline">
+                <form method="post" action="<?= e($paths->url('/empire/act/leave_protection')) ?>" class="inline">
                     <?= $csrf->field() ?>
-                    <input type="hidden" name="back" value="/empire">
+                    <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                     <button type="submit" class="small secondary">Leave protection now</button>
                 </form>
             <?php endif; ?></dd>
@@ -103,7 +103,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php foreach ($empire->columns as $k => $v): ?><dt><?= e($lang->name((string)$k, 'ranking')) ?></dt><dd><?= e($lang->number($v)) ?></dd><?php endforeach; ?>
     </dl>
     <?php if ($tax !== null): ?>
-    <form method="post" action="/empire/tax" class="row">
+    <form method="post" action="<?= e($paths->url('/empire/tax')) ?>" class="row">
         <?= $csrf->field() ?>
         <label for="rate">Tax rate (<?= e($tax['min']) ?>-<?= e($tax['max']) ?>%)</label>
         <input id="rate" name="rate" type="number" min="<?= e($tax['min']) ?>" max="<?= e($tax['max']) ?>" value="<?= e($s->taxRate) ?>">
@@ -116,9 +116,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.settings'); ?>
     <h2>Settings</h2>
     <?php foreach ($settings as $key => $def): $value = $rules->setting($s, $key); ?>
-        <form method="post" action="/empire/act/set_setting" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/set_setting')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
             <input type="hidden" name="setting" value="<?= e($key) ?>">
             <h3><?= e($lang->name($key, 'setting')) ?></h3>
             <?php if ($def['kind'] === 'shares'): ?>
@@ -150,9 +150,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.settle'); ?>
     <h2><?= e($lang->term('land', true)) ?> to settle</h2>
     <p><?= e($lang->counted($s->unsettled, 'acre')) ?> <?= $s->unsettled === 1 ? 'waits for you to give it a type' : 'wait for you to give them a type' ?>.</p>
-    <form method="post" action="/empire/act/settle" class="stack">
+    <form method="post" action="<?= e($paths->url('/empire/act/settle')) ?>" class="stack">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
         <?php foreach ($settleable as $t): ?>
             <label for="settle-<?= e((string)$t) ?>"><?= $img->tag('land_types', (string)$t) ?><?= e($lang->name((string)$t, 'land_type')) ?></label>
             <input id="settle-<?= e((string)$t) ?>" name="land[<?= e((string)$t) ?>]" type="number" min="0" max="<?= e($s->unsettled) ?>" value="0">
@@ -190,13 +190,13 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.turns'); ?>
     <h2>Turns</h2>
     <p>Your economy runs on its own. Your turns pay for attacks, covert ops and expeditions on the
-        <a href="/empire/war"><?= e($lang->page('war')) ?></a> page.</p>
+        <a href="<?= e($paths->url('/empire/war')) ?>"><?= e($lang->page('war')) ?></a> page.</p>
 <?php $ui->close(); ?>
 <?php elseif ($rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar): ?>
 <?php $ui->open('empire.turns'); ?>
     <h2>Your days</h2>
     <p>Every in-game day plays your planned actions, or plays itself. Plan the coming days on the
-        <a href="/empire/plans"><?= e($lang->page('plans')) ?></a> page.</p>
+        <a href="<?= e($paths->url('/empire/plans')) ?>"><?= e($lang->page('plans')) ?></a> page.</p>
 <?php $ui->close(); ?>
 <?php elseif (!$ticks): ?>
 <?php $ui->open('empire.turns'); ?>
@@ -207,7 +207,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php else: ?>
 <?php $ui->open('empire.turns'); ?>
     <h2>Spend turns</h2>
-    <form method="post" action="/empire/turns" class="row">
+    <form method="post" action="<?= e($paths->url('/empire/turns')) ?>" class="row">
         <?= $csrf->field() ?>
         <label for="action">Focus</label>
         <select id="action" name="action">
@@ -243,7 +243,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <?= e($lang->name((string)$money, 'resource')) ?> each. You may buy <?= e($lang->number($market['allowance'])) ?> more
             <?= $market['resets'] === null ? 'before your next turn' : 'until ' . e(gmdate('j M H:i', $market['resets'])) . ' UTC' ?><?= $market['starter'] > 0 ? ', and ' . e($lang->number($market['starter'])) . ' starter ' . e($lang->plural($market['starter'], 'acre')) . ' even when none are for sale' : '' ?>.
         </p>
-        <form method="post" action="/empire/land" class="row">
+        <form method="post" action="<?= e($paths->url('/empire/land')) ?>" class="row">
             <?= $csrf->field() ?>
             <label for="land_type">Type</label>
             <select id="land_type" name="land_type">
@@ -256,9 +256,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <?php endif; ?>
     <?php if ($releasable !== []): ?>
         <h3>Release <?= e($lang->term('land')) ?></h3>
-        <form method="post" action="/empire/act/release_land" class="row">
+        <form method="post" action="<?= e($paths->url('/empire/act/release_land')) ?>" class="row">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
             <label for="release_type">Type</label>
             <select id="release_type" name="land_type">
                 <?php foreach ($releasable as $k): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'land_type')) ?></option><?php endforeach; ?>
@@ -294,7 +294,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($cost($afford['buildings'][$k]['each'])) ?></td>
                 <td>
                     <?php if ($buildable[$k] === null): ?>
-                        <form method="post" action="/empire/build" class="row">
+                        <form method="post" action="<?= e($paths->url('/empire/build')) ?>" class="row">
                             <?= $csrf->field() ?>
                             <input type="hidden" name="building" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?>">
@@ -304,9 +304,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                         <span class="muted"><?= e($lang->t('reason.' . $buildable[$k])) ?></span>
                     <?php endif; ?>
                     <?php if (($s->buildings[$k] ?? 0) > 0): $back = (float)($def['refund'] ?? $refund); ?>
-                        <form method="post" action="/empire/act/demolish" class="row">
+                        <form method="post" action="<?= e($paths->url('/empire/act/demolish')) ?>" class="row">
                             <?= $csrf->field() ?>
-                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                             <input type="hidden" name="building" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" max="<?= e($s->buildings[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'building')) ?> to pull down">
                             <button type="submit" class="small secondary">Pull down<?= $back > 0 ? ' (' . e($lang->number(round($back * 100))) . '% back)' : '' ?></button>
@@ -328,9 +328,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                     <td class="num"><?= e($lang->number($q['count'])) ?></td>
                     <td class="num"><?= e($lang->number(round($q['left'], 2))) ?></td>
                     <td>
-                        <form method="post" action="/empire/act/cancel_build" class="inline">
+                        <form method="post" action="<?= e($paths->url('/empire/act/cancel_build')) ?>" class="inline">
                             <?= $csrf->field() ?>
-                            <input type="hidden" name="back" value="/empire">
+                            <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                             <input type="hidden" name="queue" value="<?= e($q['id']) ?>">
                             <button type="submit" class="small secondary">Cancel (<?= e($cost($q['cost'])) ?> back)</button>
                         </form>
@@ -359,9 +359,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($lang->name($k, 'resource')) ?></td>
                 <td class="num"><?= e($lang->number($owed)) ?></td>
                 <td>
-                    <form method="post" action="/empire/act/pay_debt" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/pay_debt')) ?>" class="row">
                         <?= $csrf->field() ?>
-                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                         <input type="hidden" name="resource" value="<?= e($k) ?>">
                         <input name="amount" type="number" min="1" max="<?= e($owed) ?>" value="<?= e(min($owed, max(1, $s->resource($k)))) ?>" aria-label="How much <?= e($lang->name($k, 'resource')) ?> to pay">
                         <button type="submit" class="small">Pay</button>
@@ -372,9 +372,9 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         </tbody>
     </table>
     <?php endif; ?>
-    <form method="post" action="/empire/act/auto_pay" class="row">
+    <form method="post" action="<?= e($paths->url('/empire/act/auto_pay')) ?>" class="row">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/empire">
+        <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
         <input type="hidden" name="on" value="<?= $s->autoPayDebt ? '0' : '1' ?>">
         <span>Auto-pay is <?= $s->autoPayDebt ? 'on: each turn pays all its upkeep and as much debt as it can' : 'off' ?>.</span>
         <button type="submit" class="small secondary"><?= $s->autoPayDebt ? 'Turn auto-pay off' : 'Turn auto-pay on' ?></button>
@@ -398,18 +398,18 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($cost($def['wage'] ?? [])) ?></td>
                 <td>
                     <?php if ($people): ?>
-                    <form method="post" action="/empire/act/hire" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/hire')) ?>" class="row">
                         <?= $csrf->field() ?>
-                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                         <input type="hidden" name="job" value="<?= e($k) ?>">
                         <input name="count" type="number" min="1" max="<?= e(max(1, $idle)) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to hire">
                         <button type="submit" class="small"<?= $idle < 1 ? ' disabled' : '' ?>>Hire</button>
                     </form>
                     <?php endif; ?>
                     <?php if (($s->workers[$k] ?? 0) > 0): ?>
-                    <form method="post" action="/empire/act/fire" class="row">
+                    <form method="post" action="<?= e($paths->url('/empire/act/fire')) ?>" class="row">
                         <?= $csrf->field() ?>
-                        <input type="hidden" name="back" value="/empire">
+                        <input type="hidden" name="back" value="<?= e($paths->url('/empire')) ?>">
                         <input type="hidden" name="job" value="<?= e($k) ?>">
                         <input name="count" type="number" min="1" max="<?= e($s->workers[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'job')) ?> to let go">
                         <button type="submit" class="small secondary">Let go</button>
@@ -437,7 +437,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>
                 <td>
                     <?php if ($trainable[$k]): ?>
-                        <form method="post" action="/empire/train" class="row">
+                        <form method="post" action="<?= e($paths->url('/empire/train')) ?>" class="row">
                             <?= $csrf->field() ?>
                             <input type="hidden" name="unit" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" value="1" aria-label="How many <?= e($lang->name($k, 'unit')) ?> to train">
@@ -445,7 +445,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                         </form>
                     <?php endif; ?>
                     <?php if (($s->units[$k] ?? 0) > 0): ?>
-                        <form method="post" action="/empire/release" class="row">
+                        <form method="post" action="<?= e($paths->url('/empire/release')) ?>" class="row">
                             <?= $csrf->field() ?>
                             <input type="hidden" name="unit" value="<?= e($k) ?>">
                             <input name="count" type="number" min="1" max="<?= e($s->units[$k]) ?>" value="1" aria-label="How many <?= e($lang->name($k, 'unit')) ?> to release">
@@ -474,7 +474,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.abdicate'); ?>
     <h2>Give up your <?= e($lang->term('empire')) ?></h2>
     <p><?= e($lang->t('abdicate.warning', ['status' => $rules->defeat()['abdicate']])) ?></p>
-    <form method="post" action="/empire/abdicate">
+    <form method="post" action="<?= e($paths->url('/empire/abdicate')) ?>">
         <?= $csrf->field() ?>
         <label class="choice"><input type="checkbox" name="confirm" value="1" required> I want to give up my <?= e($lang->term('empire')) ?></label>
         <button type="submit" class="secondary">Give up</button>

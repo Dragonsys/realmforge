@@ -282,9 +282,10 @@ class GameController
         return preg_match('/^\d{1,9}$/', $v) === 1 ? (int)$v : $default;
     }
 
+    /** Send the visitor to $to, an engine path such as /empire: the ruleset's own path for it is the one used. */
     private function redirect(string $to): string
     {
-        header('Location: ' . $to, true, 303);
+        header('Location: ' . $this->game->paths()->url($to), true, 303);
         return '';
     }
 }

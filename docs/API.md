@@ -3,6 +3,8 @@
 Every RealmForge server answers a JSON API at `/api/v1`, so players can write their own tools and a mobile client is
 possible. It reads the same game and runs the same engine calls as the web pages: each action is one transaction.
 
+The API's paths are fixed: a ruleset's `paths` section ([RULESETS.md](RULESETS.md#paths)) renames only the web pages and never `/api/v1`.
+
 ## Tokens
 
 A player makes personal tokens on the **API tokens** page (`/account/tokens`), up to five at a time. A token looks

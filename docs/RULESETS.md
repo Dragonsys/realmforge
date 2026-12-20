@@ -23,6 +23,7 @@ working example. The game rulesets
 - [Wording](#wording)
 - [Names for things and pages](#names-for-things-and-pages)
 - [Navigation](#navigation)
+- [Paths](#paths)
 - [Layout and style](#layout-and-style)
 - [Colours and themes](#colours-and-themes)
 - [Images](#images)
@@ -168,6 +169,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
+| `paths` | Optional web paths of the game's own pages (see "Paths" below): a list of engine path => the ruleset's path, both without a leading slash (`'empire' => 'cart'`, `'empire/actions' => 'cart/street'`, `'messages' => 'mail'`). The longest key that starts a path wins and the rest follows; the old paths redirect (301, or 308 for a post). Core pages, the admin and the API keep their paths. Nothing set: every page stays at its engine path |
 | `theme`, `themes`, `default_theme` | Optional colours and themes (see "Colours and themes" below): `theme` is the ruleset's own colours (and font, stylesheet, background image), `themes` a choice of them for players, `default_theme` the one they start with. Nothing set: the engine's colours |
 | `images` | Optional pictures (see "Images" below): `logo`, `banner`, `favicon` and, per kind, key => file name in the package's `assets/` for `races`, `land_types`, `buildings`, `units`, `ops`, `attack_types`, `resources` and `terrain`. Nothing set: no pictures |
 | `map` | Optional map (see "The map" below): `kind` (`grid`, `hex` or `graph`), `width` and `height` or `layout`, `places` and `links` or `count` and `density`, `terrain`, `smoothing`, `name`, `start` and `rules` (reach, travel time and fog of war). Nothing set: no map |
@@ -592,7 +594,7 @@ The engine's order is the one in the table, with the modules' and the ruleset's 
 | `links` | The ruleset's own links, at most 12, each with `key` (a new short lowercase key, not an engine key), `label` (a language key, worded in the ruleset's lang file; without a line there it shows as the capitalised key), `path` (a path on this site starting with one `/`, or an `https://` address with a host, no sign-in details, no spaces or quotes, up to 255 characters) and `audience` |
 | `links[].audience` | Who sees the link: `all` (the default), `players` (signed in), `empire` (signed in, with an empire in the running round: `FamilyGame::hasEmpire()`) or `admin` (the admin signed in) |
 
-An `https://` link has `rel="noopener noreferrer"` and opens in the same window, like the others. A link to a page of
+An `https://` link has `rel="noopener noreferrer"` and opens in the same window, like the others. A link to a game page (the My empire link, a module's link, a ruleset link to `/empire/war`) is printed at the ruleset's path for it (see "Paths"); the keys, `hide`, `order` and the pages-off check go by the engine path. A link to a page of
 the game the ruleset does not use is left out whatever the section says: that is a path in `FamilyGame::pagesOff()`,
 which for the empire family is the War page without attacks, covert ops or orders, Day plans without a calendar, the
 Market without a world market or player trade, the Bank and Offers without those features, and Actions with no
@@ -622,6 +624,67 @@ one. The form takes the admin's session and the form token like every admin form
     ],
 ],
 ```
+
+## Paths
+
+The empire family serves its game pages at fixed engine paths: `/empire` and everything under it, and `/messages` (with
+`/messages/{id}`). A ruleset may show them at its own paths with the `paths` section, so that a game about street-food
+vendors has its Empire page at `/cart` and its Actions page at `/cart/street`. Nothing set: every page stays where it
+was.
+
+```php
+'paths' => [
+    'empire' => 'cart',
+    'empire/actions' => 'cart/street',
+    'messages' => 'mail',
+],
+```
+
+- **Keys and values** are paths without a leading or trailing slash. A key is the start of one of the game's paths, in
+  whole segments: `empire`, `empire/actions`, `empire/offers`, `messages` (it has no `{placeholder}`). A value is one or
+  more segments of lowercase letters, digits and dashes, joined by `/`.
+- **The longest key wins**, and the rest of the path follows unchanged. With only `'empire' => 'cart'`, `/empire/bank` is
+  `/cart/bank` and `/empire/offers/12/accept` is `/cart/offers/12/accept`; with `'empire/actions' => 'cart/street'` too,
+  `/empire/actions/rites` is `/cart/street/rites`, while `/empire/act/{action}` (which only starts with `empire/act`)
+  still goes under `/cart`. A page you map by itself moves alone: `'empire/war' => 'fights'`.
+- **What moves:** the game pages and their forms (the empire page and its tabs, the actions, the bank, the offers, the
+  messages), every link and form on them, every redirect after a post, the top bar's My empire link, the front page's
+  link and the notes under the header, the home page a signed-in player starts from, and the links a module or the
+  ruleset's own `navigation.links` make to a game page. **What stays:** the core pages (`/`, `/rankings`, `/round`,
+  `/news`, `/map`, `/hall-of-fame`, `/privacy`, sign-in and sign-up, `/account/...`), the admin, setup, the JSON API
+  (`/api/v1`, see [API.md](API.md): it keeps its paths whatever the section says), the assets, and the pages of a module
+  (`/m/<name>/`) or a ruleset class (`/r/<key>/`).
+- **The old paths redirect.** With a map set, every default path the map moved still answers: a GET or HEAD gets a 301
+  and a POST a 308 (so the method and the form are kept) to the new path, with the query string. A bookmark, an older
+  template or an add-on that still writes `/empire/bank` keeps working. A page whose old path is another page's new path
+  (two pages that swap) is not redirected: the new meaning wins.
+- **The schema refuses** (naming the path, like every other section) a `paths` that is not a list of text to text; a key
+  that is not the start of a game path, has a placeholder or a slash at either end; a value with another character, an
+  empty segment or a slash at either end; a value whose first segment is one the engine uses (`account`, `admin`, `api`,
+  `assets`, `cron`, `hall-of-fame`, `login`, `logout`, `m`, `map`, `module`, `modules`, `news`, `privacy`, `public`, `r`,
+  `rankings`, `register`, `round`, `ruleset`, `setup`, `signup`; `GamePaths::RESERVED` is the list, and a test keeps it in
+  step with the core's routes); and a map in which two game routes could answer the same request (two pages with one
+  value, or a path under `/messages/{id}`). A path mapped to itself is allowed and changes nothing. A clash with a module's
+  routes cannot happen: a module's pages are always under `/m/<name>/` and a ruleset class's under `/r/<key>/`, and `m` and
+  `r` are reserved, so a ruleset with a bad map is refused when it loads and no module is ever shadowed.
+- **A `back` field** in a form names the page the player returns to. The engine's own templates write it with the
+  ruleset's path; the controller takes either that or the engine path (an older template's), checks it against the game's
+  pages and redirects to the ruleset's path.
+
+**For add-on authors.** Never write `/empire...` or `/messages...` in a template, a controller or a link of your own:
+use the helper. Every template gets `$paths`, and `$paths->url('/empire/bank')` is the address of that page for the
+running ruleset (a query string or fragment may follow, and an address that is not a game page is returned as it is):
+
+```php
+<a href="<?= e($paths->url('/empire/offers')) ?>">Offers</a>
+<form method="post" action="<?= e($paths->url('/empire/act/pray')) ?>">
+    <input type="hidden" name="back" value="<?= e($paths->url('/empire/actions/rites')) ?>">
+```
+
+In PHP, a module reaches it with `$this->module->gameUrl('/empire/bank')`, and anything with the game with
+`$game->paths()->url(...)`. A ruleset's own pages (`/r/<key>/...`) and a module's are never renamed and need no helper.
+A template that replaces an engine page and still writes the engine path keeps working through the redirects, but
+every link or form that does costs the player a redirect.
 
 ## Layout and style
 
@@ -1033,6 +1096,8 @@ allows no inline scripts or styles. A template that replaces a page keeps its se
 printing them with `$ui->place('<page>')` (see "Layout and style"); one that does not still works, since sections it
 leaves unplaced are printed after its content, but the ruleset's `layout` can only move the sections it wraps.
 
+A template links to a game page with `$paths->url('/empire/bank')`, never with a hand-written path, because a ruleset may rename the page (see "Paths").
+
 ## Own rules
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
@@ -1162,8 +1227,8 @@ Battles, ops and settings that the config cannot describe use these hooks:
 - `roundGoals()`, `chooseRoundGoal($key, $target)`, `seasons()` and `chooseSeason($key)` are the goals and seasons of
   the config (see "Round goals" and "Seasons and tournaments"): `ConfigRuleset` implements them, and a ruleset class
   keeps them. A class that refuses a combination does it in its constructor, as for modifiers.
-- `navigation()`, `layout()`, `theme()`, `messages()` and `diplomacy()` give the config sections of that name with
-  their defaults filled in (see "Navigation", "Layout and style", "Colours and themes" and "Switching off alliances,
+- `navigation()`, `paths()`, `layout()`, `theme()`, `messages()` and `diplomacy()` give the config sections of that name with
+  their defaults filled in (see "Navigation", "Paths", "Layout and style", "Colours and themes" and "Switching off alliances,
   aid and messages"). `ConfigRuleset` reads the config, so a class that extends it needs nothing; only a ruleset that
   implements `RulesetInterface` itself must add them.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:

@@ -179,6 +179,9 @@ return [
     'honours' => ['largest' => 'land', 'richest' => 'resource.gold', 'mightiest' => 'military'],
     'daily_prize' => ['top' => 2, 'resources' => ['gold' => 100]],
 
+    // a test server may rename the game's pages: RF_TEST_PATHS is the JSON of the `paths` section (tests/php/RulesetPathsPageTest.php)
+    'paths' => json_decode((string)(getenv('RF_TEST_PATHS') ?: '{}'), true) ?: [],
+
     'score' => [
         'land' => 10,
         'population' => 1,

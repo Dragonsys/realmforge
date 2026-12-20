@@ -96,10 +96,13 @@ final class OnceForms
         }
     }
 
-    /** Where this response redirects, or null when it is not a redirect. */
+    /**
+     * Where this response redirects after the action ran, or null when it is not such a redirect. A 301, 307 or 308 sends the same
+     * request on to another address (a renamed game path, GamePaths) and ran nothing, so it is not recorded.
+     */
     private static function location(): ?string
     {
-        if (!in_array(http_response_code(), [301, 302, 303, 307, 308], true)) {
+        if (!in_array(http_response_code(), [302, 303], true)) {
             return null;
         }
         foreach (headers_list() as $h) {

@@ -339,6 +339,18 @@ class ConfigRuleset implements RulesetInterface
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
     }
 
+    public function paths(): array
+    {
+        $paths = $this->config['paths'] ?? [];
+        $out = [];
+        foreach (is_array($paths) ? $paths : [] as $from => $to) {
+            if (is_string($to) && (string)$from !== $to) {
+                $out[(string)$from] = $to;
+            }
+        }
+        return $out;
+    }
+
     public function rankingsHide(): array
     {
         $hide = $this->config['rankings']['hide'] ?? [];

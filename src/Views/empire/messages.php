@@ -24,7 +24,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
                 <?php
                 $with = $t['notices'] ? 'The realm' : ($names[$t['other_id']] ?? null);
                 $with = $with === null ? $t['other'] : ($t['notices'] ? $with : $with . ' (' . $t['other'] . ')');
-                $subject = '<a href="/messages/' . e($t['thread_id']) . '">' . e($t['notices'] ? 'Notices' : $t['subject']) . '</a>';
+                $subject = '<a href="' . e($paths->url('/messages/' . $t['thread_id'])) . '">' . e($t['notices'] ? 'Notices' : $t['subject']) . '</a>';
                 ?>
                 <tr<?= $t['unread'] > 0 ? ' class="unread"' : '' ?>>
                     <td><?= e($with) ?></td>
@@ -44,9 +44,9 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
     <?php if ($recipients === []): ?>
         <p>There is no one else in this round to write to yet.</p>
     <?php else: ?>
-        <form method="post" action="/empire/act/send_message" class="stack wide">
+        <form method="post" action="<?= e($paths->url('/empire/act/send_message')) ?>" class="stack wide">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/messages">
+            <input type="hidden" name="back" value="<?= e($paths->url('/messages')) ?>">
             <label for="message-to">To</label>
             <select id="message-to" name="to" required>
                 <option value="">Choose <?= e($lang->aTerm('empire')) ?></option>

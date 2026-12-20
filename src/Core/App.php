@@ -151,8 +151,9 @@ final class App
         }
         $navSettings = new NavigationSettings($db, $clock);
         $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
-            $game->pagesOff(), $game->map() !== null));
+            $game->pagesOff(), $game->map() !== null, $game->paths()));
         $view->share('hasMap', $game?->map() !== null);
+        $view->share('paths', $game?->paths() ?? GamePaths::none());
         $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
         $view->share('moduleLinks', $game === null ? [] : self::moduleLinks($game->hooks()->applyOwned('nav.links', [],

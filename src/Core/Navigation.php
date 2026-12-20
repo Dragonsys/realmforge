@@ -74,8 +74,11 @@ final class Navigation
      *     choices (NavigationSettings), or null
      * @param list<string> $pagesOff paths of the game's own pages its ruleset does not use
      * @param bool $hasMap whether the ruleset has a map, which is what puts the Map link in the bar
+     * @param GamePaths $paths the ruleset's names for the game's pages: every link to one is printed with its name, and $pagesOff
+     *     still names them by their engine paths
      */
-    public function __construct(array $section = [], private ?array $override = null, private array $pagesOff = [], private bool $hasMap = false)
+    public function __construct(array $section = [], private ?array $override = null, private array $pagesOff = [], private bool $hasMap = false,
+        private GamePaths $paths = new GamePaths())
     {
         $this->hide = self::strings($override['hide'] ?? $section['hide'] ?? []);
         $this->order = self::strings($override['order'] ?? $section['order'] ?? []);
@@ -141,7 +144,8 @@ final class Navigation
                     default => true,
                 };
                 if ($sees && ($external || !$this->pageOff($href))) {
-                    $out[] = ['key' => $key, 'href' => $href, 'label' => $label, 'external' => $external];
+                    $out[] = ['key' => $key, 'href' => $external ? $href : $this->paths->url($href), 'label' => $label,
+                        'external' => $external];
                 }
             }
         }
@@ -179,7 +183,7 @@ final class Navigation
             }
             foreach ($group['links'] as [$href, $label]) {
                 if (!$this->pageOff($href)) {
-                    $out[] = ['key' => $key, 'href' => $href, 'label' => $label];
+                    $out[] = ['key' => $key, 'href' => $this->paths->url($href), 'label' => $label];
                 }
             }
         }

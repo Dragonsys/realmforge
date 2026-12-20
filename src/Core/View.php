@@ -28,6 +28,7 @@ class View
     /** @param array<string,mixed> $shared variables every template gets (config, csrf, ruleset, ...) */
     public function __construct(private array $shared = [], ?string $rulesetViews = null)
     {
+        $this->shared += ['paths' => GamePaths::none()];
         $base = dirname(__DIR__) . '/Views';
         $this->dirs = $rulesetViews !== null && is_dir($rulesetViews) ? [$rulesetViews, $base] : [$base];
         $this->sections = new Sections();

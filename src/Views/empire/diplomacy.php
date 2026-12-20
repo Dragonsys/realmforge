@@ -14,13 +14,13 @@
 include dirname(__DIR__) . '/partials/items.php';
 $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 $calendar = $rules->turnModel() === \RealmForge\Rulesets\TurnModel::WorldCalendar;
-$button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf): string {
+$button = static function (string $action, array $fields, string $label, bool $secondary = false) use ($csrf, $paths): string {
     $hidden = '';
     foreach ($fields as $k => $v) {
         $hidden .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
     }
-    return '<form method="post" action="/empire/act/' . e($action) . '" class="inline">' . $csrf->field()
-        . '<input type="hidden" name="back" value="/empire/diplomacy">' . $hidden
+    return '<form method="post" action="' . e($paths->url('/empire/act/' . $action)) . '" class="inline">' . $csrf->field()
+        . '<input type="hidden" name="back" value="' . e($paths->url('/empire/diplomacy')) . '">' . $hidden
         . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
 };
 $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']);
@@ -86,9 +86,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <p>Invited, waiting for an answer: <?= e(implode(', ', array_column($invited, 'name'))) ?>.</p>
         <?php endif; ?>
         <?php if ($leader && $inviteTargets !== []): ?>
-            <form method="post" action="/empire/act/invite" class="row">
+            <form method="post" action="<?= e($paths->url('/empire/act/invite')) ?>" class="row">
                 <?= $csrf->field() ?>
-                <input type="hidden" name="back" value="/empire/diplomacy">
+                <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
                 <?php $name = 'empire'; $id = 'invite-empire'; $label = 'Invite'; $optional = false; $options = $inviteTargets;
                 include dirname(__DIR__) . '/partials/empire_select.php'; ?>
                 <button type="submit" class="small">Invite</button>
@@ -98,9 +98,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         <?php endif; ?>
         <p><?= $button('leave_alliance', [], 'Leave the ' . $lang->term('alliance'), true) ?></p>
     <?php else: ?>
-        <form method="post" action="/empire/act/create_alliance" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/create_alliance')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/diplomacy">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
             <p>Found <?= e($lang->aTerm('alliance')) ?><?= $allianceSize !== null ? ' of up to ' . e($allianceSize) . ' ' . e($lang->term('empires')) : '' ?>; you lead it and invite the others.</p>
             <label for="alliance-name">Name</label>
             <input id="alliance-name" name="name" maxlength="32" required>
@@ -158,9 +158,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         <p>You have no <?= e($lang->term('treaties')) ?>.</p>
     <?php endif; ?>
     <?php if ($treatyTargets !== []): ?>
-        <form method="post" action="/empire/act/propose_treaty" class="row">
+        <form method="post" action="<?= e($paths->url('/empire/act/propose_treaty')) ?>" class="row">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/diplomacy">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
             <?php $name = 'target'; $id = 'treaty-target'; $label = 'Offer'; $optional = false; $options = $treatyTargets;
             include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <label for="treaty-type"><?= e($lang->term('treaty', true)) ?></label>
@@ -171,9 +171,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         </form>
         <?php foreach ($treatyTypes as $k => $def): ?>
             <?php if (!is_array($def['custom'] ?? null)) { continue; } ?>
-            <form method="post" action="/empire/act/propose_treaty" class="row">
+            <form method="post" action="<?= e($paths->url('/empire/act/propose_treaty')) ?>" class="row">
                 <?= $csrf->field() ?>
-                <input type="hidden" name="back" value="/empire/diplomacy">
+                <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
                 <input type="hidden" name="type" value="<?= e($k) ?>">
                 <?php $name = 'target'; $id = 'custom-target-' . $k; $label = 'Offer ' . $lang::article($lang->name($k, 'treaty')) . ' to'; $optional = false;
                 $options = $treatyTargets; include dirname(__DIR__) . '/partials/empire_select.php'; ?>
@@ -204,9 +204,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         </ul>
     <?php endif; ?>
     <?php if ($warTargets !== []): ?>
-        <form method="post" action="/empire/act/declare_war" class="row">
+        <form method="post" action="<?= e($paths->url('/empire/act/declare_war')) ?>" class="row">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/diplomacy">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
             <?php $name = 'target'; $id = 'war-target'; $label = 'Declare war on'; $optional = false; $options = $warTargets;
             include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <button type="submit" class="small">Declare war</button>
@@ -222,9 +222,9 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <?php if ($aidTargets === []): ?>
         <p>No <?= e($lang->term('empire')) ?> can receive aid from you yet: first sign <?= e($lang->aTerm('treaty')) ?> that allows it.</p>
     <?php else: ?>
-        <form method="post" action="/empire/act/send_aid" class="stack">
+        <form method="post" action="<?= e($paths->url('/empire/act/send_aid')) ?>" class="stack">
             <?= $csrf->field() ?>
-            <input type="hidden" name="back" value="/empire/diplomacy">
+            <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
             <?php $name = 'target'; $id = 'aid-target'; $label = 'To'; $optional = false; $options = $aidTargets;
             include dirname(__DIR__) . '/partials/empire_select.php'; ?>
             <fieldset>
