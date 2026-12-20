@@ -18,11 +18,12 @@ interface PlayerEditor
      * `heading` is the section's title and `facts` are label => text lines. `fields` are the form's fields, in order, each with
      * a `name` (the key apply() finds its value under; `amount[land][plains]` is the key `amount`, then `land`, then `plains`),
      * a `label`, a `type`, and the current `value`. The types: `text`; `number` (whole numbers) and `decimal`, which may have
-     * `min` and `max`; `checkbox`, an action that is done when it is ticked (it starts ticked when `value` is `1`, and it is
-     * posted as `1`); and `note`, a paragraph of text in `label`, with no value. A field may carry a `group` title that
-     * collects the fields after it under a sub-heading, and a `note` with a line of help.
+     * `min` and `max`; `choice`, a select with its `options` (value => label); `checkbox`, an action that is done when it is
+     * ticked (it starts ticked when `value` is `1`, and it is posted as `1`); and `note`, a paragraph of text in `label`, with
+     * no value. A field may carry a `group` title that collects the fields after it under a sub-heading, and a `note` with a
+     * line of help.
      * @return ?array{heading:string, facts:array<string,string>, fields:list<array{name:string, label:string, type:string,
-     *     value:string, min?:string, max?:string, group?:string, note?:string}>}
+     *     value:string, min?:string, max?:string, options?:array<string,string>, group?:string, note?:string}>}
      */
     public function describe(int $userId): ?array;
 

@@ -14,6 +14,7 @@ use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
 use RealmForge\Engine\Costs;
 use RealmForge\Engine\Defeat;
+use RealmForge\Engine\EditorContext;
 use RealmForge\Engine\Empire;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpireState;
@@ -1608,6 +1609,18 @@ class ConfigRuleset implements RulesetInterface
     public function worldEvent(string $key, World $world, array $empires, Random $random): array
     {
         return [];
+    }
+
+    /** A config ruleset keeps no state of its own that the editor must reach; a ruleset class overrides this for its own fields. */
+    public function editorFields(EmpireState $state, EditorContext $context): array
+    {
+        return [];
+    }
+
+    /** Every field is refused here, since editorFields() lists none; a class that lists some overrides this to set them. */
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState
+    {
+        throw new GameError('unknown_field', ['name' => $field]);
     }
 
     public function nightlyHour(): ?int

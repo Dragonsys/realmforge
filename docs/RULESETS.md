@@ -1185,6 +1185,68 @@ Battles, ops and settings that the config cannot describe use these hooks:
   For an attack type with no battle, `$battle` is empty and won, with a `roll` from 0 to 1 that the class may use
   (a missile shot down, a strike that backfires on the attacker).
 
+### Fields in the admin's player editor
+
+The player editor of the empire family (`/admin/players/{id}`, [CORE_SPEC.md](CORE_SPEC.md#admin-panel)) edits what every
+ruleset has: the name, the turns, protection, and an amount for each resource, land type, building, unit, job, meter, the
+people and the tax rate. State a ruleset keeps for itself (a stand's street, a style, a cook count in a table of its own) is
+not among them. A ruleset class adds those fields with two hooks; `ConfigRuleset` has no fields and refuses every name,
+so a ruleset that does not override them shows the editor it always had.
+
+- `editorFields(EmpireState $state, EditorContext $context)` returns the fields to show, in order, each filled in with the
+  current value. Every field is an array with a `name`, a `label`, a `type` and a `value` (text), and optionally a `group`
+  and a `note`. `name` is letters, digits and underscores, and brackets nest (`crew[cooks]`); it is unique in the list. The
+  engine moves it under `ruleset[...]`, so the form posts it as `game[ruleset][crew][cooks]` and it can never clash with an
+  engine field. A field with no `group` goes under the ruleset's name. The types are:
+  `text` (one line; `max_length`, 255 by default), `number` (whole) and `decimal` (four places), both with an optional `min`
+  and `max` (0 and 1,000,000 by default), `choice` (`options`: value => label, shown as a select), `checkbox` (an action,
+  done when ticked, so `value` is empty) and `note` (a paragraph in `label`, with no name or value). A field that breaks
+  these rules is a bug in the ruleset and ends in a `LogicException` on the page.
+- `editorSet($field, $value, EmpireState $state, EditorContext $context)` sets one field and returns the empire's state. The
+  engine has already checked the value against the field (a number in its bounds, one of a choice's options, a text within
+  `max_length`, a checkbox ticked) and left out every field that is blank or already holds its value, so the method gets
+  only real changes: a string, an int, a float, or `true` for a checkbox. It runs once for each changed field, in the
+  form's order, inside the one change of the empire that also works out the score and checks defeat. A ruleset that keeps
+  the value in the empire's `extra` returns `$state->with(['extra' => ...])`; one that keeps it in a table of its own writes
+  it through `$context->db` and returns `$state`. To refuse a value, throw a `GameError`: the whole save is rolled back, the
+  standard fields and the admin log with it, and the admin reads the error.
+- `EditorContext` holds `db` (the editor's transaction is open: this is the one ruleset hook with a database, for the
+  ruleset's own tables, whose names start `<key>_`), `empireId`, `userId`, `roundId` and `now`.
+
+The fields follow the amounts, and only a gamemaster or an administrator sees or posts them (a moderator gets no game
+section; a crafted post is refused with `role_not_allowed`, as for the standard fields). Each changed field is its own admin
+log row with the save's reason: the action is `empire.<key>.<field>` (brackets as dots: `empire.cornerkings.crew.cooks`;
+at most 48 characters) and the changes are `{<name>: {from, to}}`. When `editorSet()` keeps a value inside limits of its own,
+the next `editorFields()` shows what stuck, and the log row says what was `requested` besides.
+
+```php
+final class KingsRuleset extends ConfigRuleset
+{
+    public function editorFields(EmpireState $state, EditorContext $context): array
+    {
+        return [
+            ['name' => 'street', 'label' => 'Street', 'type' => 'choice', 'group' => 'Stand',
+                'options' => ['main' => 'Main Street', 'dock' => 'Dock Street'], 'value' => (string)($state->extra['street'] ?? 'main')],
+            ['name' => 'cooks', 'label' => 'Cooks', 'type' => 'number', 'min' => '0', 'max' => '10', 'group' => 'Stand',
+                'value' => (string)$context->db->fetchValue('SELECT cooks FROM cornerkings_stand WHERE empire_id = :id', ['id' => $context->empireId])],
+        ];
+    }
+
+    public function editorSet(string $field, string|int|float|bool $value, EmpireState $state, EditorContext $context): EmpireState
+    {
+        if ($field === 'street') {
+            return $state->with(['extra' => ['street' => $value] + $state->extra]);
+        }
+        if ($field === 'cooks') {
+            $context->db->execute('INSERT INTO cornerkings_stand (empire_id, cooks) VALUES (:id, :n) ON DUPLICATE KEY UPDATE cooks = :n2',
+                ['id' => $context->empireId, 'n' => $value, 'n2' => $value]);
+            return $state;
+        }
+        return parent::editorSet($field, $value, $state, $context);
+    }
+}
+```
+
 ## Tables
 
 Most rulesets need no tables of their own. A ruleset that does puts its migrations in `migrations/NNNN_what.sql`,

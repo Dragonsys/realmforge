@@ -196,6 +196,7 @@ return [
     'error.no_editor' => 'This game has nothing to edit.',
     'error.unknown_field' => '{name} is not something this game has.',
     'error.bad_amount' => '{name} must be a number from {min} to {max}.',
+    'error.bad_value' => '{name} does not take that value.',
     'error.admin_no_empire' => 'This player has no {term.empire} in the running round.',
     'error.admin_not_protected' => 'The {term.empire} has no protection to end.',
     'error.admin_no_protection' => 'This game gives its {term.empires} no protection.',

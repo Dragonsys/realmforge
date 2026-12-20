@@ -156,6 +156,15 @@ $facts = static function () use ($player, $tokens, $when, $roleName, $can): void
                                 <input id="g<?= e($i) ?>" name="<?= e($gameName($f['name'])) ?>" type="checkbox" value="1"<?= $f['value'] === '1' ? ' checked' : '' ?>>
                                 <?= e($f['label']) ?><?= isset($f['note']) ? ' (' . e($f['note']) . ')' : '' ?>
                             </label>
+                        <?php elseif ($f['type'] === 'choice'): ?>
+                            <div class="field">
+                                <label for="g<?= e($i) ?>"><?= e($f['label']) ?></label>
+                                <select id="g<?= e($i) ?>" name="<?= e($gameName($f['name'])) ?>">
+                                    <?php foreach ($f['options'] ?? [] as $value => $text): ?>
+                                        <option value="<?= e((string)$value) ?>"<?= (string)$value === $f['value'] ? ' selected' : '' ?>><?= e($text) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         <?php else: ?>
                             <div class="field">
                                 <label for="g<?= e($i) ?>"><?= e($f['label']) ?></label>
