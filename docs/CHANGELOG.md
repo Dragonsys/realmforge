@@ -7,6 +7,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The ruleset's logo at the header's height ([#211](https://github.com/Dragonsys/realmforge/issues/211)): the header shows a
+  ruleset's `logo` like the engine's own, as an `img-logo` image at the header's height with the file's own proportions
+  and no lazy loading, instead of a small square icon, so a wordmark keeps its shape and a square logo just sits at that
+  height. The new `images.logo_has_name` setting (`true` or `false`, off by default; the schema refuses anything else)
+  says the logo already carries the game's name: the header then leaves the name's text out and the logo's alt text is
+  the game's name; otherwise the name is printed beside the logo and the alt text stays empty. The package check lets a
+  file used only as the banner or the logo be up to 2400 pixels a side (it was 1024 for a logo). A ruleset with no logo,
+  and every admin page, still shows the engine's logo with the name. New `Images::headerLogo()` and
+  `Images::logoHasName()`; `RulesetInterface::images()` also returns `logo_has_name`.
 - Rankings columns a ruleset can leave out, and headings it can word ([#209](https://github.com/Dragonsys/realmforge/issues/209)):
   the new config key `rankings.hide` lists engine columns of the rankings table to drop, any of `land`, `population`,
   `networth` and `title_points` (the schema refuses anything else), on the front page's Top list and on `/rankings`; a

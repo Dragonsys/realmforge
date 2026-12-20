@@ -794,7 +794,8 @@ as before.
 
 ```php
 'images' => [
-    'logo' => 'logo.png',                          // in the header, beside the game's name
+    'logo' => 'logo.png',                          // in the header, at its height, beside the game's name
+    'logo_has_name' => false,                      // true: the logo carries the name, so the header does not print it
     'banner' => 'banner.png',                      // on the front page and the Round page
     'favicon' => 'favicon.png',                    // the icon in the browser's tab: a square PNG
     'races' => ['human' => 'race-human.png', 'elf' => 'race-elf.png'],
@@ -806,7 +807,8 @@ as before.
 
 | Key | Meaning | Shown |
 |-----|---------|-------|
-| `logo` | A file name | In the header, before the game's name |
+| `logo` | A file name | In the header, before the game's name, at the header's height (see "Logo in the header" below) |
+| `logo_has_name` | `true` or `false` (default `false`) | `true` when the logo already shows the game's name: the header then leaves the name's text out |
 | `banner` | A file name | At the top of the front page and the Round page |
 | `favicon` | A file name of a square PNG | As the icon in the browser's tab, on every page (see "Favicon" below) |
 | `races` | race key => file name | On the founding form (beside each choice of a race) and the overview |
@@ -824,9 +826,9 @@ as before.
   still has the favicon, and the header shows the engine's own logo, see "Engine defaults").
 - **Schema.** The schema refuses an `images` section that is not a list, a kind that is not in the table, a key that is
   not one of the matching section's (an unknown race, unit, building, land type, op, attack type or resource), a name
-  that is not a plain image file name and a `favicon` that is not a `.png`.
-- **Limits.** At most 300 images in a package, each at most 512 KB and at most 1024 pixels on a side (2400 for the
-  banner). A small icon is 32 to 64 pixels. The favicon is square, from 16 to 512 pixels a side. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
+  that is not a plain image file name, a `favicon` that is not a `.png` and a `logo_has_name` that is not `true` or `false`.
+- **Limits.** At most 300 images in a package, each at most 512 KB and at most 1024 pixels on a side (2400 for a file used only as the
+  banner or the logo, so a wide wordmark fits). A small icon is 32 to 64 pixels. The favicon is square, from 16 to 512 pixels a side. The limits are warnings, not refusals: the admin's **Ruleset** page lists a
   missing file, a file that is not a readable image and a limit passed for the running ruleset, and the game runs
   anyway.
 - **Favicon.** Every page, admin pages and the installer too, links the favicon in its head:
@@ -845,7 +847,15 @@ as before.
   one for both icons and no manifest, so a home-screen shortcut never shows the engine's icon for the ruleset's game. With
   no `logo`, the header shows the engine's logo (`public/assets/logo.png`, alt text "RealmForge") in its place, with the
   game's name beside it; the engine's logo is also what the admin pages (which never show a ruleset's pictures) and the
-  installer show. A ruleset that sets a `logo` keeps it in the header on player pages.
+  installer show. A ruleset that sets a `logo` keeps it in the header on player pages, at the same height.
+- **Logo in the header.** The ruleset's `logo` is shown like the engine's own: at the header's height (2.2rem, class
+  `img-logo` in `site.css`) with the file's own proportions, so a wordmark such as 900 x 200 or 1800 x 400 keeps its
+  shape and a square logo just sits at that height, and without `loading="lazy"`, since it is at the top of every page.
+  By default the game's name is printed beside it and the logo's alt text is empty (a screen reader would read the name
+  twice). With `'logo_has_name' => true` the header prints the logo alone, and its alt text is the game's name. A ruleset
+  with no `logo` (or one whose file is missing) shows the engine's logo and keeps the name whatever `logo_has_name` says,
+  and the admin pages always show the engine's logo. The logo is wide-friendly in the package check: up to 2400 pixels a
+  side when no other picture uses the file.
 - **Fallback.** A thing with no entry, a file that is not in the folder and a file that cannot be read are shown by
   their text alone, as if the ruleset had no picture for it. The page still renders.
 - **Size and style.** The engine's stylesheet has three size classes: `img-icon` (beside a name, as tall as the line),

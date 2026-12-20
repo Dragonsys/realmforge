@@ -71,7 +71,7 @@ final class ImagesTest extends TestCase
     public function testTheSchemaAcceptsGoodImages(): void
     {
         $this->assertSame([], $this->problems([
-            'logo' => 'logo.png', 'banner' => 'banner.webp', 'favicon' => 'favicon.png',
+            'logo' => 'logo.png', 'banner' => 'banner.webp', 'favicon' => 'favicon.png', 'logo_has_name' => true,
             'races' => ['human' => 'h.png', 'elf' => 'e.JPG'],
             'units' => ['soldier' => 's.gif', 'archer' => 'a.jpeg'],
             'buildings' => ['house' => 'house.png'],
@@ -92,6 +92,11 @@ final class ImagesTest extends TestCase
         $this->assertProblem('images', 'logo.png');
         $this->assertProblem('images', ['logo.png', 'banner.png']);
         $this->assertProblem('images.flags', ['flags' => ['a' => 'a.png']]);
+        // logo_has_name is true or false and nothing else
+        foreach (['yes', 1, 0, '1', null, [], ['logo.png']] as $bad) {
+            $this->assertProblem('images.logo_has_name', ['logo' => 'l.png', 'logo_has_name' => $bad]);
+        }
+        $this->assertSame([], $this->problems(['logo_has_name' => false]), 'false is fine, with or without a logo');
         $this->assertProblem('images.races', ['races' => 'human.png']);
         $this->assertProblem('images.races', ['races' => ['human.png']]);
         // a key the matching section does not have
@@ -149,8 +154,8 @@ final class ImagesTest extends TestCase
     public function testTheRulesetGivesTheSectionWithItsDefaults(): void
     {
         $none = (new ConfigRuleset(self::testConfig()))->images();
-        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null, 'races' => [], 'units' => [], 'buildings' => [], 'land_types' => [],
-            'ops' => [], 'attack_types' => [], 'resources' => [], 'terrain' => []], $none, 'a ruleset that sets nothing has no pictures');
+        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null, 'logo_has_name' => false, 'races' => [], 'units' => [], 'buildings' => [],
+            'land_types' => [], 'ops' => [], 'attack_types' => [], 'resources' => [], 'terrain' => []], $none, 'a ruleset that sets nothing has no pictures');
         $c = self::testConfig();
         $c['images'] = ['logo' => 'l.png', 'units' => ['soldier' => 's.png'], 'ops' => []];
         $set = (new ConfigRuleset($c))->images();
@@ -159,10 +164,12 @@ final class ImagesTest extends TestCase
         $this->assertSame(['soldier' => 's.png'], $set['units']);
         $this->assertSame([], $set['ops']);
         $this->assertSame(array_keys($none), array_keys($set));
-        $this->assertSame(array_keys($none), array_merge(Images::SINGLE, array_keys(Images::KEYED)), 'the kinds are the constants\'');
+        $this->assertSame(array_keys($none), array_merge(Images::SINGLE, ['logo_has_name'], array_keys(Images::KEYED)), 'the kinds are the constants\'');
+        $c['images'] = ['logo' => 'l.png', 'logo_has_name' => true];
+        $this->assertTrue((new ConfigRuleset($c))->images()['logo_has_name']);
         // what does not have the right shape is dropped, not fatal
-        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null] + array_fill_keys(array_keys(Images::KEYED), []),
-            Images::normalize(['logo' => 5, 'races' => 'x', 'units' => ['a' => 3]]));
+        $this->assertSame(['logo' => null, 'banner' => null, 'favicon' => null, 'logo_has_name' => false] + array_fill_keys(array_keys(Images::KEYED), []),
+            Images::normalize(['logo' => 5, 'logo_has_name' => 'yes', 'races' => 'x', 'units' => ['a' => 3]]));
     }
 
     // ------------------------------------------------------------------ the tag
@@ -172,7 +179,7 @@ final class ImagesTest extends TestCase
         $png = self::png(5, 7);
         $dir = self::pack(['elf.png' => $png, 'wide.png' => self::png(40, 10)]);
         try {
-            $images = ['logo' => null, 'banner' => 'wide.png', 'favicon' => null, 'races' => ['elf' => 'elf.png'], 'units' => [], 'buildings' => [],
+            $images = ['logo' => null, 'banner' => 'wide.png', 'favicon' => null, 'logo_has_name' => false, 'races' => ['elf' => 'elf.png'], 'units' => [], 'buildings' => [],
                 'land_types' => [], 'ops' => [], 'attack_types' => [], 'resources' => [], 'terrain' => []];
             $img = new Images($images, 'pack', new Lang('pack'), 'Pack Realm', $dir);
             $version = substr(hash('sha256', $png), 0, 12);
@@ -289,10 +296,14 @@ final class ImagesTest extends TestCase
             $this->assertContains('assets/tall.png is 1 x 1025 pixels, over the 1024 a side', implode("\n", Images::warnings('pack', ['units' => ['soldier' => 'tall.png']], $dir)));
             $this->assertContains('over the 2400 a side', implode("\n", Images::warnings('pack', ['banner' => 'wide.png'], $dir)));
             $this->assertContains('assets/text.png is not an image', implode("\n", Images::warnings('pack', ['logo' => 'text.png'], $dir)));
-            // the banner's room is for a file used only as the banner
+            // the banner's room is for a file used only as the banner or the logo (a wordmark is wide, #211)
             $this->assertSame([], Images::warnings('pack', ['banner' => 'shared.png'], $dir));
+            $this->assertSame([], Images::warnings('pack', ['logo' => 'shared.png'], $dir), 'a wordmark logo of 1500 x 100');
+            $this->assertSame([], Images::warnings('pack', ['banner' => 'shared.png', 'logo' => 'shared.png'], $dir));
+            $this->assertSame([], Images::warnings('pack', ['logo' => 'banner.png', 'logo_has_name' => true], $dir), 'the flag is not a file');
+            $this->assertContains('assets/wide.png is 2401 x 1 pixels, over the 2400 a side', implode("\n", Images::warnings('pack', ['logo' => 'wide.png'], $dir)));
             $this->assertContains('assets/shared.png is 1500 x 100 pixels, over the 1024 a side',
-                implode("\n", Images::warnings('pack', ['banner' => 'shared.png', 'logo' => 'shared.png'], $dir)));
+                implode("\n", Images::warnings('pack', ['logo' => 'shared.png', 'units' => ['soldier' => 'shared.png']], $dir)), 'a file used for something else too');
             // a file used twice is checked once
             $this->assertCount(1, Images::warnings('pack', ['units' => ['soldier' => 'tall.png', 'spy' => 'tall.png'], 'logo' => 'tall.png'], $dir));
             // more than 300 files

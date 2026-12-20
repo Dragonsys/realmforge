@@ -219,7 +219,7 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .img-icon { height: 1.6em; width: auto; max-width: 2.4em; vertical-align: -0.4em; margin-right: 0.4em; object-fit: contain; }
 .img-card { display: block; height: auto; width: 100%; max-width: 12rem; margin: 0 0 0.6rem; border-radius: var(--radius); }
 .img-banner { display: block; height: auto; width: 100%; max-width: 100%; margin: 0 auto 1rem; border-radius: var(--radius); }
-.brand .img-icon { height: 2rem; max-width: 4rem; margin-right: 0.5rem; vertical-align: middle; }
+/* the header's logo, the engine's or the ruleset's (#204, #211): at the header's height, the file's own proportions */
 .brand .img-logo { height: 2.2rem; width: auto; max-width: 100%; margin-right: 0.5rem; vertical-align: middle; }
 .hero .img-banner { max-width: 60rem; }
 

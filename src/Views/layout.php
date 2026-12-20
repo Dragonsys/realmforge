@@ -14,7 +14,8 @@
  * @var \RealmForge\Core\Images $img the ruleset's pictures (none on admin pages)
  * @var ?string $gameListUrl the footer's "Find other games" link, set while the game is listed (GameListSettings::footerUrl())
  * @var ?string $faviconUrl URL of the ruleset's favicon (the engine's own icon, touch icon and web app manifest when null or not given)
- * The header shows the ruleset's logo ($img), or the engine's own logo where there is none (admin pages, the installer)
+ * The header shows the ruleset's logo ($img) at the header's height, or the engine's own logo where there is none (admin pages,
+ * the installer), with the game's name beside it unless the ruleset's logo carries the name (images.logo_has_name)
  */
 $player ??= null;
 $lang ??= new \RealmForge\Core\Lang('engine');
@@ -30,7 +31,7 @@ $announcements ??= [];
 $ownIcon = ($faviconUrl ?? null) !== null;
 $faviconUrl ??= asset('/assets/favicon.png');
 $touchUrl = $ownIcon ? $faviconUrl : asset('/assets/apple-touch-icon.png');
-$logo = $img->tag('logo');
+$logo = $img->headerLogo();
 $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName;
 ?><!DOCTYPE html>
 <html lang="en">
@@ -57,7 +58,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 </head>
 <body>
 <header class="site-header">
-    <a class="brand" href="/"><?php if ($logo !== ''): ?><?= $logo ?><?= e($gameName) ?><?php else: ?><?= \RealmForge\Core\Images::engineLogo() ?><?= $gameName === \RealmForge\Core\Images::ENGINE_NAME ? '' : e($gameName) ?><?php endif; ?></a>
+    <a class="brand" href="/"><?php if ($logo !== ''): ?><?= $logo ?><?= $img->logoHasName() ? '' : e($gameName) ?><?php else: ?><?= \RealmForge\Core\Images::engineLogo() ?><?= $gameName === \RealmForge\Core\Images::ENGINE_NAME ? '' : e($gameName) ?><?php endif; ?></a>
     <nav>
         <?php if (!empty($gameOpen)): ?>
         <?php foreach ($navLinks as $link): ?>

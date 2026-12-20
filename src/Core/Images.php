@@ -17,6 +17,9 @@ namespace RealmForge\Core;
  *
  * The alt text is the thing's name (the ruleset's wording, Lang::name()), or empty when the view prints that name beside
  * the picture ($named, the default), since a screen reader would read it twice. The banner's is the game's name.
+ *
+ * The logo in the header is different (headerLogo()): it is shown at the header's height like the engine's own logo, with no
+ * lazy loading, and the game's name is printed beside it unless the ruleset says the logo already carries it (`logo_has_name`).
  */
 final class Images
 {
@@ -42,6 +45,7 @@ final class Images
     public const MAX_IMAGES = 300;
     public const MAX_BYTES = 524288;
     public const MAX_SIDE = 1024;
+    /** A file used only as the banner or the logo (a wordmark is wide) may be this many pixels a side. */
     public const MAX_BANNER_SIDE = 2400;
     /** The favicon is square, with a side of MIN_FAVICON_SIDE to MAX_FAVICON_SIDE pixels. */
     public const MIN_FAVICON_SIDE = 16;
@@ -71,8 +75,35 @@ final class Images
     public static function engineLogo(): string
     {
         $dims = self::dimensions(dirname(__DIR__, 2) . '/public' . self::ENGINE_LOGO);
-        return $dims === null ? '' : '<img class="img-logo" src="' . htmlspecialchars(asset(self::ENGINE_LOGO), ENT_QUOTES, 'UTF-8')
-            . '" width="' . $dims[0] . '" height="' . $dims[1] . '" alt="' . self::ENGINE_NAME . '">';
+        return $dims === null ? '' : self::logoElement(asset(self::ENGINE_LOGO), $dims, self::ENGINE_NAME);
+    }
+
+    /** The header's logo <img>: the `img-logo` class (the header's height, see site.css), the file's size, no lazy loading, no style. @param array{0:int,1:int} $dims */
+    private static function logoElement(string $url, array $dims, string $alt): string
+    {
+        return '<img class="img-logo" src="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" width="' . $dims[0] . '" height="' . $dims[1]
+            . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '">';
+    }
+
+    /**
+     * The <img> tag of the ruleset's own logo for the header, at the header's height like the engine's logo (a wordmark keeps
+     * its width, a square logo sits at that height), or '' when there is no logo to show (none set, or a missing or unreadable
+     * file). The alt text is empty while the game's name is printed beside the logo, so a screen reader does not read it
+     * twice, and the game's name when `logo_has_name` hides that text (logoHasName()).
+     */
+    public function headerLogo(): string
+    {
+        $source = $this->source('logo');
+        return $source === null ? '' : self::logoElement($source[0], [$source[1], $source[2]], $this->logoHasName() ? $this->gameName : '');
+    }
+
+    /**
+     * Whether the header leaves out the game's name because the logo carries it: `images.logo_has_name` is true (off by default)
+     * and there is a logo to show. A ruleset whose logo file is missing keeps its name in the header.
+     */
+    public function logoHasName(): bool
+    {
+        return ($this->images['logo_has_name'] ?? false) === true && $this->source('logo') !== null;
     }
 
     /** Nothing to show: what the admin pages and a game with no ruleset package get. */
@@ -82,9 +113,10 @@ final class Images
     }
 
     /**
-     * An `images` section with its defaults filled in: `logo`, `banner` and `favicon` (a file name or null) and every keyed kind
-     * (key => file name, empty when not set). What does not have the right shape is left out; RulesetSchema refuses it before.
-     * @return array{logo:?string, banner:?string, favicon:?string, races:array<string,string>, units:array<string,string>,
+     * An `images` section with its defaults filled in: `logo`, `banner` and `favicon` (a file name or null), `logo_has_name`
+     * (a bool, false when not set) and every keyed kind (key => file name, empty when not set). What does not have the right
+     * shape is left out; RulesetSchema refuses it before.
+     * @return array{logo:?string, banner:?string, favicon:?string, logo_has_name:bool, races:array<string,string>, units:array<string,string>,
      *   buildings:array<string,string>, land_types:array<string,string>, ops:array<string,string>,
      *   attack_types:array<string,string>, resources:array<string,string>, terrain:array<string,string>}
      */
@@ -95,6 +127,7 @@ final class Images
         foreach (self::SINGLE as $kind) {
             $out[$kind] = is_string($raw[$kind] ?? null) ? $raw[$kind] : null;
         }
+        $out['logo_has_name'] = ($raw['logo_has_name'] ?? false) === true;
         foreach (array_keys(self::KEYED) as $kind) {
             $out[$kind] = [];
             foreach (is_array($raw[$kind] ?? null) ? $raw[$kind] : [] as $key => $file) {
@@ -217,10 +250,10 @@ final class Images
                     continue;
                 }
                 if (!isset($files[$file])) {
-                    $files[$file] = ['use' => is_array($value) ? "$kind.$key" : $kind, 'banner_only' => $kind === 'banner',
+                    $files[$file] = ['use' => is_array($value) ? "$kind.$key" : $kind, 'banner_only' => in_array($kind, ['banner', 'logo'], true),
                         'favicon' => $kind === 'favicon'];
                 } else {
-                    $files[$file]['banner_only'] = $files[$file]['banner_only'] && $kind === 'banner';
+                    $files[$file]['banner_only'] = $files[$file]['banner_only'] && in_array($kind, ['banner', 'logo'], true);
                     $files[$file]['favicon'] = $files[$file]['favicon'] || $kind === 'favicon';
                 }
             }
@@ -270,7 +303,7 @@ final class Images
 
     /**
      * What is wrong with one image file, as plain sentences: over MAX_BYTES, not an image the server can read, or more than
-     * MAX_SIDE pixels a side (MAX_BANNER_SIDE for a file used only as a banner). Shared by every package's check.
+     * MAX_SIDE pixels a side (MAX_BANNER_SIDE for a file used only as a banner or a logo). Shared by every package's check.
      * @return list<string>
      */
     public static function fileWarnings(string $path, string $file, bool $bannerOnly): array

@@ -1408,7 +1408,8 @@ final class RulesetSchema
     }
 
     /**
-     * The pictures (optional): `logo`, `banner` and `favicon` (a PNG), each the name of an image in the package's assets/ folder, and per
+     * The pictures (optional): `logo`, `banner` and `favicon` (a PNG), each the name of an image in the package's assets/ folder,
+     * `logo_has_name` (true or false: the logo carries the game's name, so the header does not print it), and per
      * kind (Images::KEYED) a list of key => file name, where the key is one of the section the kind belongs to (races,
      * units, buildings, land types, ops, attack types, resources; `terrain` takes the map's terrain keys, or any short
      * lowercase key without a map). A file name is plain (letters, digits, dots, dashes, underscores) and ends in png, jpg,
@@ -1424,11 +1425,17 @@ final class RulesetSchema
             return;
         }
         if (!is_array($images) || ($images !== [] && array_is_list($images))) {
-            $this->error('images', 'must be a list of kind => pictures (' . implode(', ', [...Images::SINGLE, ...array_keys(Images::KEYED)]) . ')');
+            $this->error('images', 'must be a list of kind => pictures (' . implode(', ', [...Images::SINGLE, 'logo_has_name', ...array_keys(Images::KEYED)]) . ')');
             return;
         }
         foreach ($images as $kind => $value) {
             $p = "images.$kind";
+            if ($kind === 'logo_has_name') {
+                if (!is_bool($value)) {
+                    $this->error($p, 'must be true or false (true when the logo already shows the game\'s name, so the header leaves the name out)');
+                }
+                continue;
+            }
             if (in_array($kind, Images::SINGLE, true)) {
                 $this->imageFile($value, $p);
                 if ($kind === 'favicon' && is_string($value) && RulesetAssets::isImage($value) && !str_ends_with(strtolower($value), '.png')) {
@@ -1437,7 +1444,7 @@ final class RulesetSchema
                 continue;
             }
             if (!isset(Images::KEYED[$kind])) {
-                $this->error($p, 'is not a kind of picture (' . implode(', ', [...Images::SINGLE, ...array_keys(Images::KEYED)]) . ')');
+                $this->error($p, 'is not a kind of picture (' . implode(', ', [...Images::SINGLE, 'logo_has_name', ...array_keys(Images::KEYED)]) . ')');
                 continue;
             }
             if (!is_array($value) || ($value !== [] && array_is_list($value))) {
