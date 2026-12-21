@@ -683,6 +683,31 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
   `<image>`.
 
+## Nations
+
+Where `diplomacy.nations.enabled` is on (see [RULESETS.md](RULESETS.md#nations-elected-leaders-and-relations-between-alliances)), two
+services of the empire family add to alliances. The core knows nothing of them.
+
+- **Elections (`NationService`).** An alliance with at least two members has at most one open election
+  (`alliance_elections`: kind `term`, `vacancy` or `confidence`; status `open` or `closed`; result `won`, `kept` or `failed`). Members stand
+  (`alliance_candidates`) and vote (`alliance_votes`, one row per voter, replaced by a later vote) while it is open. The timed task
+  `elections` (every minute, own transactions, registered only where `election` is `vote`) closes due elections and opens a `term` election for
+  each alliance whose leader has held the lead `term_hours`. A leader leaving, falling or being removed opens a `vacancy` election
+  (`AllianceService::drop()` calls `leaderGone()`; the member who joined first leads until it closes), and motions of no confidence
+  (`alliance_motions`) reaching the share `no_confidence` asks for open a `confidence` one. Closing is one transaction: only members' votes for
+  members who stand count; no votes leaves the leader (`kept`); `win: majority` needs more than half of the members, else `failed`; a tie goes
+  by the `tie` rule; the winner gets `alliances.leader_id` and a new `leader_since` and every member a news item. Every leader-only power
+  (`AllianceService::led()`) follows `leader_id`, so it follows the vote.
+- **Relations (`AllianceRelations`).** `alliance_relations` holds a war (unilateral; the declarer ends it) or a treaty (pending, active,
+  ended, declined or withdrawn) between two alliances of one round. `DiplomacyService::atWar()` and `treatyBetween()` consult it after the
+  empire-to-empire tables, `declareWar()` refuses a pair a treaty covers, and `Targets` marks treaty partners as friends, so attacks, ops, aid and
+  the computer players see it with no further hook. Membership is read at the time of the check, so joining or leaving changes cover at
+  once. `AllianceService::drop()` calls `closing()` before an alliance is deleted, which tells the other leaders and removes its relations.
+- **Computer players.** `EmpireStrategy::nations()` votes, now and then stands, and as a leader answers offers and proposes peace or declares
+  war on another alliance; its target choice prefers empires at war with its alliance. The moves are in `EmpireStrategy::MOVES`; a language
+  model is offered `stand_for_leader` and `vote_leader` only, since `LlmTools` never offers an action whose name says alliance.
+- **Server-ready.** `alliances.home_server` is a nullable text column nothing reads or writes yet. Nothing here works between servers.
+
 ## Computer players
 
 Computer players are accounts the game plays itself, so a small game has rivals ([#73](https://github.com/Dragonsys/realmforge/issues/73)).

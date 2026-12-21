@@ -41,11 +41,12 @@ final class EmpireStrategy implements ComputerStrategy
     /**
      * The engine's own actions a `computer.actions` hint may name besides the ruleset's focus and own actions (`never`, or a `weight` from
      * 0 to 10 that scales how readily it is played; 5 is as the strategy would). The hint for the `tax` action is `tax_rate`, since a
-     * ruleset may have a focus action called `tax`; `create_alliance` also covers `invite`, `join_alliance` also `decline_invite`, and
-     * `accept_deal` also `decline_deal`.
+     * ruleset may have a focus action called `tax`; `create_alliance` also covers `invite`, `join_alliance` also `decline_invite`, `accept_deal` also `decline_deal` and
+     * `accept_alliance_treaty` also `decline_alliance_treaty`.
      */
     public const MOVES = ['declare_war', 'market_buy', 'market_sell', 'tax_rate', 'set_setting', 'settle', 'demolish', 'hire', 'fire',
-        'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal', 'accept_deal', 'create_alliance', 'join_alliance'];
+        'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal', 'accept_deal', 'create_alliance', 'join_alliance', 'stand_for_leader', 'vote_leader', 'declare_alliance_war',
+        'propose_alliance_treaty', 'accept_alliance_treaty'];
 
     /** Whom an action that needs a target may be played on (`computer.actions.<action>.target`). */
     public const TARGETS = ['rival', 'ally', 'any'];
@@ -69,7 +70,7 @@ final class EmpireStrategy implements ComputerStrategy
 
     /**
      * The actions a language model may call for an empire (the optional driver), the ones this strategy plays itself: what each does and
-     * the parameters it must give. Gifts, aid, deals, messages, alliances and abdication are not here.
+     * the parameters it must give. Gifts, aid, deals, messages, alliances (but the vote for a leader) and abdication are not here.
      * @var array<string,array{description:string, required:list<string>}>
      */
     public const LLM_ACTIONS = [
@@ -100,6 +101,8 @@ final class EmpireStrategy implements ComputerStrategy
         'propose_treaty' => ['description' => 'Offer the empire `target` a treaty of the type `type`.', 'required' => ['target', 'type']],
         'accept_treaty' => ['description' => 'Accept the treaty with the id `treaty` that was offered to you.', 'required' => ['treaty']],
         'decline_treaty' => ['description' => 'Decline the treaty with the id `treaty` that was offered to you.', 'required' => ['treaty']],
+        'stand_for_leader' => ['description' => 'Stand in the open election for your alliance leader (see `nation` in the state).', 'required' => []],
+        'vote_leader' => ['description' => 'Vote in the open election for your alliance leader, for the member `empire` (an empire id) who stands.', 'required' => ['empire']],
     ];
 
     /** @var array{strategy:?string, aggression:float, tax:?int, settings:array<string,mixed>, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>, build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>}, actions:array<string,array{weight:?float, target:?string, never:bool}>} */
@@ -138,7 +141,7 @@ final class EmpireStrategy implements ComputerStrategy
         // the economy comes on every other step, and only while turns are left, so a session does not spend all it has at once
         if ($c->step === 0 || ($c->step % 2 === 0 && $budget > 0)) {
             array_push($moves, ...$this->housekeeping($c, $e), ...$this->bankCollect($c, $e), ...$this->settleLand($c, $e, $skill),
-                ...$this->diplomacy($c, $e, $w), ...$this->alliances($c, $e, $w), ...$this->deals($c, $e, $w),
+                ...$this->diplomacy($c, $e, $w), ...$this->alliances($c, $e, $w), ...$this->nations($c, $e, $w), ...$this->deals($c, $e, $w),
                 ...$this->market($c, $e, $w, $skill), ...$this->build($c, $e, $w, $skill), ...$this->land($c, $e, $w, $skill),
                 ...$this->army($c, $e, $w, $skill), ...$this->learn($c, $e, $w), ...$this->jobs($c, $e, $w, $skill),
                 ...$this->policy($c, $e, $w), ...$this->demolish($c, $e, $w, $skill), ...$this->bankSave($c, $e));
@@ -892,6 +895,12 @@ final class EmpireStrategy implements ComputerStrategy
         if ($pool === []) {
             return $c->difficulty === 'easy' ? $options[$this->dice($c, 0, count($options) - 1)] : null;
         }
+        // where alliances have relations, the empires its own alliance is at war with come first (an ally or a treaty partner is a `friend`, never here)
+        $nations = $this->ruleset->nations();
+        if ($nations['enabled'] && $nations['relations']) {
+            $war = array_values(array_filter($pool, static fn(array $t): bool => (bool)($t['war'] ?? false)));
+            $pool = $war !== [] ? $war : $pool;
+        }
         if ($c->difficulty === 'hard') {
             usort($pool, static fn(array $a, array $b): int => (int)$b['score'] <=> (int)$a['score']);
             return $pool[0];
@@ -1481,6 +1490,126 @@ final class EmpireStrategy implements ComputerStrategy
                 $moves[] = new ComputerMove('create_alliance', ['name' => substr(rtrim(substr($base, 0, 22)), 0, 22) . ' League',
                     'tag' => strtoupper(substr($letters, 0, 3)) . $this->dice($c, 0, 9)], 'founds an alliance');
             }
+        }
+        return $moves;
+    }
+
+    // ------------------------------------------------------------------ nations: the leader's election and relations between alliances
+
+    /**
+     * In an alliance whose members vote (`diplomacy.nations`): stand now and then, and vote once in an open election (for itself
+     * when it stands and is a raider or a trader, for the leader when the leader stands and it is loyal, else for the strongest of
+     * the candidates, lowest id first). As its alliance's leader: answer the offers of treaties from other alliances, offer a peaceful
+     * one now and then and, when it is fighting minded, declare war on another alliance. Motions of no confidence are left to people.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function nations(ComputerContext $c, array $e, array $w): array
+    {
+        $mine = $c->view['alliance'] ?? null;
+        if ($c->step !== 0 || !$this->ruleset->nations()['enabled'] || !is_array($mine)) {
+            return [];
+        }
+        $me = (int)($e['empire_id'] ?? 0);
+        $moves = [];
+        $nation = $c->view['nation'] ?? null;
+        $election = is_array($nation) ? ($nation['election'] ?? null) : null;
+        if (is_array($election) && !empty($nation['voting']) && $this->ruleset->nations()['election'] === 'vote') {
+            $standing = (bool)($election['standing'] ?? false);
+            if (!$standing && $this->can($c, 'stand_for_leader') && $this->chance($c, $this->eager('stand_for_leader', 0.08 + 0.03 * ($w['diplomacy'] + $w['attack'])))) {
+                $moves[] = new ComputerMove('stand_for_leader', [], 'stands for ' . ($nation['title'] ?? 'leader'));
+                $standing = true;
+            }
+            $candidates = array_values((array)($election['candidates'] ?? []));
+            if (($election['my_vote'] ?? null) === null && $this->can($c, 'vote_leader') && $this->chance($c, $this->eager('vote_leader', 0.9))
+                && ($candidates !== [] || $standing)) {
+                $vote = $this->leaderVote($c, $me, $standing, (int)$mine['leader_id'], $candidates);
+                if ($vote !== null) {
+                    $moves[] = new ComputerMove('vote_leader', ['empire' => $vote], 'votes for its ' . ($nation['title'] ?? 'leader'));
+                }
+            }
+        }
+        if ((int)$mine['leader_id'] === $me && is_array($c->view['alliance_relations'] ?? null)) {
+            array_push($moves, ...$this->relations($c, $e, $w, $mine));
+        }
+        return $moves;
+    }
+
+    /**
+     * Who a computer player votes for: itself when it stands and plays for itself, the leader when it is loyal and the leader stands,
+     * else the strongest candidate (by score; the members' scores are in the view's `members`).
+     * @param list<array<string,mixed>> $candidates
+     */
+    private function leaderVote(ComputerContext $c, int $me, bool $standing, int $leader, array $candidates): ?int
+    {
+        $ids = array_map(static fn(array $x): int => (int)$x['empire_id'], $candidates);
+        if ($standing && !in_array($me, $ids, true)) {
+            $ids[] = $me;   // it has just stood
+        }
+        if ($ids === []) {
+            return null;
+        }
+        if ($standing && in_array($c->personality, ['raider', 'trader'], true)) {
+            return $me;
+        }
+        if (in_array($c->personality, ['builder', 'turtle'], true) && in_array($leader, $ids, true)) {
+            return $leader;
+        }
+        $score = [];
+        foreach ((array)($c->view['members'] ?? []) as $m) {
+            $score[(int)$m['empire_id']] = (int)($m['score'] ?? 0);
+        }
+        usort($ids, static fn(int $a, int $b): int => [$score[$b] ?? 0, $a] <=> [$score[$a] ?? 0, $b]);
+        return $ids[0];
+    }
+
+    /**
+     * The leader's dealings with other alliances.
+     * @param array<string,mixed> $e @param array<string,float|int> $w @param array<string,mixed> $mine
+     * @return list<ComputerMove>
+     */
+    private function relations(ComputerContext $c, array $e, array $w, array $mine): array
+    {
+        $moves = [];
+        $types = $this->ruleset->treaties();
+        $related = [];
+        $declared = 0;
+        foreach ((array)$c->view['alliance_relations'] as $r) {
+            $related[(int)$r['other_id']] = true;
+            if (($r['kind'] ?? '') === 'war' && ($r['proposed_by_me'] ?? false)) {
+                $declared++;
+            }
+            if (($r['kind'] ?? '') === 'treaty' && ($r['status'] ?? '') === 'pending' && !($r['proposed_by_me'] ?? true)) {
+                $peaceful = (bool)($types[$r['type'] ?? '']['peace'] ?? false);
+                $accept = $peaceful && $w['diplomacy'] > 0 && $this->can($c, 'accept_alliance_treaty')
+                    && $this->chance($c, min(0.9, 0.3 + 0.12 * $w['diplomacy']));
+                $name = $accept ? 'accept_alliance_treaty' : 'decline_alliance_treaty';
+                if ($c->has($name)) {
+                    $moves[] = new ComputerMove($name, ['relation' => (int)$r['relation_id']], $accept ? 'signs a treaty for its alliance' : 'turns a treaty down');
+                }
+            }
+        }
+        $others = array_values(array_filter((array)($c->view['alliances'] ?? []), static fn(array $a): bool =>
+            (int)$a['alliance_id'] !== (int)$mine['alliance_id'] && !isset($related[(int)$a['alliance_id']])));
+        if ($others === []) {
+            return $moves;
+        }
+        $peace = [];
+        foreach ($types as $key => $def) {
+            if (($def['peace'] ?? false) && !isset($def['requires'])) {
+                $peace[] = (string)$key;
+            }
+        }
+        $fight = $w['attack'] * $this->aggression($c->personality);
+        $maxWars = $this->ruleset->diplomacy()['max_wars'];
+        if ($fight >= 4 && $this->can($c, 'declare_alliance_war') && ($maxWars === null || $declared < $maxWars)
+            && $this->chance($c, $this->eager('declare_alliance_war', 0.03 * $fight))) {
+            $t = $others[$this->dice($c, 0, count($others) - 1)];
+            $moves[] = new ComputerMove('declare_alliance_war', ['alliance' => (int)$t['alliance_id']], 'declares war on ' . ($t['name'] ?? 'an alliance'));
+        } elseif ($peace !== [] && $w['diplomacy'] >= 3 && $this->can($c, 'propose_alliance_treaty') && $this->chance($c, $this->eager('propose_alliance_treaty', 0.1 * $w['diplomacy']))) {
+            $t = $others[$this->dice($c, 0, count($others) - 1)];
+            $moves[] = new ComputerMove('propose_alliance_treaty', ['alliance' => (int)$t['alliance_id'], 'type' => $peace[$this->dice($c, 0, count($peace) - 1)]],
+                'offers peace to ' . ($t['name'] ?? 'an alliance'));
         }
         return $moves;
     }

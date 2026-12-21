@@ -8,6 +8,35 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Computer players wake at random times ([#227](https://github.com/Dragonsys/realmforge/issues/227)): no two days alike, so a player cannot read a pattern in when a computer plays. Each local day a computer player rolls a plan from its usual rhythm with the game's dice and keeps it in its row (migration `core/0019_computer_rhythm.sql`): its window opens earlier or later (default up to 2 hours) and runs shorter or longer (40 per cent), it holds more or fewer sessions (up to 2), about one day in seven is a day off, and one day in five it also plays once outside its window (never in the dead of the night unless its hours take it in); the gaps between sessions are wide and skewed. The five settings are on the admin Computer players page and in the `computer` defaults. The `computer_players` task now runs every minute (it tops the round up about every ten) and wakes each player at its own second, with pauses capped at 45 seconds a run, in the worker too, so activity does not cluster at the task's run times; a session now sets the account's last sign-in as a person's visit does, and the admin page shows each day's plan in plain words.
+- Nations: elected alliance leaders and relations between alliances ([#228](https://github.com/Dragonsys/realmforge/issues/228)).
+  A new optional `diplomacy.nations` section (checked by `RulesetSchema`, read through the new `RulesetInterface::nations()`; off by
+  default, and a game without it plays exactly as before): `enabled`, the `leader_title` (else the language's new `term.leader`), the
+  `election` mode (`founder`: the founder leads and the lead passes by joining order, as ever; `vote`: the members elect), the `term_hours`
+  of a leader (null: no term), the `vote_hours` an election stays open, what it takes to `win` (`plurality`, or a `majority` of the members:
+  without one the leader stays), how a `tie` is broken (`incumbent`, `networth` or `oldest`), `no_confidence` (null, or the share of the
+  members whose motions force an election) and whether alliances have `relations` with each other. Members stand and vote once in an
+  election (a vote may be changed while it is open, for any member who stands, oneself included); a `term` election opens when a term runs
+  out, a `vacancy` election when the leader leaves, falls or is put out (the member who joined first leads meanwhile), a `confidence`
+  election when enough motions are filed. The new timed task `elections` (every minute, only where the members vote) opens and closes them
+  (`NationService`), and the leader's powers (invite, remove, relations) follow the elected leader. Leaders of two alliances may set a
+  **war** (the declarer ends it, counted against `diplomacy.max_wars`) or a **treaty** of the ruleset's types (proposed, accepted,
+  declined, withdrawn or ended after its `binding_hours`; a type that `requires` another upgrades it) between their alliances
+  (`AllianceRelations`), and it applies to every member: `DiplomacyService::atWar()`, `treatyBetween()`, `declareWar()` and so
+  `checkHostile()`, the target lists' `war` and `friend` flags, aid and the computer players all see it, and joining or leaving an alliance changes
+  an empire's cover at once. A treaty between two empires goes first; a treaty's defend, covert, tribute and modifiers stay with
+  treaties between empires. Relations end when an alliance closes. Migration `empire/0022_nations.sql`: `alliances.home_server` (unused
+  for now: it will name the server a whole nation lives on) and `alliances.leader_since`, and the tables `alliance_elections`,
+  `alliance_candidates`, `alliance_votes`, `alliance_motions` and `alliance_relations`. The Diplomacy page shows the leader under the ruleset's
+  title, the election with its candidates, votes, time left and buttons, the motion of no confidence, and the alliance's wars and treaties
+  with the leader's forms; the API has `stand_for_leader`, `vote_leader`, `no_confidence`, `declare_alliance_war`, `end_alliance_war`,
+  `propose_alliance_treaty`, `accept_alliance_treaty`, `decline_alliance_treaty`, `withdraw_alliance_treaty` and `end_alliance_treaty`, and
+  `GET /api/v1/me` gains `nation`, `alliance_relations` and `alliances`. Computer players vote (a raider or trader who stands for itself,
+  a builder or turtle for its leader, others for the strongest), stand now and then, and as a leader answer treaty offers and offer peace
+  or declare war on other alliances; their attacks go first to empires at war with their alliance and never to a treaty partner; the new
+  moves are valid `computer.actions` hints (`stand_for_leader`, `vote_leader`, `declare_alliance_war`, `propose_alliance_treaty`,
+  `accept_alliance_treaty`), and a language model may stand and vote (`stand_for_leader`, `vote_leader`; alliance relations stay out of its
+  reach, as every change to an alliance does). The engine's `demo` ruleset turns nations on, with a `steward` chosen for a week.
+
 - Computer players play like a regular player ([#225](https://github.com/Dragonsys/realmforge/issues/225)): no computer move, built-in
   or model, can end a round (`Game::computerPlay()` runs every move in one transaction and takes it back with `computer_ends_round` when it
   closed the round, so a goal, a last-empire win or a daily end is left to people; churn and lowered-target removals are guarded the same way);
@@ -87,7 +116,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Admin, Computer players: the language-model column says in plain words which strategy each player is using, which model, why it
   falls back to the built-in strategy, and what it spent today; the switch reads "Play with the language model"
   ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
-- The demo ruleset is version 1.21.1, which also runs on RealmForge 0.6 (`^0.5 || ^0.6`).
+- The demo ruleset is version 1.22.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)).
 
 ### Fixed
 

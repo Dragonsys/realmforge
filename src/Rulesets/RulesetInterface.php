@@ -178,6 +178,18 @@ interface RulesetInterface
     public function diplomacy(): array;
 
     /**
+     * The `diplomacy.nations` section with its defaults filled in (docs/RULESETS.md#nations): `enabled` (off), the
+     * `leader_title` (null: the language's `term.leader`), the `election` mode (`founder`: the leader stays the founder
+     * and passes on by joining order; `vote`: the members elect), the `term_hours` of a leader (null: no term), how long
+     * a vote stays open (`vote_hours`), what it takes to win (`win`: plurality or majority of the members), how a tie is
+     * broken (`tie`: incumbent, networth or oldest member), `no_confidence` (null: no such vote; else the share of the
+     * members who must file a motion to force an election) and whether alliances may have `relations` with each other.
+     * @return array{enabled:bool, leader_title:?string, election:string, term_hours:?int, vote_hours:int, win:string,
+     *     tie:string, no_confidence:?float, relations:bool}
+     */
+    public function nations(): array;
+
+    /**
      * The `navigation` section with its defaults filled in (docs/RULESETS.md#navigation): the keys of the top bar's links to
      * hide, the keys to put first, and the ruleset's own links (a key, the language key of its label, a path on this site
      * or an https:// address, and who sees it: all, players, empire or admin). Empty lists for a ruleset that sets nothing.

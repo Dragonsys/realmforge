@@ -167,7 +167,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `pools` | Optional round pools (a [shared feature](REALMFORGE_PLAN.md#shared-features)): key => `resource` (the one it holds), `start` (its amount when the round begins; 0) and `collects` (shares from 0 to 1 of the empires' `upkeep` and ruleset `actions` costs in that resource, paid in by themselves). Named by lang `pool.<key>`; shown on the empire page and the API. Own rules pay in or out with `TickReport::pool()` and `ActionResult::pool()`, and daily items with `pools` |
 | `nightly` | Optional nightly run: `hour` (0-23, UTC), and `tick` (true: each empire runs one plain tick then) |
 | `trade` | Optional player market and trade deals, each setting with a default: `fee` (0.05), `listing_hours` (48), `max_listings` (10), `deal_hours` (24), `max_deals` (5), `requires_treaty` (false; true: deals only between empires with a treaty in force; or a list of treaty types), `transport` (none; unit => how much one carries: the goods each side sends in a deal must fit in its own units, which are not used up), `withdraw` (true; false: a listing stays up until it sells or runs out) |
-| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing). See "Switching off alliances, aid and messages" below |
+| `diplomacy` | Optional settings, each with a default: `require_war` (false), `aid_turns` (1), `aid_daily` (3), `aid_share` (0.5), `alliance_size` (none), `max_wars` (none: the most wars an empire may have declared at once), `alliances` (true: false takes alliances out of the game, and `alliance_size` is then ignored) and `aid` (true: false stops empires sending each other aid; a treaty's `aid` flag then means nothing) and `nations` (elected alliance leaders and relations between alliances; off). See "Switching off alliances, aid and messages" and "Nations" below |
 | `messages` | Optional message settings: `players` (true: false stops players writing to each other; the game's own notices still come, and the inbox stays, read only). See "Switching off alliances, aid and messages" below |
 | `navigation` | Optional top bar (see "Navigation" below): `hide` and `order` (lists of link keys) and `links`, the ruleset's own links (`key`, `label`, `path` and `audience`). Nothing set: the engine's bar |
 | `paths` | Optional web paths of the game's own pages (see "Paths" below): a list of engine path => the ruleset's path, both without a leading slash (`'empire' => 'cart'`, `'empire/actions' => 'cart/street'`, `'messages' => 'mail'`). The longest key that starts a path wins and the rest follows; the old paths redirect (301, or 308 for a post). Core pages, the admin and the API keep their paths. Nothing set: every page stays at its engine path |
@@ -383,6 +383,48 @@ also a round modifier: `no_alliances`, `no_aid` and `no_messages` (see below) tu
 players may not write; a ruleset that replaces either view should hide its compose and reply forms when it is false.
 The Diplomacy view gets `$alliancesOn`, and `$aidTypes` is empty while aid is off.
 
+
+### Nations: elected leaders and relations between alliances
+
+`diplomacy.nations` is an optional section, off unless `enabled` is true. Without it an alliance is led by its founder and the lead
+passes to the member who joined first when the leader leaves, and alliances have nothing to do with each other.
+
+```php
+'diplomacy' => ['alliance_size' => 5, 'nations' => [
+    'enabled' => true, 'leader_title' => 'steward', 'election' => 'vote', 'term_hours' => 168, 'vote_hours' => 24,
+    'win' => 'plurality', 'tie' => 'incumbent', 'no_confidence' => 0.5, 'relations' => true,
+]],
+```
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | false | Turns nations on (needs `diplomacy.alliances`). Every other key is optional |
+| `leader_title` | null | The word for the leader on the Diplomacy page, in news and in refusals; null uses the language's `term.leader` ("leader"). A word of up to 32 characters |
+| `election` | `vote` | `founder`: no elections, the founder leads and the lead passes by joining order. `vote`: members stand and vote, each once per election (a later vote replaces the earlier while it is open) |
+| `term_hours` | 168 | Hours a leader holds the lead before a `term` election opens; null for no term (then only a vacancy or a motion calls an election). Whole hours, at least 1 |
+| `vote_hours` | 24 | Hours an election stays open. It closes early for nobody; the timed task `elections` (every minute) closes it |
+| `win` | `plurality` | `plurality`: the candidate with most votes wins. `majority`: needs more than half of the alliance's members, else the election `failed` and the leader stays |
+| `tie` | `incumbent` | Who wins a tie: the sitting `incumbent` (if tied), the candidate with the higher `networth`, or the member who has been in the alliance longest (`oldest`); a tie still open goes to the lowest empire id |
+| `no_confidence` | null | null: no motions of no confidence. A number above 0 and up to 1: the share of the members (at least one) whose motions call a `confidence` election |
+| `relations` | true | Leaders may set wars and treaties between alliances. false keeps elections but gives alliances no dealings with each other |
+
+An election needs at least two members. A `term` election lists the sitting leader as a candidate; with no votes cast the leader stays
+(`kept`). Only members' votes for members who stand count, and a member who leaves takes their vote and candidacy away. A leader who leaves
+starts a `vacancy` election (the member who joined first leads until it closes). A new term starts whenever an election closes.
+
+Relations reuse the `diplomacy` rules: a war counts against `max_wars` and is ended by its declarer, and a treaty is one of the ruleset's
+`treaties` types (its `binding_hours`, and `requires` to upgrade one into another), offered by one leader and accepted by the other. A war or
+treaty between alliances applies to every member, at once, through `DiplomacyService::atWar()`, `treatyBetween()` and the hostile-action check, so
+a member who joins is covered and one who leaves is not. A treaty between two empires comes first. Between alliances only the treaty's
+protection and `aid` count; its `defend`, `covert`, tribute and modifiers stay with treaties between empires. Relations end when an alliance closes.
+
+The Diplomacy view gets `$nationsOn`, `$votingOn`, `$relationsOn`, `$leaderTitle`, `$nation` (the same as the API's `nation`),
+`$electionHistory`, `$relations` and `$relatable` (the other alliances a leader may deal with). The language has `term.leader`,
+`kind.term`, `kind.vacancy` and `kind.confidence`, the `news.election_*` and `news.alliance_*` texts, `done.<action>` for each new action and
+the new `error.<key>` texts (`nations_off`, `relations_off`, `no_election`, `already_standing`, `not_standing`, `no_confidence_off`,
+`motion_filed`, `election_open`, `leader_motion`, `same_alliance`, `no_such_alliance`, `alliance_not_at_war`). The `alliances` table
+has a nullable `home_server`, unused until play between servers is built.
+
 ### Round modifiers
 
 A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
@@ -516,6 +558,7 @@ engine's word.
 | `term.empire`, `term.empires` | empire, empires | what a player rules: headings, labels, buttons and the sentences of pages, news and refusals |
 | `term.alliance`, `term.alliances` | alliance, alliances | the alliance sections of the Diplomacy page, the Hall of Fame, news and refusals |
 | `term.treaty`, `term.treaties` | treaty, treaties | the treaty sections, the Day plans page, news and refusals |
+| `term.leader` | leader | the head of an alliance when nations are on and the ruleset sets no `leader_title`: the election, the Diplomacy page and news (see "Nations") |
 | `term.land` | land | the land as a whole, a mass noun: the Land heading, the land market, "Free land", "Land won", the Land column, "no land market", "First to the land" |
 | `term.acre`, `term.acres` | acre, acres | the unit of land: "300 acres for sale", "Bought 5 acres of Plains", the Acres label and column; one takes the singular, any other count the plural |
 | `page.empire` | `{Term.empire}` | the Empire tab and the page's name |
@@ -1167,7 +1210,7 @@ optional and `RulesetSchema` refuses a key it does not know:
   strategy plays from the engine's own sections (`EmpireStrategy::MOVES`), with `weight` (0 to 10: a multiplier on how often it is played,
   5 being the usual, 0 never) and `never` (no `target`): `declare_war`, `market_buy`, `market_sell`, `tax_rate`, `set_setting`, `settle`,
   `demolish`, `hire`, `fire`, `deposit`, `withdraw`, `invest`, `cash_in`, `offer_deal`, `accept_deal` (also stops it declining), `create_alliance`
-  (also inviting) and `join_alliance`. The moves exist only where the ruleset has the section behind them: wars where `diplomacy.require_war`
+  (also inviting), `join_alliance`, and with `diplomacy.nations` on `stand_for_leader`, `vote_leader`, `declare_alliance_war`, `propose_alliance_treaty` and `accept_alliance_treaty` (also stops it declining). The moves exist only where the ruleset has the section behind them: wars where `diplomacy.require_war`
   is on, the market where `market` trades goods, `tax_rate` with `population.tax_rate`, `set_setting` with `empire_settings`, `hire` and `fire`
   with `jobs`, the bank moves with `bank`, deals with `trade` (a deal's goods must fit the ruleset's `transport`), alliances with
   `diplomacy.alliances`.

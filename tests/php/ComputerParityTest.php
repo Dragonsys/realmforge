@@ -62,6 +62,7 @@ final class ComputerParityTest extends TestCase
     private const ACTIONS = ['turns', 'act', 'build', 'train', 'buy_land', 'attack', 'raid', 'cast', 'learn_group', 'declare_war', 'market_buy',
         'market_sell', 'tax', 'set_setting', 'settle', 'demolish', 'hire', 'fire', 'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal',
         'accept_deal', 'decline_deal', 'create_alliance', 'invite', 'join_alliance', 'decline_invite', 'accept_treaty', 'decline_treaty',
+        'stand_for_leader', 'vote_leader', 'declare_alliance_war', 'propose_alliance_treaty', 'accept_alliance_treaty', 'decline_alliance_treaty',
         'propose_treaty', 'accept_offer', 'pay_debt', 'auto_pay'];
 
     /** Makes the ruleset a check plays on from its config, instead of the plain config ruleset. */
@@ -444,6 +445,100 @@ final class ComputerParityTest extends TestCase
         $this->assertFalse(isset($this->played(self::config(), [], $member, [self::rival(3, ['friend' => true])])['invite']), 'a member is not its leader');
         $off = self::config(['diplomacy' => ['require_war' => false, 'alliances' => false]]);
         $this->assertFalse(isset($this->played($off, [], $invite)['join_alliance']), 'alliances switched off');
+    }
+
+    // ------------------------------------------------------------------ nations (#228)
+
+    /** @return array<string,mixed> */
+    private static function nationsConfig(array $nations = [], array $changes = []): array
+    {
+        return self::config(['diplomacy' => ['require_war' => false, 'alliance_size' => 3,
+            'nations' => $nations + ['enabled' => true, 'election' => 'vote']]] + $changes);
+    }
+
+    /** @return array<string,mixed> the view of a member of an alliance led by empire 77, in an election */
+    private static function election(array $election = [], int $leader = 77): array
+    {
+        return ['alliance' => ['alliance_id' => 9, 'round_id' => 1, 'name' => 'Mine', 'tag' => 'MN', 'leader_id' => $leader],
+            'members' => [['empire_id' => 77, 'name' => 'Old', 'score' => 50, 'joined_at' => 1], ['empire_id' => 5, 'name' => 'Strong', 'score' => 300, 'joined_at' => 2],
+                ['empire_id' => 1, 'name' => 'Mine', 'score' => 100, 'joined_at' => 3]],
+            'nation' => ['enabled' => true, 'voting' => true, 'title' => 'leader', 'leader_id' => $leader, 'leader_since' => 1, 'term_ends' => null,
+                'motions' => null, 'election' => $election + ['election_id' => 4, 'kind' => 'term', 'opened_at' => 1, 'closes_at' => 99,
+                    'candidates' => [['empire_id' => 77, 'name' => 'Old', 'votes' => 0], ['empire_id' => 5, 'name' => 'Strong', 'votes' => 0]],
+                    'voted' => 0, 'members' => 3, 'my_vote' => null, 'standing' => false]]];
+    }
+
+    public function testItVotesInItsAlliancesElectionByItsPersonality(): void
+    {
+        $never = ['computer' => ['actions' => ['stand_for_leader' => ['never' => true]]]];
+        $vote = fn(string $who, array $view = [], array $config = []) => $this->played(self::nationsConfig([], $never + $config), [], $view + self::election(), [], $who)['vote_leader'] ?? [];
+        $this->assertSame([['empire' => 77]], $vote('builder'), 'a loyal one keeps its leader, who stands');
+        $this->assertSame([['empire' => 77]], $vote('turtle'));
+        $this->assertSame([['empire' => 5]], $vote('raider'), 'one that stands for nothing backs the strongest');
+        $this->assertSame([], $vote('builder', self::election(['my_vote' => 5])), 'it votes once');
+        $this->assertSame([['empire' => 5]], $vote('builder', self::election(['candidates' => [['empire_id' => 5, 'name' => 'Strong', 'votes' => 1]]])),
+            'the strongest when the leader does not stand');
+        $this->assertSame([], $vote('builder', self::election(['candidates' => []])), 'no one to vote for');
+        $this->assertSame([], $this->played(self::nationsConfig(['election' => 'founder']), [], self::election(), [], 'builder')['vote_leader'] ?? [], 'a founder rule has no vote');
+        $this->assertSame([], $this->played(self::config(), [], self::election(), [], 'builder')['vote_leader'] ?? [], 'nor a game without nations');
+        $off = $this->played(self::nationsConfig([], ['computer' => ['actions' => ['vote_leader' => ['never' => true]]]]), [], self::election(), [], 'builder');
+        $this->assertFalse(isset($off['vote_leader']), 'a ruleset may rule it out');
+    }
+
+    public function testItStandsNowAndThenAndAPlayerForItselfVotesForItself(): void
+    {
+        $played = $this->played(self::nationsConfig(), [], self::election(), [], 'raider');
+        $this->assertSame([[]], $played['stand_for_leader'] ?? [], 'it stands');
+        $this->assertSame([['empire' => 1]], $played['vote_leader'] ?? [], 'and a raider votes for itself');
+        $standing = $this->played(self::nationsConfig(), [], self::election(['standing' => true]), [], 'raider');
+        $this->assertFalse(isset($standing['stand_for_leader']), 'it stands once');
+        $this->assertSame([['empire' => 1]], $standing['vote_leader'] ?? [], 'a raider already standing votes for itself');
+        $kept = $this->played(self::nationsConfig(), [], self::election(), [], 'builder');
+        $this->assertSame([['empire' => 77]], $kept['vote_leader'] ?? [], 'a builder who stands still backs the leader');
+        $dice = new class implements Random {
+            public function between(float $min, float $max): float { return $max; }
+        };
+        $this->assertFalse(isset($this->played(self::nationsConfig(), [], self::election(), [], 'raider', 0, $dice)['stand_for_leader']), 'only now and then');
+    }
+
+    public function testAsLeaderItAnswersOffersAndDealsWithOtherAlliances(): void
+    {
+        $mine = ['alliance' => ['alliance_id' => 9, 'round_id' => 1, 'name' => 'Mine', 'tag' => 'MN', 'leader_id' => 1], 'nation' => null,
+            'alliances' => [['alliance_id' => 9, 'name' => 'Mine', 'tag' => 'MN', 'members' => 2, 'score' => 1], ['alliance_id' => 20, 'name' => 'Other', 'tag' => 'OT', 'members' => 2, 'score' => 1]],
+            'alliance_relations' => [['relation_id' => 3, 'kind' => 'treaty', 'type' => 'peace', 'other_id' => 30, 'other' => 'Third', 'other_tag' => 'TH',
+                'proposed_by_me' => false, 'status' => 'pending', 'proposed_at' => 1, 'started_at' => null, 'binding_until' => null]]];
+        $played = $this->played(self::nationsConfig(), [], $mine, [], 'builder');
+        $this->assertSame([['relation' => 3]], $played['accept_alliance_treaty'] ?? [], 'it signs a peace offered to its alliance');
+        $this->assertSame([['alliance' => 20, 'type' => 'peace']], $played['propose_alliance_treaty'] ?? [], 'and offers one to the one it has no dealings with');
+        $this->assertFalse(isset($played['declare_alliance_war']));
+        $war = $this->played(self::nationsConfig(), [], $mine, [], 'raider');
+        $this->assertSame([['alliance' => 20]], $war['declare_alliance_war'] ?? [], 'a fighter declares war instead');
+        $this->assertFalse(isset($war['propose_alliance_treaty']));
+        $never = $this->played(self::nationsConfig([], ['computer' => ['actions' => ['accept_alliance_treaty' => ['never' => true], 'propose_alliance_treaty' => ['never' => true],
+            'declare_alliance_war' => ['never' => true]]]]), [], $mine, [], 'builder');
+        $this->assertSame([['relation' => 3]], $never['decline_alliance_treaty'] ?? [], 'ruled out, it declines the offer');
+        $this->assertFalse(isset($never['accept_alliance_treaty']) || isset($never['propose_alliance_treaty']));
+        $member = ['alliance' => $mine['alliance'] + [], 'alliance_relations' => $mine['alliance_relations'], 'alliances' => $mine['alliances']];
+        $member['alliance']['leader_id'] = 77;
+        $this->assertSame([], array_intersect_key($this->played(self::nationsConfig(), [], $member, [], 'builder'),
+            ['accept_alliance_treaty' => 1, 'propose_alliance_treaty' => 1, 'decline_alliance_treaty' => 1, 'declare_alliance_war' => 1]), 'only its leader deals');
+        $offGame = $this->played(self::config(), [], $mine, [], 'raider');
+        $this->assertFalse(isset($offGame['declare_alliance_war']) || isset($offGame['accept_alliance_treaty']), 'a game without nations');
+    }
+
+    public function testWhereAlliancesHaveRelationsItHitsTheEnemiesOfItsAllianceFirst(): void
+    {
+        $targets = [self::rival(2, ['score' => 110]), self::rival(3, ['score' => 90, 'war' => true]), self::rival(4, ['score' => 105, 'friend' => true])];
+        $plain = $this->played(self::config(), [], [], $targets, 'raider')['attack'][0]['target'] ?? null;
+        $this->assertSame(2, $plain, 'the strongest it may beat, as ever');
+        $this->assertSame(3, $this->played(self::nationsConfig(), [], [], $targets, 'raider')['attack'][0]['target'] ?? null,
+            'with nations, the empire at war with its alliance comes first');
+        $quiet = $this->played(self::nationsConfig(['relations' => false]), [], [], $targets, 'raider')['attack'][0]['target'] ?? null;
+        $this->assertSame(2, $quiet, 'without relations between alliances there is no such war');
+        $moves = $this->decide(self::nationsConfig(), [], [], $targets, 'raider');
+        foreach ($moves as $m) {
+            $this->assertFalse(in_array($m->params['target'] ?? 0, [4], true), 'never an ally or a treaty partner');
+        }
     }
 
     // ------------------------------------------------------------------ what it sees, and the schema

@@ -165,6 +165,9 @@ final class EmpirePagesController
             $aidTypes = $g->diplomacy->aidOn() ? array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid'])) : [];
             $aid = $aidTypes !== [] && !$g->calendar->enabled()
                 ? $this->eligible($e, fn(Empire $r) => $g->diplomacy->checkAid($e, $r)) : [[], []];
+            $nation = $alliance === null ? null : $g->nations->status($alliance['alliance_id'], $e->id);
+            $relations = $alliance === null ? [] : $g->relations->of($alliance['alliance_id']);
+            $related = array_column($relations, 'other_id');
             return [
                 'treatyTypes' => $g->ruleset->treaties(),
                 'treaties' => $treaties,
@@ -176,6 +179,12 @@ final class EmpirePagesController
                 'invited' => $invited,
                 'allianceRankings' => $g->alliances->rankings($e->roundId, 20),
                 'allianceSize' => $g->ruleset->diplomacy()['alliance_size'],
+                'now' => $g->clock->now(), 'nationsOn' => $g->nations->enabled(), 'votingOn' => $g->nations->voting(), 'relationsOn' => $g->relations->enabled(),
+                'leaderTitle' => $g->nations->title(), 'nation' => $nation,
+                'electionHistory' => $nation === null || !$nation['voting'] ? [] : $g->nations->history($alliance['alliance_id'], 5),
+                'relations' => $relations,
+                'relatable' => $alliance === null || !$leader ? [] : array_values(array_filter($g->alliances->rankings($e->roundId, 100),
+                    static fn(array $a): bool => $a['alliance_id'] !== $alliance['alliance_id'] && !in_array($a['alliance_id'], $related, true))),
                 'aidTypes' => $aidTypes,
                 'aidTargets' => $aid[0], 'aidSkipped' => $aid[1],
                 'inviteTargets' => !$leader ? [] : $this->eligible($e, function (Empire $o) use ($g, $invitedIds): void {
@@ -458,6 +467,15 @@ final class EmpirePagesController
         if ($e !== null) {
             $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(
                 $g->diplomacy->treaties($e->id), static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']));
+            $mine = $g->alliances->of($e->id);
+            if ($mine !== null && $g->nations->enabled()) {
+                $nation = $g->nations->status($mine['alliance_id'], $e->id);
+                $counts['/empire/diplomacy'] += ($nation['election'] ?? null) !== null && $nation['election']['my_vote'] === null ? 1 : 0;
+                if ($mine['leader_id'] === $e->id) {
+                    $counts['/empire/diplomacy'] += count(array_filter($g->relations->of($mine['alliance_id']),
+                        static fn(array $r): bool => $r['status'] === 'pending' && !$r['proposed_by_me']));
+                }
+            }
             if ($g->offers !== null) {
                 $counts['/empire/offers'] = $g->offers->waiting(EmpirePurse::owner($e));
             }
@@ -573,6 +591,11 @@ final class EmpirePagesController
                 $words[$k] = $this->nameOf($k === 'to' ? 'user' : 'empire', (int)$params[$k]);
             }
         }
+        if (isset($params['alliance']) && is_scalar($params['alliance'])) {
+            $name = $this->game->db->fetchValue('SELECT name FROM alliances WHERE alliance_id = :a', ['a' => (int)$params['alliance']]);
+            $words['alliance'] = $name === null ? '?' : (string)$name;
+        }
+        $words['title'] = $this->game->nations->title();
         $words['money'] = $this->lang->name((string)$r->resourceWithRole('money'), 'resource');
         if (is_string($result['kind'] ?? null)) {
             $words['offer'] = $this->lang->name($result['kind'], 'offer');

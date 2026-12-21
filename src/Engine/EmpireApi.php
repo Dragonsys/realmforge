@@ -16,6 +16,10 @@ final class EmpireApi
 {
     /** The actions of alliances (`diplomacy.alliances`), of sending aid (`diplomacy.aid`) and of writing to a player (`messages.players`). */
     public const ALLIANCE_ACTIONS = ['create_alliance', 'invite', 'join_alliance', 'decline_invite', 'leave_alliance', 'remove_member'];
+    /** The actions of electing the leader (`diplomacy.nations`, with `election` set to vote) and of relations between alliances (`nations.relations`). */
+    public const NATION_ACTIONS = ['stand_for_leader', 'vote_leader', 'no_confidence'];
+    public const RELATION_ACTIONS = ['declare_alliance_war', 'end_alliance_war', 'propose_alliance_treaty', 'accept_alliance_treaty',
+        'decline_alliance_treaty', 'withdraw_alliance_treaty', 'end_alliance_treaty'];
     public const AID_ACTIONS = ['send_aid'];
     public const WRITE_ACTIONS = ['send_message', 'reply_message'];
 
@@ -64,6 +68,15 @@ final class EmpireApi
             ?? $g->ruleset->sharedTax()['rate'];
         if ($g->alliances->enabled()) {
             $out['alliance'] = $g->alliances->of($empire->id);
+        }
+        if ($g->nations->enabled()) {
+            $mine = $g->alliances->of($empire->id);
+            $out['nation'] = $mine === null ? null : $g->nations->status($mine['alliance_id'], $empire->id);
+        }
+        if ($g->relations->enabled()) {
+            $mine ??= $g->alliances->of($empire->id);
+            $out['alliance_relations'] = $mine === null ? [] : $g->relations->of($mine['alliance_id']);
+            $out['alliances'] = $g->alliances->rankings($empire->roundId, 100);
         }
         $out['treaties'] = $g->diplomacy->enabled() ? $g->diplomacy->treaties($empire->id) : [];
         $out['deals'] = $g->trade->deals($empire->id);
@@ -241,6 +254,32 @@ final class EmpireApi
             }),
             'remove_member' => self::done(['empire'], static function (int $u, array $p) use ($g, $e): void {
                 $g->alliances->remove($e($u)->id, self::int($p, 'empire'));
+            }),
+            'stand_for_leader' => self::done([], static function (int $u, array $p) use ($g, $e): void {
+                $g->nations->stand($e($u)->id);
+            }),
+            'vote_leader' => self::done(['empire'], static function (int $u, array $p) use ($g, $e): void {
+                $g->nations->vote($e($u)->id, self::int($p, 'empire'));
+            }),
+            'no_confidence' => ['params' => [], 'run' => static fn(int $u, array $p): array => $g->nations->motion($e($u)->id)],
+            'declare_alliance_war' => ['params' => ['alliance'], 'run' => static fn(int $u, array $p): array =>
+                ['relation_id' => $g->relations->declareWar($e($u)->id, self::int($p, 'alliance'))]],
+            'end_alliance_war' => self::done(['alliance'], static function (int $u, array $p) use ($g, $e): void {
+                $g->relations->endWar($e($u)->id, self::int($p, 'alliance'));
+            }),
+            'propose_alliance_treaty' => ['params' => ['alliance', 'type'], 'run' => static fn(int $u, array $p): array =>
+                ['relation_id' => $g->relations->propose($e($u)->id, self::int($p, 'alliance'), self::text($p, 'type'))]],
+            'accept_alliance_treaty' => self::done(['relation'], static function (int $u, array $p) use ($g, $e): void {
+                $g->relations->accept($e($u)->id, self::int($p, 'relation'));
+            }),
+            'decline_alliance_treaty' => self::done(['relation'], static function (int $u, array $p) use ($g, $e): void {
+                $g->relations->decline($e($u)->id, self::int($p, 'relation'));
+            }),
+            'withdraw_alliance_treaty' => self::done(['relation'], static function (int $u, array $p) use ($g, $e): void {
+                $g->relations->withdraw($e($u)->id, self::int($p, 'relation'));
+            }),
+            'end_alliance_treaty' => self::done(['relation'], static function (int $u, array $p) use ($g, $e): void {
+                $g->relations->end($e($u)->id, self::int($p, 'relation'));
             }),
             'market_buy' => ['params' => ['resource', 'amount'], 'run' => static fn(int $u, array $p): array =>
                 ['cost' => $g->market->buy($e($u)->id, self::text($p, 'resource'), self::int($p, 'amount'))]],

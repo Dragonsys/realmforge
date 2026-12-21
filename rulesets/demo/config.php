@@ -281,6 +281,10 @@ return [
         'aid_share' => 0.5,
         'alliance_size' => 3,
         'max_wars' => 2,
+        // the members of an alliance elect their steward for a week at a time; they may call a vote of no confidence, and
+        // an alliance may go to war with, or sign a treaty with, another
+        'nations' => ['enabled' => true, 'leader_title' => 'steward', 'election' => 'vote', 'term_hours' => 168, 'vote_hours' => 24,
+            'win' => 'plurality', 'tie' => 'incumbent', 'no_confidence' => 0.5, 'relations' => true],
     ],
 
     // mages are scarce: the whole vale may train only 3 a day
