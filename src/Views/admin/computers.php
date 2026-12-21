@@ -31,22 +31,26 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
                 <td><?= e($r['actions_today']) ?> moves, <?= e($r['wakes_today']) ?> session(s)<?= $r['refused_today'] > 0 ? ', ' . e($r['refused_today']) . ' refused' : '' ?></td>
                 <td>
                     <?php
-                    $why = ['off' => 'off', 'no_key' => 'no key', 'no_model' => 'no model', 'player_budget' => 'its day\'s budget is spent',
-                        'global_budget' => 'the game\'s day budget is spent', 'retry' => 'failing, tried again later'];
+                    $why = ['off' => 'the language model is switched off for the game', 'no_key' => 'no API key is set',
+                        'no_model' => 'no model is set', 'player_budget' => 'its daily budget is spent',
+                        'global_budget' => 'the game\'s daily budget is spent', 'retry' => 'its last calls failed, so it tries again later'];
+                    $modelName = $r['model'] ?? ($llm['model'] !== '' ? $llm['model'] . ' (the game\'s default)' : 'the game\'s default model, which is not set');
                     ?>
-                    <?php if ($r['llm']): ?>
-                        <?= $r['llm_blocked'] === null ? 'on' : 'on, but plays built-in: ' . e($why[$r['llm_blocked']] ?? $r['llm_blocked']) ?>
-                        (<?= e($r['model'] ?? 'default model') ?>)<?= $r['llm_queued'] ? ', queued' : '' ?>
+                    <?php if (!$r['llm']): ?>
+                        Plays with the built-in strategy.
+                    <?php elseif ($r['llm_blocked'] === null): ?>
+                        Plays with the language model: <?= e($modelName) ?>.<?= $r['llm_queued'] ? ' A session is queued for the worker.' : '' ?>
                     <?php else: ?>
-                        <span class="muted">off</span>
+                        Set to the language model (<?= e($modelName) ?>), but plays with the built-in strategy for now:
+                        <?= e($why[$r['llm_blocked']] ?? $r['llm_blocked']) ?>.
                     <?php endif; ?>
-                    <br><?= e(\RealmForge\Core\ComputerLlmLog::dollars($r['llm_spent'])) ?> today<?= $r['llm_failures'] > 0 ? ', ' . e($r['llm_failures']) . ' failed in a row' : '' ?>
-                    · <a href="/admin/computer-players/<?= e($r['user_id']) ?>/calls">calls</a>
+                    <br>Spent on the model today: <?= e(\RealmForge\Core\ComputerLlmLog::dollars($r['llm_spent'])) ?><?= $r['llm_failures'] > 0 ? ' (' . e($r['llm_failures']) . ' failed calls in a row)' : '' ?>
+                    · <a href="/admin/computer-players/<?= e($r['user_id']) ?>/calls">See its model calls</a>
                     <?php if ($canSettings): ?>
                     <form method="post" action="/admin/computer-players/<?= e($r['user_id']) ?>/llm" class="row">
                         <?= $csrf->field() ?>
-                        <label class="choice" for="p-llm-<?= e($r['user_id']) ?>"><input id="p-llm-<?= e($r['user_id']) ?>" name="llm" type="checkbox" value="1"<?= $r['llm'] ? ' checked' : '' ?>> model</label>
-                        <input name="model" type="text" maxlength="96" size="18" placeholder="default model" aria-label="Model of this player" value="<?= e($r['model'] ?? '') ?>">
+                        <label class="choice" for="p-llm-<?= e($r['user_id']) ?>"><input id="p-llm-<?= e($r['user_id']) ?>" name="llm" type="checkbox" value="1"<?= $r['llm'] ? ' checked' : '' ?>> Play with the language model</label>
+                        <input name="model" type="text" maxlength="96" size="22" placeholder="Model (blank: the game's default)" aria-label="Model this player uses (blank: the game's default)" value="<?= e($r['model'] ?? '') ?>">
                         <button type="submit" class="small secondary">Save</button>
                     </form>
                     <?php endif; ?>
