@@ -930,7 +930,9 @@ final class EmpireStrategy implements ComputerStrategy
             $params['item'] = (string)$def['items'][$this->dice($c, 0, count($def['items']) - 1)];
         }
         if (in_array('amount', $def['params'], true)) {
-            $params['amount'] = max(1, $this->howMany($def['cost'], $def['max_amount'], $e, 0.25));
+            // with no cost to size it by (a ruleset class prices it), it asks for one, not the most the action allows
+            $priced = array_filter($def['cost'], static fn($v): bool => $v > 0) !== [];
+            $params['amount'] = $priced ? max(1, $this->howMany($def['cost'], $def['max_amount'], $e, 0.25)) : 1;
         }
         return [new ComputerMove('act', $params, $key)];
     }
