@@ -7,6 +7,46 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Computer players ([#73](https://github.com/Dragonsys/realmforge/issues/73)): players the game plays itself, so a
+  small game has rivals. Migrations `core/0017_computer_players.sql` (`users.computer`, `computer_players`, `computer_activity`) and
+  `core/0018_computer_llm.sql` (the language-model driver's columns on `computer_players` and the tables `computer_llm_calls` and
+  `computer_chat`). A computer account has an ordinary-looking name, an email ending in `.invalid` and a password nobody can
+  use; sign-in, sessions, password reset and API tokens refuse it. The core framework (`Core\ComputerPlayers`, `ComputerSettings`,
+  `ComputerSchedule`, `ComputerNames`, and the seams `ComputerStrategy`, `ComputerContext`, `ComputerMove` and `ComputerHost`) is
+  family-agnostic; the empire family adds `Engine\Computer\EmpireStrategy`, which reads any
+  ruleset's config and plays through `Game::apiActions()` with the computer's user id, in four personalities (builder, raider,
+  trader, turtle) and three difficulties (easy, normal, hard). Each player has a time zone and play hours, and the new timed task
+  `computer_players` (every 10 minutes) tops the round up and wakes the players that are due, in batches. Admin settings (the new
+  `computer` defaults in `config/config.php`): how many to keep, the mix, whether people may attack them (off keeps them out of target
+  lists and refuses attacks and ops with `no_target`, through `Engine\ComputerTargets`), joining and leaving, a disclosure line on the
+  front page and the Round page, the batch size and the move limit. The new admin page **Computer players** (`/admin/computer-players`:
+  list, add, wake now and remove for a gamemaster, settings for an administrator; changes go to the admin log) and a mark on the
+  Players list and the player's page. A ruleset may add an optional `computer` section (checked by `RulesetSchema`; new
+  `RulesetInterface::computer()`) and a strategy class of its own in `src/`. The built-in strategy scores a focus action from the engine's
+  own sections (`boost`, `explore`, `meters`, timed `effects`, `autoplay`) and a ruleset's own action from its `gives`, `meters`, `effects`
+  and `convert`; `computer.actions.<action>` hints (`weight`, `target`: `rival`, `ally` or `any`, and `never`) let a ruleset give an
+  action its class reads (a workday, a day of study, a trade hired) a worth, let an action that needs a target be played against a
+  suitable empire, and keep an action from ever being played.
+  The optional **language-model driver** (off by default; new `computer_llm` defaults in `config/config.php`) plays a player through
+  any OpenAI-compatible chat endpoint (OpenRouter by default) instead of the built-in strategy. Only the new command-line worker
+  `bin/computer_players.php` (cron, every minute; takes a lock and writes a heartbeat) ever calls the model: never a page load, the web cron
+  or the scheduler. The key is typed on the admin page, stored in the `settings` table (not encrypted, so it is in backups; the page says so)
+  and write-only: only its last four characters are shown, and it is never logged; `config/local.php` may supply `computer_llm_key` instead
+  and the admin's key wins. Settings (administrator only): the master switch, endpoint, default model (empty by default), chat, calls per
+  session (8), dollars per session ($0.25), per player per day ($1) and for the game per day ($10), and a price estimate per million
+  tokens; each player has its own switch and model. The model sees a compact state and a persona restated every call, and answers
+  with tool calls built from the game's own action list (`Core\LlmTools`; nothing that gives, writes to or changes another player or an
+  account), each schema-checked and then played through `Game::apiActions()`, so the game checks it again. The built-in strategy plays
+  instead when the switch is off, there is no key or model, a budget is spent, three calls in a row fail (retried after 30 minutes), a
+  call fails, or the worker's heartbeat is over 15 minutes old. Text players wrote reaches the model only cleaned (`Core\LlmText`) and
+  between fixed data markers; replies to messages are in character, at most 280 characters and 5 an hour, sent after a delay and only
+  to the sender, and refused if they repeat the instructions; without the model a computer player now and then sends a short stock
+  line (lang keys `computer.chat.1` to `.6`). Every call is logged (tokens, cost, a redacted excerpt; kept 30 days) and shown per
+  player on the admin page, with today's spend per player and for the game, and **Wake now** queues a model player for the worker. The
+  instructions are plain files in `resources/prompts/computer/`. Adding a player that fails for any reason undoes itself (no account or
+  row is left), and the admin page shows the error on the page it came from, with the trace in the server's log, instead of the generic
+  500; a ruleset's sign-up choices may be keyed by name or empty; and a ruleset whose clock does not tick (`pace.clock.tick` off) is no
+  longer asked to spend turns every session. See CORE_SPEC.md, RULESETS.md and INSTALL.md.
 - Web paths a ruleset names for the game's own pages ([#206](https://github.com/Dragonsys/realmforge/issues/206)): the new
   optional config key `paths` maps engine paths to the ruleset's own, such as `'empire' => 'cart'` and `'empire/actions' =>
   'cart/street'` (both without a leading slash). The longest key that starts a path wins and the rest of it (`{id}`,
@@ -30,6 +70,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The demo ruleset is version 1.21.1, which also runs on RealmForge 0.6 (`^0.5 || ^0.6`).
+
+### Fixed
+
+- A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
+  rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
 
 ## [0.5.0] - 2026-12-20
 

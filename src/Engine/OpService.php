@@ -53,6 +53,9 @@ final class OpService
 {
     private ?GameMap $map = null;
 
+    /** Whether people may cast ops on computer players; set by Game. */
+    public ?ComputerTargets $computers = null;
+
     /** Most ops one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
 
@@ -425,6 +428,7 @@ final class OpService
         if (!$t->inPlay()) {
             throw new GameError('target_out', ['name' => $t->name]);
         }
+        $this->computers?->check($c, $t);
         if ($this->protection->shields($c, 'ops') && !($op !== null && ($this->def($op)['in_protection'] ?? false))) {
             throw new GameError('you_protected');
         }

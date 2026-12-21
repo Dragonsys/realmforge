@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\GamePaths;
 use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
@@ -14,9 +15,11 @@ use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Sections;
 use RealmForge\Core\Themes;
+use RealmForge\Engine\Computer\EmpireStrategy;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Engine\EmpirePaths;
+use RealmForge\Engine\EmpireService;
 use RealmForge\Shared\Features;
 
 /**
@@ -459,6 +462,11 @@ final class RulesetSchema
             $this->checkConvert($a, "ruleset_actions.$k", array_map('strval', $landKeys));
         }
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
+        $ownActions = is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [];
+        $this->checkComputer($c['computer'] ?? null, array_map('strval', $buildingKeys), array_map('strval', $unitKeys),
+            array_map('strval', array_keys($actions)), array_map('strval', array_keys($ownActions)),
+            array_map('strval', array_keys(array_filter($ownActions, static fn(mixed $a): bool => is_array($a)
+                && in_array('target', is_array($a['params'] ?? null) ? $a['params'] : [], true)))));
         $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         $jobKeys = array_keys($jobs);
@@ -1942,6 +1950,133 @@ final class RulesetSchema
         }
         $this->int($l, 'per_day', 'op_limits', 1);
         $this->keyList($l['exempt'] ?? [], 'op_limits.exempt', $opKeys);
+    }
+
+    /**
+     * How computer players play (optional): `strategy` (the name of a class in the ruleset's src/), `aggression`, `personalities`
+     * (each with its own `aggression` and `priorities`), `build_order`, `unit_order`, `actions` (a hint for an action) and `names`
+     * (docs/RULESETS.md#computer-players).
+     * @param list<string> $buildingKeys @param list<string> $unitKeys
+     * @param list<string> $focusKeys the keys of `actions` @param list<string> $ownKeys the keys of `ruleset_actions`
+     * @param list<string> $targetKeys the keys of the ruleset's own actions that take a target
+     */
+    private function checkComputer(mixed $c, array $buildingKeys, array $unitKeys, array $focusKeys, array $ownKeys, array $targetKeys): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c) || ($c !== [] && array_is_list($c))) {
+            $this->error('computer', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($c) as $key) {
+            if (!in_array($key, ['strategy', 'aggression', 'personalities', 'build_order', 'unit_order', 'names', 'actions'], true)) {
+                $this->error("computer.$key", 'is not a known setting');
+            }
+        }
+        if (array_key_exists('strategy', $c) && (!is_string($c['strategy']) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $c['strategy']) !== 1)) {
+            $this->error('computer.strategy', 'must be the name of a class in the ruleset\'s src/ folder (letters and digits, starting with a capital)');
+        }
+        $this->number($c, 'aggression', 'computer', 0.0, 3.0, false);
+        if (array_key_exists('personalities', $c)) {
+            if (!is_array($c['personalities']) || ($c['personalities'] !== [] && array_is_list($c['personalities']))) {
+                $this->error('computer.personalities', 'must map personalities to settings');
+            } else {
+                foreach ($c['personalities'] as $name => $p) {
+                    if (!in_array($name, ComputerSettings::PERSONALITIES, true)) {
+                        $this->error("computer.personalities.$name", 'is not a personality (' . implode(', ', ComputerSettings::PERSONALITIES) . ')');
+                        continue;
+                    }
+                    if (!is_array($p)) {
+                        $this->error("computer.personalities.$name", 'must be a list of settings');
+                        continue;
+                    }
+                    $this->number($p, 'aggression', "computer.personalities.$name", 0.0, 3.0, false);
+                    foreach ($p['priorities'] ?? [] as $activity => $weight) {
+                        if (!in_array($activity, EmpireStrategy::ACTIVITIES, true)) {
+                            $this->error("computer.personalities.$name.priorities.$activity", 'is not an activity (' . implode(', ', EmpireStrategy::ACTIVITIES) . ')');
+                        } elseif (!is_int($weight) && !is_float($weight) || $weight < 0 || $weight > 10) {
+                            $this->error("computer.personalities.$name.priorities.$activity", 'must be a number from 0 to 10');
+                        }
+                    }
+                    foreach (array_keys($p) as $key) {
+                        if (!in_array($key, ['aggression', 'priorities'], true)) {
+                            $this->error("computer.personalities.$name.$key", 'is not a known setting');
+                        }
+                    }
+                }
+            }
+        }
+        foreach (['build_order' => $buildingKeys, 'unit_order' => $unitKeys] as $list => $allowed) {
+            if (array_key_exists($list, $c)) {
+                $this->keyList($c[$list], "computer.$list", $allowed);
+            }
+        }
+        if (array_key_exists('actions', $c)) {
+            $this->checkComputerActions($c['actions'], array_merge($focusKeys, $ownKeys), $targetKeys);
+        }
+        if (array_key_exists('names', $c)) {
+            $names = $c['names'];
+            if (!is_array($names)) {
+                $this->error('computer.names', 'must list `players` and `empires` words');
+                return;
+            }
+            foreach ($names as $kind => $words) {
+                $rule = $kind === 'players' ? '/^[A-Za-z0-9]{2,12}$/' : ($kind === 'empires' ? EmpireService::NAME_PATTERN : null);
+                if ($rule === null) {
+                    $this->error("computer.names.$kind", 'is not a known list (players, empires)');
+                    continue;
+                }
+                if (!is_array($words) || !array_is_list($words)) {
+                    $this->error("computer.names.$kind", 'must be a list of words');
+                    continue;
+                }
+                foreach ($words as $i => $w) {
+                    if (!is_string($w) || preg_match($rule, $w) !== 1 || str_contains($w, '  ')) {
+                        $this->error("computer.names.$kind.$i", $kind === 'players' ? 'must be 2 to 12 letters or digits'
+                            : 'must be a name an empire may have (3 to 32 letters, digits, spaces, dots, dashes or apostrophes)');
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * `computer.actions`: a hint for an action by key (a focus action or one of `ruleset_actions`): `weight` (a number from 0
+     * to 10; 0 means never), `target` (rival, ally or any: only for an own action that takes a target) and `never` (true or false).
+     * @param list<string> $actionKeys @param list<string> $targetKeys
+     */
+    private function checkComputerActions(mixed $hints, array $actionKeys, array $targetKeys): void
+    {
+        if (!is_array($hints) || ($hints !== [] && array_is_list($hints))) {
+            $this->error('computer.actions', 'must map actions to hints');
+            return;
+        }
+        foreach ($hints as $key => $hint) {
+            $p = "computer.actions.$key";
+            if (!in_array((string)$key, $actionKeys, true)) {
+                $this->error($p, 'is not an action of the ruleset (a key of actions or ruleset_actions)');
+                continue;
+            }
+            if (!is_array($hint)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_keys($hint) as $name) {
+                if (!in_array($name, ['weight', 'target', 'never'], true)) {
+                    $this->error("$p.$name", 'is not a known setting');
+                }
+            }
+            $this->number($hint, 'weight', $p, 0.0, 10.0, false);
+            $this->bool($hint, 'never', $p);
+            if (array_key_exists('target', $hint)) {
+                if (!in_array($hint['target'], EmpireStrategy::TARGETS, true)) {
+                    $this->error("$p.target", 'must be one of ' . implode(', ', EmpireStrategy::TARGETS));
+                } elseif (!in_array((string)$key, $targetKeys, true)) {
+                    $this->error("$p.target", 'is only for an action of ruleset_actions that takes a target');
+                }
+            }
+        }
     }
 
     /** @param list<string> $meterKeys */

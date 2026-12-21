@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Core;
 
 use RealmForge\Controllers\AdminController;
+use RealmForge\Controllers\AdminComputerController;
 use RealmForge\Controllers\AdminMapController;
 use RealmForge\Controllers\AdminPlayerController;
 use RealmForge\Controllers\AdminToolsController;
@@ -153,6 +154,11 @@ final class App
         $view->share('navigation', $game === null ? new Navigation() : new Navigation($game->navigation(), $navSettings->get(),
             $game->pagesOff(), $game->map() !== null, $game->paths()));
         $view->share('hasMap', $game?->map() !== null);
+        $computerPlayers = $game?->computers();
+        $view->share('hasComputers', $computerPlayers !== null);
+        // the disclosure line for the front page and the Round page: null when the game has none or the admin turned it off
+        $view->share('computerNote', static fn(): ?string => $computerPlayers !== null && $computerPlayers->disclosed()
+            ? $lang->t('computer.disclosure') : null);
         $view->share('paths', $game?->paths() ?? GamePaths::none());
         $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
@@ -244,6 +250,17 @@ final class App
             $router->get('/admin/game-list', [$gameList, 'form']);
             $router->post('/admin/game-list', [$gameList, 'save']);
             $router->post('/admin/game-list/register', [$gameList, 'register']);
+            if ($computerPlayers !== null) {
+                $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config);
+                $router->get('/admin/computer-players', [$adminComputers, 'index']);
+                $router->post('/admin/computer-players/add', [$adminComputers, 'add']);
+                $router->post('/admin/computer-players/settings', [$adminComputers, 'saveSettings']);
+                $router->post('/admin/computer-players/llm', [$adminComputers, 'saveLlm']);
+                $router->get('/admin/computer-players/{id}/calls', [$adminComputers, 'calls']);
+                $router->post('/admin/computer-players/{id}/llm', [$adminComputers, 'playerLlm']);
+                $router->post('/admin/computer-players/{id}/remove', [$adminComputers, 'remove']);
+                $router->post('/admin/computer-players/{id}/wake', [$adminComputers, 'wake']);
+            }
             if ($game->map() !== null) {
                 $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
                 $router->get('/admin/map', [$adminMap, 'index']);

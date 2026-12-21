@@ -41,6 +41,12 @@ final class AdminRoles
         '/admin/map' => self::GAMEMASTER,
         '/admin/map/regenerate' => self::GAMEMASTER,
         '/admin/tasks/{name}/run' => self::GAMEMASTER,
+        '/admin/computer-players' => self::GAMEMASTER,
+        '/admin/computer-players/add' => self::GAMEMASTER,
+        '/admin/computer-players/{id}/remove' => self::GAMEMASTER,
+        '/admin/computer-players/{id}/wake' => self::GAMEMASTER,
+        '/admin/computer-players/{id}/calls' => self::GAMEMASTER,
+        // (/admin/computer-players/settings, /llm and {id}/llm are not listed: the settings, the key and the budgets need an admin)
     ];
 
     /**

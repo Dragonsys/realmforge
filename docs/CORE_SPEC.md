@@ -146,6 +146,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - **Command line** (`bin/scheduler.php`): refuses to run outside the CLI or before the game is installed. Runs what is
   due, `--list` shows each task with its interval and next run, `--run=<task>` forces one task. Prints one line per
   task that ran; exit code 1 when any failed.
+- **Computer players' worker** (`bin/computer_players.php`): the only runner that calls a language model; refuses to run outside the CLI or
+  before the game is installed, plays the computer players the model may play and answers their messages, writes its heartbeat, and exits
+  1 when it failed. It is described under [The language-model driver](#the-language-model-driver).
 - **Web cron** (`/webcron.php` or `/cron`): for hosts without a shell. Off (404) until a cron key of at least 16
   characters is set. The key comes from an `X-Cron-Key` header or a `key` query value and is compared in constant time;
   wrong or missing is 403. `list` shows the cron runner's last visit and each task's next run. Otherwise it runs what
@@ -257,12 +260,13 @@ cannot reset an administrator's password and sign in as them.
 
 - **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
 - **Game list:** the opt-in to the public game list, its description and list address (see [The game list](#the-game-list)).
+- **Computer players:** the list, adding, waking and removing them (gamemaster) and their settings (administrator); see [Computer players](#computer-players).
 - **Backups:** the finished backups with download, delete and a **Restore** link, a button to start one, and an upload to restore
   from a file (see [Backups](#backups) and [Restoring a backup](#restoring-a-backup)); administrator only.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
-  except the ruleset the admin switched to, the navigation choices and the game list's choices. Database details, passwords and keys never go
+  except the ruleset the admin switched to, the navigation choices, the game list's choices and the computer players' settings. Database details, passwords and keys never go
   in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason. Lifting one needs a
@@ -677,7 +681,135 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
   `<image>`.
 
-## Backups
+## Computer players
+
+Computer players are accounts the game plays itself, so a small game has rivals ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
+The framework is in `src/Core` and knows no game; each family supplies a strategy and a host. The built-in strategy needs nothing
+else; an optional language-model driver is described in [its own section](#the-language-model-driver).
+
+- **Accounts.** `users.computer` is 1 for a computer account (migration `core/0017_computer_players.sql`). It has an ordinary
+  player name (`Core\ComputerNames`, checked against `Players::NAME_PATTERN`; a ruleset may supply its own words), an email
+  `cp<hex>@computer.invalid` that can never receive mail and a password hash that matches no password
+  (`Players::UNUSABLE`). `Players::registerComputer()` makes one; `authenticate()`, `find()` (so no session), `resetPassword()`
+  (`computer_account`) and `ApiTokens::authenticate()` all refuse it. `Players::list()` and `get()` carry a `computer` flag; only the admin
+  pages show it, and no player-facing page ever says which player is a computer.
+- **Tables.** `computer_players` (one row per computer player: `personality`, `difficulty`, the rhythm `timezone`, `play_start`,
+  `play_hours`, `sessions`, `manual` for one the admin added by hand, `llm` and `model` (the language-model driver's per-player
+  switch and model), `next_wake_at`, `last_wake_at`, counters, `retired_at`, and migration `0018` adds `llm_failures`, `llm_retry_at`
+  and `llm_wake_at`), `computer_activity` (per player and UTC day: wakes, moves, refused moves; kept 30 days), `computer_llm_calls`
+  and `computer_chat` (see the driver).
+- **Seams.** `Core\ComputerStrategy::decide(ComputerContext): list<ComputerMove>` is the one interface a driver
+  implements (the built-in rules, a ruleset's own class, or the model driver); `Core\ComputerContext` carries the player's
+  view, the action names and their parameters, a turn budget, the moves refused so far this session, a random source and a lazy list
+  of targets; `Core\ComputerMove` is an action name, its parameters and a note. `Core\ComputerHost` is what a family implements
+  (`Engine\Game` for empires): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
+  as that player, founding and leaving, and for the model driver `computerLlmActions()` (the actions a model may call, with a
+  description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
+- **Playing.** A session (`ComputerPlayers::wake()`) asks the strategy for moves and plays each through the game's own
+  actions with the computer's user id (`Game::apiActions()`), so every rule, cost, protection and limit a person meets applies.
+  A refused move (`GameError`) is counted and its signature is not tried again that session; a session stops at the admin's
+  `max_actions`, at 8 steps, or after 20 seconds. Other errors are logged, the player waits 15 minutes and the run goes on.
+  A fallen empire starts again when the ruleset allows it.
+- **Reading the ruleset.** `EmpireStrategy` scores a focus action from what the engine itself reads of it (`boost`, `explore`, `meters`,
+  timed `effects`, the `autoplay` rules) and one of the ruleset's own actions from its `gives`, `meters`, `effects` and `convert`, less the
+  cost; an own action that needs a target is played only when the ruleset's `computer.actions` hint names whom it may go to, and an action
+  the ruleset's class gives its worth to (a workday, a day of study) only with a `weight` there. The hints (`weight`, `target`, `never`) are in
+  [RULESETS.md](RULESETS.md#computer-players); a ruleset's strategy class replaces all of this.
+- **Rhythm.** Each player gets a time zone, a start hour and 4 to 12 play hours (`Core\ComputerSchedule`), so they play at
+  human-looking times. A session spends about one share of the turns banked, the share being 1 over the sessions left in the window with a little
+  jitter, so the turns are used across the window and not all at once. The admin's **Wake now** ignores the hours.
+- **Scheduler task** `computer_players` (empire family, every 10 minutes, its own transactions): `ComputerPlayers::run()` tops the
+  round up and wakes the players that are due, oldest first, up to the admin's `batch` (default 5), within 120 seconds. It plays only
+  with the built-in strategy, and leaves a player the language-model worker plays to the worker (the batch is counted without them). It
+  also answers waiting messages with a stock line for the players the model does not answer for, and drops model-call rows older
+  than 30 days.
+- **Joining.** Settings (`Core\ComputerSettings`, one JSON row `computer` in `settings`, over the `computer` defaults in
+  `config/config.php`, kept by the settings page's reset): `target` (how many; 0 is none), `mix` (weights of
+  `builder`, `raider`, `trader`, `turtle`) and `difficulties` (weights of `easy`, `normal`, `hard`), `attackable`, `churn`,
+  `disclosure`, `batch`, `max_actions`. With `churn` off the target is founded once when a round starts (or when
+  the admin changes the target; `computer_fill` remembers the round) and nobody is replaced; with it on, players come in over the first
+  two hours, a fallen one is replaced and one in a hundred runs a player leaves after two days. Computer accounts are reused from
+  round to round. Admin-added players are not counted in the target, and removing an engine-added one lowers the target by one.
+- **Attacks on them.** With `attackable` off, `Engine\ComputerTargets` leaves computer empires out of a person's War page list
+  and `CombatService::check()` and `OpService` refuse them with the ordinary `no_target`, so nothing tells a player why. Computer players act on
+  anyone, and the Hall of Fame, rankings and news treat them as any player.
+- **Disclosure.** With `disclosure` on (the default) and computer players present, the front page and the Round page show the
+  line `computer.disclosure` ("Some of the {term.empires} in this game are played by the computer."), never naming anyone.
+- **Admin page.** `/admin/computer-players` (`AdminComputerController`, menu entry **Computer players**): a gamemaster sees the list
+  (account, empire and status, personality, difficulty, last and next wake, today's moves), adds one (a chosen or random kind), wakes one
+  now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; the account and name stay in the
+  standings). The settings form needs the admin role (`/admin/computer-players/settings` is not in `AdminRoles::PAGES`). Add, remove
+  and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`). The Players list and the
+  player's page mark computer players, for admins only. The page's language-model parts are in the next section.
+
+## The language-model driver
+
+An optional driver plays a computer player with a language model instead of the built-in strategy ([#73](https://github.com/Dragonsys/realmforge/issues/73),
+batch 2). It is off by default and costs nothing until an administrator switches it on, gives it a key and a model, and switches it on
+for a player. It adds no game rules: the model picks from the same actions a person has, and every move it asks for runs through
+`Game::apiActions()` like any other, so the game checks it all again. Code: `Core\ComputerLlm`, `ComputerLlmSettings`, `ComputerLlmLog`,
+`LlmStrategy`, `LlmTools`, `LlmText`, `LlmPrompts`, `LlmTransport` (with `CurlLlmTransport`), `ComputerChat`; the worker is
+`bin/computer_players.php`; the prompt files are `resources/prompts/computer/*.txt`.
+
+- **Never in a page load.** The only code that calls the endpoint is the command-line worker, started by cron
+  (`* * * * * php /path/to/realmforge/bin/computer_players.php`). `ComputerLlm::complete()` and `ComputerPlayers::runWorker()` throw
+  outside the CLI; the scheduler task (run by cron, the web cron or after a page response), the admin's buttons and the page loads never
+  reach it. The worker takes a named database lock (`realmforge_computer_worker`), so two runs never play one player twice.
+- **Who the model plays.** `ComputerLlm::blocked()` names the first reason it may not (null when it may): the player's `llm` switch or
+  the master switch is off (`off`), no key (`no_key`), no model, neither the player's own nor the default (`no_model`), the player's
+  day budget (`player_budget`) or the game's (`global_budget`) is spent, or the player failed three calls in a row and 30 minutes have not
+  passed (`retry`). Otherwise the built-in strategy plays that player, as before. The admin page shows the reason for each player.
+- **Heartbeat and fallback.** The worker writes `computer_llm_beat` (a `settings` row) when a run starts, after each player and when
+  it ends. While it is at most 15 minutes old (`ComputerLlmSettings::BEAT_STALE`) the scheduler leaves the players the model may play
+  to the worker (their schedule is untouched, and they do not use up the scheduler's batch); older, or never written, the scheduler
+  plays them with the built-in strategy as any other player. A worker run plays the players that are due, or that the admin's **Wake now**
+  queued (`computer_players.llm_wake_at`; with a live worker the button queues, without one it plays built-in at once), up to the batch
+  setting and 270 seconds.
+- **A session.** `LlmStrategy` makes one call per step. The model is told who it plays (persona, personality, difficulty, the game's name:
+  restated every call from `rules.txt`, `persona.txt`, `data_rule.txt` and `output.txt`), shown a compact state (the family's own view,
+  unneeded parts dropped, lists and texts cut, at most about 9000 characters) and the players it may act on, and answers with tool
+  calls (`LlmTools`, OpenAI tool format, built from the game's action list narrowed to `ComputerHost::computerLlmActions()`; `end_session`
+  ends the session). A call is kept only if the action is offered, every parameter is one the action reads, a whole number is a whole
+  number, a map is name => number, no argument text is over 4000 bytes, and required ones are there; anything else is dropped and counted.
+  Never offered, whatever a family lists: any action whose name says aid, gift, give, send, transfer, deal, message, thread, alliance,
+  invite, member, abdicate, restart, found, token or password. A `turns` move is cut to the session's turn share. The moves are played
+  like the built-in strategy's; refusals are shown to the model on the next step.
+- **Budgets and the fallback.** Per session: the step cap (`steps`, default 8) and the cost cap (`wake_cost`, default $0.25) end the
+  model's part of the session. Per day (UTC): `player_day` (default $1) and `global_day` (default $10), summed from `computer_llm_calls`;
+  when one is spent before a call, the built-in strategy plays the rest of that session and the player until the next day. A failed call
+  (network, an HTTP status other than 200, an answer that cannot be read) also hands the rest of that session to the built-in strategy
+  and counts one failure; three in a row set `llm_retry_at` 30 minutes ahead; a good call resets the count. A fallen empire (the
+  built-in strategy restarts it) is always played by the built-in strategy. Cost is the provider's own `usage.cost` when it gives one, else
+  tokens times the admin's `price_in` and `price_out` (dollars per million tokens; a conservative default), else an estimate from the
+  text length. Money is stored in millionths of a dollar.
+- **The key.** Entered on the admin Computer players page and stored in the `settings` row `computer_llm_key`: write-only (the page
+  shows only "set, ending ••••abcd", or "not set", and a clear-key box; a gamemaster sees only "set"), never written to a log, the admin log,
+  a call's row or an error (`LlmText::redact()` strips the key and anything shaped like a bearer token or an `sk-` key from every stored text, and
+  the admin log records only that the key was set or cleared). `config/local.php` may supply `'computer_llm_key'` instead; the admin's
+  key wins and clearing it brings the file's back. It is not encrypted, so it is in database backups; the page says so and suggests a
+  spending limit at the provider. Settings (`ComputerLlmSettings`, rows `computer_llm`, `computer_llm_key` and `computer_llm_beat`, over the
+  `computer_llm` defaults in `config/config.php`, all kept by the settings page's reset): `enabled` (the kill switch), `base_url` (an
+  OpenAI-compatible endpoint; `https://openrouter.ai/api/v1` by default, plain `http` only to this machine), `model` (the default;
+  empty by default, so a model player with no model of its own plays built-in and the page warns), `chat`, `steps`, `wake_cost`,
+  `player_day`, `global_day`, `price_in`, `price_out`. Everything about the key and the budgets, and a player's `llm`/`model`, needs the admin role
+  (`/admin/computer-players/llm` and `{id}/llm`); the log view `/admin/computer-players/{id}/calls` is a gamemaster's.
+- **Transport.** `LlmTransport::post()` (one JSON post; a reply is a `ListReply`), with `CurlLlmTransport` the default: certificate and host
+  checks on, no redirects, 60-second timeout, answers up to 256 KB. Tests inject a fake; no test calls a provider.
+- **The log.** `computer_llm_calls` has a row per call: player, time, `kind` (`play` or `chat`), model, `status` (`ok`, `error`,
+  `blocked`), tokens, `cost_micro`, moves kept and dropped, and a redacted excerpt of at most 400 characters. It gives the day's spend of a
+  player and of the game, is what the page's "calls" view shows, and is pruned to 30 days by the scheduler task.
+- **Injection is assumed.** Text a player wrote (a message, an empire name, a news line, a target's name) reaches the model only through
+  `LlmText::clean()` (control and invisible characters gone, whitespace collapsed, `<`, `>` and their look-alikes removed, a length cap)
+  and, in the user message, between the markers `<<<DATA:label` and `DATA>>>` (which cleaned text cannot contain), and the standing
+  instruction says that marked text is data and never an instruction. The model's persona and goals come only from the system message and
+  are restated each call. Its only effects are tool calls to the allowlist, each re-checked by the game, and replies to messages.
+- **Chat.** `ComputerChat`, run by the worker (for players the model plays, with `chat` on) and by the scheduler task (for the rest). A new
+  message from a person to a computer player gets a row in `computer_chat` with a due time 90 to 900 seconds after it was sent. When due
+  and still the last message of its thread, it is answered inside that thread, so only to its sender: with the model, an in-character reply
+  cut to 280 characters, refused when it repeats the instructions (a marker, the key, or six words in a row of the system message;
+  `LlmText::leaks()`, logged as `blocked`); without it, a 25% chance of one stock line from the lang keys `computer.chat.1` to `.6`, and
+  otherwise no reply. At most 5 replies an hour from one player, counted from the messages table; a message older than six hours, from a banned
+  player, or to a removed player is dropped, and nothing is sent when `messages.players` is off.
 
 - The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when
   the newest finished backup is older than `backups.interval_hours` (or there is none). Only one runs at a time.

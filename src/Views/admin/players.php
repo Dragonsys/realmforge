@@ -20,7 +20,7 @@ $link = static fn(int $p): string => '/admin/players?' . http_build_query(array_
         <tbody>
         <?php foreach ($rows as $p): ?>
             <tr class="<?= $p['banned'] ? 'bad' : '' ?>">
-                <td><a href="/admin/players/<?= e($p['user_id']) ?>"><?= e($p['username']) ?></a></td>
+                <td><a href="/admin/players/<?= e($p['user_id']) ?>"><?= e($p['username']) ?></a><?= $p['computer'] ? ' <span class="muted">(computer player)</span>' : '' ?></td>
                 <td><?= e($p['email']) ?></td>
                 <td><?= e(gmdate('Y-m-d', $p['created_at'])) ?></td>
                 <td><?= $p['last_login'] === null ? 'never' : e(gmdate('Y-m-d H:i', $p['last_login'])) ?></td>

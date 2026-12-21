@@ -156,11 +156,12 @@ final class Settings
     /**
      * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset, the navigation
      * choices (NavigationSettings, which has its own button) and the game list's opt-in (GameListSettings) and last result
-     * (GameListRegistrar) stay.
+     * (GameListRegistrar) and the computer players' choices, key and heartbeat (ComputerSettings and ComputerLlmSettings, edited on their own page) stay.
      */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav, :list, :result)',
+        // every name that starts with `computer` is the computer players' (ComputerSettings, ComputerLlmSettings and their notes)
+        $this->db->execute("DELETE FROM settings WHERE name NOT IN (:n, :nav, :list, :result) AND name NOT LIKE 'computer%'",
             ['n' => self::RULESET, 'nav' => NavigationSettings::NAME, 'list' => GameListSettings::NAME, 'result' => GameListRegistrar::NAME]);
     }
 }

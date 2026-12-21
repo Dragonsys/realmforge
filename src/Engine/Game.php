@@ -7,6 +7,15 @@ namespace RealmForge\Engine;
 use RealmForge\Controllers\EmpirePagesController;
 use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
+use RealmForge\Core\ComputerChat;
+use RealmForge\Core\ComputerHost;
+use RealmForge\Core\ComputerLlm;
+use RealmForge\Core\ComputerLlmLog;
+use RealmForge\Core\ComputerLlmSettings;
+use RealmForge\Core\ComputerNames;
+use RealmForge\Core\ComputerPlayers;
+use RealmForge\Core\ComputerSettings;
+use RealmForge\Core\ComputerStrategy;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
@@ -18,6 +27,7 @@ use RealmForge\Core\ModuleHost;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
+use RealmForge\Core\LlmPrompts;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\PlayerEditor;
 use RealmForge\Core\PlayerSettings;
@@ -36,6 +46,7 @@ use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
 use RealmForge\Engine\Adapters\EmpireBoons;
+use RealmForge\Engine\Computer\EmpireStrategy;
 use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Engine\Adapters\EmpireRanked;
 use RealmForge\Engine\Adapters\EmpireRoster;
@@ -63,7 +74,7 @@ use RealmForge\Shared\Titles\TitlesService;
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
  * tasks and, later, the JSON API.
  */
-final class Game implements FamilyGame, RoundHooks
+final class Game implements ComputerHost, FamilyGame, RoundHooks
 {
     public readonly EmpireStore $store;
     public readonly NewsService $news;
@@ -88,6 +99,8 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Defeat $defeat;
+    /** The computer players: who they are, how they play and when (Core\ComputerPlayers). */
+    public readonly ComputerPlayers $computers;
     /** What ends a round from inside the game, and who may still join (the ruleset's `round` section). */
     public readonly RoundEnd $roundEnd;
     /** The round's map, or null when the ruleset has no `map` section. */
@@ -216,6 +229,14 @@ final class Game implements FamilyGame, RoundHooks
         $this->targets = new Targets($this, max(1, (int)($config['targets']['idle_hours'] ?? 72)) * 3600);
         $this->afford = new Afford($this);
         $this->bonuses = new Bonuses($this);
+        $llm = new ComputerLlm($db, $clock, new ComputerLlmSettings($db, $clock, $config), new ComputerLlmLog($db, $clock));
+        $prompts = new LlmPrompts();
+        $this->computers = new ComputerPlayers($db, $clock, $this->players, new ComputerSettings($db, $clock, $config), $this, $this, $random,
+            $llm, new ComputerChat($db, $clock, $this->messages, $llm, $this, $prompts, $random, $lang), $prompts);
+        $shield = new ComputerTargets($this->computers);
+        $this->combat->computers = $shield;
+        $this->ops->computers = $shield;
+        $this->targets->computers = $shield;
         // shared features: the family's adapters, checked against what each switched-on feature needs
         $purse = new EmpirePurse($this->empires, $ruleset, $db);
         $ranked = new EmpireRanked($this->store, $ruleset);
@@ -901,6 +922,153 @@ final class Game implements FamilyGame, RoundHooks
         return (new EmpireApi($this))->actions();
     }
 
+    public function computers(): ComputerPlayers
+    {
+        return $this->computers;
+    }
+
+    // ------------------------------------------------------------------ computer players (Core\ComputerHost)
+
+    /** @var ?array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}> the actions, built once for the computer players */
+    private ?array $computerRunners = null;
+
+    /**
+     * The ruleset's own strategy class when its `computer.strategy` names one (a class in rulesets/<key>/src/, built with the
+     * ruleset), else the engine's. A class that is missing or is not a Core\ComputerStrategy is logged and the engine's plays.
+     */
+    public function computerStrategy(string $personality, string $difficulty): ComputerStrategy
+    {
+        $name = $this->ruleset->computer()['strategy'];
+        if ($name !== null) {
+            $class = 'RealmForge\\Rulesets\\' . ucfirst($this->ruleset->key()) . '\\' . $name;
+            if (class_exists($class) && is_subclass_of($class, ComputerStrategy::class)) {
+                return new $class($this->ruleset);
+            }
+            error_log("RealmForge: the {$this->ruleset->key()} ruleset's computer strategy $name is not a ComputerStrategy class; the engine's plays");
+        }
+        return new EmpireStrategy($this->ruleset);
+    }
+
+    public function computerPersonalities(): array
+    {
+        return array_fill_keys(EmpireStrategy::personalities(), 1.0);
+    }
+
+    public function computerView(int $userId): array
+    {
+        return $this->apiState($userId);
+    }
+
+    public function computerTurns(array $view): int
+    {
+        return (int)($view['empire']['turns'] ?? 0);
+    }
+
+    public function computerTargets(int $userId): array
+    {
+        $e = $this->computerEmpire($userId);
+        return $e === null ? [] : $this->targets->list($e, Targets::filters([], 'rank'));
+    }
+
+    public function computerActions(): array
+    {
+        $this->computerRunners ??= $this->apiActions();
+        return array_map(static fn(array $a): array => $a['params'], $this->computerRunners);
+    }
+
+    public function computerPlay(int $userId, string $action, array $params): mixed
+    {
+        $this->computerRunners ??= $this->apiActions();
+        $runner = $this->computerRunners[$action] ?? throw new GameError('unknown', ['item' => $action]);
+        return ($runner['run'])($userId, $params);
+    }
+
+    public function computerInPlay(int $userId): bool
+    {
+        return $this->computerEmpire($userId)?->inPlay() ?? false;
+    }
+
+    public function computerInRound(int $userId): bool
+    {
+        return $this->computerEmpire($userId) !== null;
+    }
+
+    public function computerFound(int $userId, string $personality): string
+    {
+        $choices = [];
+        foreach ($this->ruleset->newEmpireChoices() as $key => $options) {
+            // a ruleset's options may be keyed by name, and one with none to offer asks nothing of the player
+            $options = array_values($options);
+            if ($options !== []) {
+                $choices[$key] = (string)$options[min(count($options) - 1, (int)floor($this->random->between(0, count($options) - 0.001)))];
+            }
+        }
+        $names = new ComputerNames($this->random, [], $this->ruleset->computer()['names']['empires']);
+        for ($try = 0; $try < 10; $try++) {
+            $name = $names->empire();
+            try {
+                $this->computerPlay($userId, 'found', ['name' => $name, 'choices' => $choices]);
+                return $name;
+            } catch (GameError $e) {
+                if ($e->key !== 'name_taken' && $e->key !== 'bad_empire_name') {
+                    throw $e;
+                }
+            }
+        }
+        throw new GameError('no_name');
+    }
+
+    /** The player's empire gives itself up, as an abdication does (the state the ruleset names for it, else out of the game). */
+    public function computerLeave(int $userId): bool
+    {
+        $e = $this->computerEmpire($userId);
+        if ($e === null || !$e->inPlay()) {
+            return false;
+        }
+        $state = $this->ruleset->defeat()['abdicate'] ?? Empire::OUT;
+        $this->empires->change($e->id, static function (Empire $x) use ($state): void {
+            $x->fall = ['state' => $state, 'reason' => 'abdicated', 'by' => null];
+        });
+        return true;
+    }
+
+    public function computerSummary(array $userIds): array
+    {
+        $round = $this->rounds->current();
+        if ($round === null || $userIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->store->inRound($round['round_id'], true) as $e) {
+            if (in_array($e->userId, $userIds, true)) {
+                $out[$e->userId] = ['name' => $e->name, 'status' => $e->status, 'score' => $e->score];
+            }
+        }
+        return $out;
+    }
+
+    public function computerWords(): array
+    {
+        return $this->ruleset->computer()['names'];
+    }
+
+    public function computerLlmActions(): array
+    {
+        return EmpireStrategy::LLM_ACTIONS;
+    }
+
+    public function computerGameName(): string
+    {
+        return $this->ruleset->name();
+    }
+
+    /** The player's empire in the running round, in play or not. */
+    private function computerEmpire(int $userId): ?Empire
+    {
+        $round = $this->rounds->current();
+        return $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+    }
+
     /**
      * The actions of parts of the game the ruleset has switched off (diplomacy.alliances, diplomacy.aid and
      * messages.players). The API still lists them and refuses them with the part's own error (`alliances_off`,
@@ -1035,6 +1203,7 @@ final class Game implements FamilyGame, RoundHooks
      * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
+     * - computer_players (every ruleset): keeps the admin's number of computer players and wakes the ones that are due; every 10 minutes, in batches.
      */
     public function schedule(Scheduler $scheduler): void
     {
@@ -1080,6 +1249,7 @@ final class Game implements FamilyGame, RoundHooks
             }, 60, true);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
+        $scheduler->register('computer_players', fn(): string => $this->computers->run(), 10, true);
         if ($this->bank !== null && $this->bank->interest() !== []) {
             $scheduler->register('bank_interest', function (): string {
                 $round = $this->runningRound();

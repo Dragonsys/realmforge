@@ -1544,7 +1544,8 @@ MODULES.md the rules.
 ## Later
 
 - **Bigger engine features** from the engine's own issues: computer players
-  ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
+  ([#73](https://github.com/Dragonsys/realmforge/issues/73); built in 0.6.0-dev: the framework, the built-in strategy, the admin page and the optional
+  language-model driver, see [CORE_SPEC.md](CORE_SPEC.md#computer-players) and [its driver](CORE_SPEC.md#the-language-model-driver)) and add-ons from GitHub
   ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes. The Game Link
   List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) was built in 0.5.0 (part 5).
 - **Group attacks and nations** (30) come with play between servers (phase 13 of

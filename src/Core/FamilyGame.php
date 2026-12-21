@@ -230,6 +230,11 @@ interface FamilyGame
      */
     public function apiLists(): array;
 
+    /**
+     * The computer players (docs/CORE_SPEC.md#computer-players), or null for a family that has none.
+     */
+    public function computers(): ?ComputerPlayers;
+
     /** Register the family's own pages. */
     public function routes(Router $router, Web $web): void;
 }

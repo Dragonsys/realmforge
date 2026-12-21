@@ -28,6 +28,9 @@
     <?php endif; ?>
 <?php $ui->close(); ?>
 
+<?php $computerNote = isset($computerNote) ? $computerNote() : null; ?>
+<?php if ($computerNote !== null): ?><p class="muted computer-note"><?= e($computerNote) ?></p><?php endif; ?>
+
 <?php $sectionKey = 'home.titles'; include __DIR__ . '/partials/titles.php'; ?>
 
 <?php if ($top !== []): ?>

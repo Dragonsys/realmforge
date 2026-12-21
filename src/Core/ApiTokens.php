@@ -76,7 +76,7 @@ final class ApiTokens
         }
         $row = $this->db->fetchOne(
             'SELECT t.token_id, u.user_id, u.username FROM api_tokens t JOIN users u ON u.user_id = t.user_id
-             WHERE t.token_hash = :h AND u.banned = 0 AND (u.locked_until IS NULL OR u.locked_until <= :now)',
+             WHERE t.token_hash = :h AND u.banned = 0 AND u.computer = 0 AND (u.locked_until IS NULL OR u.locked_until <= :now)',
             ['h' => hash('sha256', $token), 'now' => $this->clock->now()]
         );
         if ($row === null) {

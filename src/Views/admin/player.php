@@ -1,7 +1,7 @@
 <?php
 /**
  * @var array{user_id:int, username:string, email:string, created_at:int, last_login:?int, banned:bool, ban_reason:?string,
- *     banned_at:?int, locked_until:?int, lock_reason:?string, locked_at:?int, admin_role:?string} $player
+ *     banned_at:?int, locked_until:?int, lock_reason:?string, locked_at:?int, admin_role:?string, computer:bool} $player
  * @var int $tokens @var ?array $game @var ?string $newPassword @var list<array<string,mixed>> $history @var int $page @var int $pages
  * @var string $noGame @var int $now @var int $maxLockDays @var \RealmForge\Core\Csrf $csrf
  * @var array{form:bool, password:bool, game:bool, role:bool} $can what this admin may use: the form at all (false for a player
@@ -37,6 +37,7 @@ $facts = static function () use ($player, $tokens, $when, $roleName, $can): void
 <?php };
 ?>
 <h1>Player: <?= e($player['username']) ?></h1>
+<?php if ($player['computer']): ?><p class="muted">This is a computer player: nobody signs in as it. <a href="/admin/computer-players">The Computer players page</a> runs it.</p><?php endif; ?>
 <p><a href="/admin/players">Back to the players</a></p>
 
 <?php if ($newPassword !== null): ?>
