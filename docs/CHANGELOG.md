@@ -139,13 +139,24 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `account`, `privacy` and more) and two game routes that could answer the same request; a module's routes sit under
   `/m/` and `/r/`, which are reserved, so they cannot clash. New `RulesetInterface::paths()` (empty for a ruleset that sets
   none), `FamilyGame::paths()`, `Engine\EmpirePaths::ROUTES`. The demo ruleset sets none. See RULESETS.md, "Paths".
+- Rounds have real names ([#230](https://github.com/Dragonsys/realmforge/issues/230)). The admin dashboard renames the running round and
+  any past one (the administrator role; one transaction with an admin-log row `round.rename`), and names the round that starts next
+  (`round.next_name` in the log; the setting `rounds.next_name`, cleared when any round starts). Rounds that start on their own take the
+  first name left from: that next name, the admin's list (new settings `rounds.names`, one name per line, and `rounds.name_order`,
+  `in_order` or `random`, on the Settings page), the ruleset's list (new optional `round.names` of the ruleset, checked by
+  `RulesetSchema`, read through `roundRules()['names']`) and the pattern `rounds.name`; a name is used once, as long as no round of the
+  server has it, and a name an earlier round has takes the round's number ("The Long Winter 4"). A round now has a `number`
+  (its place among the rounds of its ruleset) beside its `name`: `RoundService::current()`, `details()` and `past()`, and the API's
+  `round` and `rounds`, give both, and `rounds/{id}/results` and `rounds/{id}/hall-of-fame` add the `round` they belong to. New
+  `RoundNames` (`unique()` and the list helpers). Pages show a round by its name alone, so a renamed round shows only its new name;
+  the number is for the API. News and notices that spelled out an old name keep it. No migration. See CORE_SPEC.md, "Round names", and RULESETS.md.
 
 ### Changed
 
 - Admin, Computer players: the language-model column says in plain words which strategy each player is using, which model, why it
   falls back to the built-in strategy, and what it spent today; the switch reads "Play with the language model"
   ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
-- The demo ruleset is version 1.22.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)) and group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229)).
+- The demo ruleset is version 1.23.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)) and group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229)), and offers eight names for rounds that start on their own ([#230](https://github.com/Dragonsys/realmforge/issues/230)).
 
 ### Fixed
 

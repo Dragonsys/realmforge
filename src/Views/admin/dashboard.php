@@ -9,7 +9,7 @@
  * @var list<array{key:string, name:string, description:string, days:?int, modifiers:list<string>, goal:?string, tournament:bool, signup_hours:int}> $seasons
  * @var ?array{key:string, name:string, description:string, kind:string, measure:string, target:?int} $roundGoal the running round's goal
  * @var ?array{key:string, name:string, description:string, tournament:bool, signup_hours:int} $roundSeason the running round's season
- * @var int $now
+ * @var int $now @var string $suggestedName the name offered for a round started by hand @var ?string $nextName the name set for the next round
  */
 $pending = array_filter($migrations, static fn(array $m): bool => !$m['applied']);
 $changed = array_filter($migrations, static fn(array $m): bool => $m['changed']);
@@ -39,10 +39,10 @@ include __DIR__ . '/nav.php';
         <p>The <code><?= e($ruleset['key']) ?></code> ruleset is not a whole game yet, so no round can start.</p>
     <?php elseif ($round !== null): ?>
         <?php if ($round['starts_at'] > $now): ?>
-            <p><strong><?= e($round['name']) ?></strong> is open for sign-up and starts <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC. It
+            <p><strong><?= e((string)$round['name']) ?></strong> is open for sign-up and starts <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC. It
                 ends <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC.</p>
         <?php else: ?>
-            <p><strong><?= e($round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
+            <p><strong><?= e((string)$round['name']) ?></strong> started <?= e(gmdate('Y-m-d H:i', $round['starts_at'])) ?> UTC and ends
                 <?= e(gmdate('Y-m-d H:i', $round['ends_at'])) ?> UTC. It ends on its own then.</p>
         <?php endif; ?>
         <?php if ($roundSeason !== null): ?>
@@ -61,6 +61,14 @@ include __DIR__ . '/nav.php';
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
+        <?php if ($adminCan('/admin/rounds/1/rename')): ?>
+        <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/rename" class="row">
+            <?= $csrf->field() ?>
+            <label for="round-rename">Rename this round</label>
+            <input id="round-rename" name="name" type="text" required maxlength="64" value="<?= e($round['name']) ?>">
+            <button type="submit" class="secondary">Rename</button>
+        </form>
+        <?php endif; ?>
         <?php if ($adminCan('/admin/rounds/1/end')): ?>
         <form method="post" action="/admin/rounds/<?= e($round['round_id']) ?>/end" class="row">
             <?= $csrf->field() ?>
@@ -76,7 +84,8 @@ include __DIR__ . '/nav.php';
         <form method="post" action="/admin/rounds">
             <?= $csrf->field() ?>
             <label for="round-name">Round name</label>
-            <input id="round-name" name="name" type="text" required maxlength="64" value="Round 1">
+            <input id="round-name" name="name" type="text" required maxlength="64" value="<?= e($suggestedName) ?>">
+            <p class="muted">The next name from the round name settings<?= $nextName !== null ? ' (the name set for the next round)' : '' ?>; type another to use it instead.</p>
             <?php if ($plannedEnd !== null): ?>
                 <p>This game's rounds end on a set day of the month. A round started now ends
                     <strong><?= e(gmdate('Y-m-d', $plannedEnd - 1)) ?></strong> (at <?= e(gmdate('Y-m-d H:i', $plannedEnd)) ?> UTC).</p>
@@ -121,12 +130,30 @@ include __DIR__ . '/nav.php';
         </form>
         <?php endif; ?>
     <?php endif; ?>
+    <?php if ($pending === [] && $playable && $adminCan('/admin/rounds/next-name')): ?>
+        <form method="post" action="/admin/rounds/next-name" class="row">
+            <?= $csrf->field() ?>
+            <label for="round-next-name">Name of the round that starts next<?= $round !== null ? ' (after this one)' : '' ?></label>
+            <input id="round-next-name" name="name" type="text" maxlength="64" value="<?= e($nextName ?? '') ?>">
+            <button type="submit" class="secondary">Save</button>
+        </form>
+        <p class="muted">The next round, started by hand or on its own, takes this name and it is cleared; leave it empty to take names from the
+            lists in Settings, then the ruleset's own, then the pattern.</p>
+    <?php endif; ?>
     <?php if ($past !== []): ?>
         <h3>Past rounds</h3>
         <ul>
             <?php foreach ($past as $p): ?>
-                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e($p['name']) ?></a> (<?= e($p['ruleset_name']) ?>), ended
-                    <?= e(gmdate('Y-m-d H:i', $p['ended_at'])) ?> UTC</li>
+                <li><a href="/hall-of-fame/<?= e($p['round_id']) ?>"><?= e((string)$p['name']) ?></a> (<?= e($p['ruleset_name']) ?>), ended
+                    <?= e(gmdate('Y-m-d H:i', $p['ended_at'])) ?> UTC
+                    <?php if ($adminCan('/admin/rounds/1/rename')): ?>
+                    <form method="post" action="/admin/rounds/<?= e($p['round_id']) ?>/rename" class="row">
+                        <?= $csrf->field() ?>
+                        <label for="rename-<?= e($p['round_id']) ?>">Rename to</label>
+                        <input id="rename-<?= e($p['round_id']) ?>" name="name" type="text" required maxlength="64" value="<?= e($p['name']) ?>">
+                        <button type="submit" class="secondary">Rename</button>
+                    </form>
+                    <?php endif; ?></li>
             <?php endforeach; ?>
         </ul>
         <p class="muted">The next round starts <?= !empty($config['rounds']['auto_start'])

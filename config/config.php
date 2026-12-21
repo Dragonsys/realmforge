@@ -71,9 +71,15 @@ return [
         // Start the next round on its own, pause_hours after the last one ended (the first is always started by hand).
         'auto_start' => false,
         'pause_hours' => 24,
-        // Length in days and name of rounds started on their own; {n} is the round's number.
+        // Length in days of rounds started on their own.
         'days' => 42,
+        // How a round that starts on its own is named, from the first of these that has a name left: the name the admin set
+        // for the next round (on the admin dashboard), the names below, the ruleset's own names (its `round.names`), and
+        // this pattern, in which {n} is the round's number. A name an earlier round has takes the round's number.
         'name' => 'Round {n}',
+        // Names for those rounds, one per line, each used once; empty: none. Order: 'in_order' (as written) or 'random'.
+        'names' => '',
+        'name_order' => 'in_order',
         // Round modifiers of rounds started on their own: the keys of the ruleset's round_modifiers (or the engine's fast,
         // slow, peaceful, no_trade, no_alliances, no_aid, no_messages), split by commas, e.g. 'fast, no_trade'.
         // Empty: none. A round started by hand in the admin panel picks its own.

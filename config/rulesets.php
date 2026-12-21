@@ -9,8 +9,8 @@ declare(strict_types=1);
  */
 return [
     'demo' => [
-        '1.22.0' => [
-            'README.md' => '62d23d783bb4ad5fda357692847ac6883900481d243fddc888f9fce49acb8c18',
+        '1.23.0' => [
+            'README.md' => '054e51cd4a850d18ddc1c42a8f63ff5b302766b4bfb1b75e7684e1c45fa1f419',
             'assets/attack-raid.png' => 'fea034147f4cf08c47240a9d78d522c8ac96013ca8cbd62b0fbe8834a82b10e1',
             'assets/attack-volley.png' => '204bff512578e48b64ff8cd02d61db04bf1fed63750712170a9fe687673d2d4a',
             'assets/banner.png' => '3f1d341450f9e7107b7c10733c2c88b2d0f09f91a01c49e4650c1be5a532e348',
@@ -48,9 +48,9 @@ return [
             'assets/unit-mage.png' => 'e2e21bb33f4476ee6f59cf935caffc791adaea89c79755afb7e412d9c35d0a87',
             'assets/unit-soldier.png' => 'd68317bced2c7a049fb56ba9202b5ad04b410aaf0cc8fddc78d82e7d44ced591',
             'assets/unit-spy.png' => '9e535449972ee90674460dfc66a9738d67f33af1fd2cf58e96db60a4beef945e',
-            'config.php' => '3ee91bbb524c87809285a52ce1d1a8882c54aaa0dfea517a01269e546ad129b5',
+            'config.php' => '920c8625f4e97048566aee1199f4235a07163fa7d309f5b0ef5279c1cb31b15c',
             'lang/en.php' => '868931e7d0f280f3ac4ba6d2a2eaa5ff3964d1fb569902f695b2eeb4595ea04d',
-            'ruleset.json' => 'a9c9e31155f1aa203bae9902d89f76797d44972003bf54e804965c0383b1a99e',
+            'ruleset.json' => '053be2f745fc5474c81ceb513b1f9e2f2c6372c418c51063af2ffaf93949512f',
         ],
         '1.21.1' => [
             'README.md' => '8a6c8e94e1e4045d15f7d72889d60c1e7002f895768896e3c89b40e39badd247',

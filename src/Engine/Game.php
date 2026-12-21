@@ -223,7 +223,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
         $rules = $ruleset->roundRules();
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks, $rules['ends_on_day'] === null ? null
-                : static fn(int $from): int => RoundEnd::endOfSetDay($from, $rules['ends_on_day'], $rules['min_days']));
+                : static fn(int $from): int => RoundEnd::endOfSetDay($from, $rules['ends_on_day'], $rules['min_days']),
+            $rules['names'], $random);
         $this->roundEnd = new RoundEnd($db, $ruleset, $this->rounds, $this, $this->store, $this->world, $random, $clock);
         $this->empires->useRoundEnd($this->roundEnd, $this->roster);
         $this->defeat->useRoundEnd($this->roundEnd);

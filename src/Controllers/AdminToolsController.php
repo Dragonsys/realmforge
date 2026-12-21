@@ -11,6 +11,7 @@ use RealmForge\Core\Csrf;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
 use RealmForge\Core\Players;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Session;
 use RealmForge\Core\Settings;
@@ -122,7 +123,7 @@ final class AdminToolsController extends AdminPage
             $this->session->flash('The stored settings are cleared; the config files apply again.');
             return $this->redirect('/admin/settings');
         }
-        $problems = $this->roundChoiceProblems() + $this->themeChoiceProblems();
+        $problems = $this->roundChoiceProblems() + $this->roundNameProblems() + $this->themeChoiceProblems();
         $problems = $problems !== [] ? $problems : $this->settings->save($_POST);
         if ($problems === []) {
             $this->session->flash('Settings saved.');
@@ -170,6 +171,24 @@ final class AdminToolsController extends AdminPage
         }
         if ($goal !== null) {
             $check(static fn() => $rounds->checkGoal($goal['key'], $goal['target']));
+        }
+        return $problems;
+    }
+
+    /**
+     * The problems with the names for rounds that start on their own: every line of rounds.names is 1 to 64 characters, and
+     * the order is in_order or random (empty is in_order).
+     * @return array<string,string>
+     */
+    private function roundNameProblems(): array
+    {
+        $problems = [];
+        $problem = RoundNames::listProblem((string)($_POST['rounds__names'] ?? ''));
+        if ($problem !== null) {
+            $problems['rounds.names'] = $problem;
+        }
+        if (!in_array(trim((string)($_POST['rounds__name_order'] ?? '')), ['', RoundNames::IN_ORDER, RoundNames::RANDOM], true)) {
+            $problems['rounds.name_order'] = 'must be in_order or random';
         }
         return $problems;
     }

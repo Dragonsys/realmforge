@@ -11,6 +11,7 @@ use RealmForge\Core\MapSpec;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Sections;
@@ -1018,12 +1019,13 @@ final class RulesetSchema
             return;
         }
         foreach (array_keys($r) as $k) {
-            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days'], true)) {
+            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days', 'names'], true)) {
                 $this->error("round.$k", 'is not a known setting');
             }
         }
         $this->int($r, 'ends_on_day', 'round', 1, false, 28);
         $this->int($r, 'min_days', 'round', 1, false, 365);
+        $this->checkRoundNames($r['names'] ?? null);
         if (array_key_exists('min_days', $r) && !array_key_exists('ends_on_day', $r)) {
             $this->error('round.min_days', 'needs round.ends_on_day');
         }
@@ -1068,6 +1070,30 @@ final class RulesetSchema
         }
         if ($scale !== [] && (int)($late['after_day'] ?? 0) < 1) {
             $this->error('round.join.late.scale', 'needs round.join.late.after_day, from 1');
+        }
+    }
+
+    /** `round.names`: a list of names for rounds that start on their own, each 1 to 64 characters, none twice (in any case), at most 200. */
+    private function checkRoundNames(mixed $names): void
+    {
+        if ($names === null) {
+            return;
+        }
+        if (!is_array($names) || !array_is_list($names)) {
+            $this->error('round.names', 'must be a list of names');
+            return;
+        }
+        if (count($names) > RoundNames::MAX_LIST) {
+            $this->error('round.names', 'may have at most ' . RoundNames::MAX_LIST . ' names');
+        }
+        $seen = [];
+        foreach ($names as $i => $name) {
+            if (!is_string($name) || RoundNames::problem($name) !== null || RoundNames::clean($name) !== $name) {
+                $this->error("round.names.$i", 'must be a name of 1 to ' . RoundNames::MAX . ' characters, without control characters, extra spaces or space at its ends');
+            } elseif (isset($seen[mb_strtolower($name)])) {
+                $this->error("round.names.$i", 'repeats an earlier name');
+            }
+            $seen[mb_strtolower((string)$name)] = true;
         }
     }
 

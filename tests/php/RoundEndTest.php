@@ -456,7 +456,7 @@ final class RoundEndTest extends DbTestCase
         $this->assertNull($this->game->roundEnd->joinClosed($this->round));
         $this->assertSame(['end' => ['remaining' => null, 'min_started' => 2],
             'join' => ['close_below' => null, 'close_days_left' => null, 'late' => ['after_day' => 0, 'scale' => [], 'floor' => 0.0]],
-            'ends_on_day' => null, 'min_days' => 14], $this->game->ruleset->roundRules());
+            'ends_on_day' => null, 'min_days' => 14, 'names' => []], $this->game->ruleset->roundRules());
         $e = $this->newEmpire('alice');
         $this->assertSame(1000, $e->state->resources['gold'], 'no late scaling');
     }
