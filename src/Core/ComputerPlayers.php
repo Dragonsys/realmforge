@@ -11,6 +11,8 @@ namespace RealmForge\Core;
  * a time zone with play hours, and when it next wakes. It plays only through the game's own action entry point
  * (ComputerHost::computerPlay(), which is FamilyGame::apiActions()), so every check, transaction and news item applies as for a
  * person, and it gets no perks. It spends turns like a person, so idle sweeps and "active" counts treat it as one.
+ * A computer player never ends a round: the host takes back any move that would close it (the refusal `computer_ends_round`, counted as
+ * refused), and the removals topUp() starts are kept from closing it too (an admin's own removal is the admin's move).
  *
  * - add() and remove() found a player in the running round and take it out again (an abdication).
  * - topUp() keeps the admin's target count (ComputerSettings): it founds players when a round starts (or, with `churn`, as
@@ -187,24 +189,26 @@ final class ComputerPlayers
     /**
      * Take a computer player out: its empire leaves the running round (an abdication, as a person may do) and it plays no more.
      * The account stays, so its name is kept in the standings and the history.
-     * @throws GameError no_computer
+     * @param bool $keepRound the engine takes it out on its own (a lowered target, churn): it stays where it is, with the round, when its
+     *     leaving would end the round; the admin's own removal ends the round if it must
+     * @throws GameError no_computer, computer_ends_round
      */
-    public function remove(int $userId): void
+    public function remove(int $userId, bool $keepRound = false): void
     {
         $row = $this->row($userId);
         if ($row === null || $row['retired_at'] !== null) {
             throw new GameError('no_computer');
         }
-        $this->leave($userId);
+        $this->leave($userId, $keepRound);
         $this->db->execute('UPDATE computer_players SET retired_at = :now, next_wake_at = NULL WHERE user_id = :id',
             ['now' => $this->clock->now(), 'id' => $userId]);
     }
 
     /** The empire leaves the round when it is in play; a refusal because it has none, or is out already, is no error. */
-    private function leave(int $userId): void
+    private function leave(int $userId, bool $keepRound): void
     {
         try {
-            $this->host->computerLeave($userId);
+            $this->host->computerLeave($userId, $keepRound);
         } catch (GameError $e) {
             if (!in_array($e->key, ['no_empire', 'empire_out', 'no_round'], true)) {
                 throw $e;
@@ -236,7 +240,9 @@ final class ComputerPlayers
         }
         // a lowered target takes players out, newest first
         while (count($live) > $settings['target'] && $done['left'] < self::MOVES_PER_RUN) {
-            $this->remove((int)array_pop($live));
+            if (!$this->removeUnlessItEndsTheRound((int)array_pop($live))) {
+                break;
+            }
             $done['left']++;
         }
         $need = $settings['target'] - count($live);
@@ -244,8 +250,8 @@ final class ComputerPlayers
         if ($settings['churn']) {
             // the first hours fill the target; later they come as they are missed, now and then, and now and then one goes
             $found = $age < 7200 ? min($need, self::MOVES_PER_RUN) : ($need > 0 && $this->random->between(0, 1) < 0.3 ? 1 : 0);
-            if ($age > 2 * 86400 && count($live) > 1 && $this->random->between(0, 1) < 0.01) {
-                $this->remove($live[(int)floor($this->random->between(0, count($live) - 0.001))]);
+            if ($age > 2 * 86400 && count($live) > 1 && $this->random->between(0, 1) < 0.01
+                && $this->removeUnlessItEndsTheRound($live[(int)floor($this->random->between(0, count($live) - 0.001))])) {
                 $done['left']++;
             }
         } else {
@@ -257,6 +263,20 @@ final class ComputerPlayers
             $this->settings->markFilled($roundId);
         }
         return $done;
+    }
+
+    /** The engine takes a player out on its own; false when that would end the round, and the player stays. */
+    private function removeUnlessItEndsTheRound(int $userId): bool
+    {
+        try {
+            $this->remove($userId, true);
+            return true;
+        } catch (GameError $e) {
+            if ($e->key !== 'computer_ends_round') {
+                throw $e;
+            }
+            return false;
+        }
     }
 
     /**
@@ -393,7 +413,8 @@ final class ComputerPlayers
         $started = microtime(true);
         for ($step = 0; $step < $steps; $step++) {
             $context = new ComputerContext($userId, (string)$row['personality'], (string)$row['difficulty'], $view, $actions, $now,
-                $budget, $step, $refused, $this->random, fn(): array => $this->host->computerTargets($userId));
+                $budget, $step, $refused, $this->random, fn(): array => $this->host->computerTargets($userId),
+                $this->host->computerExtra($userId));
             $progressed = false;
             $tried = false;
             foreach ($strategy->decide($context) as $move) {

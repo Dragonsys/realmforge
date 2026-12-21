@@ -64,4 +64,36 @@ final class ComputerDemoTest extends DbTestCase
         }
         $this->assertTrue($inPlay >= count($ids) - 2, "$inPlay of " . count($ids) . ' still in play');
     }
+
+    /** The round's goal is a pile of gold the computer players could reach: they play a day, never end the round, and play a wide set of moves. */
+    public function testNoComputerMoveEndsADemoRoundThatAGoalCouldEnd(): void
+    {
+        $db = $this->db();
+        $db->execute('DELETE FROM rounds');
+        $db->execute('DELETE FROM users');
+        $clock = new Clock(self::T0);
+        $config = (json_decode((string)file_get_contents(__DIR__ . '/../../rulesets/demo/ruleset.json'), true)) + require __DIR__ . '/../../rulesets/demo/config.php';
+        $game = new Game($db, new ConfigRuleset($config), static::$config, $clock, new SeededRandom(5));
+        $round = $game->rounds->start('Round 1', 30, [], ['key' => 'hoard', 'target' => 1200]);
+        $ids = [];
+        foreach (EmpireStrategy::personalities() as $personality) {
+            $ids[] = $game->computers->add($personality, 'hard');
+        }
+        $db->execute('UPDATE empires SET turns_used = 20');
+        $kinds = [];
+        for ($h = 1; $h <= 12; $h++) {
+            $clock->set(self::T0 + $h * self::HOUR);
+            $game->turns->accrue(1);
+            foreach ($ids as $id) {
+                $r = $game->computers->wake($id, true);
+                $this->assertSame(null, $r['error'], "player $id, hour $h");
+                foreach ($r['notes'] as $n) {
+                    $kinds[explode(':', $n)[0]] = true;
+                }
+            }
+            $this->assertTrue($game->rounds->current() !== null, "hour $h: the round is still running");
+        }
+        $this->assertSame(null, $game->rounds->endReason($round), 'no computer move ended it');
+        $this->assertTrue(count($kinds) >= 8, 'a wide set of moves: ' . implode(', ', array_keys($kinds)));
+    }
 }

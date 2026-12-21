@@ -1669,6 +1669,8 @@ class ConfigRuleset implements RulesetInterface
         return [
             'strategy' => is_string($c['strategy'] ?? null) ? $c['strategy'] : null,
             'aggression' => (float)($c['aggression'] ?? 1.0),
+            'tax' => is_int($c['tax'] ?? null) ? $c['tax'] : null,
+            'settings' => is_array($c['settings'] ?? null) ? $c['settings'] : [],
             'personalities' => $personalities,
             'build_order' => array_values(array_map('strval', is_array($c['build_order'] ?? null) ? $c['build_order'] : [])),
             'unit_order' => array_values(array_map('strval', is_array($c['unit_order'] ?? null) ? $c['unit_order'] : [])),

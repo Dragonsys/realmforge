@@ -10,7 +10,9 @@ namespace RealmForge\Engine;
  * out of reach on the map, and sort by rank, score, land or distance. Each player's filters are kept (player setting
  * war.targets). The list shows only what the game already shows: name, rank, score and land, as in the rankings, and why an
  * empire can't be attacked; on a map, how far it is and whether it is within reach (docs/RULESETS.md#map-rules). Fog applies:
- * where the map hides an empire's place, its distance and reach are null.
+ * where the map hides an empire's place, its distance and reach are null. Each row also carries what the rankings page shows of the
+ * empire (its population, net worth, race, the ruleset's ranking columns and its titles), less the columns the ruleset hides
+ * (`rankings.hide`), and whether you are at `war` with it; the computer players read their rivals from it.
  */
 final class Targets
 {
@@ -59,7 +61,8 @@ final class Targets
      * fog hides it. With no map, or no place, nothing limits reach (true). The `reach` filter keeps only those known to be in reach.
      * @param array{hide:list<string>, sort:string} $filters
      * @return list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool,
-     *     distance:?int, reach:?bool}>
+     *     distance:?int, reach:?bool, war:bool, population?:int, networth?:int, race:?string, columns:array<string,int|float>,
+     *     titles?:list<string>, title_points?:int}>
      */
     public function list(Empire $e, array $filters): array
     {
@@ -76,6 +79,7 @@ final class Targets
         $combat = $g->combat->enabled();
         $min = $combat ? (int)ceil($e->score * (float)$g->ruleset->combat()['min_score_ratio']) : 0;
         $now = $g->clock->now();
+        $hidden = array_flip($g->ruleset->rankingsHide());
         $near = $g->map?->reachFrom($e->roundId, $combat || !$g->ops->enabled() ? 'attack' : 'op', null, 'empire', $e->id, 'empire') ?? [];
         $out = [];
         foreach ($g->rankings($e->roundId, 1000, '') as $row) {
@@ -84,11 +88,26 @@ final class Targets
             if ($other === null || $this->computers?->shields($e->userId, $other->userId)) {
                 continue;
             }
+            $war = $g->diplomacy->atWar($e->id, $id);
             $t = ['empire_id' => $id, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],
                 'land' => (int)$row['land'], 'protected' => $g->protection->shields($other, 'attack'),
-                'range' => $combat && $other->score < $min && !$g->diplomacy->atWar($e->id, $id),
+                'range' => $combat && $other->score < $min && !$war,
                 'friend' => isset($friends[$id]), 'distance' => $near[$id]['distance'] ?? null,
-                'reach' => isset($near[$id]) ? $near[$id]['reach'] : true];   // no place on the map, no rule
+                'reach' => isset($near[$id]) ? $near[$id]['reach'] : true,   // no place on the map, no rule
+                'war' => $war, 'race' => $row['race'] ?? null,
+                'columns' => (array)($row['columns'] ?? [])];
+            // what the rankings page shows, less what the ruleset hides there
+            foreach (['population', 'networth'] as $column) {
+                if (!isset($hidden[$column]) && isset($row[$column])) {
+                    $t[$column] = (int)$row[$column];
+                }
+            }
+            if (isset($row['titles'])) {
+                $t['titles'] = array_values(array_map('strval', (array)$row['titles']));
+            }
+            if (!isset($hidden['title_points']) && isset($row['title_points'])) {
+                $t['title_points'] = (int)$row['title_points'];
+            }
             $idle = $now - (int)($active[$id] ?? $now) >= $this->idleSeconds;
             if (($t['protected'] && isset($hide['protected'])) || ($t['range'] && isset($hide['range']))
                 || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle'])) || ($t['reach'] !== true && isset($hide['reach']))) {

@@ -19,6 +19,13 @@ interface ComputerHost
     /** The player's state as the strategy reads it (for the empire family, what GET /api/v1/me gives). @return array<string,mixed> */
     public function computerView(int $userId): array;
 
+    /**
+     * The ruleset's own state of the player's empire (for the empire family its `extra`): what the strategy and a model may read of it. It is
+     * the player's own and nothing of another player; a family with none answers an empty list.
+     * @return array<string,mixed>
+     */
+    public function computerExtra(int $userId): array;
+
     /** How many turns the player has to spend in this view. @param array<string,mixed> $view */
     public function computerTurns(array $view): int;
 
@@ -30,8 +37,13 @@ interface ComputerHost
 
     /**
      * Play one move for the player through the game's action entry point: the same checks, transaction and news as a person's.
+     *
+     * A computer player never ends a round: a move that would close it (a win condition, a goal reached, the last empires standing, a
+     * daily end, whatever the game or its ruleset closes a round by) is taken back whole and refused with the key `computer_ends_round`,
+     * for the built-in strategy and the language model alike, since every move comes through here. A family implements this as a
+     * contract, not as a hint.
      * @param array<string,mixed> $params
-     * @throws GameError when the game refuses the move
+     * @throws GameError when the game refuses the move, `computer_ends_round` when it would end the round
      */
     public function computerPlay(int $userId, string $action, array $params): mixed;
 
@@ -49,9 +61,10 @@ interface ComputerHost
 
     /**
      * The player leaves the running round (an empire abdicates). False when they had nothing in it.
+     * @param bool $keepRound refuse (`computer_ends_round`) when leaving would end the round: for a computer player that leaves on its own
      * @throws GameError
      */
-    public function computerLeave(int $userId): bool;
+    public function computerLeave(int $userId, bool $keepRound = false): bool;
 
     /**
      * What the players have in the running round, for the admin's list: the name of what they founded, its status (`active`, or

@@ -703,13 +703,30 @@ else; an optional language-model driver is described in [its own section](#the-l
   view, the action names and their parameters, a turn budget, the moves refused so far this session, a random source and a lazy list
   of targets; `Core\ComputerMove` is an action name, its parameters and a note. `Core\ComputerHost` is what a family implements
   (`Engine\Game` for empires): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
-  as that player, founding and leaving, and for the model driver `computerLlmActions()` (the actions a model may call, with a
-  description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
+  as that player, founding and leaving, `computerExtra()` (the ruleset's own state of the player's empire, which reaches the strategy as
+  `ComputerContext::$extra`), `computerLeave($userId, $keepRound)`, and for the model driver `computerLlmActions()` (the actions a model may
+  call, with a description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
 - **Playing.** A session (`ComputerPlayers::wake()`) asks the strategy for moves and plays each through the game's own
   actions with the computer's user id (`Game::apiActions()`), so every rule, cost, protection and limit a person meets applies.
   A refused move (`GameError`) is counted and its signature is not tried again that session; a session stops at the admin's
   `max_actions`, at 8 steps, or after 20 seconds. Other errors are logged, the player waits 15 minutes and the run goes on.
   A fallen empire starts again when the ruleset allows it.
+- **A computer never ends a round.** A round ends by what people do. `Game::computerPlay()` (the one point every computer move passes, the
+  built-in strategy's and the model's) runs the move in one transaction and, if the round was closed inside it (the ruleset's win
+  condition, a round goal, the last empires standing, an action that ends the round, a daily end), throws `computer_ends_round` and the move
+  is rolled back whole, `RoundEnd::discard()` drops the pending end and the world cache is forgotten. The move counts as refused, so it is
+  not tried again that session, and the model is shown the refusal. A round already closed is left alone, and `ComputerPlayers` guards the
+  removals it starts itself (churn, a lowered target) the same way; an admin's removal is the admin's own move.
+- **What it sees.** The player's view (the `/me` state) plus `wars` (the diplomacy page's list) and `invitations` (alliance invitations
+  to it); `ComputerContext::$extra`, the ruleset's private state of its own empire (never another player's), which the model also gets as
+  `own_extra`; and a target list whose rows carry what the rankings page shows (`rank`, `score`, `networth`, `population`, `land`, `race`,
+  `titles`, `title_points`, the ruleset's ranking `columns`, with whatever `rankings.hide` hides left out) and `war` (at war with it).
+- **What it plays.** Every step it, in order, housekeeps (auto-pay, the owed), collects (cashes in due holdings, draws on savings when short),
+  settles unsettled acres, handles diplomacy and wars (treaties, alliances, trade deals), trades on the world market (buys what it will
+  run short of, sells a surplus of every good the market takes and never below what it keeps), builds, buys land, trains units (agents
+  for its ops included), learns, puts idle people to work or lays them off, sets the tax rate and its empire settings, pulls down what
+  costs more than it gives, banks surplus silver, attacks and casts (declaring war first where the ruleset needs it). The set a
+  ruleset has decides what it can do; the hints in [RULESETS.md](RULESETS.md#computer-players) scale or stop each move.
 - **Reading the ruleset.** `EmpireStrategy` scores a focus action from what the engine itself reads of it (`boost`, `explore`, `meters`,
   timed `effects`, the `autoplay` rules) and one of the ruleset's own actions from its `gives`, `meters`, `effects` and `convert`, less the
   cost; an own action that needs a target is played only when the ruleset's `computer.actions` hint names whom it may go to, and an action
@@ -772,7 +789,9 @@ for a player. It adds no game rules: the model picks from the same actions a per
   ends the session). A call is kept only if the action is offered, every parameter is one the action reads, a whole number is a whole
   number, a map is name => number, no argument text is over 4000 bytes, and required ones are there; anything else is dropped and counted.
   Never offered, whatever a family lists: any action whose name says aid, gift, give, send, transfer, deal, message, thread, alliance,
-  invite, member, abdicate, restart, found, token or password. A `turns` move is cut to the session's turn share. The moves are played
+  invite, member, abdicate, restart, found, token or password (the model may declare war, set the tax rate, settle, pull down, hire, fire and
+  bank, and is shown the player's `extra` and its targets' war flag, race and ranking columns, but it never founds or joins an alliance or
+  makes a deal, and `set_setting` is not offered). A `turns` move is cut to the session's turn share. The moves are played
   like the built-in strategy's; refusals are shown to the model on the next step.
 - **Budgets and the fallback.** Per session: the step cap (`steps`, default 8) and the cost cap (`wake_cost`, default $0.25) end the
   model's part of the session. Per day (UTC): `player_day` (default $1) and `global_day` (default $10), summed from `computer_llm_calls`;

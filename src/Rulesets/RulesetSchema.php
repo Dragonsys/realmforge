@@ -466,7 +466,9 @@ final class RulesetSchema
         $this->checkComputer($c['computer'] ?? null, array_map('strval', $buildingKeys), array_map('strval', $unitKeys),
             array_map('strval', array_keys($actions)), array_map('strval', array_keys($ownActions)),
             array_map('strval', array_keys(array_filter($ownActions, static fn(mixed $a): bool => is_array($a)
-                && in_array('target', is_array($a['params'] ?? null) ? $a['params'] : [], true)))));
+                && in_array('target', is_array($a['params'] ?? null) ? $a['params'] : [], true)))),
+            is_array($c['empire_settings'] ?? null) ? $c['empire_settings'] : [],
+            is_array($c['population']['tax_rate'] ?? null) ? $c['population']['tax_rate'] : null);
         $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         $jobKeys = array_keys($jobs);
@@ -1959,8 +1961,10 @@ final class RulesetSchema
      * @param list<string> $buildingKeys @param list<string> $unitKeys
      * @param list<string> $focusKeys the keys of `actions` @param list<string> $ownKeys the keys of `ruleset_actions`
      * @param list<string> $targetKeys the keys of the ruleset's own actions that take a target
+     * @param array<array-key,mixed> $settingDefs the ruleset's `empire_settings` @param ?array<array-key,mixed> $taxRange `population.tax_rate`
      */
-    private function checkComputer(mixed $c, array $buildingKeys, array $unitKeys, array $focusKeys, array $ownKeys, array $targetKeys): void
+    private function checkComputer(mixed $c, array $buildingKeys, array $unitKeys, array $focusKeys, array $ownKeys, array $targetKeys,
+        array $settingDefs = [], ?array $taxRange = null): void
     {
         if ($c === null) {
             return;
@@ -1970,7 +1974,7 @@ final class RulesetSchema
             return;
         }
         foreach (array_keys($c) as $key) {
-            if (!in_array($key, ['strategy', 'aggression', 'personalities', 'build_order', 'unit_order', 'names', 'actions'], true)) {
+            if (!in_array($key, ['strategy', 'aggression', 'tax', 'settings', 'personalities', 'build_order', 'unit_order', 'names', 'actions'], true)) {
                 $this->error("computer.$key", 'is not a known setting');
             }
         }
@@ -1978,6 +1982,18 @@ final class RulesetSchema
             $this->error('computer.strategy', 'must be the name of a class in the ruleset\'s src/ folder (letters and digits, starting with a capital)');
         }
         $this->number($c, 'aggression', 'computer', 0.0, 3.0, false);
+        if (array_key_exists('tax', $c)) {
+            $min = is_int($taxRange['min'] ?? null) ? $taxRange['min'] : null;
+            $max = is_int($taxRange['max'] ?? null) ? $taxRange['max'] : null;
+            if ($min === null || $max === null) {
+                $this->error('computer.tax', 'needs population.tax_rate: the ruleset has no tax rate to aim for');
+            } elseif (!is_int($c['tax']) || $c['tax'] < $min || $c['tax'] > $max) {
+                $this->error('computer.tax', "must be a whole number from $min to $max (the tax rate's range)");
+            }
+        }
+        if (array_key_exists('settings', $c)) {
+            $this->checkComputerSettings($c['settings'], $settingDefs);
+        }
         if (array_key_exists('personalities', $c)) {
             if (!is_array($c['personalities']) || ($c['personalities'] !== [] && array_is_list($c['personalities']))) {
                 $this->error('computer.personalities', 'must map personalities to settings');
@@ -2013,7 +2029,7 @@ final class RulesetSchema
             }
         }
         if (array_key_exists('actions', $c)) {
-            $this->checkComputerActions($c['actions'], array_merge($focusKeys, $ownKeys), $targetKeys);
+            $this->checkComputerActions($c['actions'], array_merge($focusKeys, $ownKeys, EmpireStrategy::MOVES), $targetKeys);
         }
         if (array_key_exists('names', $c)) {
             $names = $c['names'];
@@ -2042,7 +2058,49 @@ final class RulesetSchema
     }
 
     /**
-     * `computer.actions`: a hint for an action by key (a focus action or one of `ruleset_actions`): `weight` (a number from 0
+     * `computer.settings`: what computer players set an empire setting to, by the setting's key (a key of `empire_settings`): a whole number
+     * within a rate's bounds, the key of one of a choice's options, or for shares a map of target => whole percent adding up to at most 100.
+     * @param array<array-key,mixed> $defs the ruleset's `empire_settings`
+     */
+    private function checkComputerSettings(mixed $settings, array $defs): void
+    {
+        if (!is_array($settings) || ($settings !== [] && array_is_list($settings))) {
+            $this->error('computer.settings', 'must map settings to values');
+            return;
+        }
+        foreach ($settings as $key => $value) {
+            $p = "computer.settings.$key";
+            $def = $defs[$key] ?? null;
+            if (!is_array($def)) {
+                $this->error($p, 'is not a setting of the ruleset (a key of empire_settings)');
+                continue;
+            }
+            switch ($def['kind'] ?? null) {
+                case 'rate':
+                    if (!is_int($value) || (is_int($def['min'] ?? null) && $value < $def['min']) || (is_int($def['max'] ?? null) && $value > $def['max'])) {
+                        $this->error($p, 'must be a whole number within the setting\'s min and max');
+                    }
+                    break;
+                case 'choice':
+                    if (!is_string($value) || !isset($def['options'][$value])) {
+                        $this->error($p, 'must be the key of one of the setting\'s options');
+                    }
+                    break;
+                case 'shares':
+                    $ok = is_array($value) && ($value === [] || !array_is_list($value)) && array_sum(array_map('intval', $value)) <= 100;
+                    foreach ($ok ? $value : [] as $target => $n) {
+                        $ok = $ok && is_int($n) && $n >= 0 && $n <= 100 && in_array($target, (array)($def['targets'] ?? []), true);
+                    }
+                    if (!$ok) {
+                        $this->error($p, 'must map the setting\'s targets to whole percents adding up to at most 100');
+                    }
+                    break;
+            }
+        }
+    }
+
+    /**
+     * `computer.actions`: a hint for an action by key (a focus action, one of `ruleset_actions` or one of the engine's own, EmpireStrategy::MOVES): `weight` (a number from 0
      * to 10; 0 means never), `target` (rival, ally or any: only for an own action that takes a target) and `never` (true or false).
      * @param list<string> $actionKeys @param list<string> $targetKeys
      */
@@ -2055,7 +2113,7 @@ final class RulesetSchema
         foreach ($hints as $key => $hint) {
             $p = "computer.actions.$key";
             if (!in_array((string)$key, $actionKeys, true)) {
-                $this->error($p, 'is not an action of the ruleset (a key of actions or ruleset_actions)');
+                $this->error($p, 'is not an action of the ruleset (a key of actions or ruleset_actions, or one of ' . implode(', ', EmpireStrategy::MOVES) . ')');
                 continue;
             }
             if (!is_array($hint)) {

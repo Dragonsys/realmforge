@@ -198,6 +198,8 @@ final class DiplomacyTest extends DbTestCase
         $this->assertTrue($d->atWar($b->id, $a->id), 'either side counts');
         $this->assertSame(['war_declared'], $this->publicEvents());
         $this->refusal('at_war', fn() => $d->declareWar($a->id, $b->id));
+        $this->refusal('at_war', fn() => $d->declareWar($b->id, $a->id));   // a war the other side declared counts too
+        $this->assertSame(1, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM wars WHERE ended_at IS NULL'), 'one war, not two');
         $this->assertTrue($this->game->combat->attack($a->id, $b->id, 'raid', ['soldier' => 5]) !== null);
 
         $this->refusal('not_at_war', fn() => $d->endWar($b->id, $a->id));
@@ -213,7 +215,8 @@ final class DiplomacyTest extends DbTestCase
         $b = $this->newEmpire('bob');
         $d = $this->game->diplomacy;
         $d->declareWar($a->id, $b->id);
-        $d->declareWar($b->id, $a->id);
+        $this->db()->execute('INSERT INTO wars (round_id, declarer_id, target_id, declared_at) VALUES (:r, :a, :b, :now)',
+            ['r' => $this->round, 'a' => $b->id, 'b' => $a->id, 'now' => self::T0]);   // a pair of wars from before the refusal: both end
         $d->accept($a->id, $d->propose($b->id, $a->id, 'peace'));
         $this->assertFalse($d->atWar($a->id, $b->id));
     }

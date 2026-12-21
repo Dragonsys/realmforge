@@ -854,12 +854,13 @@ interface RulesetInterface
     /**
      * How computer players play this ruleset (docs/RULESETS.md#computer-players), with the defaults filled in: `strategy` (the name of
      * a class in the ruleset's src/ that implements Core\ComputerStrategy, or null for the engine's own), `aggression` (a multiplier
-     * on how readily they attack), `personalities` (personality => its own `aggression` and `priorities`, activity => weight),
+     * on how readily they attack), `tax` (the tax rate they aim for, null for the strategy's own reading of the empire) and `settings`
+     * (setting key => what they set it to), `personalities` (personality => its own `aggression` and `priorities`, activity => weight),
      * `build_order` and `unit_order` (keys they favour first), `names` (extra words for made-up account names and for what they
      * found) and `actions` (a hint for an action, focus or the ruleset's own, by key: `weight`, null for none; `target`, null or
      * `rival`, `ally` or `any`, whom an action that needs a target may be played on; and `never`). Empty lists and no strategy for a
      * ruleset that sets nothing.
-     * @return array{strategy:?string, aggression:float, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>,
+     * @return array{strategy:?string, aggression:float, tax:?int, settings:array<string,mixed>, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>,
      *     build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>},
      *     actions:array<string,array{weight:?float, target:?string, never:bool}>}
      */

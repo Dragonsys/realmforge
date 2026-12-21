@@ -329,6 +329,16 @@ final class RoundService
         ) > 0;
     }
 
+    /**
+     * Why the round was closed (the reason close() stored), or null while nothing has closed it. A round whose time is simply up has
+     * no reason yet; this is what a computer player's move is checked against (ComputerHost::computerPlay()).
+     */
+    public function endReason(int $roundId): ?string
+    {
+        $reason = $this->db->fetchValue('SELECT end_reason FROM rounds WHERE round_id = :id', ['id' => $roundId]);
+        return $reason === null || $reason === false ? null : (string)$reason;
+    }
+
     /** True once a round is over or has been closed (its time is up, or close() ended it). */
     public function closed(int $roundId): bool
     {
