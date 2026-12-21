@@ -66,7 +66,12 @@ final class RulesetController extends AdminPage
         if (($back = $this->guardPost('/admin/ruleset')) !== null) {
             return $back;
         }
-        $to = (string)($_POST['ruleset'] ?? '');
+        // only a key from the installed packages is used: the form's text never reaches a folder path
+        $to = $this->switch->installedKey((string)($_POST['ruleset'] ?? ''));
+        if ($to === null) {
+            $this->session->flash('The server cannot switch: there is no ruleset package with that key.', 'error');
+            return $this->redirect('/admin/ruleset');
+        }
         if (($_POST['confirm'] ?? '') !== '1') {
             $this->session->flash('Tick the box to confirm that the game world will be recreated.', 'error');
             return $this->redirect('/admin/ruleset');

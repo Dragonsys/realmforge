@@ -64,6 +64,8 @@ final class RulesetSwitch
         if ($problems !== []) {
             throw new GameError('ruleset_switch', ['reason' => implode('; ', $problems)]);
         }
+        // the key used for the folders is the installed package's own, never the text the caller passed
+        $to = $this->installedKey($to) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
         $this->db->transaction(function (Database $db) use ($old): void {
             foreach ($db->fetchAll('SELECT round_id FROM rounds ORDER BY round_id') as $r) {
                 $old?->roundPurge($db, (int)$r['round_id']);
@@ -91,6 +93,17 @@ final class RulesetSwitch
             }
         }
         return ['applied' => $result['applied'], 'dropped' => $dropped, 'modules_off' => $off];
+    }
+
+    /** The installed package's own spelling of $key (a key from the package list, not the caller's text); null when none matches. */
+    public function installedKey(string $key): ?string
+    {
+        foreach (array_keys(Rulesets::all($this->dir)) as $installed) {
+            if ((string)$installed === $key) {
+                return (string)$installed;
+            }
+        }
+        return null;
     }
 
     /**
