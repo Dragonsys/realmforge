@@ -63,7 +63,7 @@ final class ComputerParityTest extends TestCase
         'market_sell', 'tax', 'set_setting', 'settle', 'demolish', 'hire', 'fire', 'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal',
         'accept_deal', 'decline_deal', 'create_alliance', 'invite', 'join_alliance', 'decline_invite', 'accept_treaty', 'decline_treaty',
         'stand_for_leader', 'vote_leader', 'declare_alliance_war', 'propose_alliance_treaty', 'accept_alliance_treaty', 'decline_alliance_treaty',
-        'propose_treaty', 'accept_offer', 'pay_debt', 'auto_pay'];
+        'propose_treaty', 'accept_offer', 'pay_debt', 'auto_pay', 'open_group_attack', 'join_group_attack', 'launch_group_attack'];
 
     /** Makes the ruleset a check plays on from its config, instead of the plain config ruleset. */
     private ?\Closure $make = null;
@@ -121,6 +121,98 @@ final class ComputerParityTest extends TestCase
     {
         return $more + ['empire_id' => $id, 'name' => "Rival$id", 'rank' => $id, 'score' => 100, 'land' => 50, 'protected' => false, 'range' => false,
             'friend' => false, 'distance' => null, 'reach' => true, 'war' => false];
+    }
+
+    // ------------------------------------------------------------------ group attacks
+
+    /**
+     * What the view's `group_attacks` holds for an alliance with open groups.
+     * @param list<array<string,mixed>> $open @param array<string,mixed> $more
+     * @return array<string,mixed>
+     */
+    private static function groups(array $open = [], ?int $mine = null, int $mates = 2, array $more = []): array
+    {
+        return ['group_attacks' => $more + ['types' => ['raid', 'volley'], 'settings' => ['min_members' => 2, 'turns' => null, 'share' => 0.8, 'launch_early' => true],
+            'mine' => $mine, 'mates' => $mates, 'open' => $open]];
+    }
+
+    /** @return array<string,mixed> */
+    private static function open(int $id, int $target, array $more = []): array
+    {
+        return $more + ['group_id' => $id, 'opener_id' => 9, 'opener' => 'Ally', 'type' => 'raid', 'target' => ['kind' => 'empire', 'id' => $target, 'name' => "Rival$target"],
+            'launch_at' => 1_800_000_900, 'seconds_left' => 900, 'members' => [], 'pooled' => ['soldier' => 5], 'strength' => 10.0, 'joined' => false,
+            'mine' => false, 'can_join' => true, 'blocked' => null, 'can_launch' => false, 'can_cancel' => false, 'cost' => 2];
+    }
+
+    private static function groupConfig(array $changes = []): array
+    {
+        $c = self::config($changes);
+        $c['combat']['group'] = ['enabled' => true, 'min_members' => 2];
+        return $c;
+    }
+
+    public function testItJoinsAnAlliesGroupAttackOnARivalItWouldAttackAnyway(): void
+    {
+        $played = $this->played(self::groupConfig(), [], self::groups([self::open(7, 2)]), [self::rival(2)], 'raider');
+        $this->assertSame(1, count($played['join_group_attack'] ?? []), 'it joined');
+        $this->assertSame(7, $played['join_group_attack'][0]['group']);
+        $this->assertSame(['soldier' => 7], $played['join_group_attack'][0]['units'], 'with what it can spare: 70% of its soldiers');
+        $this->assertFalse(isset($played['attack']), 'its turns went to the group, not to an attack of its own');
+    }
+
+    public function testItJoinsNoGroupThatIsNotOneItWouldAttack(): void
+    {
+        $open = self::groups([self::open(7, 2)]);
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], $open, [self::rival(2, ['protected' => true])], 'raider')['join_group_attack']), 'a protected target');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], $open, [self::rival(2, ['friend' => true])], 'raider')['join_group_attack']), 'a friend');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], $open, [self::rival(2, ['range' => true])], 'raider')['join_group_attack']), 'out of range');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], $open, [self::rival(3)], 'raider')['join_group_attack']), 'not on its list at all');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], self::groups([self::open(7, 2, ['can_join' => false])]), [self::rival(2)], 'raider')['join_group_attack']), 'one it may not join');
+        $this->assertFalse(isset($this->played(self::groupConfig(), ['units' => []], $open, [self::rival(2)], 'raider')['join_group_attack']), 'no units to spare');
+        $this->assertFalse(isset($this->played(self::groupConfig(), ['protected_turns' => 10], $open, [self::rival(2)], 'raider')['join_group_attack']), 'itself protected');
+        $war = self::groupConfig(['diplomacy' => ['require_war' => true, 'alliance_size' => 3]]);
+        $this->assertFalse(isset($this->played($war, [], $open, [self::rival(2)], 'raider')['join_group_attack']), 'not at war with it');
+        $this->assertTrue(isset($this->played($war, [], $open, [self::rival(2, ['war' => true])], 'raider')['join_group_attack']), 'at war with it');
+    }
+
+    public function testItLaunchesItsOwnGroupOnceItMayAndKeepsToTheHints(): void
+    {
+        $mine = self::groups([self::open(7, 2, ['mine' => true, 'joined' => true, 'can_launch' => true, 'can_cancel' => true])], 7);
+        $played = $this->played(self::groupConfig(), [], $mine, [self::rival(2)], 'raider');
+        $this->assertSame([['group' => 7]], $played['launch_group_attack'] ?? []);
+        $this->assertFalse(isset($played['join_group_attack']) || isset($played['open_group_attack']), 'one group at a time');
+        $waiting = self::groups([self::open(7, 2, ['mine' => true, 'joined' => true])], 7);
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], $waiting, [self::rival(2)], 'raider')['launch_group_attack']), 'not before it may');
+        foreach (['launch_group_attack' => 'launch_group_attack', 'join_group_attack' => 'join_group_attack'] as $hint => $move) {
+            $view = $hint === 'launch_group_attack' ? $mine : self::groups([self::open(7, 2)]);
+            $never = $this->played(self::groupConfig(['computer' => ['actions' => [$hint => ['never' => true]]]]), [], $view, [self::rival(2)], 'raider');
+            $this->assertFalse(isset($never[$move]), "never $move");
+        }
+    }
+
+    public function testItOpensAGroupAttackOnAStrongerRivalOnlyWhenEnoughAlliesCouldJoin(): void
+    {
+        $strong = [self::rival(2, ['score' => 200])];
+        $opened = $this->played(self::groupConfig(), [], self::groups([], null, 2), $strong, 'raider');
+        $this->assertSame(1, count($opened['open_group_attack'] ?? []), 'it opened one');
+        $this->assertSame(2, $opened['open_group_attack'][0]['target']);
+        $this->assertSame('raid', $opened['open_group_attack'][0]['type']);
+        $this->assertSame(['soldier' => 7], $opened['open_group_attack'][0]['units']);
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], self::groups([], null, 0), $strong, 'raider')['open_group_attack']), 'no ally to join');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], self::groups([], null, 2), [self::rival(2, ['score' => 90])], 'raider')['open_group_attack']), 'a rival it can beat alone is not worth it');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], self::groups([], null, 2), [self::rival(2, ['score' => 900])], 'raider')['open_group_attack']), 'nor one far beyond them');
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], [], $strong, 'raider')['open_group_attack']), 'a game with no group attacks');
+        $never = $this->played(self::groupConfig(['computer' => ['actions' => ['open_group_attack' => ['never' => true]]]]), [], self::groups([], null, 2), $strong, 'raider');
+        $this->assertFalse(isset($never['open_group_attack']));
+        $this->assertFalse(isset($this->played(self::groupConfig(), [], self::groups([], null, 2), $strong, 'builder')['open_group_attack']), 'a builder keeps to its land');
+    }
+
+    public function testTheModelIsNeverOfferedAGroupAttack(): void
+    {
+        foreach (['open_group_attack', 'join_group_attack', 'launch_group_attack'] as $a) {
+            $this->assertFalse(in_array($a, EmpireStrategy::LLM_ACTIONS, true), "$a stays out of the model's hands");
+            $this->assertTrue(in_array($a, EmpireStrategy::MOVES, true), "$a is a move of the built-in strategy");
+        }
     }
 
     // ------------------------------------------------------------------ war

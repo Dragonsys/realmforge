@@ -197,6 +197,10 @@ return [
         'min_score_ratio' => 0.25,
         'morale' => [1.0, 0.95, 0.85, 0.7],
         'leave_protection' => true,   // a newcomer may give up its protection early
+        // allies pool their forces in one raid or march: up to 3 of an alliance within half an hour (2 or more to go), each getting 80% of its
+        // proportion of the spoils; a whole alliance may be the target, and its strongest realm is the one fought
+        'group' => ['enabled' => true, 'types' => ['raid', 'march'], 'window_minutes' => 30, 'min_members' => 2, 'max_members' => 3,
+            'nations' => true, 'nation_target' => 'strongest', 'share' => 0.8],
     ],
 
     'ops' => [

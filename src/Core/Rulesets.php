@@ -29,7 +29,7 @@ final class Rulesets
      * records), because a ruleset's tables are named <key>_... and the switch drops them all.
      */
     public const RESERVED = ['admin', 'aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup',
-        'bank', 'computer', 'empire', 'empires', 'hall', 'land', 'map', 'maps', 'market', 'messages', 'military', 'mod', 'module',
+        'bank', 'computer', 'empire', 'empires', 'group', 'hall', 'land', 'map', 'maps', 'market', 'messages', 'military', 'mod', 'module',
         'modules', 'news', 'offer', 'owner', 'player', 'privacy', 'raider', 'rate', 'round', 'rounds', 'scheduler',
         'schema', 'settings', 'spy', 'title', 'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
 

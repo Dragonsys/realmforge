@@ -190,6 +190,19 @@ interface RulesetInterface
     public function nations(): array;
 
     /**
+     * The `combat.group` section with its defaults filled in (docs/RULESETS.md#group-attacks): group attacks, where allies pool their
+     * armies in one attack. `enabled` (off), the attack `types` that may be grouped (null: every one that sends units, goes at
+     * once and targets empires), the join window in `window_minutes`, the fewest (`min_members`, 2) and most (`max_members`, null:
+     * no limit) empires in one, whether `partners` with a treaty may join as well as alliance mates, whether a whole alliance
+     * may be the target (`nations`, needs `diplomacy.nations`) and which of its members it is fought against
+     * (`nation_target`: `strongest`, or `each` in turn), the `share` of the proportional gains each member gets, the `turns` each
+     * pays on joining (null: the attack type's own cost), whether the opener may `launch_early` and may `cancel`.
+     * @return array{enabled:bool, types:?list<string>, window_minutes:int, min_members:int, max_members:?int, partners:bool,
+     *     nations:bool, nation_target:string, share:float, turns:?int, launch_early:bool, cancel:bool}
+     */
+    public function groupAttacks(): array;
+
+    /**
      * The `navigation` section with its defaults filled in (docs/RULESETS.md#navigation): the keys of the top bar's links to
      * hide, the keys to put first, and the ruleset's own links (a key, the language key of its label, a path on this site
      * or an https:// address, and who sees it: all, players, empire or admin). Empty lists for a ruleset that sets nothing.

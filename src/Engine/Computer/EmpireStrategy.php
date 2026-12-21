@@ -46,7 +46,7 @@ final class EmpireStrategy implements ComputerStrategy
      */
     public const MOVES = ['declare_war', 'market_buy', 'market_sell', 'tax_rate', 'set_setting', 'settle', 'demolish', 'hire', 'fire',
         'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal', 'accept_deal', 'create_alliance', 'join_alliance', 'stand_for_leader', 'vote_leader', 'declare_alliance_war',
-        'propose_alliance_treaty', 'accept_alliance_treaty'];
+        'propose_alliance_treaty', 'accept_alliance_treaty', 'open_group_attack', 'join_group_attack', 'launch_group_attack'];
 
     /** Whom an action that needs a target may be played on (`computer.actions.<action>.target`). */
     public const TARGETS = ['rival', 'ally', 'any'];
@@ -148,11 +148,15 @@ final class EmpireStrategy implements ComputerStrategy
         }
         // what costs turns: attacks and ops first, while the budget allows, then the ordinary turns
         if ($budget > 0 && $c->step === 0) {
-            [$fight, $spent] = $this->attacks($c, $e, $w, $skill, $budget);
+            // a group attack first: what it commits is gone from home, so an attack of its own would count those units twice
+            [$group, $spentGroup] = $this->groupAttacks($c, $e, $w, $skill, $budget);
+            $budget -= $spentGroup;
+            $committed = array_filter($group, static fn(ComputerMove $m): bool => $m->action !== 'launch_group_attack') !== [];
+            [$fight, $spent] = $committed ? [[], 0] : $this->attacks($c, $e, $w, $skill, $budget);
             $budget -= $spent;
             [$ops, $spentOps] = $this->ops($c, $e, $w, $skill, $budget);
             $budget -= $spentOps;
-            array_push($moves, ...$fight, ...$ops, ...$this->ownActions($c, $e, $skill, $budget));
+            array_push($moves, ...$fight, ...$group, ...$ops, ...$this->ownActions($c, $e, $skill, $budget));
         }
         if ($budget > 0) {
             array_push($moves, ...$this->turns($c, $e, $w, $skill, $budget));
@@ -970,6 +974,96 @@ final class EmpireStrategy implements ComputerStrategy
             }
         }
         return [$moves, $spent];
+    }
+
+    // ------------------------------------------------------------------ group attacks
+
+    /**
+     * Group attacks (`combat.group`), for a player that fights: it launches its own early once enough allies are in, joins an ally's open
+     * one when it may and has units to spare, and now and then opens one on a rival stronger than itself (one it could not beat alone) when
+     * its alliance has enough members to join. Hints (`computer.actions`): `open_group_attack`, `join_group_attack` and `launch_group_attack`.
+     * A launch is a move like any, so a computer player never launches one that would end the round (ComputerHost::computerPlay()); one the
+     * scheduler launches at the end of its window is fought as any attack that arrives.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return array{0:list<ComputerMove>, 1:int} the moves and the turns they may cost
+     */
+    private function groupAttacks(ComputerContext $c, array $e, array $w, float $skill, int $budget): array
+    {
+        $g = $c->view['group_attacks'] ?? null;
+        $weight = $w['attack'] * $this->aggression($c->personality);
+        if (!is_array($g) || $weight <= 0 || (int)($e['protected_turns'] ?? 0) > 0) {
+            return [[], 0];
+        }
+        $open = array_values((array)($g['open'] ?? []));
+        $moves = [];
+        if (($g['mine'] ?? null) !== null) {
+            foreach ($open as $x) {
+                if (($x['mine'] ?? false) && ($x['can_launch'] ?? false) && $this->can($c, 'launch_group_attack')
+                    && $this->chance($c, $this->eager('launch_group_attack', 0.5))) {
+                    $moves[] = new ComputerMove('launch_group_attack', ['group' => (int)$x['group_id']], 'launches its group attack');
+                }
+            }
+            return [$moves, 0];
+        }
+        $cost = static fn(mixed $turns): int => is_array($turns) ? (int)max($turns) : (int)$turns;
+        $attackTypes = $this->ruleset->attackTypes();
+        if ($this->can($c, 'join_group_attack')) {
+            // the empires it would attack anyway: not protected, in range, a friend or out of reach, and at war where a war is needed
+            $needsWar = $this->ruleset->diplomacy()['require_war'];
+            $atWar = $needsWar ? $this->warsOf($c) : [];
+            $fair = [];
+            foreach ($c->targets() as $t) {
+                if (!($t['protected'] ?? false) && !($t['range'] ?? false) && !($t['friend'] ?? false) && ($t['reach'] ?? true) !== false
+                    && (!$needsWar || isset($atWar[(int)$t['empire_id']]))) {
+                    $fair[(int)$t['empire_id']] = true;
+                }
+            }
+            foreach ($open as $x) {
+                $def = $attackTypes[(string)$x['type']] ?? null;
+                $units = $def === null ? [] : $this->sendable($def, $e);
+                $wanted = ($x['target']['kind'] ?? '') === 'empire' ? isset($fair[(int)($x['target']['id'] ?? 0)]) : $fair !== [];
+                if (!$wanted || !($x['can_join'] ?? false) || $units === [] || $cost($x['cost'] ?? 0) > $budget
+                    || !$this->chance($c, $this->eager('join_group_attack', min(0.9, 0.2 * $weight)))) {
+                    continue;
+                }
+                $moves[] = new ComputerMove('join_group_attack', ['group' => (int)$x['group_id'], 'units' => $units],
+                    'joins the group attack on ' . ($x['target']['name'] ?? ''));
+                return [$moves, $cost($x['cost'] ?? 0)];
+            }
+        }
+        // it opens one itself now and then, on a rival stronger than itself, when enough of its alliance could join
+        $min = (int)($g['settings']['min_members'] ?? 2);
+        if (!$this->can($c, 'open_group_attack') || (int)($g['mates'] ?? 0) < $min - 1 || $weight < 2
+            || !$this->chance($c, $this->eager('open_group_attack', 0.05 * $weight))) {
+            return [[], 0];
+        }
+        $mine = max(1, (int)($e['score'] ?? 1));
+        $needsWar = $this->ruleset->diplomacy()['require_war'];
+        $atWar = $needsWar ? $this->warsOf($c) : [];
+        $strong = [];
+        foreach ($c->targets() as $t) {
+            if (!($t['protected'] ?? false) && !($t['range'] ?? false) && !($t['friend'] ?? false) && ($t['reach'] ?? true) !== false
+                && (int)$t['score'] > $mine * 1.15 && (int)$t['score'] <= $mine * 3 && (!$needsWar || isset($atWar[(int)$t['empire_id']]))) {
+                $strong[] = $t;
+            }
+        }
+        $types = [];
+        foreach ((array)($g['types'] ?? []) as $key) {
+            $def = $attackTypes[(string)$key] ?? null;
+            $turns = $g['settings']['turns'] ?? ($def['turns'] ?? $this->ruleset->combat()['turns']);
+            if ($def !== null && $this->sendable($def, $e) !== [] && $cost($turns) <= $budget) {
+                $types[(string)$key] = (float)($def['share'] ?? 0.1) * 10 + (($def['takes'] ?? '') === 'land' ? 1.0 : 0.5);
+            }
+        }
+        $type = $strong === [] ? null : $this->choose($c, $types, $skill);
+        if ($type === null) {
+            return [[], 0];
+        }
+        usort($strong, static fn(array $a, array $b): int => [(int)$a['score'], (int)$a['empire_id']] <=> [(int)$b['score'], (int)$b['empire_id']]);
+        $target = $c->difficulty === 'hard' ? $strong[count($strong) - 1] : $strong[$this->dice($c, 0, count($strong) - 1)];
+        $turns = $g['settings']['turns'] ?? ($attackTypes[$type]['turns'] ?? $this->ruleset->combat()['turns']);
+        return [[new ComputerMove('open_group_attack', ['target' => (int)$target['empire_id'], 'type' => $type, 'units' => $this->sendable($attackTypes[$type], $e)],
+            'opens a group attack on ' . ($target['name'] ?? ''))], $cost($turns)];
     }
 
     /** @return array<int,true> the empires the player is at war with, by id (from its state and the target list) */

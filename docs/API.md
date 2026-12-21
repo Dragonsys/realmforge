@@ -78,6 +78,14 @@ treaties: `relation_id`, `kind` (`war` or `treaty`), `type`, `other_id`, `other`
 `score`, to pick a target for a war or treaty). The `alliance` entry carries `leader_since` and `home_server` (null: reserved for play between
 servers, unused). A game with nations off leaves these keys out and refuses the actions with `nations_off` or `relations_off`.
 
+**Group attacks.** With `combat.group.enabled` on, `GET /api/v1/me` also has `group_attacks` (null otherwise): the `types` that may be
+grouped, the `settings` (`window_minutes`, `min_members`, `max_members`, `partners`, `nations`, `share`, `turns`, `launch_early`, `cancel`), `mine`
+(the `group_id` of the group the empire is in, or null), `mates` (alliance mates who could join) and `open`, the groups of the empire's
+alliance that are open. Each has `group_id`, `opener_id`, `opener`, `type`, `target` (`kind` `empire` or `alliance`, `id`, `name`), `launch_at`,
+`seconds_left`, `members` (each `empire_id`, `name`, `units` and `strength`), `pooled` (all the units), `strength`, `joined`, `mine` (the
+opener), `can_join`, `blocked` (null, or `key` and `params` of the refusal that stops this empire joining), `can_launch`, `can_cancel` and
+`cost` (the turns joining costs). A game without group attacks leaves the key null and refuses the actions with `group_off`.
+
 ## Actions
 
 `POST /api/v1/actions/{name}` with the parameters as one JSON object (`Content-Type: application/json`). Numbers may
@@ -141,6 +149,11 @@ each time it is sent.
 | `declare_alliance_war`, `end_alliance_war` | `alliance` | The leader of an alliance declares war on another alliance, or ends one it declared (`alliance_not_at_war`); the war counts against `max_wars` and every member of both alliances is at war with the other side. Needs `diplomacy.nations` with `relations` on, else `relations_off` |
 | `propose_alliance_treaty` | `alliance`, `type` | The leader offers a treaty of one of the ruleset's types to another alliance's leader (`treaty_exists`, `treaty_in_force`, `at_war`, `treaty_requires`, `same_alliance`, `no_such_alliance`) |
 | `accept_alliance_treaty`, `decline_alliance_treaty`, `withdraw_alliance_treaty`, `end_alliance_treaty` | `relation` | The other leader answers an offer; the proposer withdraws it; either leader ends a treaty once its `binding_hours` have passed (`treaty_binding`, `no_treaty`) |
+| `open_group_attack` | `type`, `units`, and `target` (an empire id) or, where `combat.group.nations` allows, `alliance` (an alliance id) | Open a group attack of your alliance (see [group attacks](RULESETS.md#group-attacks)); your units leave home and are held in it. Answers the `group_id` and the `turns` it cost. Refused with `group_off` (a game without group attacks), `group_type` (the type may not be grouped), `group_in` (you are in a group), `no_alliance` and the refusals of an attack of your own |
+| `join_group_attack` | `group`, `units` | Join an open group attack of your alliance (or of a treaty partner, with `combat.group.partners`), committing the units; answers the `turns` it cost. Also `no_group`, `group_closed` (its window is over), `group_full`, `group_not_yours`, `group_in` |
+| `leave_group_attack` | `group` | Leave a group you joined before it launches; your units come home (the opener calls the group off instead: `group_opener`). `group_not_in` |
+| `launch_group_attack` | `group` | The opener launches early once `min_members` are in; answers the opener's `battle` report (null when too few could fight, and the group was called off) and `turns` 0. `group_not_opener`, `group_too_few`, `group_no_early` |
+| `cancel_group_attack` | `group` | The opener calls the group off; every member's units come home (`group_no_cancel` where the ruleset forbids it) |
 | `market_buy`, `market_sell` | `resource`, `amount` | Trade with the world market (a resource with `trade: false` is refused with `not_tradable`, as it is in listings and trade deals) |
 | `list_goods` | `resource`, `amount`, `price` | Offer goods to other players |
 | `buy_listing` | `order`, `amount` | Buy from another player's listing |

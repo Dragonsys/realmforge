@@ -10,7 +10,7 @@ declare(strict_types=1);
 return [
     'demo' => [
         '1.22.0' => [
-            'README.md' => 'f30c7af746cdacdf96a0e1533b4c9a70b3fd0115335c04d666882b427a1261fd',
+            'README.md' => '62d23d783bb4ad5fda357692847ac6883900481d243fddc888f9fce49acb8c18',
             'assets/attack-raid.png' => 'fea034147f4cf08c47240a9d78d522c8ac96013ca8cbd62b0fbe8834a82b10e1',
             'assets/attack-volley.png' => '204bff512578e48b64ff8cd02d61db04bf1fed63750712170a9fe687673d2d4a',
             'assets/banner.png' => '3f1d341450f9e7107b7c10733c2c88b2d0f09f91a01c49e4650c1be5a532e348',
@@ -48,7 +48,7 @@ return [
             'assets/unit-mage.png' => 'e2e21bb33f4476ee6f59cf935caffc791adaea89c79755afb7e412d9c35d0a87',
             'assets/unit-soldier.png' => 'd68317bced2c7a049fb56ba9202b5ad04b410aaf0cc8fddc78d82e7d44ced591',
             'assets/unit-spy.png' => '9e535449972ee90674460dfc66a9738d67f33af1fd2cf58e96db60a4beef945e',
-            'config.php' => '79089ea91a24c373d07291d2bff7fc9a3819bb1786d99091b4360d946b5155d6',
+            'config.php' => '3ee91bbb524c87809285a52ce1d1a8882c54aaa0dfea517a01269e546ad129b5',
             'lang/en.php' => '868931e7d0f280f3ac4ba6d2a2eaa5ff3964d1fb569902f695b2eeb4595ea04d',
             'ruleset.json' => 'a9c9e31155f1aa203bae9902d89f76797d44972003bf54e804965c0383b1a99e',
         ],

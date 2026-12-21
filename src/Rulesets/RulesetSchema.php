@@ -278,6 +278,8 @@ final class RulesetSchema
             }
         }
         $this->checkCombat($c['combat'] ?? null, count(is_array($c['unrest']['levels'] ?? null) ? $c['unrest']['levels'] : []));
+        $this->checkGroup(is_array($c['combat'] ?? null) ? ($c['combat']['group'] ?? null) : null,
+            is_array($c['attack_types'] ?? null) ? $c['attack_types'] : [], is_array($c['diplomacy'] ?? null) ? $c['diplomacy'] : []);
 
         foreach ($this->section($c, 'attack_types', false) as $k => $a) {
             $p = "attack_types.$k";
@@ -1681,6 +1683,69 @@ final class RulesetSchema
             if (!is_array($m) || !array_is_list($m) || count($m) !== $unrestLevels
                 || array_filter($m, static fn(mixed $v): bool => !is_int($v) && !is_float($v) || $v <= 0) !== []) {
                 $this->error('combat.morale', 'must give a multiplier above 0 for each unrest level');
+            }
+        }
+    }
+
+    /**
+     * Group attacks (optional, `combat.group`; defaults in ConfigRuleset::groupAttacks()): `enabled`, `types` (attack types that
+     * send units, are fought at once and target empires), `window_minutes`, `min_members` (2 or more), `max_members` (null, or at
+     * least `min_members`), `partners`, `nations` (needs `diplomacy.nations`), `nation_target` (strongest or each), `share` (above 0,
+     * up to 1), `turns` (null, or a number of turns), `launch_early` and `cancel`. Turned on, it needs alliances.
+     * @param array<string,mixed> $attackTypes @param array<string,mixed> $diplomacy
+     */
+    private function checkGroup(mixed $g, array $attackTypes, array $diplomacy): void
+    {
+        if ($g === null) {
+            return;
+        }
+        if (!is_array($g) || ($g !== [] && array_is_list($g))) {
+            $this->error('combat.group', 'must be a list of settings');
+            return;
+        }
+        $known = ['enabled', 'types', 'window_minutes', 'min_members', 'max_members', 'partners', 'nations', 'nation_target', 'share',
+            'turns', 'launch_early', 'cancel'];
+        foreach (array_keys($g) as $k) {
+            if (!in_array($k, $known, true)) {
+                $this->error("combat.group.$k", 'is not a group attack setting (' . implode(', ', $known) . ')');
+            }
+        }
+        foreach (['enabled', 'partners', 'nations', 'launch_early', 'cancel'] as $flag) {
+            $this->bool($g, $flag, 'combat.group');
+        }
+        $this->int($g, 'window_minutes', 'combat.group', 1, false);
+        $this->int($g, 'min_members', 'combat.group', 2, false);
+        if (($g['max_members'] ?? null) !== null) {
+            $this->int($g, 'max_members', 'combat.group', max(2, is_int($g['min_members'] ?? null) ? $g['min_members'] : 2));
+        }
+        if (($g['turns'] ?? null) !== null) {
+            $this->int($g, 'turns', 'combat.group', 0);
+        }
+        $this->number($g, 'share', 'combat.group', 0.01, 1, false);
+        if (array_key_exists('nation_target', $g) && !in_array($g['nation_target'], ['strongest', 'each'], true)) {
+            $this->error('combat.group.nation_target', 'must be strongest or each');
+        }
+        if (array_key_exists('types', $g)) {
+            if (!is_array($g['types']) || !array_is_list($g['types']) || $g['types'] === []) {
+                $this->error('combat.group.types', 'must list attack types');
+            } else {
+                foreach ($g['types'] as $i => $t) {
+                    $def = is_string($t) ? ($attackTypes[$t] ?? null) : null;
+                    if (!is_array($def)) {
+                        $this->error("combat.group.types.$i", 'must be a key of attack_types');
+                    } elseif (($def['target'] ?? 'empires') !== 'empires' || ($def['battle'] ?? true) === false
+                        || (int)($def['travel_minutes'] ?? 0) > 0) {
+                        $this->error("combat.group.types.$i", 'must be an attack type that sends units, goes at once and targets empires');
+                    }
+                }
+            }
+        }
+        if (($g['enabled'] ?? false) === true) {
+            if (($diplomacy['alliances'] ?? true) === false) {
+                $this->error('combat.group.enabled', 'needs diplomacy.alliances: the allies who pool their armies');
+            }
+            if (($g['nations'] ?? false) === true && (!is_array($diplomacy['nations'] ?? null) || ($diplomacy['nations']['enabled'] ?? false) !== true)) {
+                $this->error('combat.group.nations', 'needs diplomacy.nations to be enabled');
             }
         }
     }

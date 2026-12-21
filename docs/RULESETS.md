@@ -149,7 +149,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `orders` | Optional orders that travel: `travel_minutes`, `turns` (cost), `units` (`all` or a list), `loss` (share of units lost), `effect` (`explore`: `acres_per_unit`, `land_type`) |
 | `autoplay` | Optional: rules tried in order for the turns nobody planned, each an `action` with an optional `below` (resource => amount); none applying means a plain tick. WorldCalendar plays a day slot with nothing planned with them. DailyTurns plays the turns an empire would lose with them: the ones over `max_turns` when turns accrue, or over the cap at a clock's refill, or, with a clock that keeps nothing (`bank` false), the ones left at the refill. Not with a clock that does not tick |
 | `attack_types` | `attackers` and `defenders` (`all` or a unit list), `bonus`, `takes` (land, people, resources, buildings, none), `share`, `turns` (a number, or `[lowest, highest]`, rolled with the dice each time), `travel_minutes`, and optionally `battle` (false: no units and no battle, as for a missile), `cost` (resources), `consumes` (units or resources used up), `daily` (a cap on this type), `captured` (`unsettled`: land taken arrives unsettled, for the player to settle; only with `takes` land), `allies` (false: no treaty partner helps the defender), `counts` (false: outside `max_attacks` and `max_hits`), `in_protection` (true: the attacker may be under protection), `retreat` (as on `combat`) and `target` (`empires`, the default, or `raiders`: the type raids a camp from `raiders`, is fought at once, takes `loot`, a `share` of the camp's loot and land, and counts towards `max_attacks` unless `counts` is false; not allowed with `travel_minutes` or `captured`, or in a WorldCalendar game yet) |
-| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), and `leave_protection` (true: an empire may give up its protection early) |
+| `combat` | Optional battle settings, each with a default: `rounds` (3), `luck` ([0.8, 1.2]), `loss_rate` (0.05), `turns` (2), `max_attacks` (raised by each empire's `+attacks`) and `max_hits` a day (none), `repeat_gain` (1), `min_score_ratio` (0), `morale` (a multiplier per unrest level), `retreat` (a share from 0.01 to 1: fight until either side has lost that much, instead of the set rounds), `fronts` (a list of fronts, each `attackers` and `defenders`, fought as battles of their own) with `win` (`most` fronts or `all`), `leave_protection` (true: an empire may give up its protection early), and `group` (allies pool their armies, off by default: [group attacks](#group-attacks)) |
 | `ops` | Covert ops and spells: `family`, `agent` (a unit, or a job whose workers carry it out), `cost` (resources, and `population`), `difficulty`, `target` (self, enemy, or raiders: it scouts a camp and always works, with effect reveal, no `delay_minutes`, and not in a WorldCalendar game yet), `turns` (a number, or `[lowest, highest]`, rolled each time), `loss`, `exposure`, `daily`, `daily_per_target`, `repeat_cost`, `delay_minutes` (an op on an enemy works that long after it is cast), `in_protection` (true: allowed while the caster is protected), `group` (an op group from `op_groups`, which the empire must have learned), `tier` (the empire's op tier must reach it), and an `effect`: reveal (`reveals` empire, the default, treaties, or networth: the target's score and net worth; an empire report includes net worth too); steal (`resource`: a resource, `population` or `workers`, with optional `keys` jobs; `share`); destroy (`destroys` units, buildings, resources, workers or population, optional `keys`, `share`); modifier (`modifiers`, `minutes`); grant (`gives`: what the caster gains); dispel (the target's timed effects set by enemies end); meter (`meters`: meter => change); unrest (`steps` levels, worse above 0) |
 | `op_groups` | Optional op groups, spell books: `max` (how many an empire may learn, plus its `+books` bonus) and `groups` (group key => optionally `races`, the races that may learn it). A group is learned for good on the war page |
 | `op_limits` | Optional cap on ops across all of them: `per_day` (raised by each empire's `+ops`), and `exempt` ops that do not count |
@@ -425,6 +425,64 @@ the new `error.<key>` texts (`nations_off`, `relations_off`, `no_election`, `alr
 `motion_filed`, `election_open`, `leader_motion`, `same_alliance`, `no_such_alliance`, `alliance_not_at_war`). The `alliances` table
 has a nullable `home_server`, unused until play between servers is built.
 
+### Group attacks
+
+`combat.group` is an optional section, off unless `enabled` is true. Without it every attack is one empire's own. With it, allies pool
+their armies: a member of an alliance opens a group attack on a target, allies commit units to it within a window, and it is fought once.
+
+```php
+'combat' => [/* ... */ 'group' => [
+    'enabled' => true, 'types' => ['raid', 'march'], 'window_minutes' => 30, 'min_members' => 2, 'max_members' => 3,
+    'partners' => false, 'nations' => true, 'nation_target' => 'strongest', 'share' => 0.8, 'turns' => null,
+    'launch_early' => true, 'cancel' => true,
+]],
+```
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | false | Turns group attacks on (needs `diplomacy.alliances` on). Every other key is optional |
+| `types` | null | The attack types that may be grouped; null: every type that sends units (a `battle`), goes at once (no `travel_minutes`) and targets empires. A list must name only such types: an attack type with a `travel_minutes` (an army that is on its way for a while) cannot be a group attack, since a group fights at once when it launches and the schema refuses it in `types`; with `types` null such a type is left out |
+| `window_minutes` | 60 | Minutes a group stays open for joining, from the moment it is opened; the timed task `group_attacks` (every minute) launches it when the window is over |
+| `min_members` | 2 | Fewest empires in a group for it to launch (the opener may launch early only with this many); at the end of the window fewer than this calls it off and everyone's units go home |
+| `max_members` | null | Most empires in one group (at least `min_members`); null for no limit |
+| `partners` | false | Treaty partners of the opener may join as well as members of its alliance |
+| `nations` | false | An enemy alliance may be the target (needs `diplomacy.nations` enabled); false: a group attacks one empire |
+| `nation_target` | `strongest` | With an alliance as the target: `strongest` fights its strongest empire, once; `each` fights its empires in turn, strongest first, while the pool keeps winning and has units left |
+| `share` | 0.8 | A number above 0 and up to 1: the share of its proportion of the gains each member keeps. The defender loses all the battle takes; the rest is not given to anyone, so a group's spoils are smaller than a lone attack of the same pool, as the price of a safe, joint attack |
+| `turns` | null | Turns joining or opening costs (a whole number from 0); null: the attack type's own cost. An attack type's resource cost and what it consumes are paid on joining as well |
+| `launch_early` | true | The opener may launch once `min_members` are in |
+| `cancel` | true | The opener may call the group off while it is open |
+
+**Units.** The units a member commits leave home when it opens or joins, as a dispatched attack's units do, and are held in the group
+(`group_attack_members`), so they cannot be sent to another attack, committed to another group or trained away. An empire is in one group at a
+time. Leaving, being dropped, a call-off or a fall (`Defeat`) returns them; the turns and costs paid are not refunded.
+
+**Checks.** At opening and joining the member must pass the checks of an attack of its own against the target (`CombatService::check()`:
+self, protection, war or treaty, range and reach, the daily caps), and may join only if it is in the alliance of the opener (or a treaty
+partner with `partners`). At the launch every member and the target are checked again; a member who may not fight now (it made peace with the
+target, is protected again, left the alliance, is out of attacks for the day) drops out with its units back and a `group_dropped` news item,
+and if fewer than `min_members` remain the group is called off (`group_failed` to each). A fallen target or a closed target alliance cancels it.
+
+**Fight and shares.** The remaining units are pooled and fight the defender as one attack of the group's type, with the opener's modifiers (or
+the first member's, should the opener have dropped out), against the defender and any treaty partners who defend it, by the ruleset's
+`fight()` as ever. The attackers' losses are shared per unit type by what each committed (largest remainders), and the gains and costs of
+the outcome by committed strength (Σ units × attack) times `share` for gains, rounded down. The repeat-gain rule counts the most repeats any
+member has on the target. A group counts as one attack for the daily caps. Each member gets its own report (with the `group` details), news
+(`group_result`) and the defender is told who attacked (`attacked`, `attack_held`, `attack_destroyed`). The `empire.attack_resolved` hook runs
+once per member with an extra `group_id`.
+
+**Round end.** A computer player never ends a round, so a group is held to that rule. A battle that ends the round (a goal, a conquest, the last
+empire standing) does so for a group the task launches when at least one person fought in it, just as it does for an attack that arrives: the group
+is that person's play. When every member left at launch is a computer player and the launch would end the round, the whole launch (every battle of
+an `each` nation target included) is taken back and the group is called off instead: every member's units go home (turns and costs are not
+refunded, as for any call-off), the members are told with `group_failed` and the reason `why.round_end`, and the round goes on. A computer
+player's own `launch_group_attack` is refused with `computer_ends_round` and the group stays open.
+
+A game on the `WorldCalendar` turn model has no group attacks, nor does a type with `travel_minutes`, an op or an attack without a battle. The layout
+section key is `war.group`. The language needs `news.group_*`, `why.*`, `done.*_group_attack` and `error.group_*` texts (the engine's `lang/engine/en.php` has them).
+The migration `empire/0023_group_attacks.sql` adds `group_attacks`, `group_attack_members` and `attacks.group_id`; the `server` columns are nullable
+and unused until play between servers is built.
+
 ### Round modifiers
 
 A round modifier changes the ruleset for one round: the admin ticks any of them when starting a round, and a round
@@ -465,9 +523,9 @@ offered). Their words are lang `round_modifier.<key>` (the name) and `round_modi
 | Key | Effect |
 |-----|--------|
 | `fast`, `slow` | The pace twice as quick or half as quick; the two together are refused. DailyTurns: `turns_per_day` and `max_turns` x2 (x0.5), so turns come twice as often and twice as many are kept. ContinuousWithActions: `tick_minutes` and `turn_minutes` x0.5 (x2), the same production in each tick and twice as many ticks, and `action_turns_per_day` and `max_action_turns` x2 (x0.5). WorldCalendar: `day_minutes` x0.5 (x2), so a game day passes twice as fast and each empire still plans `actions_per_day` in it. Starting turns and protection are not scaled |
-| `peaceful` | Attacks, ops and raiders off: `attack_types`, `ops`, `op_limits`, `op_groups` and `raiders` are removed, with the `against.<type>`, `covert.<group>` and `magic.<group>` modifiers that named them. Offered where the ruleset has attack types, ops or raiders |
+| `peaceful` | Attacks, ops and raiders off: `attack_types`, `ops`, `op_limits`, `op_groups`, `raiders` and `combat.group` (group attacks) are removed, with the `against.<type>`, `covert.<group>` and `magic.<group>` modifiers that named them. Offered where the ruleset has attack types, ops or raiders |
 | `no_trade` | Trade and markets off: `trade` (player listings and deals) and `market` (the world market). The land market stays. Offered where the ruleset has either |
-| `no_alliances` | Alliances off: sets `diplomacy.alliances` to false (the key is made when the config leaves it out). Offered while alliances are on |
+| `no_alliances` | Alliances off: sets `diplomacy.alliances` to false (the key is made when the config leaves it out) and removes `combat.group` (group attacks need alliances). Offered while alliances are on |
 | `no_aid` | Aid off: sets `diplomacy.aid` to false. Offered while aid is on and a treaty type allows it (`aid`) |
 | `no_messages` | Messages between players off: sets `messages.players` to false. Offered while players may write to each other |
 

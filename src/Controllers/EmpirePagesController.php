@@ -81,7 +81,12 @@ final class EmpirePagesController
             $shown = in_array('range', $filters['hide'], true) ? array_values(array_filter($wide, static fn(array $t): bool => !$t['range'])) : $wide;
             $attack[0] = self::keep($attack[0], $shown);
             $op[0] = self::keep($op[0], $wide);
+            $groups = $calendar ? null : $g->groups->view($e);
+            $mine = $groups === null || !$groups['settings']['nations'] ? null : $g->alliances->of($e->id);
             return [
+                'groups' => $groups,
+                'groupAlliances' => $groups === null || !$groups['settings']['nations'] ? [] : array_values(array_filter(
+                    $g->alliances->rankings($e->roundId, 100), static fn(array $a): bool => $a['alliance_id'] !== ($mine['alliance_id'] ?? 0))),
                 'combat' => $g->combat->enabled(),
                 'ops' => $g->ops->enabled() ? array_filter($g->ruleset->ops(), static fn(array $d): bool => $d['target'] !== 'raiders') : [],
                 'opBlocked' => $g->ops->enabled() ? array_filter(array_map(
@@ -377,7 +382,8 @@ final class EmpirePagesController
             $this->session->set('_outcome', ['action' => $action, 'result' => $result]);
             $sent = is_array($result) && (($action === 'attack' && ($result['battle'] ?? null) === null)
                 || ($action === 'cast' && ($result['result']['queued'] ?? false) === true));
-            $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ''),
+            $called = is_array($result) && $action === 'launch_group_attack' && ($result['battle'] ?? null) === null;
+            $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ($called ? '_failed' : '')),
                 $this->words($params, is_array($result) ? $result : [])));
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
@@ -475,6 +481,11 @@ final class EmpirePagesController
                     $counts['/empire/diplomacy'] += count(array_filter($g->relations->of($mine['alliance_id']),
                         static fn(array $r): bool => $r['status'] === 'pending' && !$r['proposed_by_me']));
                 }
+            }
+            $groups = $g->groups->view($e);
+            if ($groups !== null && !in_array('/empire/war', $off, true)) {
+                // group attacks of its alliance that it may still join
+                $counts['/empire/war'] = count(array_filter($groups['open'], static fn(array $x): bool => $x['can_join']));
             }
             if ($g->offers !== null) {
                 $counts['/empire/offers'] = $g->offers->waiting(EmpirePurse::owner($e));
