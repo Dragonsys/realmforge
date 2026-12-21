@@ -258,7 +258,7 @@ final class AdminComputerController extends AdminPage
     private function skipped(string $why): string
     {
         return match ($why) {
-            'banned' => 'its account is banned', 'locked' => 'its account is locked', 'no_empire' => 'it has no empire in the running round',
+            'banned' => 'its account is banned', 'locked' => 'its account is locked', 'no_empire' => 'it has no empire in the running round and could not found one now',
             'asleep' => 'it is outside its play hours', 'no_turns' => 'it has no turns to spend',
             'worker' => 'the language-model worker plays it', 'not_llm' => 'the language model may not play it now', default => $why,
         };
