@@ -650,7 +650,7 @@ final class ComputerLlmTest extends DbTestCase
         $this->game->computers->runWorker();
         $raw = $this->llm->requests[count($this->llm->requests) - 1]['raw'];
         $this->assertNotContains(str_repeat('Q', 650), $raw, 'cut to 600');
-        $this->assertNotContains('‮', strtolower($raw), 'no direction marks');
+        $this->assertNotContains("\u{202E}", strtolower($raw), 'no direction marks');
         $this->assertCount(2, $this->threadOf($m2));
     }
 
