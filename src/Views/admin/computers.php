@@ -50,7 +50,8 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
                     <form method="post" action="/admin/computer-players/<?= e($r['user_id']) ?>/llm" class="row">
                         <?= $csrf->field() ?>
                         <label class="choice" for="p-llm-<?= e($r['user_id']) ?>"><input id="p-llm-<?= e($r['user_id']) ?>" name="llm" type="checkbox" value="1"<?= $r['llm'] ? ' checked' : '' ?>> Play with the language model</label>
-                        <input name="model" type="text" maxlength="96" size="22" placeholder="Model (blank: the game's default)" aria-label="Model this player uses (blank: the game's default)" value="<?= e($r['model'] ?? '') ?>">
+                        <label for="p-model-<?= e($r['user_id']) ?>">Model</label>
+                        <input id="p-model-<?= e($r['user_id']) ?>" name="model" type="text" maxlength="96" size="22" placeholder="blank: the game's default" value="<?= e($r['model'] ?? '') ?>">
                         <button type="submit" class="small secondary">Save</button>
                     </form>
                     <?php endif; ?>
