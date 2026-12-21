@@ -16,6 +16,9 @@ namespace RealmForge\Core;
  *   leaves it there.
  * - disclosure: a short note on the front page and the Round page says the game has computer players (never which).
  * - batch: how many players one run of the timed task wakes; max_actions: the most moves one session plays.
+ * - The daily rhythm (Core\ComputerSchedule): each local day a player's play window opens up to `drift_hours` earlier or later than its
+ *   usual hour and is `length_percent` per cent shorter or longer, it holds up to `session_drift` sessions more or fewer, `day_off_percent`
+ *   per cent of the days are a day off, and on `extra_percent` per cent of the other days it also plays once outside its window.
  * The language-model driver's own choices (the switch, the model, the key, the budgets) are Core\ComputerLlmSettings.
  */
 final class ComputerSettings
@@ -29,7 +32,7 @@ final class ComputerSettings
 
     /**
      * @var array{target:int, mix:array<string,int>, difficulties:array<string,int>, attackable:bool, churn:bool, disclosure:bool,
-     *     batch:int, max_actions:int}
+     *     batch:int, max_actions:int, drift_hours:int, length_percent:int, session_drift:int, day_off_percent:int, extra_percent:int}
      */
     public const DEFAULTS = [
         'target' => 0,
@@ -40,7 +43,19 @@ final class ComputerSettings
         'disclosure' => true,
         'batch' => 5,
         'max_actions' => 40,
+        'drift_hours' => 2,
+        'length_percent' => 40,
+        'session_drift' => 2,
+        'day_off_percent' => 14,
+        'extra_percent' => 20,
     ];
+
+    /** The daily-rhythm settings and their ranges: name => [min, max]. */
+    public const RHYTHM = ['drift_hours' => [0, 6], 'length_percent' => [0, 80], 'session_drift' => [0, 4], 'day_off_percent' => [0, 50],
+        'extra_percent' => [0, 100]];
+
+    /** The setting row that remembers when the timed task last topped the round up. */
+    private const TOPPED_UP = self::NAME . '_topup';
 
     /** @var ?array<string,mixed> */
     private ?array $cache = null;
@@ -51,7 +66,7 @@ final class ComputerSettings
     /**
      * Every setting, with what the admin stored over the defaults.
      * @return array{target:int, mix:array<string,int>, difficulties:array<string,int>, attackable:bool, churn:bool, disclosure:bool,
-     *     batch:int, max_actions:int}
+     *     batch:int, max_actions:int, drift_hours:int, length_percent:int, session_drift:int, day_off_percent:int, extra_percent:int}
      */
     public function get(): array
     {
@@ -65,7 +80,7 @@ final class ComputerSettings
             $stored = $value === null ? null : json_decode((string)$value, true);
             $this->cache = self::clean(is_array($stored) ? $stored : [], $base);
         }
-        /** @var array{target:int, mix:array<string,int>, difficulties:array<string,int>, attackable:bool, churn:bool, disclosure:bool, batch:int, max_actions:int} $out */
+        /** @var array{target:int, mix:array<string,int>, difficulties:array<string,int>, attackable:bool, churn:bool, disclosure:bool, batch:int, max_actions:int, drift_hours:int, length_percent:int, session_drift:int, day_off_percent:int, extra_percent:int} $out */
         $out = $this->cache;
         return $out;
     }
@@ -89,6 +104,11 @@ final class ComputerSettings
         $take('target', 'int', 0, 500, $input['target'] ?? null);
         $take('batch', 'int', 1, 50, $input['batch'] ?? null);
         $take('max_actions', 'int', 5, 200, $input['max_actions'] ?? null);
+        $now = $this->get();
+        foreach (self::RHYTHM as $name => [$min, $max]) {
+            // a form without the field (an older caller) leaves the stored value as it is
+            $take($name, 'int', $min, $max, $input[$name] ?? (string)$now[$name]);
+        }
         foreach (['attackable', 'churn', 'disclosure'] as $flag) {
             $take($flag, 'bool', 0, 1, $input[$flag] ?? null);
         }
@@ -147,6 +167,21 @@ final class ComputerSettings
                 't2' => $this->clock->now()]);
     }
 
+    /** Whether the timed task may top the round up now: it does so about every ten minutes, though the task itself runs every minute. */
+    public function topUpDue(): bool
+    {
+        $v = $this->db->fetchValue('SELECT value FROM settings WHERE name = :n', ['n' => self::TOPPED_UP]);
+        return $v === null || (int)json_decode((string)$v, true) + 540 <= $this->clock->now();
+    }
+
+    /** Note that the round was just topped up. */
+    public function markToppedUp(): void
+    {
+        $now = $this->clock->now();
+        $this->db->execute('INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',
+            ['n' => self::TOPPED_UP, 'v' => json_encode($now), 't' => $now, 'v2' => json_encode($now), 't2' => $now]);
+    }
+
     /** @param array<string,mixed> $values */
     private function store(array $values): void
     {
@@ -168,7 +203,7 @@ final class ComputerSettings
     private static function clean(array $values, array $base): array
     {
         $out = $base;
-        foreach (['target' => [0, 500], 'batch' => [1, 50], 'max_actions' => [5, 200]] as $key => [$min, $max]) {
+        foreach (['target' => [0, 500], 'batch' => [1, 50], 'max_actions' => [5, 200]] + self::RHYTHM as $key => [$min, $max]) {
             if (is_int($values[$key] ?? null) && $values[$key] >= $min && $values[$key] <= $max) {
                 $out[$key] = $values[$key];
             }

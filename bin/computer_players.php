@@ -39,7 +39,7 @@ try {
         echo "This game has no computer players.\n";
         exit(0);
     }
-    echo $computers->runWorker() . "\n";
+    echo $computers->runWorker(\RealmForge\Core\ComputerPlayers::sleeper()) . "\n";
 } catch (Throwable $e) {
     // the message only: a trace could carry a header or a body
     fwrite(STDERR, 'The computer players\' worker failed: ' . get_class($e) . ': ' . \RealmForge\Core\LlmText::redact($e->getMessage()) . "\n");

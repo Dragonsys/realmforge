@@ -19,8 +19,14 @@ namespace RealmForge\Core;
  *   they fall and over the round) and takes the extras out when the target was lowered.
  * - wake() plays one session: the strategy names moves, each is played, the state is read again, until the strategy has nothing
  *   more, the session's turn share is spent or a cap is reached. A refused move is skipped, never retried in the session.
- * - run() is the timed task: topUp(), then the players that are due, a few at a time, with the built-in strategy; a player the
- *   language-model worker plays (ComputerLlm::handledByWorker()) is left to runWorker(), which only the command-line worker calls.
+ * - run() is the timed task (every minute): topUp() (about every ten minutes), then the players that are due, a few at a time, with the
+ *   built-in strategy, each at its own second (see SPREAD_SECONDS); a player the language-model worker plays
+ *   (ComputerLlm::handledByWorker()) is left to runWorker(), which only the command-line worker calls.
+ * - Each player has a plan for the local day (ComputerSchedule), rolled from the game's dice when the day changes and kept in its row.
+ *
+ * @phpstan-import-type Plan from ComputerSchedule
+ * @phpstan-import-type Rhythm from ComputerSchedule
+ * @phpstan-import-type Options from ComputerSchedule
  */
 final class ComputerPlayers
 {
@@ -36,6 +42,13 @@ final class ComputerPlayers
 
     /** Days of activity kept. */
     public const KEEP_DAYS = 30;
+
+    /**
+     * Seconds of a run of the timed task over which the players that are due (or due within them) wake, each at its own second, so a
+     * person looking at the clock sees them act at any time and not all together when the run began. Also the most a run pauses in all, so
+     * a run (every minute) never outlasts its interval on pauses.
+     */
+    public const SPREAD_SECONDS = 45;
 
     /** The most players one run founds or takes out. */
     private const MOVES_PER_RUN = 10;
@@ -348,10 +361,21 @@ final class ComputerPlayers
         if ($worker && $this->llm->blocked($row) !== null) {
             return ['skipped' => 'not_llm'] + $result;
         }
-        // the next wake is set first, so a session that fails does not come round again at once
-        $this->db->execute('UPDATE computer_players SET last_wake_at = :now, next_wake_at = :next WHERE user_id = :id',
-            ['now' => $now, 'next' => ComputerSchedule::nextWake($now, (string)$row['timezone'], (int)$row['play_start'],
-                (int)$row['play_hours'], (int)$row['sessions'], $this->random), 'id' => $userId]);
+        // the day's plan (rolled when the day changes) and the next wake are set first, so a session that fails does not come round
+        // again at once
+        $rhythm = self::rhythmOf($row);
+        $opts = $this->options();
+        $plan = ComputerSchedule::plan(self::planOf($row), $now, $rhythm, $opts, $this->random);
+        $awake = ComputerSchedule::awake($plan, $now);
+        $left = $force ? 1 : ComputerSchedule::sessionsLeft($plan, $now);
+        [$kept, $next] = ComputerSchedule::nextWake($now, $plan, $rhythm, $opts, $this->random, !$force && $awake);
+        $this->db->execute(
+            'UPDATE computer_players SET last_wake_at = :last, next_wake_at = :next, plan_date = :pd, plan_start = :ps, plan_end = :pe,
+                plan_sessions = :pn, plan_done = :pdone, plan_off = :poff, plan_extra = :px WHERE user_id = :id',
+            ['last' => $force || $awake ? $now : ($row['last_wake_at'] === null ? null : (int)$row['last_wake_at']), 'next' => $next,
+                'pd' => $kept['date'], 'ps' => $kept['start'], 'pe' => $kept['end'], 'pn' => $kept['sessions'], 'pdone' => $kept['done'],
+                'poff' => $kept['off'] ? 1 : 0, 'px' => $kept['extra'], 'id' => $userId]
+        );
         $account = $this->db->fetchOne('SELECT banned, locked_until FROM users WHERE user_id = :id AND computer = 1', ['id' => $userId]);
         if ($account === null || (int)$account['banned'] === 1) {
             return ['skipped' => 'banned'] + $result;
@@ -359,14 +383,16 @@ final class ComputerPlayers
         if ($account['locked_until'] !== null && (int)$account['locked_until'] > $now) {
             return ['skipped' => 'locked'] + $result;
         }
-        if (!$force && !ComputerSchedule::awake($now, (string)$row['timezone'], (int)$row['play_start'], (int)$row['play_hours'])) {
+        if (!$force && !$awake) {
             return ['skipped' => 'asleep'] + $result;
         }
         if (!$this->host->computerInRound($userId)) {
             return ['skipped' => 'no_empire'] + $result;
         }
+        // a session is a visit: it marks the account as last seen, as a person's sign-in does
+        $this->db->execute('UPDATE users SET last_login = :now WHERE user_id = :id AND computer = 1', ['now' => $now, 'id' => $userId]);
         try {
-            $this->session($userId, $row, $force, $worker, $result);
+            $this->session($userId, $row, $left, $worker, $result);
         } catch (GameError $e) {
             $result['error'] = $e->key;
         } catch (\Throwable $e) {
@@ -382,7 +408,7 @@ final class ComputerPlayers
      * @param array<string,mixed> $row
      * @param array{played:int, refused:int, skipped:?string, error:?string, notes:list<string>} $result
      */
-    private function session(int $userId, array $row, bool $force, bool $worker, array &$result): void
+    private function session(int $userId, array $row, int $left, bool $worker, array &$result): void
     {
         $now = $this->clock->now();
         $max = $this->settings->get()['max_actions'];
@@ -404,8 +430,6 @@ final class ComputerPlayers
         }
         $view = $this->host->computerView($userId);
         $turns = $this->host->computerTurns($view);
-        $left = $force ? 1 : ComputerSchedule::sessionsLeft($now, (string)$row['timezone'], (int)$row['play_start'],
-            (int)$row['play_hours'], (int)$row['sessions']);
         // a share of the stored turns: an even slice of what is left of the window, a little more or less each time
         $share = min(1.0, (1 / $left) * $this->random->between(0.8, 1.25));
         $budget = $turns > 0 ? max(1, min($turns, (int)ceil($turns * $share))) : 0;
@@ -455,6 +479,43 @@ final class ComputerPlayers
         }
     }
 
+    /**
+     * A player's usual rhythm, from its row.
+     * @param array<string,mixed> $row
+     * @return Rhythm
+     */
+    private static function rhythmOf(array $row): array
+    {
+        return ['timezone' => (string)$row['timezone'], 'play_start' => (int)$row['play_start'], 'play_hours' => (int)$row['play_hours'],
+            'sessions' => (int)$row['sessions']];
+    }
+
+    /**
+     * The day's plan a row holds, or null when it has none yet.
+     * @param array<string,mixed> $row
+     * @return ?Plan
+     */
+    private static function planOf(array $row): ?array
+    {
+        if ($row['plan_date'] === null || $row['plan_start'] === null || $row['plan_end'] === null || $row['plan_sessions'] === null) {
+            return null;
+        }
+        return ['date' => (int)$row['plan_date'], 'start' => (int)$row['plan_start'], 'end' => (int)$row['plan_end'],
+            'sessions' => (int)$row['plan_sessions'], 'done' => (int)$row['plan_done'], 'off' => (int)$row['plan_off'] === 1,
+            'extra' => $row['plan_extra'] === null ? null : (int)$row['plan_extra']];
+    }
+
+    /**
+     * The admin's daily-rhythm choices.
+     * @return Options
+     */
+    private function options(): array
+    {
+        $s = $this->settings->get();
+        return ['drift_hours' => $s['drift_hours'], 'length_percent' => $s['length_percent'], 'session_drift' => $s['session_drift'],
+            'day_off_percent' => $s['day_off_percent'], 'extra_percent' => $s['extra_percent']];
+    }
+
     /** Count a session and its moves for today. */
     private function record(int $userId, int $played, int $refused): void
     {
@@ -469,38 +530,68 @@ final class ComputerPlayers
     }
 
     /**
-     * The timed task: top the round up, then wake the players that are due, oldest due first, up to the admin's batch.
+     * A pause for the timed task and the worker: a real sleep of that many seconds. Tests pass their own, or none (no pause).
+     * @return \Closure(float):void
+     */
+    public static function sleeper(): \Closure
+    {
+        return static function (float $seconds): void {
+            if ($seconds > 0) {
+                usleep((int)round($seconds * 1_000_000));
+            }
+        };
+    }
+
+    /**
+     * The timed task (every minute): about every ten minutes top the round up, then wake the players that are due, oldest due first, up to
+     * the admin's batch. So that their sessions do not all fall in the second the run began, with a pause function each one is woken at its own
+     * second: one that is due within the next SPREAD_SECONDS waits until its time, one that is overdue after a short random pause, and
+     * the pauses together never pass SPREAD_SECONDS. Without one (a test) nobody waits.
+     * @param ?\Closure(float):void $sleep waits that many seconds
      * @return string what was done, for the scheduler's log
      */
-    public function run(): string
+    public function run(?\Closure $sleep = null): string
     {
         if (!$this->present()) {
             return 'no computer players';
         }
         $started = microtime(true);
         $top = ['founded' => 0, 'left' => 0];
-        try {
-            $top = $this->topUp();
-        } catch (\Throwable $e) {
-            error_log('RealmForge: topping up the computer players failed: ' . $e->getMessage());
+        $housekeeping = $this->settings->topUpDue();
+        if ($housekeeping) {
+            try {
+                $top = $this->topUp();
+            } catch (\Throwable $e) {
+                error_log('RealmForge: topping up the computer players failed: ' . $e->getMessage());
+            }
+            $this->settings->markToppedUp();
         }
         // a player the worker plays (the model may play it and the worker is alive) is left to the worker; it must not use up the batch
+        $now = $this->clock->now();
         $due = [];
         foreach ($this->db->fetchAll(
-            'SELECT * FROM computer_players WHERE retired_at IS NULL AND next_wake_at IS NOT NULL AND next_wake_at <= :now
+            'SELECT * FROM computer_players WHERE retired_at IS NULL AND next_wake_at IS NOT NULL AND next_wake_at <= :until
              ORDER BY next_wake_at, user_id LIMIT 500',
-            ['now' => $this->clock->now()]
+            ['until' => $now + ($sleep === null ? 0 : self::SPREAD_SECONDS)]
         ) as $d) {
             if (!$this->llm->handledByWorker($d)) {
                 $due[] = $d;
             }
         }
+        $due = array_slice($due, 0, $this->settings->get()['batch']);
+        $when = $sleep === null ? [] : ComputerSchedule::spread(
+            array_map('intval', array_column($due, 'next_wake_at', 'user_id')), $now, self::SPREAD_SECONDS, $this->random);
+        if ($when !== []) {
+            usort($due, static fn(array $a, array $b): int => $when[(int)$a['user_id']] <=> $when[(int)$b['user_id']]);
+        }
         $woke = 0;
         $played = 0;
-        foreach (array_slice($due, 0, $this->settings->get()['batch']) as $d) {
+        $reached = 0.0;
+        foreach ($due as $d) {
             if (microtime(true) - $started > self::RUN_SECONDS) {
                 break;
             }
+            $reached = self::pause($sleep, $when[(int)$d['user_id']] ?? 0.0, $reached, $started);
             $result = $this->wake((int)$d['user_id']);
             $woke += $result['skipped'] === null ? 1 : 0;
             $played += $result['played'];
@@ -511,20 +602,41 @@ final class ComputerPlayers
         } catch (\Throwable $e) {
             error_log('RealmForge: the computer players\' messages failed: ' . $e->getMessage());
         }
-        $this->db->execute('DELETE FROM computer_activity WHERE day < :day',
-            ['day' => (int)gmdate('Ymd', $this->clock->now() - self::KEEP_DAYS * 86400)]);
-        $this->llm->log()->prune();
+        if ($housekeeping) {
+            $this->db->execute('DELETE FROM computer_activity WHERE day < :day',
+                ['day' => (int)gmdate('Ymd', $this->clock->now() - self::KEEP_DAYS * 86400)]);
+            $this->llm->log()->prune();
+        }
         return "founded {$top['founded']}, took out {$top['left']}, woke $woke player(s) for $played move(s), answered $answered message(s)";
+    }
+
+    /**
+     * Wait until $target seconds after the start of a run (never more than SPREAD_SECONDS), counting the pauses so far as time spent
+     * even where a test's sleep does not really wait.
+     * @param ?\Closure(float):void $sleep
+     * @return float how far into the run it is now
+     */
+    private static function pause(?\Closure $sleep, float $target, float $reached, float $started): float
+    {
+        $target = min(self::SPREAD_SECONDS, $target);
+        $wait = $target - max($reached, microtime(true) - $started);
+        if ($sleep === null || $wait <= 0) {
+            return $reached;
+        }
+        $sleep($wait);
+        return $target;
     }
 
     /**
      * The command-line worker's run (bin/computer_players.php): play the players the model may play and that are due (or that the admin
      * woke), and answer their messages. It writes its heartbeat first and after each player, so the scheduler knows it is alive, and
-     * takes a named lock so two runs never play a player twice. Only from the command line.
+     * takes a named lock so two runs never play a player twice. Only from the command line. With a $sleep each player is played at its
+     * own wake time, as in run().
+     * @param ?\Closure(float):void $sleep waits that many seconds
      * @return string what was done
      * @throws \LogicException when not run from the command line
      */
-    public function runWorker(): string
+    public function runWorker(?\Closure $sleep = null): string
     {
         $this->llm->requireCli();
         if ((int)$this->db->fetchValue('SELECT GET_LOCK(:n, 0)', ['n' => self::WORKER_LOCK]) !== 1) {
@@ -539,15 +651,29 @@ final class ComputerPlayers
             $started = microtime(true);
             $played = 0;
             $woke = 0;
+            $now = $this->clock->now();
             $due = $this->db->fetchAll(
-                'SELECT * FROM computer_players WHERE retired_at IS NULL AND llm = 1 AND ((next_wake_at IS NOT NULL AND next_wake_at <= :now) OR llm_wake_at IS NOT NULL)
+                'SELECT * FROM computer_players WHERE retired_at IS NULL AND llm = 1 AND ((next_wake_at IS NOT NULL AND next_wake_at <= :until) OR llm_wake_at IS NOT NULL)
                  ORDER BY (llm_wake_at IS NULL), next_wake_at, user_id LIMIT 200',
-                ['now' => $this->clock->now()]
+                ['until' => $now + ($sleep === null ? 0 : self::SPREAD_SECONDS)]
             );
+            // an admin's Wake now is played at once; the others each at their own second
+            $timed = [];
+            foreach ($due as $d) {
+                if ($d['llm_wake_at'] === null) {
+                    $timed[(int)$d['user_id']] = (int)$d['next_wake_at'];
+                }
+            }
+            $when = $sleep === null ? [] : ComputerSchedule::spread($timed, $now, self::SPREAD_SECONDS, $this->random);
+            if ($when !== []) {
+                usort($due, static fn(array $a, array $b): int => ($when[(int)$a['user_id']] ?? -1.0) <=> ($when[(int)$b['user_id']] ?? -1.0));
+            }
+            $reached = 0.0;
             foreach ($due as $d) {
                 if ($woke >= $this->settings->get()['batch'] || microtime(true) - $started > self::WORKER_RUN_SECONDS) {
                     break;
                 }
+                $reached = self::pause($sleep, $when[(int)$d['user_id']] ?? 0.0, $reached, $started);
                 $force = $d['llm_wake_at'] !== null;
                 $this->db->execute('UPDATE computer_players SET llm_wake_at = NULL WHERE user_id = :id', ['id' => (int)$d['user_id']]);
                 if ($this->llm->blocked($d) !== null) {
@@ -602,11 +728,11 @@ final class ComputerPlayers
 
     /**
      * Every computer player not taken out, oldest first, for the admin's page: its account, how it plays, when it last woke and
-     * will next, what it did today (UTC day) and what it has in the running round, and for the language model: whether its switch is
+     * will next, the day's plan (`plan`: the window, the sessions, whether it is a day off, an extra session; null before its first wake), what it did today (UTC day) and what it has in the running round, and for the language model: whether its switch is
      * on, its own model, why the model may not play it now (`llm_blocked`, see ComputerLlm::blocked(); null when it may), what it spent
      * today in millionths of a dollar, its failures in a row and whether the admin has asked the worker to play it.
      * @return list<array{user_id:int, username:string, personality:string, difficulty:string, manual:bool, timezone:string,
-     *     play_start:int, play_hours:int, last_wake_at:?int, next_wake_at:?int, wakes:int, actions:int, wakes_today:int,
+     *     play_start:int, play_hours:int, plan:?Plan, last_wake_at:?int, next_wake_at:?int, wakes:int, actions:int, wakes_today:int,
      *     actions_today:int, refused_today:int, llm:bool, model:?string, llm_blocked:?string, llm_spent:int, llm_failures:int,
      *     llm_queued:bool, banned:bool, place:?array{name:string, status:string, score:?int}}>
      */
@@ -624,7 +750,7 @@ final class ComputerPlayers
         return array_map(fn(array $r): array => ['user_id' => (int)$r['user_id'], 'username' => (string)$r['username'],
             'personality' => (string)$r['personality'], 'difficulty' => (string)$r['difficulty'], 'manual' => (int)$r['manual'] === 1,
             'timezone' => (string)$r['timezone'], 'play_start' => (int)$r['play_start'], 'play_hours' => (int)$r['play_hours'],
-            'last_wake_at' => $r['last_wake_at'] === null ? null : (int)$r['last_wake_at'],
+            'plan' => self::planOf($r), 'last_wake_at' => $r['last_wake_at'] === null ? null : (int)$r['last_wake_at'],
             'next_wake_at' => $r['next_wake_at'] === null ? null : (int)$r['next_wake_at'],
             'wakes' => (int)$r['wakes'], 'actions' => (int)$r['actions'], 'wakes_today' => (int)($r['wakes_today'] ?? 0),
             'actions_today' => (int)($r['actions_today'] ?? 0), 'refused_today' => (int)($r['refused_today'] ?? 0),

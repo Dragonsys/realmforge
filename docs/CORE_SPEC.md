@@ -148,7 +148,9 @@ does, not how; class and method names are RealmForge's own public interface, whi
   task that ran; exit code 1 when any failed.
 - **Computer players' worker** (`bin/computer_players.php`): the only runner that calls a language model; refuses to run outside the CLI or
   before the game is installed, plays the computer players the model may play and answers their messages, writes its heartbeat, and exits
-  1 when it failed. It is described under [The language-model driver](#the-language-model-driver).
+  1 when it failed. It is described under [The language-model driver](#the-language-model-driver). Run every minute, it plays each player it
+  is due to play at the player's own `next_wake_at` second (it waits for a player due within the next 45 seconds and never pauses more than
+  45 seconds in all), and an admin's queued **Wake now** at once.
 - **Web cron** (`/webcron.php` or `/cron`): for hosts without a shell. Off (404) until a cron key of at least 16
   characters is set. The key comes from an `X-Cron-Key` header or a `key` query value and is compared in constant time;
   wrong or missing is 403. `list` shows the cron runner's last visit and each task's next run. Otherwise it runs what
@@ -695,8 +697,9 @@ else; an optional language-model driver is described in [its own section](#the-l
   pages show it, and no player-facing page ever says which player is a computer.
 - **Tables.** `computer_players` (one row per computer player: `personality`, `difficulty`, the rhythm `timezone`, `play_start`,
   `play_hours`, `sessions`, `manual` for one the admin added by hand, `llm` and `model` (the language-model driver's per-player
-  switch and model), `next_wake_at`, `last_wake_at`, counters, `retired_at`, and migration `0018` adds `llm_failures`, `llm_retry_at`
-  and `llm_wake_at`), `computer_activity` (per player and UTC day: wakes, moves, refused moves; kept 30 days), `computer_llm_calls`
+  switch and model), `next_wake_at`, `last_wake_at`, counters, `retired_at`, migration `0018` adds `llm_failures`, `llm_retry_at`
+  and `llm_wake_at`, and migration `0019_computer_rhythm.sql` adds the day's plan: `plan_date` (the local date, YYYYMMDD), `plan_start`,
+  `plan_end`, `plan_sessions`, `plan_done`, `plan_off` and `plan_extra`), `computer_activity` (per player and UTC day: wakes, moves, refused moves; kept 30 days), `computer_llm_calls`
   and `computer_chat` (see the driver).
 - **Seams.** `Core\ComputerStrategy::decide(ComputerContext): list<ComputerMove>` is the one interface a driver
   implements (the built-in rules, a ruleset's own class, or the model driver); `Core\ComputerContext` carries the player's
@@ -732,18 +735,44 @@ else; an optional language-model driver is described in [its own section](#the-l
   cost; an own action that needs a target is played only when the ruleset's `computer.actions` hint names whom it may go to, and an action
   the ruleset's class gives its worth to (a workday, a day of study) only with a `weight` there. The hints (`weight`, `target`, `never`) are in
   [RULESETS.md](RULESETS.md#computer-players); a ruleset's strategy class replaces all of this.
-- **Rhythm.** Each player gets a time zone, a start hour and 4 to 12 play hours (`Core\ComputerSchedule`), so they play at
-  human-looking times. A session spends about one share of the turns banked, the share being 1 over the sessions left in the window with a little
-  jitter, so the turns are used across the window and not all at once. The admin's **Wake now** ignores the hours.
-- **Scheduler task** `computer_players` (empire family, every 10 minutes, its own transactions): `ComputerPlayers::run()` tops the
-  round up and wakes the players that are due, oldest first, up to the admin's `batch` (default 5), within 120 seconds. It plays only
+- **Rhythm.** Each player gets a usual rhythm when it is made: a time zone, a start hour, 4 to 12 play hours and a number of sessions
+  (`Core\ComputerSchedule::roll()`). No two days are alike ([#227](https://github.com/Dragonsys/realmforge/issues/227)): each local
+  day (in the player's zone) it gets a **plan** rolled from that rhythm with the game's `Random` (the system's secure dice live; never
+  from the user id, the date or anything else a person can see, so the public code does not reveal anyone's hours): the window opens up to
+  `drift_hours` earlier or later than the usual hour (default 2) and is `length_percent` per cent shorter or longer (default 40; never under
+  two hours or over 18 hours unless the usual window is itself outside that), it holds the usual number of sessions plus or minus up to
+  `session_drift` (default 2; 1 to 8), `day_off_percent` of the days are a day off (default 14, about one in seven; no session at all),
+  and on `extra_percent` of the other days (default 20) there is one extra session at a random time outside the window (half an hour clear
+  of it) and not in the dead of the night (local 01:00 to 05:00), unless the player's usual hours take in those hours (a night owl). The plan
+  is stored in the player's row (migration `0019`), so the scheduler and the worker agree and a restart changes nothing. It is rolled
+  when it is needed: at a player's first wake, for a player that has none (every existing one), and when the last session of a plan is
+  over, which rolls the next day's plan (opening at least half an hour after the last window closed, for a window that runs past
+  midnight) and sets the next wake in it; a day off waits for the midnight that ends it and then rolls the next day. Inside the window
+  the gap to the next session is drawn from a wide, skewed spread: one gap in five is a quick return of 3 to 20 minutes, the rest are half
+  to 1.8 times an even share of what is left of the window over the sessions that are left (sessions that no longer fit are dropped). A
+  session spends about one share of the turns banked, the share being 1 over the sessions left in the window with a little jitter, so the
+  turns are used across the window and not all at once; the extra session takes about its own share. The admin's **Wake now** ignores the
+  hours and is no part of the plan.
+- **Seen like a person.** What shows a player as active is the same for a computer: its empire's `last_turn_at` (stamped when it spends turns
+  through the game's own actions; it feeds the idle flag of the War page's target list and the idle sweep) and `users.last_login`, which
+  a session now sets as a person's sign-in does (a session that plays is a visit; a sleeping wake sets nothing), so no account has a
+  never-seen value that gives a computer away. There is no online list and no public last-seen column. Only the admin pages (the player
+  list and page, the Computer players page) and the disclosure line (`disclosure`) say that a computer is a computer.
+- **Scheduler task** `computer_players` (empire family, every minute, its own transactions): `ComputerPlayers::run()` tops the
+  round up about every ten minutes (`computer_topup` remembers when) and wakes the players that are due, oldest first, up to the admin's
+  `batch` (default 5), within 120 seconds. People act at any second and a task run is one second, so a run with a sleeper
+  (`ComputerPlayers::sleeper()`, which the scheduler's registration passes when it runs from the command line, `bin/scheduler.php`; the web cron and page loads pass none, so no web request is held and no host time limit is reached; a test passes none or its own) wakes each player at its own
+  second: one due within the next 45 seconds (`ComputerPlayers::SPREAD_SECONDS`) waits until its `next_wake_at`, one that is overdue waits a
+  random time that grows with how late it is, and the waits of the whole run never pass 45 seconds in total, so a run ends well inside its
+  minute (`ComputerSchedule::spread()` chooses the seconds). It plays only
   with the built-in strategy, and leaves a player the language-model worker plays to the worker (the batch is counted without them). It
   also answers waiting messages with a stock line for the players the model does not answer for, and drops model-call rows older
   than 30 days.
 - **Joining.** Settings (`Core\ComputerSettings`, one JSON row `computer` in `settings`, over the `computer` defaults in
   `config/config.php`, kept by the settings page's reset): `target` (how many; 0 is none), `mix` (weights of
   `builder`, `raider`, `trader`, `turtle`) and `difficulties` (weights of `easy`, `normal`, `hard`), `attackable`, `churn`,
-  `disclosure`, `batch`, `max_actions`. With `churn` off the target is founded once when a round starts (or when
+  `disclosure`, `batch`, `max_actions`, and the rhythm's `drift_hours` (0 to 6), `length_percent` (0 to 80), `session_drift` (0 to 4),
+  `day_off_percent` (0 to 50) and `extra_percent` (0 to 100). With `churn` off the target is founded once when a round starts (or when
   the admin changes the target; `computer_fill` remembers the round) and nobody is replaced; with it on, players come in over the first
   two hours, a fallen one is replaced and one in a hundred runs a player leaves after two days. Computer accounts are reused from
   round to round. Admin-added players are not counted in the target, and removing an engine-added one lowers the target by one.
@@ -753,7 +782,8 @@ else; an optional language-model driver is described in [its own section](#the-l
 - **Disclosure.** With `disclosure` on (the default) and computer players present, the front page and the Round page show the
   line `computer.disclosure` ("Some of the {term.empires} in this game are played by the computer."), never naming anyone.
 - **Admin page.** `/admin/computer-players` (`AdminComputerController`, menu entry **Computer players**): a gamemaster sees the list
-  (account, empire and status, personality, difficulty, last and next wake, today's moves), adds one (a chosen or random kind), wakes one
+  (account, empire and status, personality, difficulty, last and next wake, the day's plan in plain words in the player's own time
+  (`ComputerSchedule::describe()`), today's moves), adds one (a chosen or random kind), wakes one
   now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; the account and name stay in the
   standings). The settings form needs the admin role (`/admin/computer-players/settings` is not in `AdminRoles::PAGES`). Add, remove
   and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`). The Players list and the
@@ -781,7 +811,7 @@ for a player. It adds no game rules: the model picks from the same actions a per
   to the worker (their schedule is untouched, and they do not use up the scheduler's batch); older, or never written, the scheduler
   plays them with the built-in strategy as any other player. A worker run plays the players that are due, or that the admin's **Wake now**
   queued (`computer_players.llm_wake_at`; with a live worker the button queues, without one it plays built-in at once), up to the batch
-  setting and 270 seconds.
+  setting and 270 seconds, each at its own wake second as the scheduler does.
 - **A session.** `LlmStrategy` makes one call per step. The model is told who it plays (persona, personality, difficulty, the game's name:
   restated every call from `rules.txt`, `persona.txt`, `data_rule.txt` and `output.txt`), shown a compact state (the family's own view,
   unneeded parts dropped, lists and texts cut, at most about 9000 characters) and the players it may act on, and answers with tool
