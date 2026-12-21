@@ -155,6 +155,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   round closed to new empires still refuses it (the wake reports no empire and tries again later), one whose empire fell follows the
   restart rules and does not found a second empire, and a player the engine made for the "How many to keep in a round" count founds
   only while fewer are in play than the target ([#232](https://github.com/Dragonsys/realmforge/issues/232)).
+- Two SonarQube findings are fixed ([#236](https://github.com/Dragonsys/realmforge/issues/236)): the admin's ruleset switch now uses a key taken from the list of installed rulesets (and the migrator finds the family and ruleset migration folders in the directory listing) instead of building a path from the posted text, and the Modules table's scrolling box no longer has a `tabindex` of its own (the links and buttons inside it take the keyboard focus).
 - A long choice in a dropdown (an expedition or an op with its costs) no longer pushes the box past the edge of its panel.
 - A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
   rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).

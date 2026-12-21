@@ -296,6 +296,16 @@ final class ModulesTableTest extends DbTestCase
         $this->assertThrows(\RealmForge\Core\ModuleError::class, fn() => $this->modules()->install('chronicle'), 'a problem stops the install');
     }
 
+    public function testTheScrollingTableIsNotAFocusStopOfItsOwn(): void
+    {
+        $this->fixture();
+        $page = $this->page();
+        $this->assertContains('<div class="table-scroll" role="region" aria-label="Modules">', $page);
+        $this->assertNotContains('tabindex', $page, 'the links and buttons in the table take the keyboard focus');
+        $this->assertContains('<th scope="col">', $page);
+        $this->assertContains('<a href="/admin/modules?sort=', $page, 'the table has focusable sort links');
+    }
+
     public function testTheActionsAreStillOnEachRow(): void
     {
         $this->fixture();

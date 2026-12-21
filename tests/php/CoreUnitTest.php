@@ -160,6 +160,23 @@ final class CoreUnitTest extends TestCase
         $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator(new Database(['database' => []]), '../x'));
     }
 
+    public function testMigratorRefusesNamesThatCouldLeaveTheMigrationFolders(): void
+    {
+        $db = new Database(['database' => []]);
+        foreach (['../..', 'demo/../x', '', '..', 'Demo', 'demo/', "demo\0", 'a b'] as $bad) {
+            $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator($db, $bad), "ruleset '$bad' is refused");
+            $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator($db, 'demo', null, $bad), "family '$bad' is refused");
+        }
+        // a well-formed key that names no folder finds only the engine's own files, and never reads outside the folders
+        $files = (new Migrator($db, 'nosuchgame', null, 'nosuchfamily'))->files();
+        $this->assertTrue($files !== [], 'core files are found');
+        foreach (array_keys($files) as $name) {
+            $this->assertTrue(str_starts_with((string)$name, 'core/') || str_starts_with((string)$name, 'shared/'), "$name comes from core or shared");
+        }
+        $demo = (new Migrator($db, 'demo'))->files();
+        $this->assertTrue(isset($demo['core/0001_core']), 'a valid key works as before');
+    }
+
     public function testChecksumIgnoresLineEndings(): void
     {
         $a = tempnam(sys_get_temp_dir(), 'rf');

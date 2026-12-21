@@ -22,8 +22,7 @@ class Migrator
     private const LOCK = 'realmforge_migrations';
     private const LOCK_WAIT = 30;
 
-    private string $dir;
-    private string $rulesetDir;
+    private string $root;
 
     /** @param ?string $family the ruleset's family; read from its config when left out */
     public function __construct(
@@ -37,18 +36,27 @@ class Migrator
                 throw new \InvalidArgumentException("Bad $what name: $name");
             }
         }
-        $this->dir = ($root ?? dirname(__DIR__, 2)) . '/database/migrations';
-        // a ruleset's own tables come with its package (docs/RULESETS.md)
-        $this->rulesetDir = ($root ?? dirname(__DIR__, 2)) . "/rulesets/$ruleset/migrations";
+        $this->root = $root ?? dirname(__DIR__, 2);
     }
 
     /** @return array<string,string> name (folder/file without .sql) => path, in the order they apply */
     public function files(): array
     {
         $this->family ??= Rulesets::family($this->ruleset);
+        $dir = $this->root . '/database/migrations';
         $files = [];
-        $folders = ['core' => "$this->dir/core", 'shared' => "$this->dir/shared", $this->family => "$this->dir/$this->family"];
-        $folders[$this->ruleset] ??= $this->rulesetDir;
+        // The family and ruleset folders are taken from the directory listings, never built from the given names, so
+        // a name that matches no folder finds nothing. A ruleset's own tables come with its package (docs/RULESETS.md).
+        $folders = ['core' => "$dir/core", 'shared' => "$dir/shared"];
+        $familyFolder = self::childFolder($dir, $this->family);
+        if ($familyFolder !== null) {
+            $folders[$this->family] ??= $familyFolder;
+        }
+        $rulesetFolder = self::childFolder($this->root . '/rulesets', $this->ruleset);
+        $ownFolder = $rulesetFolder === null ? null : self::childFolder($rulesetFolder, 'migrations');
+        if ($ownFolder !== null) {
+            $folders[$this->ruleset] ??= $ownFolder;
+        }
         foreach ($folders as $folder => $path) {
             $found = glob("$path/*.sql") ?: [];
             usort($found, static fn(string $a, string $b): int => strcmp(basename($a), basename($b)));
@@ -57,6 +65,20 @@ class Migrator
             }
         }
         return $files;
+    }
+
+    /** The path of the folder called $name inside $parent, as the directory listing spells it; null when there is none. */
+    private static function childFolder(string $parent, string $name): ?string
+    {
+        if (!is_dir($parent)) {
+            return null;
+        }
+        foreach (scandir($parent) ?: [] as $entry) {
+            if ($entry === $name && $entry !== '.' && $entry !== '..' && is_dir("$parent/$entry")) {
+                return "$parent/$entry";
+            }
+        }
+        return null;
     }
 
     /** A change detector for a file: sha1 with Windows line endings made Unix ones, so every checkout agrees. */
