@@ -17,7 +17,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `computer.actions` hints (the engine's moves, `EmpireStrategy::MOVES`, are valid hint keys) and the ruleset may name its tax rate
   (`computer.tax`) and settings (`computer.settings`). The strategy and the model see the ruleset's own state of the player's empire
   (`ComputerContext::$extra`, `ComputerHost::computerExtra()`), the wars and alliance invitations of the player, and each target's war flag, race,
-  population, titles and ranking columns. `ComputerHost` gains `computerExtra()` and `computerLeave(…, $keepRound)`.
+  population, titles and ranking columns. `ComputerHost` gains `computerExtra()` and `computerLeave(…, $keepRound)`. Without `computer.tax` the
+  strategy never raises the tax past a rate where the ruleset's own tick shows unrest or slower growth. The `declare_war` action refuses a
+  war on an empire already at war with the player, whichever side declared it (`at_war`), for people as well as computer players.
 
 - Computer players ([#73](https://github.com/Dragonsys/realmforge/issues/73)): players the game plays itself, so a
   small game has rivals. Migrations `core/0017_computer_players.sql` (`users.computer`, `computer_players`, `computer_activity`) and

@@ -7,8 +7,10 @@ namespace RealmForge\Tests;
 use RealmForge\Core\Clock;
 use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\GameError;
+use RealmForge\Core\Random;
 use RealmForge\Engine\Computer\EmpireStrategy;
 use RealmForge\Engine\Game;
+use RealmForge\Engine\World;
 use RealmForge\Rulesets\ConfigRuleset;
 
 /**
@@ -85,6 +87,24 @@ final class ComputerRoundGuardTest extends DbTestCase
         });
         $this->assertTrue($this->game->rounds->current() === null, 'a person reaching the goal ends the round');
         $this->assertSame('goal', $this->game->rounds->past()[0]['end_reason']);
+    }
+
+    public function testARoundThatTheDailyRunEndsIsNotHeldBackByTheGuard(): void
+    {
+        $ruleset = new class (require __DIR__ . '/../rulesets/test.php') extends ConfigRuleset {
+            public function daily(World $world, array $empires, Random $random): array
+            {
+                return [['event' => 'daily_prize', 'empire' => array_key_first($empires), 'params' => ['rank' => 1],
+                    'end_round' => ['winner' => array_key_first($empires), 'reason' => 'crowned']]];
+            }
+        };
+        $this->game = new Game($this->db(), $ruleset, static::$config, $this->clock, new SeededRandom(3));
+        $this->round = $this->game->rounds->start('Round 1', 30);
+        $id = $this->game->computers->add('builder', 'normal', true);
+        $this->assertTrue($this->game->store->forPlayer($this->round, $id) !== null);
+        $this->game->daily();   // the ruleset's own end, not a computer's move: nothing guards it
+        $this->assertTrue($this->game->rounds->current() === null, 'the daily run ended the round with a computer player in it');
+        $this->assertSame('crowned', $this->game->rounds->past()[0]['end_reason']);
     }
 
     public function testASessionCountsTheRefusedMoveAndTheRoundGoesOn(): void

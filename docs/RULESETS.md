@@ -1173,10 +1173,13 @@ optional and `RulesetSchema` refuses a key it does not know:
   `diplomacy.alliances`.
 - **`tax` and `settings`.** `computer.tax` is a whole number within `population.tax_rate` (`min` to `max`): the rate computer players move
   toward a step (a fifth of the range) at a time; without it they keep the default rate, lower it while the people are unrestful and raise it
-  while silver runs short. `computer.settings` maps a key of `empire_settings` to what computer players set it to: a whole number within a
+  while silver runs short, but never past the highest rate at which a tick of the ruleset (its class included, so a riot level or a drag
+  on growth that only the class knows counts too) brings no worse unrest than the lowest rate or slower growth than the default rate:
+  a ruleset whose tax slows growth above its default is kept at the default, and one that riots below its default is aimed below it. `computer.settings` maps a key of `empire_settings` to what computer players set it to: a whole number within a
   `rate`'s bounds, the key of one of a `choice`'s options, or for `shares` a map of its targets to whole percents adding up to at most 100.
   Without an entry a choice is made once, to the option whose modifiers the personality values most; shares for the army's units follow
-  how much the personality cares for an army; a `rate` is left alone.
+  how much the personality cares for an army (15 percent a point for each kind of troop, cut back evenly to what the other shares leave
+  of 100); a `rate` is left alone.
 - **What they read of the ops, war and the market.** An op's `agent` is a unit key or a job key: the strategy trains those units (or hires
   those workers) and casts the op with them. Where `diplomacy.require_war` is on, an attack is preceded by a declaration of war unless the
   empires are at war already or `max_wars` is reached. The market is read from `market` and the world's prices: it buys the goods that its

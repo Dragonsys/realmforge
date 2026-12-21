@@ -8,7 +8,10 @@ use RealmForge\Core\ComputerContext;
 use RealmForge\Core\ComputerMove;
 use RealmForge\Core\ComputerStrategy;
 use RealmForge\Engine\DayClock;
+use RealmForge\Core\Random;
 use RealmForge\Engine\Empire;
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
 use RealmForge\Rulesets\RulesetInterface;
 use RealmForge\Rulesets\TurnModel;
 
@@ -101,6 +104,11 @@ final class EmpireStrategy implements ComputerStrategy
 
     /** @var array{strategy:?string, aggression:float, tax:?int, settings:array<string,mixed>, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>, build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>}, actions:array<string,array{weight:?float, target:?string, never:bool}>} */
     private array $tuning;
+
+    /** @var array<int,?array{unrest:int, people:int}> what a tick does to a fresh empire at a tax rate, by rate (see taxProbe()) */
+    private array $taxProbes = [];
+
+    private EmpireState|false|null $probeState = null;
 
     public function __construct(private RulesetInterface $ruleset)
     {
@@ -1070,7 +1078,8 @@ final class EmpireStrategy implements ComputerStrategy
 
     /**
      * The tax rate the empire aims for: the ruleset's own (`computer.tax`), else the usual rate, lower while the people are unhappy
-     * (the unrest level is not the best one) and higher while silver runs short.
+     * (the unrest level is not the best one) and higher while silver runs short, but never above the rate where the ruleset's own
+     * tick shows the tax doing harm (see safeTax()).
      * @param array{min:int, default:int, max:int} $range @param array<string,mixed> $e
      */
     private function taxTarget(array $range, array $e): int
@@ -1084,10 +1093,77 @@ final class EmpireStrategy implements ComputerStrategy
         if ($worse !== false && $worse > 0) {
             return $range['min'] + (int)floor(($range['default'] - $range['min']) / 2);
         }
+        $want = $range['default'];
         if ($money !== null && $this->cash($e) < $this->burn($money, $e) * 6 + 100) {
-            return $range['default'] + (int)ceil(($range['max'] - $range['default']) / 2);
+            $want = $range['default'] + (int)ceil(($range['max'] - $range['default']) / 2);
         }
-        return $range['default'];
+        return $this->safeTax($range, $want);
+    }
+
+    /**
+     * The rate nearest $want (and no higher) that does the empire no harm by the ruleset's own rules: it brings no worse unrest than the
+     * lowest rate does and, above the usual rate, no slower growth than the usual rate. Read from the ruleset's tick on a new empire of it
+     * at each rate, so a threshold of a ruleset class (riots above a rate, a drag on growth) counts as well as a config's own; when
+     * the usual rate itself brings unrest the nearest rate below that does not. Without a tick to read it stays at the usual rate.
+     * @param array{min:int, default:int, max:int} $range
+     */
+    private function safeTax(array $range, int $want): int
+    {
+        $base = $this->taxProbe($range['min']);
+        $usual = $this->taxProbe($range['default']);
+        if ($base === null || $usual === null) {
+            return min($want, $range['default']);
+        }
+        if ($usual['unrest'] > $base['unrest']) {
+            for ($rate = $range['default'] - 1; $rate > $range['min']; $rate--) {
+                if (($this->taxProbe($rate)['unrest'] ?? PHP_INT_MAX) <= $base['unrest']) {
+                    return $rate;
+                }
+            }
+            return $range['min'];
+        }
+        for ($rate = $range['default'] + 1; $rate <= $want; $rate++) {
+            $probe = $this->taxProbe($rate);
+            if ($probe === null || $probe['unrest'] > $base['unrest'] || $probe['people'] < $usual['people']) {
+                return $rate - 1;
+            }
+        }
+        return $want;
+    }
+
+    /**
+     * One tick of the ruleset on a new empire of it with the tax rate set: the level of unrest it ends at (its place in the ladder) and its
+     * people. Null when the ruleset cannot start such an empire or tick it. A tick that needs nothing but the state, so the numbers
+     * that count are the ruleset's own.
+     * @return ?array{unrest:int, people:int}
+     */
+    private function taxProbe(int $rate): ?array
+    {
+        if (array_key_exists($rate, $this->taxProbes) || $this->probeState === false) {
+            return $this->taxProbes[$rate] ?? null;
+        }
+        try {
+            if ($this->probeState === null) {
+                $choices = [];
+                foreach ($this->ruleset->newEmpireChoices() as $name => $allowed) {
+                    $choices[$name] = (string)(array_is_list($allowed) ? $allowed[0] : array_key_first($allowed));
+                }
+                $this->probeState = $this->ruleset->newEmpire($choices);
+            }
+            $levels = $this->ruleset->unrestLevels();
+            $state = $this->probeState->with(['taxRate' => $rate]);
+            $after = $this->ruleset->tick($state, new TickContext(random: new class implements Random {
+                public function between(float $min, float $max): float
+                {
+                    return ($min + $max) / 2;
+                }
+            }))->state;
+            $level = $levels === [] ? 0 : array_search($after->unrest, $levels, true);
+            return $this->taxProbes[$rate] = ['unrest' => $level === false ? 0 : $level, 'people' => $after->population];
+        } catch (\Throwable) {
+            $this->probeState = false;
+            return $this->taxProbes[$rate] = null;
+        }
     }
 
     /**
@@ -1117,19 +1193,24 @@ final class EmpireStrategy implements ComputerStrategy
         if ($def['kind'] !== 'shares') {
             return null;
         }
+        // each kind of troop aims for the same share, 15 percent a point of how much the personality cares for an army; the other targets
+        // keep theirs. What is wanted in all is cut back evenly (whole percents, rounded down) to the room the other shares leave out of 100
         $want = $w['army'] + ($personality === 'raider' ? 1 : 0);
-        $out = [];
+        $aim = $keep = [];
         foreach ((array)$def['targets'] as $target) {
             $isArmy = isset($this->ruleset->units()[$target]) && ($this->ruleset->units()[$target]['role'] ?? 'military') === 'military';
-            $share = $isArmy ? (int)min(100, round(15 * $want / 5) * 5) : (int)($now[$target] ?? 0);
-            if ($share > 0) {
-                $out[(string)$target] = $share;
+            if ($isArmy) {
+                $aim[(string)$target] = (int)min(100, max(0, round(15 * $want / 5) * 5));
+            } else {
+                $keep[(string)$target] = (int)max(0, min(100, (int)($now[$target] ?? 0)));
             }
         }
-        while (array_sum($out) > 100) {
-            $out[(string)array_key_last($out)] -= min(5, array_sum($out) - 100);
+        $room = max(0, 100 - array_sum($keep));
+        $total = array_sum($aim);
+        if ($total > $room) {
+            $aim = array_map(static fn(int $share): int => (int)floor($share * $room / $total), $aim);
         }
-        return array_filter($out);
+        return array_filter($aim + $keep);
     }
 
     /** Whether two values of a setting differ enough to bother: shares by 15 points or more, anything else at all. */

@@ -272,7 +272,7 @@ final class DiplomacyService
     }
 
     /**
-     * Declare war on an empire.
+     * Declare war on an empire it is not at war with already (a war the other side declared counts).
      * @return int the war's id
      * @throws GameError self_target, no_target, treaty_in_force, allied, at_war, war_limit
      */
@@ -286,8 +286,7 @@ final class DiplomacyService
             if ($this->alliances->together($a->id, $b->id)) {
                 throw new GameError('allied', ['name' => $b->name]);
             }
-            if ($db->fetchValue('SELECT 1 FROM wars WHERE declarer_id = :a AND target_id = :b AND ended_at IS NULL',
-                ['a' => $a->id, 'b' => $b->id]) !== null) {
+            if ($this->atWar($a->id, $b->id)) {   // a war either side declared
                 throw new GameError('at_war', ['name' => $b->name]);
             }
             $max = $this->ruleset->diplomacy()['max_wars'];

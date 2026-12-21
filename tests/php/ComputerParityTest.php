@@ -8,6 +8,9 @@ use RealmForge\Core\ComputerContext;
 use RealmForge\Core\ComputerMove;
 use RealmForge\Core\Random;
 use RealmForge\Engine\Computer\EmpireStrategy;
+use RealmForge\Engine\EmpireState;
+use RealmForge\Engine\TickContext;
+use RealmForge\Engine\TickReport;
 use RealmForge\Rulesets\ConfigRuleset;
 use RealmForge\Rulesets\RulesetSchema;
 
@@ -17,6 +20,31 @@ final class MidDice implements Random
     public function between(float $min, float $max): float
     {
         return ($min + $max) / 2;
+    }
+}
+
+/**
+ * The `test` ruleset with a tax that has a cost of its own: riots (the unrest level worsens one step) above one rate, and slower growth
+ * above another, as the add-on rulesets' own classes do. Nothing in its config says so: only a tick of it shows.
+ */
+final class TaxyRuleset extends ConfigRuleset
+{
+    /** @param array<string,mixed> $config */
+    public function __construct(array $config, private int $riotAbove = 1000, private int $dragAbove = 1000)
+    {
+        parent::__construct($config);
+    }
+
+    public function modifier(EmpireState $state, string $name, ?string $action = null): float
+    {
+        $m = parent::modifier($state, $name, $action);
+        return $name === 'growth' && $state->taxRate > $this->dragAbove ? $m * 0.5 : $m;
+    }
+
+    protected function unrest(EmpireState $s, TickContext $c, TickReport $r, array &$flags): EmpireState
+    {
+        $s = parent::unrest($s, $c, $r, $flags);
+        return $s->taxRate > $this->riotAbove ? $s->with(['unrest' => $this->unrestLevels()[1]]) : $s;
     }
 }
 
@@ -35,6 +63,9 @@ final class ComputerParityTest extends TestCase
         'market_sell', 'tax', 'set_setting', 'settle', 'demolish', 'hire', 'fire', 'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal',
         'accept_deal', 'decline_deal', 'create_alliance', 'invite', 'join_alliance', 'decline_invite', 'accept_treaty', 'decline_treaty',
         'propose_treaty', 'accept_offer', 'pay_debt', 'auto_pay'];
+
+    /** Makes the ruleset a check plays on from its config, instead of the plain config ruleset. */
+    private ?\Closure $make = null;
 
     /**
      * The `test` ruleset with what the checks need, and the changes of the one check.
@@ -81,7 +112,7 @@ final class ComputerParityTest extends TestCase
             'settings' => [], 'unsettled_land' => 0, 'free_land' => null, 'meters' => [], 'op_groups' => []]];
         $c = new ComputerContext(1, $personality, $difficulty, $view, array_fill_keys(self::ACTIONS, []), 1_800_000_000, 30, $step, [],
             $dice ?? new LowestDice(), static fn(): array => $targets, $extra);
-        return (new EmpireStrategy(new ConfigRuleset($config)))->decide($c);
+        return (new EmpireStrategy($this->make === null ? new ConfigRuleset($config) : ($this->make)($config)))->decide($c);
     }
 
     /** @return array<string,mixed> */
@@ -117,6 +148,24 @@ final class ComputerParityTest extends TestCase
         $flag = $this->played($config, [], [], [self::rival(2, ['war' => true])], 'raider');
         $this->assertFalse(isset($flag['declare_war']), 'so does the war flag of the target list');
         $this->assertTrue(isset($flag['attack']));
+    }
+
+    public function testItNeverDeclaresAWarOnARivalAlreadyAtWarWithIt(): void
+    {
+        $config = self::config(['diplomacy' => ['require_war' => true, 'alliance_size' => 3]]);
+        // rival 2 (the stronger, which a hard player picks first) declared war on it; rival 3 is at peace
+        $targets = [self::rival(2, ['score' => 105]), self::rival(3)];
+        $theirs = ['wars' => [['war_id' => 1, 'other_id' => 2, 'other' => 'Rival2', 'declared_by_me' => false, 'declared_at' => 1]]];
+        $moves = $this->decide($config, [], $theirs, $targets, 'raider');
+        foreach ($moves as $m) {
+            $this->assertFalse($m->action === 'declare_war' && $m->params['target'] === 2, 'no second war on the empire that declared one');
+        }
+        $this->assertSame(2, array_values(array_filter($moves, static fn(ComputerMove $m): bool => $m->action === 'attack'))[0]->params['target'],
+            'it attacks the one it is at war with');
+        // its own declaration counts the same, and so does the flag of the target list alone
+        $mine = ['wars' => [['war_id' => 1, 'other_id' => 2, 'other' => 'Rival2', 'declared_by_me' => true, 'declared_at' => 1]]];
+        $this->assertFalse(isset($this->played($config, [], $mine, [self::rival(2)], 'raider')['declare_war']));
+        $this->assertFalse(isset($this->played($config, [], [], [self::rival(2, ['war' => true])], 'raider')['declare_war']));
     }
 
     public function testWarIsKeptToTheHintsAndTheWarLimit(): void
@@ -425,4 +474,81 @@ final class ComputerParityTest extends TestCase
             $this->assertTrue($found !== [], 'refused: ' . json_encode($bad));
         }
     }
-}
+
+    // ------------------------------------------------------------------ the tax follows the ruleset's own limits (#225)
+
+    public function testTheDefaultTaxStaysBelowTheRulesetsRiotLevel(): void
+    {
+        $short = ['resources' => ['gold' => 0, 'food' => 500]];
+        $rate = function (array $empire) use ($short): ?int {
+            return $this->played(self::config(), $empire + $short)['tax'][0]['rate'] ?? null;
+        };
+        $this->make = static fn(array $c): ConfigRuleset => new TaxyRuleset($c, riotAbove: 30);   // default 20, up to 50: riots above 30
+        $this->assertSame(30, $rate(['tax_rate' => 20]), 'silver is short: it raises the tax, but only to where the riots start');
+        $this->assertSame(null, $rate(['tax_rate' => 30]), 'and no further, so it does not climb into riots and cut back again');
+        $this->assertSame(40, $rate(['tax_rate' => 50]), 'a rate above is brought back down, a step at a time');
+        $this->make = static fn(array $c): ConfigRuleset => new TaxyRuleset($c, riotAbove: 15);   // riots start below the usual rate
+        $this->assertSame(15, $rate(['tax_rate' => 20]), 'where even the usual rate riots, it aims below it');
+        $this->make = null;
+        $this->assertSame(30, $rate(['tax_rate' => 20]), 'a ruleset with no riots and no drag: the old step up');
+    }
+
+    public function testTheDefaultTaxDoesNotRaiseIntoSlowerGrowth(): void
+    {
+        $short = ['resources' => ['gold' => 0, 'food' => 500]];
+        $this->make = static fn(array $c): ConfigRuleset => new TaxyRuleset($c, dragAbove: 20);   // growth halves above the usual rate
+        $played = $this->played(self::config(), ['tax_rate' => 20] + $short);
+        $this->assertFalse(isset($played['tax']), 'short of silver, it keeps the rate where the people still grow');
+        $this->make = static fn(array $c): ConfigRuleset => new TaxyRuleset($c, dragAbove: 25);
+        $this->assertSame(25, $this->played(self::config(), ['tax_rate' => 20] + $short)['tax'][0]['rate'], 'up to where the drag starts');
+        $this->make = null;
+    }
+
+    public function testTheRulesetsOwnTaxIsNotSecondGuessed(): void
+    {
+        $this->make = static fn(array $c): ConfigRuleset => new TaxyRuleset($c, riotAbove: 30);
+        $this->assertSame(40, $this->played(self::config(['computer' => ['tax' => 50]]), ['tax_rate' => 30])['tax'][0]['rate'], 'a declared tax is followed');
+        $this->make = null;
+    }
+
+    // ------------------------------------------------------------------ shares
+
+    /** @return array<string,mixed> */
+    private static function foundry(array $targets = ['infantry', 'jet', 'turret', 'tank'], array $start = []): array
+    {
+        $units = [];
+        foreach (['infantry', 'jet', 'turret', 'tank'] as $u) {
+            $units[$u] = ['cost' => ['gold' => 50], 'attack' => 2, 'defence' => 1];
+        }
+        $config = self::config(['units' => $units + (require __DIR__ . '/../rulesets/test.php')['units'],
+            'empire_settings' => ['foundry_mix' => ['kind' => 'shares', 'targets' => $targets, 'rest' => 'gold', 'start' => $start]]]);
+        return $config;
+    }
+
+    public function testSharesAreWholePercentsThatTheGameAccepts(): void
+    {
+        $mix = static function (array $played): array {
+            return $played['set_setting'][0]['value'] ?? [];
+        };
+        foreach (['builder', 'raider', 'trader', 'turtle'] as $personality) {
+            $empire = ['settings' => ['foundry_mix' => ['infantry' => 15, 'jet' => 15, 'turret' => 15, 'tank' => 15]]];
+            $value = $mix($this->played(self::foundry(start: ['infantry' => 15, 'jet' => 15, 'turret' => 15, 'tank' => 15]), $empire, [], [], $personality));
+            $this->assertTrue(array_sum($value) <= 100, "$personality: at most 100 in all: " . json_encode($value));
+            foreach ($value as $target => $percent) {
+                $this->assertTrue(is_int($percent) && $percent > 0 && $percent <= 100, "$personality: $target is a whole percent from 1 to 100: " . json_encode($value));
+            }
+        }
+        $raider = $mix($this->played(self::foundry(), ['settings' => ['foundry_mix' => []]], [], [], 'raider'));
+        $this->assertSame(['infantry', 'jet', 'turret', 'tank'], array_keys($raider), 'a raider puts every kind of troop in');
+        $this->assertSame(100, array_sum($raider), 'and shares the whole of it');
+        $this->assertTrue(max($raider) - min($raider) <= 1, 'in equal parts but for the rounding');
+    }
+
+    public function testSharesKeepWhatAreNotTroopsAndLeaveTheRoomThatIsLeft(): void
+    {
+        $config = self::foundry(['food', 'infantry', 'jet'], ['food' => 30]);
+        $config['resources']['food']['start'] = 500;
+        $value = $this->played($config, ['settings' => ['foundry_mix' => ['food' => 30]]], [], [], 'raider')['set_setting'][0]['value'] ?? [];
+        $this->assertSame(30, $value['food'] ?? null, 'the share of food stays');
+        $this->assertTrue(array_sum($value) <= 100 && min($value) > 0, 'and the troops fit in what is left: ' . json_encode($value));
+    }}
