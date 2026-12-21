@@ -774,7 +774,11 @@ else; an optional language-model driver is described in [its own section](#the-l
   actions with the computer's user id (`Game::apiActions()`), so every rule, cost, protection and limit a person meets applies.
   A refused move (`GameError`) is counted and its signature is not tried again that session; a session stops at the admin's
   `max_actions`, at 8 steps, or after 20 seconds. Other errors are logged, the player waits 15 minutes and the run goes on.
-  A fallen empire starts again when the ruleset allows it.
+  A fallen empire starts again when the ruleset allows it. A player with no empire in the running round (a new round, a switched
+  ruleset, one added before the round began) first founds one on its first wake, through the same `found` action a person joins by (so a
+  round closed to new empires refuses it, and the wake reports `no_empire`), with a name from the ruleset's `computer.names` as `add()`
+  gives; one whose empire fell has a place in the round and only follows its restart rules, never founding a second empire. A player the
+  admin added by hand always founds; one the engine made for the target count founds only while fewer of them are in play than the target.
 - **A computer never ends a round.** A round ends by what people do. `Game::computerPlay()` (the one point every computer move passes, the
   built-in strategy's and the model's) runs the move in one transaction and, if the round was closed inside it (the ruleset's win
   condition, a round goal, the last empires standing, an action that ends the round, a daily end), throws `computer_ends_round` and the move

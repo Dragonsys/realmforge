@@ -337,7 +337,10 @@ final class ComputerPlayers
     // ------------------------------------------------------------------ playing
 
     /**
-     * Play one session for the player.
+     * Play one session for the player. A player with no place in the running round (a new round, a switched ruleset, one added before
+     * the round began) founds an empire first, with a name from the ruleset's `computer.names` as add() does, through the same action a
+     * person joins by; `no_empire` means it has none and could not found one now. One whose empire fell keeps it and follows the
+     * round's restart rules.
      * @param bool $force wake it now, whatever the hour (the admin's button)
      * @param bool $worker the command-line worker asks: the language model plays a player it may play (ComputerLlm::blocked()); every
      *     other caller gets the built-in strategy, and leaves a player the worker plays to the worker (`worker`)
@@ -387,7 +390,22 @@ final class ComputerPlayers
             return ['skipped' => 'asleep'] + $result;
         }
         if (!$this->host->computerInRound($userId)) {
-            return ['skipped' => 'no_empire'] + $result;
+            // no place in the running round (a new round, a switched ruleset, a player added before the round began): it founds an
+            // empire on its first wake, as a person joins; one that fell or abdicated has a place and follows the restart rules instead
+            try {
+                if (!$this->mayFound($row)) {
+                    return ['skipped' => 'no_empire'] + $result;
+                }
+                $this->host->computerFound($userId, (string)$row['personality']);
+            } catch (GameError) {
+                // the round is closed to new empires, or the map is full: the next wake tries again
+                return ['skipped' => 'no_empire'] + $result;
+            } catch (\Throwable $e) {
+                error_log('RealmForge: computer player ' . $userId . ' could not found an empire: ' . $e->getMessage());
+                $this->db->execute('UPDATE computer_players SET next_wake_at = :next WHERE user_id = :id', ['next' => $now + 900, 'id' => $userId]);
+                return ['error' => 'failed'] + $result;
+            }
+            $result['notes'][] = 'founded an empire';
         }
         // a session is a visit: it marks the account as last seen, as a person's sign-in does
         $this->db->execute('UPDATE users SET last_login = :now WHERE user_id = :id AND computer = 1', ['now' => $now, 'id' => $userId]);
@@ -402,6 +420,26 @@ final class ComputerPlayers
         }
         $this->record($userId, $result['played'], $result['refused']);
         return $result;
+    }
+
+    /**
+     * Whether a player with no place in the running round may found one on waking. One the admin added by hand always may; one the
+     * engine made for the target count only while the round has fewer of them in play than the target, so waking never overfills it
+     * (topUp() would take the extra out again).
+     * @param array<string,mixed> $row
+     */
+    private function mayFound(array $row): bool
+    {
+        if ((int)$row['manual'] === 1) {
+            return true;
+        }
+        $live = 0;
+        foreach ($this->autoRows() as $auto) {
+            if ($this->host->computerInPlay((int)$auto['user_id'])) {
+                $live++;
+            }
+        }
+        return $live < $this->settings->get()['target'];
     }
 
     /**

@@ -149,6 +149,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A computer player with no empire in the running round (a new round, a game switched to another ruleset, or a player added before the
+  round began) never played again: "Wake now" and the scheduled wakes skipped it as having no empire. Now its first wake founds an
+  empire, with a name from the ruleset's `computer.names` and through the same action a person joins by, and it then plays as usual. A
+  round closed to new empires still refuses it (the wake reports no empire and tries again later), one whose empire fell follows the
+  restart rules and does not found a second empire, and a player the engine made for the "How many to keep in a round" count founds
+  only while fewer are in play than the target ([#232](https://github.com/Dragonsys/realmforge/issues/232)).
 - A long choice in a dropdown (an expedition or an op with its costs) no longer pushes the box past the edge of its panel.
 - A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
   rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
