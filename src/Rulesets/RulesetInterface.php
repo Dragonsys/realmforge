@@ -690,7 +690,7 @@ interface RulesetInterface
      */
     public function newEmpire(array $choices): EmpireState;
 
-    /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
+    /** @return array<string,array<array-key,string>> what the sign-up form must ask: choice name => allowed keys (e.g. race), as a list or keyed by name */
     public function newEmpireChoices(): array;
 
     /**
@@ -850,4 +850,18 @@ interface RulesetInterface
      * @return array<string,string>
      */
     public function honours(): array;
+
+    /**
+     * How computer players play this ruleset (docs/RULESETS.md#computer-players), with the defaults filled in: `strategy` (the name of
+     * a class in the ruleset's src/ that implements Core\ComputerStrategy, or null for the engine's own), `aggression` (a multiplier
+     * on how readily they attack), `personalities` (personality => its own `aggression` and `priorities`, activity => weight),
+     * `build_order` and `unit_order` (keys they favour first), `names` (extra words for made-up account names and for what they
+     * found) and `actions` (a hint for an action, focus or the ruleset's own, by key: `weight`, null for none; `target`, null or
+     * `rival`, `ally` or `any`, whom an action that needs a target may be played on; and `never`). Empty lists and no strategy for a
+     * ruleset that sets nothing.
+     * @return array{strategy:?string, aggression:float, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>,
+     *     build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>},
+     *     actions:array<string,array{weight:?float, target:?string, never:bool}>}
+     */
+    public function computer(): array;
 }

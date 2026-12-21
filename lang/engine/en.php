@@ -172,7 +172,23 @@ return [
     'turns.full_in' => 'Full in {time}.',
     'turns.full' => 'Your turns are full ({max}): new turns are being lost. Spend some to keep them.',
 
+    // ---------------------------------------------------------------- computer players (docs/CORE_SPEC.md#computer-players)
+    'computer.disclosure' => 'Some of the {term.empires} in this game are played by the computer.',
+    // A short reply a computer player may send when the language model is not playing it (ComputerChat); one is picked at random.
+    'computer.chat.1' => 'Thanks for the message. I am busy at the moment, but I read it.',
+    'computer.chat.2' => 'Noted. We will see how the next few days go.',
+    'computer.chat.3' => 'Interesting. I will think it over.',
+    'computer.chat.4' => 'Good luck out there. You will need it.',
+    'computer.chat.5' => 'Hello! I have my hands full, so this will have to do for now.',
+    'computer.chat.6' => 'Understood. I make no promises, but I am listening.',
+
     // ---------------------------------------------------------------- refusals (error.<key>)
+    'error.computer_account' => 'That account is played by the computer; it has no password to reset.',
+    'error.no_computer' => 'There is no such computer player.',
+    'error.bad_model' => 'A model name may hold letters, digits and . _ : / @ + - only.',
+    'error.bad_personality' => 'That is not a personality a computer player can have.',
+    'error.bad_difficulty' => 'That is not a difficulty a computer player can have.',
+    'error.no_name' => 'No free name could be found for the computer player. Try again.',
     'error.bad_username' => 'A player name is 3 to 24 letters, digits, spaces, dots, dashes or underscores, starting and ending with a letter or digit.',
     'error.bad_email' => 'That is not an email address.',
     'error.bad_password' => 'A password is {min} to {max} characters.',

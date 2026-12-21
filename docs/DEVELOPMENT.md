@@ -21,6 +21,7 @@ realmforge/
 ├── .github/workflows/check.yml   # CI: syntax, static analysis, tests, SonarQube Cloud scan
 ├── .htaccess              # serves public/ when the project folder is the web root (Synology Web Station)
 ├── bin/scheduler.php      # runs the timed tasks from cron
+├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
@@ -39,6 +40,8 @@ realmforge/
 │                          #   development, ruleset, module and API guides, changelog
 ├── lang/
 │   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals, names, the Round page
+├── resources/
+│   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
@@ -64,11 +67,14 @@ realmforge/
 │   │                      #   and MapDrawing (the map), BackupService, and the restore of a backup (RestoreService, RestoreJob,
 │   │                      #   DumpReader and BackupInspector, DumpError and RestoreError, SessionEpoch),
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
-│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
+│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), and the computer players'
+│   │                      #   framework (ComputerPlayers, ComputerSettings, ComputerSchedule, ComputerNames, ComputerStrategy,
+│   │                      #   ComputerContext, ComputerMove, ComputerHost) and its optional language-model driver (ComputerLlm, ComputerLlmSettings,
+│   │                      #   ComputerLlmLog, ComputerChat, LlmStrategy, LlmTools, LlmText, LlmPrompts, LlmTransport and CurlLlmTransport, LlmAnswer)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
-│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, Setup, Theme, Token; AdminPage (the admin pages'
+│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
@@ -208,6 +214,8 @@ every family shares:
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email, bans, timed locks, renames, generated passwords and the session version that ends sessions |
 | `PlayerAdmin`, `AdminLog`, `PlayerEditor` | The admin's player editor (see [CORE_SPEC.md](CORE_SPEC.md#admin-panel)): the editor's one form is saved in one transaction, as far as the admin's role allows (`AdminRoles::PLAYER_FIELDS`), with an `admin_log` row for each change (rename, a new password, ban and unban, a timed lock, sign out everywhere, an admin role, each with the acting admin), and the family's half through `FamilyGame::playerEditor()`; `EmpireEditor` is the empire family's |
+| `ComputerPlayers`, `ComputerSettings`, `ComputerSchedule`, `ComputerNames` | Computer players (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)): accounts nobody can sign in to, the admin's settings (a JSON row, not `Settings::EDITABLE`), the target count and its top-up, the play hours, and a session that asks a `ComputerStrategy` for moves and plays them through the family's own actions (`ComputerHost`); the empire family's strategy is `Engine\Computer\EmpireStrategy` and its leave-out rule `Engine\ComputerTargets`. Tests: `ComputerPlayersTest`, `ComputerDemoTest`, `ComputerActionsTest` (what the strategy reads of actions, the `computer.actions` hints), `ComputerActionsPlayTest`, `ComputerPlayersPageTest` |
+| `ComputerLlm`, `ComputerLlmSettings`, `ComputerLlmLog`, `ComputerChat`, `LlmStrategy`, `LlmTools`, `LlmText`, `LlmPrompts`, `LlmTransport` | The optional language-model driver of computer players (see [CORE_SPEC.md](CORE_SPEC.md#the-language-model-driver)): the settings, the write-only key and the worker's heartbeat; the call to an OpenAI-compatible endpoint (`CurlLlmTransport`; tests use `FakeLlmTransport`) and the budgets and failure count around it; the strategy that turns a model's tool calls into moves played through the game's own actions; the cleaning, marking and leak check of text; the plain-text prompt files in `resources/prompts/computer/`; and the chat. It runs only from `bin/computer_players.php`. Tests: `ComputerLlmTest`, `ComputerLlmPageTest`, `LlmDriverUnitTest` |
 | `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
 | `RestoreService`, `RestoreJob`, `DumpReader`, `BackupInspector`, `SessionEpoch` | Restoring a backup from the admin panel (see [CORE_SPEC.md](CORE_SPEC.md#restoring-a-backup)): the one strict reader of RealmForge's own backup format, the check of a whole file against this server, the stepped job that loads the backup into spare tables and swaps them in with one `RENAME TABLE` while the site is in maintenance, and the mark that ends every session. The tests (`DumpReaderTest`, `RestoreServiceTest`, `RestoreFlowTest`) restore into databases of their own |
 | `GameListSettings`, `GameListing`, `GameListRegistrar` | The admin's opt-in to the public game list (off by default), the listing file built from the live state at `/.well-known/game-listing.json`, and the game registering itself with the list (`ListTransport`: `CurlListTransport` or `StreamListTransport`; tests use `FakeList`, a local stand-in list) (see [GAME_LIST.md](GAME_LIST.md)) |

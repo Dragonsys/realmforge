@@ -84,6 +84,20 @@ final class RulesetPackagesTest extends TestCase
         }
     }
 
+    public function testAConfigFileCannotChangeTheVariablesOfTheLoader(): void
+    {
+        $dir = self::package('plain');
+        try {
+            file_put_contents("$dir/plain/config.php", "<?php\n\$out = ['turn_model' => 'DailyTurns'];\nforeach (['mage'] as \$key) {}\n\$folder = 'elsewhere';\nreturn \$out;\n");
+            $config = Rulesets::all($dir)['plain'] ?? null;
+            $this->assertTrue($config !== null, 'the package is still offered');
+            $this->assertSame('plain', $config['key'] ?? null, 'a loop over $key in the config does not rename the ruleset');
+            $this->assertSame([], Rulesets::problems($dir));
+        } finally {
+            self::remove($dir);
+        }
+    }
+
     public function testEveryManifestProblemIsNamed(): void
     {
         $this->assertContains('key must be "plain"', implode('|', $this->problemsOf('plain', ['key' => 'other'])));

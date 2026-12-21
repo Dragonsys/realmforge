@@ -45,6 +45,9 @@ final class CombatService
 {
     private ?GameMap $map = null;
 
+    /** Whether people may attack computer players; set by Game. */
+    public ?ComputerTargets $computers = null;
+
     /** Most attacks one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
 
@@ -198,6 +201,7 @@ final class CombatService
         if (!$d->inPlay()) {
             throw new GameError('target_out', ['name' => $d->name]);
         }
+        $this->computers?->check($a, $d);
         if (!($def['in_protection'] ?? false) && $this->protection->shields($a, 'attack')) {
             throw new GameError('you_protected');
         }

@@ -29,6 +29,7 @@ working example. The game rulesets
 - [Images](#images)
 - [The map](#the-map)
 - [Templates](#templates)
+- [Computer players](#computer-players)
 - [Own rules](#own-rules)
 - [Tables](#tables)
 - [Tested versions](#tested-versions)
@@ -1098,6 +1099,67 @@ leaves unplaced are printed after its content, but the ruleset's `layout` can on
 
 A template links to a game page with `$paths->url('/empire/bank')`, never with a hand-written path, because a ruleset may rename the page (see "Paths").
 
+## Computer players
+
+The engine can run computer players in any ruleset of the empire family ([CORE_SPEC.md](CORE_SPEC.md#computer-players)). The built-in strategy reads the
+ruleset's own config (resources, buildings, units, land types, focus actions, ops, treaties, attack types, the world market) and plays
+only through the game's own actions, so a ruleset needs nothing to get them. An optional `computer` section tunes them; every key is
+optional and `RulesetSchema` refuses a key it does not know:
+
+```php
+'computer' => [
+    'aggression' => 1.0,                 // 0 to 3: how readily attackers attack; 0 never attacks (default 1.0)
+    'personalities' => [                 // builder, raider, trader, turtle
+        'raider' => [
+            'aggression' => 2.0,         // this personality's own aggression (default: the one above)
+            'priorities' => ['attack' => 8, 'build' => 1],   // weights 0 to 10 over build, land, army, market, ops, attack, diplomacy
+        ],
+    ],
+    'build_order' => ['farm', 'house'],  // buildings to favour first (keys of `buildings`)
+    'unit_order' => ['soldier'],         // units to favour first (keys of `units`)
+    'actions' => [                       // hints for single actions (below), keys of `actions` or `ruleset_actions`
+        'harvest' => ['weight' => 3],                       // worth 3 plain turns where the strategy can read nothing of it
+        'envoy' => ['target' => 'rival', 'weight' => 2],    // an own action that needs a target: whom it may go to
+        'end' => ['never' => true],                         // never played (an action that ends the round, say)
+    ],
+    'names' => [                         // words for generated names
+        'players' => ['Alder', 'Birch'],         // player names, 2 to 12 letters or digits
+        'empires' => ['Northreach', 'The Grey Fells'],   // empire names that pass the empire name rule
+    ],
+    'strategy' => 'MyStrategy',          // a class in the ruleset's src/ (below)
+],
+```
+
+- **A strategy class.** `strategy` names a class in `rulesets/<key>/src/<Name>.php`, in the ruleset's namespace
+  (`RealmForge\Rulesets\<Key>\`), that implements `RealmForge\Core\ComputerStrategy`. It is built with the ruleset
+  (`new MyStrategy(RulesetInterface $ruleset)`) and its `decide(ComputerContext $c)` returns the moves (`ComputerMove`) for one step of a
+  session: it may reuse `RealmForge\Engine\Computer\EmpireStrategy` or replace it. The engine plays the moves through the game's actions;
+  one the game refuses is not tried again that session. A missing or wrong class is logged and the built-in strategy plays. The class is
+  loaded whether or not the ruleset has a `class` of its own.
+- **What the built-in strategy reads of the actions.** For a **focus action** (`actions`, spent with `turns`) it adds up what the engine
+  itself reads of it, per turn it costs, and compares that with a plain turn (0.2): `boost` (each modifier at what it makes or saves:
+  income and production at the resource's worth, upkeep, decay, wages and costs at what a cut saves, growth, `+bonuses` and the rest a
+  little), `explore`, `meters` (a rise counts only up to the meter's top, a fall counts against it), timed `effects` (like a boost, up to
+  four times for an effect that lasts four hours or more), the action the ruleset's `autoplay` rules name for the state the empire is in,
+  and minus the action's `cost`. For one of the **ruleset's own actions** (`ruleset_actions`, played with `act`) it reads `gives`, `meters`,
+  `effects` and `convert`, minus the `cost`; it never plays one that `requires` war or brings back an empire that is out (`on_out`), and
+  one that needs a `target` only when a hint below says whom. It asks for the most of an `amount` that a quarter of its stores pay for.
+  What a ruleset's **class** does with an action (a workday, a day of study, a trade hired: the sections the class reads itself) the strategy
+  cannot read, and such an action is worth nothing to it unless a hint says otherwise.
+- **Hints for single actions** (`computer.actions.<action>`, the key of a focus action or one of `ruleset_actions`; every key optional):
+  - `weight` (0 to 10): for an action with a worth the strategy can read, a multiplier on it; for one it cannot read, a worth of `weight`
+    plain turns (a focus action) or of `weight` times 25 in money's terms (an own action), so 1 puts it level with a plain turn and 3 ahead
+    of it. 0 is the same as `never`.
+  - `target` (`rival`, `ally` or `any`; only for an own action whose `params` include `target`): whom it may be played on. A `rival` is
+    an empire it may act on as on an enemy (not under protection, in range, no ally or treaty partner, within reach on a map; picked as
+    for ops); an `ally` is an ally or treaty partner; `any` is any other empire within reach. `ally` and `any` skip an empire under
+    protection unless the action has `in_protection`, and an action without it is not played while the player itself is under
+    protection. With no such empire the action is skipped. Without `target` an action that needs one is never played (the safe default).
+  - `never` (true): the strategy never plays it (an action that ends the round, gives away, or harms the player).
+  The hints bind only the built-in strategy: a `strategy` class of the ruleset replaces all of it, and a language model (the optional
+  driver) is not held to them. The schema refuses a hint for an action the ruleset does not have, a `weight` outside 0 to 10, a `target`
+  that is not one of the three or is on an action that takes none, and any other key.
+- **Left alone.** The `demo` ruleset sets no section, and a ruleset with none works with the defaults.
 ## Own rules
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from

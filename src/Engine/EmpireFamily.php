@@ -70,10 +70,14 @@ final class EmpireFamily implements GameFamily
         if ($modifiers !== []) {
             $config = RoundModifiers::apply($config, $modifiers);
         }
+        $namespace = 'RealmForge\\Rulesets\\' . ucfirst($key) . '\\';
         if (!is_string($config['class'] ?? null)) {
+            // a ruleset with no class of its own may still have a computer strategy class in its src/ (Game::computerStrategy())
+            if (is_string($config['computer']['strategy'] ?? null)) {
+                self::autoload($namespace, Rulesets::path($key, $dir) . '/src');
+            }
             return new ConfigRuleset($config);
         }
-        $namespace = 'RealmForge\\Rulesets\\' . ucfirst($key) . '\\';
         self::autoload($namespace, Rulesets::path($key, $dir) . '/src');
         $class = $namespace . $config['class'];
         if (!class_exists($class)) {

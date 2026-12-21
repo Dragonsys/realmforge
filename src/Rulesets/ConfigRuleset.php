@@ -1650,4 +1650,31 @@ class ConfigRuleset implements RulesetInterface
     {
         return array_map('strval', $this->config['honours'] ?? []);
     }
+
+    public function computer(): array
+    {
+        $c = is_array($this->config['computer'] ?? null) ? $this->config['computer'] : [];
+        $personalities = [];
+        foreach (is_array($c['personalities'] ?? null) ? $c['personalities'] : [] as $key => $p) {
+            $personalities[(string)$key] = ['aggression' => isset($p['aggression']) ? (float)$p['aggression'] : null,
+                'priorities' => array_map('floatval', is_array($p['priorities'] ?? null) ? $p['priorities'] : [])];
+        }
+        $names = is_array($c['names'] ?? null) ? $c['names'] : [];
+        $actions = [];
+        foreach (is_array($c['actions'] ?? null) ? $c['actions'] : [] as $key => $a) {
+            $a = is_array($a) ? $a : [];
+            $actions[(string)$key] = ['weight' => isset($a['weight']) ? (float)$a['weight'] : null,
+                'target' => isset($a['target']) ? (string)$a['target'] : null, 'never' => (bool)($a['never'] ?? false)];
+        }
+        return [
+            'strategy' => is_string($c['strategy'] ?? null) ? $c['strategy'] : null,
+            'aggression' => (float)($c['aggression'] ?? 1.0),
+            'personalities' => $personalities,
+            'build_order' => array_values(array_map('strval', is_array($c['build_order'] ?? null) ? $c['build_order'] : [])),
+            'unit_order' => array_values(array_map('strval', is_array($c['unit_order'] ?? null) ? $c['unit_order'] : [])),
+            'names' => ['players' => array_values(array_map('strval', is_array($names['players'] ?? null) ? $names['players'] : [])),
+                'empires' => array_values(array_map('strval', is_array($names['empires'] ?? null) ? $names['empires'] : []))],
+            'actions' => $actions,
+        ];
+    }
 }

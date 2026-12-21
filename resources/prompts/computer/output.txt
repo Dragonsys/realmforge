@@ -1,0 +1,1 @@
+Answer with function calls only, at most {max_calls} in one answer, in the order they should be played. Use only the functions and parameters you are given, with whole numbers where a number is asked for. The state you are shown is fresh each time, so plan only the next few moves. When there is nothing more worth doing right now, call end_session.

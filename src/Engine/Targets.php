@@ -21,6 +21,9 @@ final class Targets
     /** The player setting that keeps the filters. */
     public const SETTING = 'war.targets';
 
+    /** Whether people may attack computer players; set by Game: with it off they are not listed. */
+    public ?ComputerTargets $computers = null;
+
     public function __construct(private Game $game, private int $idleSeconds) {}
 
     /**
@@ -78,7 +81,7 @@ final class Targets
         foreach ($g->rankings($e->roundId, 1000, '') as $row) {
             $id = (int)$row['empire_id'];
             $other = $id === $e->id ? null : $g->store->load($id);
-            if ($other === null) {
+            if ($other === null || $this->computers?->shields($e->userId, $other->userId)) {
                 continue;
             }
             $t = ['empire_id' => $id, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],

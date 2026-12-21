@@ -6,6 +6,8 @@
 ?>
 <?= $img->tag('banner', null, 'banner') ?>
 <h1><?= e($lang->t('round.page_title')) ?></h1>
+<?php $computerNote = isset($computerNote) ? $computerNote() : null; ?>
+<?php if ($computerNote !== null): ?><p class="muted computer-note"><?= e($computerNote) ?></p><?php endif; ?>
 <?php if ($round === null): ?>
     <p class="muted"><?= e($lang->t('round.none')) ?> <a href="/hall-of-fame"><?= e($lang->t('round.past_link')) ?></a></p>
 <?php elseif ($sections === []): ?>

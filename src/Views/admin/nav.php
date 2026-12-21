@@ -3,6 +3,7 @@ $adminCan ??= static fn(string $path): bool => true;
 $adminPages = ['/admin' => 'Admin', '/admin/players' => 'Players', '/admin/announcements' => 'Announcements']
     + (!empty($gameOpen) ? ['/admin/navigation' => 'Navigation'] : [])
     + (!empty($hasMap) ? ['/admin/map' => 'Map'] : [])
+    + (!empty($hasComputers) ? ['/admin/computer-players' => 'Computer players'] : [])
     + ['/admin/privacy' => 'Privacy']
     + (!empty($gameOpen) ? ['/admin/game-list' => 'Game list'] : [])
     + ['/admin/settings' => 'Settings', '/admin/backups' => 'Backups', '/admin/modules' => 'Modules',
