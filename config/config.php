@@ -185,6 +185,8 @@ return [
         // Budgets: the most calls and dollars one session of one player may use, and the most dollars one player and the whole game
         // may spend in a UTC day. 'price_in' and 'price_out' are dollars per million tokens, used when the provider reports no cost.
         'steps' => 8,
+        // The most tokens one answer may use, a reasoning model's thinking included: too small and such a model is cut off before it answers.
+        'max_tokens' => 3000,
         'wake_cost' => 0.25,
         'player_day' => 1.0,
         'global_day' => 10.0,

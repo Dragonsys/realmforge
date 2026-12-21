@@ -892,7 +892,12 @@ for a player. It adds no game rules: the model picks from the same actions a per
   model's part of the session. Per day (UTC): `player_day` (default $1) and `global_day` (default $10), summed from `computer_llm_calls`;
   when one is spent before a call, the built-in strategy plays the rest of that session and the player until the next day. A failed call
   (network, an HTTP status other than 200, an answer that cannot be read) also hands the rest of that session to the built-in strategy
-  and counts one failure; three in a row set `llm_retry_at` 30 minutes ahead; a good call resets the count. A fallen empire (the
+  and counts one failure; three in a row set `llm_retry_at` 30 minutes ahead; a good call resets the count. An answer **cut off** at the
+  answer limit (finish reason `length`, or the provider's `max_tokens` / `max_output_tokens`, also read from OpenRouter's
+  `native_finish_reason`) is logged as `cutoff`, never as a model that chose to do nothing, and counts as a failure too; when it brings
+  no moves the built-in strategy plays the rest of the session. The same happens when the session's first answer brings no moves, unless
+  the model ended the session itself (`end_session`); a later answer with no moves ends the session as before. Moves a cut-off answer does
+  hold are played and the session goes on. A cut-off reply to a message is not sent. A fallen empire (the
   built-in strategy restarts it) is always played by the built-in strategy. Cost is the provider's own `usage.cost` when it gives one, else
   tokens times the admin's `price_in` and `price_out` (dollars per million tokens; a conservative default), else an estimate from the
   text length. Money is stored in millionths of a dollar.
@@ -903,14 +908,16 @@ for a player. It adds no game rules: the model picks from the same actions a per
   key wins and clearing it brings the file's back. It is not encrypted, so it is in database backups; the page says so and suggests a
   spending limit at the provider. Settings (`ComputerLlmSettings`, rows `computer_llm`, `computer_llm_key` and `computer_llm_beat`, over the
   `computer_llm` defaults in `config/config.php`, all kept by the settings page's reset): `enabled` (the kill switch), `base_url` (an
-  OpenAI-compatible endpoint; `https://openrouter.ai/api/v1` by default, plain `http` only to this machine), `model` (the default;
-  empty by default, so a model player with no model of its own plays built-in and the page warns), `chat`, `steps`, `wake_cost`,
+  OpenAI-compatible endpoint; `https://openrouter.ai/api/v1` by default, plain `http` only to this machine; a call to OpenRouter's host
+  also carries `"reasoning": {"effort": "low"}`, every other endpoint gets no `reasoning` field), `model` (the default;
+  empty by default, so a model player with no model of its own plays built-in and the page warns), `chat`, `steps`, `max_tokens` (the most
+  tokens one answer may use, a reasoning model's thinking included; 3000 by default, 300 to 32000; replies to messages use 800), `wake_cost`,
   `player_day`, `global_day`, `price_in`, `price_out`. Everything about the key and the budgets, and a player's `llm`/`model`, needs the admin role
   (`/admin/computer-players/llm` and `{id}/llm`); the log view `/admin/computer-players/{id}/calls` is a gamemaster's.
 - **Transport.** `LlmTransport::post()` (one JSON post; a reply is a `ListReply`), with `CurlLlmTransport` the default: certificate and host
   checks on, no redirects, 60-second timeout, answers up to 256 KB. Tests inject a fake; no test calls a provider.
 - **The log.** `computer_llm_calls` has a row per call: player, time, `kind` (`play` or `chat`), model, `status` (`ok`, `error`,
-  `blocked`), tokens, `cost_micro`, moves kept and dropped, and a redacted excerpt of at most 400 characters. It gives the day's spend of a
+  `cutoff`, `blocked`), tokens, `cost_micro`, moves kept and dropped, and a redacted excerpt of at most 400 characters. It gives the day's spend of a
   player and of the game, is what the page's "calls" view shows, and is pruned to 30 days by the scheduler task.
 - **Injection is assumed.** Text a player wrote (a message, an empire name, a news line, a target's name) reaches the model only through
   `LlmText::clean()` (control and invisible characters gone, whitespace collapsed, `<`, `>` and their look-alikes removed, a length cap)

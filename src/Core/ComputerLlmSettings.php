@@ -29,9 +29,10 @@ final class ComputerLlmSettings
     public const BEAT_STALE = 900;
 
     /**
-     * Dollars: wake_cost the most one session of one player may spend; player_day and global_day the daily caps. price_in and
+     * max_tokens: the most tokens one answer may use, a reasoning model's thinking included (too small, and such a model is cut off
+     * before it answers). Dollars: wake_cost the most one session of one player may spend; player_day and global_day the daily caps. price_in and
      * price_out: dollars per million tokens, used to estimate a cost when the provider reports none (conservative).
-     * @var array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float}
+     * @var array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, max_tokens:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float}
      */
     public const DEFAULTS = [
         'enabled' => false,
@@ -39,12 +40,16 @@ final class ComputerLlmSettings
         'model' => '',
         'chat' => true,
         'steps' => 8,
+        'max_tokens' => 3000,
         'wake_cost' => 0.25,
         'player_day' => 1.0,
         'global_day' => 10.0,
         'price_in' => 3.0,
         'price_out' => 15.0,
     ];
+
+    /** @var array{0:int,1:int} the range of `max_tokens` */
+    private const TOKENS = [300, 32000];
 
     /** @var array<string,array{0:float,1:float}> the range of each money setting, in dollars */
     private const MONEY = ['wake_cost' => [0.001, 100.0], 'player_day' => [0.001, 1000.0], 'global_day' => [0.001, 10000.0],
@@ -58,7 +63,7 @@ final class ComputerLlmSettings
 
     /**
      * Every setting, with what the admin stored over the defaults.
-     * @return array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float}
+     * @return array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, max_tokens:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float}
      */
     public function get(): array
     {
@@ -67,7 +72,7 @@ final class ComputerLlmSettings
             $stored = $this->read(self::NAME);
             $this->cache = self::clean(is_array($stored) ? $stored : [], $base);
         }
-        /** @var array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float} $out */
+        /** @var array{enabled:bool, base_url:string, model:string, chat:bool, steps:int, max_tokens:int, wake_cost:float, player_day:float, global_day:float, price_in:float, price_out:float} $out */
         $out = $this->cache;
         return $out;
     }
@@ -104,6 +109,11 @@ final class ComputerLlmSettings
         [$values['steps'], $problem] = Field::parse('int', 1, 30, $input['steps'] ?? null);
         if ($problem !== null) {
             $problems['steps'] = $problem;
+        }
+        // a form without the field keeps the value it has
+        [$values['max_tokens'], $problem] = Field::parse('int', self::TOKENS[0], self::TOKENS[1], $input['max_tokens'] ?? $this->get()['max_tokens']);
+        if ($problem !== null) {
+            $problems['max_tokens'] = $problem;
         }
         foreach (self::MONEY as $name => [$min, $max]) {
             $raw = trim(is_scalar($input[$name] ?? null) ? (string)$input[$name] : '');
@@ -238,6 +248,9 @@ final class ComputerLlmSettings
         }
         if (is_int($values['steps'] ?? null) && $values['steps'] >= 1 && $values['steps'] <= 30) {
             $out['steps'] = $values['steps'];
+        }
+        if (is_int($values['max_tokens'] ?? null) && $values['max_tokens'] >= self::TOKENS[0] && $values['max_tokens'] <= self::TOKENS[1]) {
+            $out['max_tokens'] = $values['max_tokens'];
         }
         foreach (self::MONEY as $key => [$min, $max]) {
             $v = $values[$key] ?? null;

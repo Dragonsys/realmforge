@@ -157,9 +157,16 @@ final class ComputerChat
             . LlmText::wrap('subject', (string)$row['subject'], 100) . "\n" . LlmText::wrap('message', (string)$row['body'], 600)
             . "\nWrite your reply.";
         $key = $this->llm->settings()->key();
-        $answer = $this->llm->complete($model, [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]], null, 300);
+        $answer = $this->llm->complete($model, [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]], null, ComputerLlm::CHAT_TOKENS);
         if (!$answer->ok) {
             $this->llm->log()->record($userId, 'chat', $model, 'error', 0, 0, $answer->costMicro, 0, 0, (string)$answer->error, $key);
+            $this->llm->failed($userId);
+            return '';
+        }
+        if ($answer->cutOff) {
+            // half a sentence is not sent, and a cut-off answer counts as a failed call
+            $this->llm->log()->record($userId, 'chat', $model, 'cutoff', $answer->promptTokens, $answer->completionTokens, $answer->costMicro, 0, 0,
+                'cut off at the answer limit; no reply was sent', $key);
             $this->llm->failed($userId);
             return '';
         }
