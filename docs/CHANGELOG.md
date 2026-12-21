@@ -93,6 +93,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
   rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
+- A message or a game notice is saved and given its thread id in one transaction, so a reader in between no longer finds it with no
+  thread, which the message list showed as thread 0 and the Notices link opened as "Not found"; migration `core/0020_message_thread_ids.sql`
+  gives the rows already stranded a thread ([#231](https://github.com/Dragonsys/realmforge/issues/231)).
 
 ## [0.5.0] - 2026-12-20
 
