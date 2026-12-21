@@ -708,6 +708,42 @@ services of the empire family add to alliances. The core knows nothing of them.
   model is offered `stand_for_leader` and `vote_leader` only, since `LlmTools` never offers an action whose name says alliance.
 - **Server-ready.** `alliances.home_server` is a nullable text column nothing reads or writes yet. Nothing here works between servers.
 
+## Group attacks
+
+Where `combat.group.enabled` is on (see [RULESETS.md](RULESETS.md#group-attacks), [#229](https://github.com/Dragonsys/realmforge/issues/229)),
+`GroupAttackService` of the empire family lets allies pool their armies in one attack. The core knows nothing of it.
+
+- **Rows.** `group_attacks` (opener, attack type, a target `target_empire_id` or `target_alliance_id`, status `open`, `resolved` or `cancelled`,
+  `launch_at`, `closed_at`, a `result` text) and `group_attack_members` (one row per member with its committed `units` as JSON); `attacks.group_id`
+  ties each member's attack row to its group. The `server` and `target_server` columns are nullable and unused: play between servers is not built.
+- **Units are held in the member row.** Opening or joining runs in the empire's `change()`: it pays the type's extras and the turns, takes the
+  units from home and inserts the member row, so a unit is never both at home and in a group. An empire is in at most one open group
+  (`group_in`). The units come home on leaving, on a drop-out, on a call-off and on a fall (`Defeat::fall()` calls `dropOut()`, with no
+  group lock, so it cannot deadlock with a launch). Turns and extras are not refunded.
+- **Lock order.** The group row first (`FOR UPDATE`), then the empires, lowest id first, as everywhere (`changeAll()`); a launch changes the
+  members and the defenders together, with a fallen empire left to the `out` list so it does not abort the group.
+- **Resolution.** The timed task `group_attacks` (every minute, registered only where on; each group in its own transaction) first cancels
+  groups whose target fell or whose alliance closed (`group_failed`), then launches groups whose window is over, or releases them with
+  `too_few`. The opener's `launch_group_attack` runs the same `settle()`. Inside it every member is re-checked with `CombatService::check()` and
+  the alliance rule, and failures drop out with a `why` key; the rest are pooled and `CombatService::defend()` (the defender's, treaty
+  partners' and extra defenders' side of `fight()`, taken out for the groups to share) fights the battle against each defender: one, the
+  strongest of an alliance, or each in turn (`nation_target`). The pool's losses are spread per unit type by committed counts
+  (`GroupAttackService::spread()`); the ruleset's `battleOutcome()` runs on the opener's state, and the difference it makes to the attacker
+  (resources, land, buildings, units, people, unsettled land) is split by committed strength times `share`, gains rounded down and costs
+  up. `Defeat::mark()` and `RoundEnd::mark()` are applied to the leader, effects through `CombatService::applyEffects()`.
+- **Round end.** A task-resolved group goes through `EmpireService::changeAll()` and `RoundEnd::settle()`, so it can end a round as an
+  arriving attack does, when a person fought in it. `settleKeepingTheRound()` holds it to the computer players' rule (as
+  `Game::keepingTheRound()` does a move): when the launch closed the round and every empire that fought is a computer player (`users.computer`),
+  it throws `computer_ends_round`, the transaction rolls back (every battle of an `each` target with it), `RoundEnd::discard()` and
+  `WorldService::forget()` clear what it asked for, and `run()` calls the group off in a transaction of its own with the reason `round_end`
+  (`group_failed` news, units home). A computer player's own `launch_group_attack` goes through `Game::computerPlay()` and is refused the same way.
+- **Daily caps.** `CombatService` counts a group once: the cap queries count `DISTINCT COALESCE(CONCAT('g', group_id), CONCAT('a', attack_id))`.
+- **Computer players.** `EmpireStrategy::groupAttacks()` launches its own group early, joins an ally's group against a rival it would
+  attack anyway (not protected, in range, a friend or out of reach, at war where a war is required) when it has units to spare, and now and
+  then opens one on a rival stronger than itself when enough allies could join; a group move comes before its own attacks (the units
+  are not counted twice). The moves are in `EmpireStrategy::MOVES`; `LlmTools` offers only `EmpireStrategy::LLM_ACTIONS`, which leaves them out.
+- **Server-ready.** The nullable `server` fields are there for a group that spans servers; nothing here works between servers.
+
 ## Computer players
 
 Computer players are accounts the game plays itself, so a small game has rivals ([#73](https://github.com/Dragonsys/realmforge/issues/73)).

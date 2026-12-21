@@ -269,7 +269,7 @@ The empire family's points:
 |-------|------|-------|
 | `empire.founded` | listen | `round_id`, `empire_id`, `user_id`, `name` |
 | `empire.turns_spent` | listen | `empire_id`, `action` (null for a plain turn), `turns`, `events` (the ticks' events, added up) |
-| `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` |
+| `empire.attack_resolved` | listen | `attack_id`, `attacker_id`, `defender_id`, `type`, `won`, `report` (a group attack runs it once per member, with its `group_id` as well) |
 | `empire.turn_ended` (API 2) | listen | `kind` (`turn`, `economy`, `day` or `nightly`), `empire_id`, `round_id`, `action` (the focus action the tick ran with, or null), `events` (the tick's own events, not added up) and `change` (what the listeners change the empire with: see [below](#changing-an-empire-from-a-hook)); fires once for each tick, inside the empire's transaction |
 | `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 

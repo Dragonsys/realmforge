@@ -33,7 +33,7 @@ final class Sections
             'empire.stores', 'empire.pools', 'empire.turns', 'empire.bonuses', 'empire.land', 'empire.buildings',
             'empire.debt', 'empire.workers', 'empire.forces', 'empire.news', 'empire.abdicate'],
         'war' => ['war.outcome', 'war.recent', 'war.reports', 'war.targets', 'war.calendar', 'war.attack',
-            'war.outgoing', 'war.camps', 'war.ops', 'war.books', 'war.expeditions'],
+            'war.group', 'war.outgoing', 'war.camps', 'war.ops', 'war.books', 'war.expeditions'],
         'diplomacy' => ['diplomacy.waiting', 'diplomacy.recent', 'diplomacy.alliance', 'diplomacy.treaties',
             'diplomacy.wars', 'diplomacy.aid'],
         'market' => ['market.waiting', 'market.recent', 'market.world', 'market.players', 'market.deals'],

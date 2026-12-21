@@ -37,6 +37,35 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `accept_alliance_treaty`), and a language model may stand and vote (`stand_for_leader`, `vote_leader`; alliance relations stay out of its
   reach, as every change to an alliance does). The engine's `demo` ruleset turns nations on, with a `steward` chosen for a week.
 
+- Group attacks: allies pool their armies ([#229](https://github.com/Dragonsys/realmforge/issues/229)).
+  A new optional `combat.group` section (checked by `RulesetSchema`, read through the new `RulesetInterface::groupAttacks()`; off by
+  default, and a game without it plays exactly as before): `enabled` (needs `diplomacy.alliances`), the `types` that may be grouped (null: every
+  attack type that sends units, goes at once and targets empires), `window_minutes` a group stays open (60), `min_members` to launch (2),
+  `max_members` (null: no limit), `partners` (treaty partners may join as well as alliance members), `nations` (a whole alliance may be the
+  target; needs `diplomacy.nations`) with `nation_target` (`strongest`: fight its strongest member; `each`: fight its members in turn while
+  the pool keeps winning), the `share` of its proportion each member gets of the spoils (0.8), `turns` joining costs (null: the attack
+  type's own), `launch_early` (the opener may launch once `min_members` are in) and `cancel` (the opener may call it off). An alliance member
+  opens a group attack on an empire (or, with `nations`, an enemy alliance) and commits units, which leave home at once (as an attack's
+  units do) and are held in the group, so they cannot be sent twice; an empire is in one group at a time. Allies join within the window,
+  paying the attack's turns and costs on joining (not refunded when a member leaves or the group is called off; only the units return). The
+  group resolves once: when the new timed task `group_attacks` (every minute, own transactions) finds its window over, or when the opener
+  launches early. Every member and the target are checked again at the launch with the rules of an attack of one's own (war, treaties,
+  protection, range, the daily caps), and a member who may no longer fight drops out with its units back; fewer than `min_members` left
+  calls it off. The pooled units fight the defender's battle as one attack under the opener's modifiers; the losses are shared per unit
+  type by what each committed, and the gains the battle's outcome gives are shared by committed strength times `share` (the defender loses
+  all of it). A group counts once toward the daily caps (`attacks.group_id`). Each member has its own report, news and mailbox notice,
+  the target is told who joined, and the public news shows one battle. `Defeat` returns the units of a member that falls; a fallen target
+  or a closed alliance cancels the group at the next run. Migration `empire/0023_group_attacks.sql`: the tables `group_attacks` and
+  `group_attack_members` (nullable `server` fields reserved for play between servers, unused) and `attacks.group_id`. The War page lists
+  the open groups of the player's alliance (target, type, who is in, strength, time left) with open, join, leave, launch and call-off
+  forms; the API has `open_group_attack`, `join_group_attack`, `leave_group_attack`, `launch_group_attack` and `cancel_group_attack`, and
+  `GET /api/v1/me` gains `group_attacks`. Computer players join their allies' groups against a rival they would attack anyway when they
+  have units to spare, open one now and then against a rival stronger than themselves when enough allies could join, and launch their own
+  early; the moves are valid `computer.actions` hints and a language model is never offered them. A launch by a computer player goes through
+  the round-end guard; a group the task resolves ends a round as any attack that arrives would when a person fought in it, and a group of computer players only that would end the round is taken back whole and called off with the units home (`round_end`). `CombatService` gains `defend()`,
+  `applyEffects()`, `helperShares()` and `repeats()`, taken out of `fight()` and `outcome()` for the groups to reuse. The engine's `demo`
+  ruleset turns group attacks on (raid and march, up to three, half an hour, 80 per cent). `group` joins the words a ruleset key may not be.
+
 - Computer players play like a regular player ([#225](https://github.com/Dragonsys/realmforge/issues/225)): no computer move, built-in
   or model, can end a round (`Game::computerPlay()` runs every move in one transaction and takes it back with `computer_ends_round` when it
   closed the round, so a goal, a last-empire win or a daily end is left to people; churn and lowered-target removals are guarded the same way);
@@ -116,10 +145,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Admin, Computer players: the language-model column says in plain words which strategy each player is using, which model, why it
   falls back to the built-in strategy, and what it spent today; the switch reads "Play with the language model"
   ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
-- The demo ruleset is version 1.22.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)).
+- The demo ruleset is version 1.22.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)) and group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229)).
 
 ### Fixed
 
+- A long choice in a dropdown (an expedition or an op with its costs) no longer pushes the box past the edge of its panel.
 - A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
   rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
 - A message or a game notice is saved and given its thread id in one transaction, so a reader in between no longer finds it with no

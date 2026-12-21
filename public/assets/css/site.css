@@ -184,6 +184,8 @@ details > summary { cursor: pointer; margin: 0.5rem 0; }
 .tabs a[aria-current="page"] { font-weight: bold; text-decoration: none; }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; font-size: 0.8em; text-align: center; background: var(--bad); color: var(--bg); }
 form.stack { display: grid; gap: 0.4rem; max-width: 36rem; }
+form.stack > * { min-width: 0; }
+select { max-width: 100%; text-overflow: ellipsis; }
 form.stack label { margin: 0.3rem 0 0; }
 form.stack button { justify-self: start; margin-top: 0.4rem; }
 .counts { display: grid; grid-template-columns: max-content 8rem; gap: 0.3rem 0.75rem; align-items: center; }

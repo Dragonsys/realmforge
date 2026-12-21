@@ -88,6 +88,7 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
     public readonly OrderService $orders;
     public readonly CalendarService $calendar;
     public readonly CombatService $combat;
+    public readonly GroupAttackService $groups;
     public readonly OpService $ops;
     public readonly RaiderService $raiders;
     public readonly AllianceService $alliances;
@@ -194,6 +195,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
             $this->news, $clock, $this->protection, $management, $this->relations);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
+        $this->groups = new GroupAttackService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->combat, $this->alliances,
+            $this->diplomacy, $this->news, $clock, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection, $management);
@@ -224,6 +227,9 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
         $this->roundEnd = new RoundEnd($db, $ruleset, $this->rounds, $this, $this->store, $this->world, $random, $clock);
         $this->empires->useRoundEnd($this->roundEnd, $this->roster);
         $this->defeat->useRoundEnd($this->roundEnd);
+        $this->groups->useRoundEnd($this->roundEnd);
+        $this->groups->useRounds($this->rounds, $this->world);
+        $this->defeat->useGroups($this->groups);
         $this->info = new RoundInfo($db, $ruleset, $clock, $lang, $this->rounds, $this->roundEnd, $this->roster);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
@@ -1143,6 +1149,7 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
             ...($this->alliances->enabled() ? [] : EmpireApi::ALLIANCE_ACTIONS),
             ...($this->nations->voting() ? [] : EmpireApi::NATION_ACTIONS),
             ...($this->relations->enabled() ? [] : EmpireApi::RELATION_ACTIONS),
+            ...($this->groups->enabled() ? [] : EmpireApi::GROUP_ACTIONS),
             ...($this->diplomacy->aidOn() ? [] : EmpireApi::AID_ACTIONS),
             ...($this->messages->playersAllowed() ? [] : EmpireApi::WRITE_ACTIONS),
         ];
@@ -1255,6 +1262,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
      * - world_day (WorldCalendar): applies finished in-game days; checked every minute, in batches.
      * - orders (rulesets with orders): resolves the orders that have arrived; every minute, in batches.
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
+     * - group_attacks (rulesets with `combat.group` on): launches the group attacks whose join window has ended, or calls them off, and calls off
+     *   those whose target has fallen; every minute, each in its own transaction.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
      * - raiders (rulesets with raider camps that refill): each camp's refill when it is due; checked every hour.
@@ -1300,6 +1309,9 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
         }
         if ($this->combat->enabled()) {
             $scheduler->register('attacks', fn(): string => 'fought ' . $this->combat->resolve() . ' attack(s)', 1, true);
+        }
+        if ($this->groups->enabled()) {
+            $scheduler->register('group_attacks', fn(): string => 'settled ' . $this->groups->run() . ' group attack(s)', 1, true);
         }
         if ($this->ops->enabled()) {
             $scheduler->register('ops', fn(): string => 'resolved ' . $this->ops->resolve() . ' op(s)', 1, true);

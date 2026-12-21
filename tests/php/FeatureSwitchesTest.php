@@ -91,7 +91,7 @@ final class FeatureSwitchesTest extends DbTestCase
         $this->play();
         $this->assertSame([true, true, true], [$this->game->alliances->enabled(), $this->game->diplomacy->aidOn(),
             $this->game->messages->playersAllowed()]);
-        $this->assertSame([], array_values(array_diff($this->game->actionsOff(), EmpireApi::NATION_ACTIONS, EmpireApi::RELATION_ACTIONS)), 'the nations actions are off while the ruleset has no nations');
+        $this->assertSame([], array_values(array_diff($this->game->actionsOff(), EmpireApi::NATION_ACTIONS, EmpireApi::RELATION_ACTIONS, EmpireApi::GROUP_ACTIONS)), 'the nations actions are off while the ruleset has no nations');
         $off = new ConfigRuleset(array_replace(require __DIR__ . '/../rulesets/test.php', self::switches(false, false, false)));
         $this->assertSame([false, false, false], [$off->diplomacy()['alliances'], $off->diplomacy()['aid'], $off->messages()['players']]);
         $this->assertSame(3, $off->diplomacy()['alliance_size'], 'the other diplomacy settings stay');
@@ -142,7 +142,7 @@ final class FeatureSwitchesTest extends DbTestCase
         $this->api($this->game, 'invite', $a->userId, ['empire' => $b->id]);
         $this->api($this->game, 'join_alliance', $b->userId, ['alliance' => $id]);
         $this->assertTrue($this->game->alliances->together($a->id, $b->id));
-        $this->assertSame([], array_values(array_diff($this->game->actionsOff(), EmpireApi::NATION_ACTIONS, EmpireApi::RELATION_ACTIONS)));
+        $this->assertSame([], array_values(array_diff($this->game->actionsOff(), EmpireApi::NATION_ACTIONS, EmpireApi::RELATION_ACTIONS, EmpireApi::GROUP_ACTIONS)));
     }
 
     public function testAnAllianceFromBeforeTheSwitchIsHiddenNotUsed(): void

@@ -344,6 +344,25 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function groupAttacks(): array
+    {
+        $g = $this->config['combat']['group'] ?? [];
+        return [
+            'enabled' => (bool)($g['enabled'] ?? false),
+            'types' => isset($g['types']) ? array_values(array_map('strval', (array)$g['types'])) : null,
+            'window_minutes' => (int)($g['window_minutes'] ?? 60),
+            'min_members' => (int)($g['min_members'] ?? 2),
+            'max_members' => isset($g['max_members']) ? (int)$g['max_members'] : null,
+            'partners' => (bool)($g['partners'] ?? false),
+            'nations' => (bool)($g['nations'] ?? false),
+            'nation_target' => (string)($g['nation_target'] ?? 'strongest'),
+            'share' => (float)($g['share'] ?? 0.8),
+            'turns' => isset($g['turns']) ? (int)$g['turns'] : null,
+            'launch_early' => (bool)($g['launch_early'] ?? true),
+            'cancel' => (bool)($g['cancel'] ?? true),
+        ];
+    }
+
     public function navigation(): array
     {
         $n = $this->config['navigation'] ?? [];

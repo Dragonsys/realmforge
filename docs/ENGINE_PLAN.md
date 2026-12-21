@@ -53,7 +53,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
-| Later | Play between servers | 30 (nations on one server are built in 0.6.0), and what is left of 31 | Group attacks, and nations between servers |
+| Later | Play between servers | 30 (nations and group attacks on one server are built in 0.6.0), and what is left of 31 | Nations and group attacks between servers |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
 they come first. `baronies` is already playable, and its next needs (5, 7, 8, 14, 15) all fit in 0.2.0. Item 31's
@@ -1550,8 +1550,10 @@ MODULES.md the rules.
   List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) was built in 0.5.0 (part 5).
 - **Group attacks and nations** (30): nations on one server are built in 0.6.0-dev
   ([#228](https://github.com/Dragonsys/realmforge/issues/228): elected alliance leaders, wars and treaties between alliances, a nullable
-  `alliances.home_server`; see [CORE_SPEC.md](CORE_SPEC.md#nations)). Group attacks, and nations playing between servers, wait for play
-  between servers (phase 13 of [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md)).
+  `alliances.home_server`; see [CORE_SPEC.md](CORE_SPEC.md#nations)), and so are group attacks on one server
+  ([#229](https://github.com/Dragonsys/realmforge/issues/229): allies pool their armies in one attack, with nullable `server` fields; see
+  [CORE_SPEC.md](CORE_SPEC.md#group-attacks)). Only play between servers (nations and group attacks across them) waits for phase 13 of
+  [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;
   effects counted in the target's turns; a dry-run tick for forecasts. Each is picked up when its code is touched.
 

@@ -23,7 +23,7 @@ final class Notices
     public const EVENTS = [
         'attacked', 'attack_held', 'camp_struck', 'camp_held', 'aid_received', 'war_on_you',
         'deal_offered', 'deal_accepted', 'deal_declined', 'deal_expired',
-        'alliance_invited', 'invite_declined', 'alliance_removed', 'member_left',
+        'alliance_invited', 'invite_declined', 'alliance_removed', 'member_left', 'group_opened', 'group_cancelled', 'group_failed', 'group_dropped',
         'treaty_offered', 'treaty_accepted', 'treaty_declined', 'treaty_ended',
         'you_fell', 'offer_posted', 'round_event_hit',
     ];
