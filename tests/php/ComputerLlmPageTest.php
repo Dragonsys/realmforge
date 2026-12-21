@@ -158,11 +158,14 @@ final class ComputerLlmPageTest extends TestCase
         $this->assertTrue(preg_match_all('#/admin/computer-players/(\d+)/wake#', $added['body'], $all) >= 1);
         $id = (string)max(array_map('intval', $all[1]));
         $this->assertContains('/admin/computer-players/' . $id . '/calls', $added['body'], 'a link to its calls');
+        $this->assertContains('Plays with the built-in strategy.', $added['body'], 'a new player plays built-in');
+        $this->assertContains('Play with the language model', $added['body'], 'the switch says what it does');
 
         // switched to the model with no model anywhere: it plays built-in, and the page warns
         $set = $this->submit($admin, '/admin/computer-players', "/admin/computer-players/$id/llm", ['llm' => '1', 'model' => '']);
         $this->assertContains('language-model choice was saved', $set['body']);
-        $this->assertContains('plays built-in: no model', $set['body']);
+        $this->assertContains('plays with the built-in strategy for now:', $set['body']);
+        $this->assertContains('no model is set', $set['body']);
         $this->assertContains('There is no default model', $set['body']);
         $this->assertSame(1, (int)$this->db()->fetchValue('SELECT llm FROM computer_players WHERE user_id = :id', ['id' => $id]));
         // a bad model name is refused

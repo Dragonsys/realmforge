@@ -69,6 +69,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Admin, Computer players: the language-model column says in plain words which strategy each player is using, which model, why it
+  falls back to the built-in strategy, and what it spent today; the switch reads "Play with the language model"
+  ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
 - The demo ruleset is version 1.21.1, which also runs on RealmForge 0.6 (`^0.5 || ^0.6`).
 
 ### Fixed
