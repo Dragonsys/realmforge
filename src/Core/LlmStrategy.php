@@ -151,11 +151,11 @@ final class LlmStrategy implements ComputerStrategy
     private function situation(ComputerContext $c, int $steps): string
     {
         $parts = ['Step ' . ($this->calls + 1) . ' of at most ' . $steps . ' this session. You may spend about ' . max(0, $c->turnBudget) . ' turns now.',
-            'Your empire as the game shows it:', LlmText::wrap('state', $this->state($c->view), self::VIEW_CHARS)];
+            'Your empire as the game shows it:', LlmText::wrap('state', $this->state($c->view, $c->extra), self::VIEW_CHARS)];
         $others = $this->others($c);
         if ($others !== []) {
             $parts[] = 'Other players you may act on:';
-            $parts[] = LlmText::wrap('players', (string)json_encode($others, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG), 1800);
+            $parts[] = LlmText::wrap('players', (string)json_encode($others, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG), 2600);
         }
         if ($c->refused !== []) {
             $parts[] = 'The game refused these moves earlier this session, so do not repeat them:';
@@ -165,11 +165,19 @@ final class LlmStrategy implements ComputerStrategy
         return implode("\n", $parts);
     }
 
-    /** The compact state as JSON: unneeded parts gone, every text cleaned, lists and depth cut until it fits. @param array<string,mixed> $view */
-    private function state(array $view): string
+    /**
+     * The compact state as JSON: unneeded parts gone, every text cleaned, lists and depth cut until it fits. The ruleset's own state of
+     * the player's empire (`extra`) goes in as the player's own: it is the only thing of the ruleset's that is shown, and it is cut and
+     * cleaned like the rest. It holds nothing of another player.
+     * @param array<string,mixed> $view @param array<string,mixed> $extra
+     */
+    private function state(array $view, array $extra = []): string
     {
         foreach (self::SKIP as $key) {
             unset($view[$key]);
+        }
+        if ($extra !== []) {
+            $view['own_extra'] = $extra;
         }
         if (is_array($view['empire'] ?? null)) {
             foreach (self::SKIP as $key) {
@@ -213,15 +221,21 @@ final class LlmStrategy implements ComputerStrategy
     /** @return list<array<string,mixed>> a few of the players the model may act on, as the family lists them */
     private function others(ComputerContext $c): array
     {
-        if (!$c->has('attack') && !$c->has('cast') && !$c->has('propose_treaty')) {
+        if (!$c->has('attack') && !$c->has('cast') && !$c->has('propose_treaty') && !$c->has('declare_war')) {
             return [];
         }
         $out = [];
         foreach (array_slice($c->targets(), 0, 10) as $t) {
             $row = [];
-            foreach (['empire_id', 'name', 'score', 'networth', 'land', 'status', 'protected', 'tag'] as $field) {
+            foreach (['empire_id', 'name', 'rank', 'score', 'networth', 'land', 'population', 'race', 'status', 'protected', 'war', 'friend', 'tag'] as $field) {
                 if (isset($t[$field]) && (is_scalar($t[$field]))) {
                     $row[$field] = is_string($t[$field]) ? LlmText::clean($t[$field], 40) : $t[$field];
+                }
+            }
+            // the ruleset's ranking columns, as the rankings page shows them
+            foreach (array_slice((array)($t['columns'] ?? []), 0, 6, true) as $name => $value) {
+                if (is_int($value) || is_float($value)) {
+                    $row['col_' . LlmText::clean((string)$name, 20)] = $value;
                 }
             }
             if ($row !== []) {

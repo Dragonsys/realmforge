@@ -235,6 +235,7 @@ return [
     'error.out_of_reach' => 'That is out of reach: it is {distance} away, and your reach here is {reach}.',
     'error.no_round' => 'No round is running. Check back soon.',
     'error.round_closed' => 'This round is over.',
+    'error.computer_ends_round' => 'A computer player may not make a move that would end the round.',
     'error.round_active' => 'A round is already running.',
     'error.bad_round_name' => 'A round name is 1 to 64 characters.',
     'error.bad_round_modifiers' => 'Those round modifiers cannot be used: {detail}.',

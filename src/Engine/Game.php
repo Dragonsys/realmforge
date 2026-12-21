@@ -956,7 +956,19 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
 
     public function computerView(int $userId): array
     {
-        return $this->apiState($userId);
+        $view = $this->apiState($userId);
+        $e = $this->computerEmpire($userId);
+        if ($e !== null && is_array($view['empire'])) {
+            // what a person finds on the Diplomacy page and not in the state: the wars it is in and the alliances that asked it in
+            $view['wars'] = $this->diplomacy->enabled() ? $this->diplomacy->wars($e->id) : [];
+            $view['invitations'] = $this->alliances->invitations($e->id);
+        }
+        return $view;
+    }
+
+    public function computerExtra(int $userId): array
+    {
+        return $this->computerEmpire($userId)?->state->extra ?? [];
     }
 
     public function computerTurns(array $view): int
@@ -980,7 +992,41 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
     {
         $this->computerRunners ??= $this->apiActions();
         $runner = $this->computerRunners[$action] ?? throw new GameError('unknown', ['item' => $action]);
-        return ($runner['run'])($userId, $params);
+        return $this->keepingTheRound(static fn(): mixed => ($runner['run'])($userId, $params));
+    }
+
+    /**
+     * Run what a computer player does inside one transaction and take it back when it closed the round: a round ends only by what
+     * people do (the ruleset's win condition, a goal, the last empires standing, a daily end), never by a computer player. The
+     * action runs in its own change as for a person; what closes a round (RoundService::close()) is written inside it, and the round's
+     * ending runs only after the outermost commit (RoundEnd::flush()), so the whole move is rolled back before anything has ended.
+     * @template T
+     * @param callable(): T $play
+     * @return T
+     * @throws GameError computer_ends_round
+     */
+    private function keepingTheRound(callable $play): mixed
+    {
+        $round = $this->rounds->current();
+        $roundId = $round === null ? null : (int)$round['round_id'];
+        if ($roundId === null || $this->db->inTransaction() || $this->rounds->endReason($roundId) !== null) {
+            return $play();
+        }
+        try {
+            return $this->db->transaction(function () use ($play, $roundId): mixed {
+                $out = $play();
+                if ($this->rounds->endReason($roundId) !== null) {
+                    throw new GameError('computer_ends_round');
+                }
+                return $out;
+            });
+        } catch (GameError $e) {
+            if ($e->key === 'computer_ends_round') {
+                $this->roundEnd->discard($roundId);
+                $this->world->forget();
+            }
+            throw $e;
+        }
     }
 
     public function computerInPlay(int $userId): bool
@@ -1019,16 +1065,23 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
     }
 
     /** The player's empire gives itself up, as an abdication does (the state the ruleset names for it, else out of the game). */
-    public function computerLeave(int $userId): bool
+    public function computerLeave(int $userId, bool $keepRound = false): bool
     {
         $e = $this->computerEmpire($userId);
         if ($e === null || !$e->inPlay()) {
             return false;
         }
         $state = $this->ruleset->defeat()['abdicate'] ?? Empire::OUT;
-        $this->empires->change($e->id, static function (Empire $x) use ($state): void {
-            $x->fall = ['state' => $state, 'reason' => 'abdicated', 'by' => null];
-        });
+        $leave = function () use ($e, $state): void {
+            $this->empires->change($e->id, static function (Empire $x) use ($state): void {
+                $x->fall = ['state' => $state, 'reason' => 'abdicated', 'by' => null];
+            });
+        };
+        if ($keepRound) {
+            $this->keepingTheRound($leave);
+        } else {
+            $leave();
+        }
         return true;
     }
 

@@ -7,6 +7,18 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Computer players play like a regular player ([#225](https://github.com/Dragonsys/realmforge/issues/225)): no computer move, built-in
+  or model, can end a round (`Game::computerPlay()` runs every move in one transaction and takes it back with `computer_ends_round` when it
+  closed the round, so a goal, a last-empire win or a daily end is left to people; churn and lowered-target removals are guarded the same way);
+  the built-in strategy declares war before an attack where `diplomacy.require_war` asks for it (within `max_wars`), casts ops with the unit or
+  job an op's `agent` names, buys and sells every good the world market trades by what it holds against what its buildings, units and
+  people use, and now also sets the tax rate and its empire settings, settles land, pulls buildings down, hires and fires, banks silver (deposit,
+  withdraw, invest, cash in), answers and offers trade deals and joins, founds and fills alliances; each is scaled or ruled out by
+  `computer.actions` hints (the engine's moves, `EmpireStrategy::MOVES`, are valid hint keys) and the ruleset may name its tax rate
+  (`computer.tax`) and settings (`computer.settings`). The strategy and the model see the ruleset's own state of the player's empire
+  (`ComputerContext::$extra`, `ComputerHost::computerExtra()`), the wars and alliance invitations of the player, and each target's war flag, race,
+  population, titles and ranking columns. `ComputerHost` gains `computerExtra()` and `computerLeave(…, $keepRound)`.
+
 - Computer players ([#73](https://github.com/Dragonsys/realmforge/issues/73)): players the game plays itself, so a
   small game has rivals. Migrations `core/0017_computer_players.sql` (`users.computer`, `computer_players`, `computer_activity`) and
   `core/0018_computer_llm.sql` (the language-model driver's columns on `computer_players` and the tables `computer_llm_calls` and

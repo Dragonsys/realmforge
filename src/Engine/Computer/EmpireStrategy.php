@@ -24,10 +24,25 @@ use RealmForge\Rulesets\TurnModel;
  *
  * An activity is one of: build (construction), land (the land market), army (training units), market (the world market),
  * ops (covert ops and spells), attack (battles and raids) and diplomacy (treaties and offers).
+ *
+ * It plays what a regular player has: it declares war where the ruleset wants a war before an attack, casts ops with the unit (or job)
+ * the op names as its agent, buys and sells every good the world market trades by what it holds against what it spends, sets its tax
+ * rate and its settings, settles and pulls down land and buildings, puts idle people to work, banks surplus silver, answers and offers
+ * trade deals and joins and founds alliances. Each of these may be ruled out or scaled by a `computer.actions` hint (MOVES). A move
+ * that would end the round is never played: the game refuses it (ComputerHost::computerPlay()).
  */
 final class EmpireStrategy implements ComputerStrategy
 {
     public const ACTIVITIES = ['build', 'land', 'army', 'market', 'ops', 'attack', 'diplomacy'];
+
+    /**
+     * The engine's own actions a `computer.actions` hint may name besides the ruleset's focus and own actions (`never`, or a `weight` from
+     * 0 to 10 that scales how readily it is played; 5 is as the strategy would). The hint for the `tax` action is `tax_rate`, since a
+     * ruleset may have a focus action called `tax`; `create_alliance` also covers `invite`, `join_alliance` also `decline_invite`, and
+     * `accept_deal` also `decline_deal`.
+     */
+    public const MOVES = ['declare_war', 'market_buy', 'market_sell', 'tax_rate', 'set_setting', 'settle', 'demolish', 'hire', 'fire',
+        'deposit', 'withdraw', 'invest', 'cash_in', 'offer_deal', 'accept_deal', 'create_alliance', 'join_alliance'];
 
     /** Whom an action that needs a target may be played on (`computer.actions.<action>.target`). */
     public const TARGETS = ['rival', 'ally', 'any'];
@@ -69,12 +84,22 @@ final class EmpireStrategy implements ComputerStrategy
         'attack' => ['description' => 'Attack the empire `target` with the attack type `type`, sending `units` (unit key => count).', 'required' => ['target', 'type', 'units']],
         'raid' => ['description' => 'Raid the raider camp `camp` with the attack type `type`, sending `units` (unit key => count).', 'required' => ['camp', 'type', 'units']],
         'act' => ['description' => 'Do the focus action `action` (a key from the state); give `target`, `item` or `amount` only when it asks for them.', 'required' => ['action']],
+        'declare_war' => ['description' => 'Declare war on the empire `target` (some games let you attack only an empire you are at war with).', 'required' => ['target']],
+        'tax' => ['description' => 'Set your tax rate to `rate` (a whole number within the range the state shows).', 'required' => ['rate']],
+        'settle' => ['description' => 'Give your unsettled acres a land type: `land` maps land type => acres.', 'required' => ['land']],
+        'demolish' => ['description' => 'Pull down `count` of the building `building`, for part of its cost back.', 'required' => ['building', 'count']],
+        'hire' => ['description' => 'Put `count` idle people to work in the job `job`.', 'required' => ['job', 'count']],
+        'fire' => ['description' => 'Send `count` workers of the job `job` back to the idle people.', 'required' => ['job', 'count']],
+        'deposit' => ['description' => 'Put `amount` into the bank account `account` (see the bank in the state).', 'required' => ['account', 'amount']],
+        'withdraw' => ['description' => 'Take `amount` out of the bank account `account`.', 'required' => ['account', 'amount']],
+        'invest' => ['description' => 'Put `amount` into the bank holding `holding` for its term.', 'required' => ['holding', 'amount']],
+        'cash_in' => ['description' => 'Cash in the bank holding with the id `holding` (its interest is paid once its term is over).', 'required' => ['holding']],
         'propose_treaty' => ['description' => 'Offer the empire `target` a treaty of the type `type`.', 'required' => ['target', 'type']],
         'accept_treaty' => ['description' => 'Accept the treaty with the id `treaty` that was offered to you.', 'required' => ['treaty']],
         'decline_treaty' => ['description' => 'Decline the treaty with the id `treaty` that was offered to you.', 'required' => ['treaty']],
     ];
 
-    /** @var array{strategy:?string, aggression:float, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>, build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>}, actions:array<string,array{weight:?float, target:?string, never:bool}>} */
+    /** @var array{strategy:?string, aggression:float, tax:?int, settings:array<string,mixed>, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>, build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>}, actions:array<string,array{weight:?float, target:?string, never:bool}>} */
     private array $tuning;
 
     public function __construct(private RulesetInterface $ruleset)
@@ -104,9 +129,11 @@ final class EmpireStrategy implements ComputerStrategy
         $budget = $c->turnBudget;
         // the economy comes on every other step, and only while turns are left, so a session does not spend all it has at once
         if ($c->step === 0 || ($c->step % 2 === 0 && $budget > 0)) {
-            array_push($moves, ...$this->housekeeping($c, $e), ...$this->diplomacy($c, $e, $w), ...$this->market($c, $e, $w, $skill),
-                ...$this->build($c, $e, $w, $skill), ...$this->land($c, $e, $w, $skill), ...$this->army($c, $e, $w, $skill),
-                ...$this->learn($c, $e, $w));
+            array_push($moves, ...$this->housekeeping($c, $e), ...$this->bankCollect($c, $e), ...$this->settleLand($c, $e, $skill),
+                ...$this->diplomacy($c, $e, $w), ...$this->alliances($c, $e, $w), ...$this->deals($c, $e, $w),
+                ...$this->market($c, $e, $w, $skill), ...$this->build($c, $e, $w, $skill), ...$this->land($c, $e, $w, $skill),
+                ...$this->army($c, $e, $w, $skill), ...$this->learn($c, $e, $w), ...$this->jobs($c, $e, $w, $skill),
+                ...$this->policy($c, $e, $w), ...$this->demolish($c, $e, $w, $skill), ...$this->bankSave($c, $e));
         }
         // what costs turns: attacks and ops first, while the budget allows, then the ordinary turns
         if ($budget > 0 && $c->step === 0) {
@@ -205,6 +232,16 @@ final class EmpireStrategy implements ComputerStrategy
         return false;
     }
 
+    /** What the empire's people and units eat in a turn. @param array<string,mixed> $e */
+    private function foodNeed(array $e): float
+    {
+        $need = (float)($e['population'] ?? 0) * (float)($this->ruleset->population()['food_per_person'] ?? 1);
+        foreach ($this->ruleset->units() as $k => $def) {
+            $need += (float)($def['food'] ?? 0) * (int)($e['units'][$k] ?? 0);
+        }
+        return $need;
+    }
+
     /** About how many turns the empire's food lasts. @param array<string,mixed> $e */
     private function foodTurns(array $e): float
     {
@@ -212,11 +249,55 @@ final class EmpireStrategy implements ComputerStrategy
         if ($food === null) {
             return 999.0;
         }
-        $need = (float)($e['population'] ?? 0) * (float)($this->ruleset->population()['food_per_person'] ?? 1);
-        foreach ($this->ruleset->units() as $k => $def) {
-            $need += (float)($def['food'] ?? 0) * (int)($e['units'][$k] ?? 0);
-        }
+        $need = $this->foodNeed($e);
         return $need <= 0 ? 999.0 : (int)($e['resources'][$food] ?? 0) / $need;
+    }
+
+    /**
+     * What the empire pays out of a resource each turn: the upkeep of its buildings, units and land, its workers' wages and, for food,
+     * what its people and units eat.
+     * @param array<string,mixed> $e
+     */
+    private function burn(string $resource, array $e): float
+    {
+        $sum = $resource === $this->food() ? $this->foodNeed($e) : 0.0;
+        foreach ([['buildings', $this->ruleset->buildings(), 'upkeep'], ['units', $this->ruleset->units(), 'upkeep'],
+            ['land', $this->ruleset->landTypes(), 'upkeep'], ['workers', $this->ruleset->jobs(), 'wage']] as [$field, $defs, $part]) {
+            foreach ((array)($e[$field] ?? []) as $k => $n) {
+                $sum += (float)($defs[$k][$part][$resource] ?? 0) * (int)$n;
+            }
+        }
+        return $sum;
+    }
+
+    /** The most one building or unit costs of a resource. */
+    private function priciest(string $resource): float
+    {
+        $most = 0.0;
+        foreach ([...array_values($this->ruleset->buildings()), ...array_values($this->ruleset->units())] as $def) {
+            $most = max($most, (float)($def['cost'][$resource] ?? 0));
+        }
+        return $most;
+    }
+
+    /**
+     * What a unit of something is worth in money's terms: money itself 1, a good of the world market at the price the ruleset sets for
+     * it, a unit at what it costs, anything else at what the strategy makes of it.
+     * @param array<string,mixed> $e
+     */
+    private function unitValue(string $key, array $e): float
+    {
+        if ($key === $this->money()) {
+            return 1.0;
+        }
+        $market = $this->ruleset->worldMarket()[$key] ?? null;
+        if ($market !== null) {
+            return max(0.1, (float)$market['price'] * 0.75);
+        }
+        if (isset($this->ruleset->units()[$key])) {
+            return $this->priceOf((array)$this->ruleset->units()[$key]['cost']);
+        }
+        return max(0.1, $this->worth($key, $e));
     }
 
     /** What something costs, in money's terms (any other resource counts double). @param array<string,int|float> $cost */
@@ -246,6 +327,44 @@ final class EmpireStrategy implements ComputerStrategy
             }
         }
         return $out;
+    }
+
+    /**
+     * The units that carry out an op for its `agent`. A ruleset names the agent as a unit key (or, for a job, a job key, which no unit
+     * is); a name that is neither is read as a unit role, for a ruleset written to that.
+     * @return list<string>
+     */
+    private function agentUnits(string $agent): array
+    {
+        if (isset($this->ruleset->units()[$agent])) {
+            return [$agent];
+        }
+        return isset($this->ruleset->jobs()[$agent]) ? [] : $this->unitsOfRole($agent);
+    }
+
+    /** How many agents of an op's `agent` the empire has: its units of that key, or its workers in that job. @param array<string,mixed> $e */
+    private function agentCount(array $e, string $agent): int
+    {
+        if (isset($this->ruleset->jobs()[$agent]) && !isset($this->ruleset->units()[$agent])) {
+            return (int)($e['workers'][$agent] ?? 0);
+        }
+        $have = 0;
+        foreach ($this->agentUnits($agent) as $k) {
+            $have += (int)($e['units'][$k] ?? 0);
+        }
+        return $have;
+    }
+
+    /** @return list<string> the agents (unit keys, or job keys) of the ops the empire may cast on its own account or on a rival */
+    private function opAgents(): array
+    {
+        $out = [];
+        foreach ($this->ruleset->ops() as $def) {
+            if (($def['target'] ?? 'enemy') !== 'raiders') {
+                $out[(string)$def['agent']] = true;
+            }
+        }
+        return array_map('strval', array_keys($out));
     }
 
     // ------------------------------------------------------------------ starting again
@@ -458,6 +577,20 @@ final class EmpireStrategy implements ComputerStrategy
         if ($free !== null && (int)$free > 6 && !$this->chance($c, 0.1 * $w['land'])) {
             return [];
         }
+        $type = $this->choose($c, $this->landScores($e), $skill);
+        $price = max(1, (int)(array_values((array)$afford['each'])[0] ?? 1));
+        $acres = min((int)$afford['max'], (int)floor($this->cash($e) * $this->share($c, 0.1 + 0.05 * $w['land']) / $price));
+        return $type === null || $acres < 1 ? [] : [new ComputerMove('buy_land', ['land_type' => $type, 'acres' => $acres], 'buys land')];
+    }
+
+    /**
+     * What an acre of each land type that may be settled is worth to the empire: what it houses and makes less what it costs, and a
+     * little more for a type the buildings it wants need and it has no room for.
+     * @param array<string,mixed> $e
+     * @return array<string,float>
+     */
+    private function landScores(array $e): array
+    {
         $scores = [];
         foreach ($this->ruleset->landTypes() as $type => $def) {
             if (($def['settle'] ?? true) === false) {
@@ -477,10 +610,30 @@ final class EmpireStrategy implements ComputerStrategy
             }
             $scores[(string)$type] = $v;
         }
-        $type = $this->choose($c, $scores, $skill);
-        $price = max(1, (int)(array_values((array)$afford['each'])[0] ?? 1));
-        $acres = min((int)$afford['max'], (int)floor($this->cash($e) * $this->share($c, 0.1 + 0.05 * $w['land']) / $price));
-        return $type === null || $acres < 1 ? [] : [new ComputerMove('buy_land', ['land_type' => $type, 'acres' => $acres], 'buys land')];
+        return $scores;
+    }
+
+    /**
+     * Give acres that came unsettled (a march, an exploring party) their land types, so they hold buildings and people: the type that
+     * suits the empire best, and a second one for a large lot.
+     * @param array<string,mixed> $e
+     * @return list<ComputerMove>
+     */
+    private function settleLand(ComputerContext $c, array $e, float $skill): array
+    {
+        $acres = (int)($e['unsettled_land'] ?? 0);
+        $scores = $this->landScores($e);
+        if ($acres < 1 || $scores === [] || !$this->can($c, 'settle')) {
+            return [];
+        }
+        $first = (string)$this->choose($c, $scores, $skill);
+        $lot = [$first => $acres];
+        if ($acres >= 10 && count($scores) > 1) {
+            unset($scores[$first]);
+            $second = (string)$this->choose($c, $scores, $skill);
+            $lot = [$first => $acres - intdiv($acres, 4), $second => intdiv($acres, 4)];
+        }
+        return [new ComputerMove('settle', ['land' => $lot], "settles $acres acres")];
     }
 
     // ------------------------------------------------------------------ army
@@ -497,19 +650,16 @@ final class EmpireStrategy implements ComputerStrategy
         $afford = (array)($e['afford']['units'] ?? []);
         $moves = [];
         $want = $w['army'] + ($c->personality === 'raider' ? 1 : 0);
-        // a few agents and mages for the ops it means to cast
+        // a few of the agents (spies, mages) of the ops it means to cast: the units its ops name
         if ($w['ops'] > 0 && $this->ruleset->ops() !== []) {
-            foreach (['agent', 'mage'] as $role) {
-                $keys = $this->unitsOfRole($role);
-                $have = 0;
-                foreach ($keys as $k) {
-                    $have += (int)($e['units'][$k] ?? 0);
-                }
+            foreach ($this->opAgents() as $agent) {
+                $keys = $this->agentUnits($agent);
+                $have = $this->agentCount($e, $agent);
                 if ($keys !== [] && $have < 3) {
                     $k = $keys[0];
                     $n = min(3 - $have, (int)($afford[$k]['max'] ?? 0), $this->howMany((array)$this->ruleset->units()[$k]['cost'], 3, $e, 0.1));
                     if ($n > 0) {
-                        $moves[] = new ComputerMove('train', ['unit' => $k, 'count' => $n], "trains a $role");
+                        $moves[] = new ComputerMove('train', ['unit' => $k, 'count' => $n], "trains a $k for its ops");
                     }
                 }
             }
@@ -554,6 +704,23 @@ final class EmpireStrategy implements ComputerStrategy
     // ------------------------------------------------------------------ the world market
 
     /**
+     * What the empire means to hold of a resource, from what it spends and what it builds with: `low` is the stock below which it buys
+     * (a few turns of upkeep, or one of the dearest thing that costs it the resource), `target` what it buys up to, and `keep` what it
+     * holds on to: only what is past that is surplus for sale.
+     * @param array<string,mixed> $e
+     * @return array{low:float, target:float, keep:float}
+     */
+    private function stock(string $resource, array $e): array
+    {
+        $burn = $this->burn($resource, $e);
+        $dear = $this->priciest($resource);
+        return ['low' => max($burn * 8, $dear), 'target' => max($burn * 16, $dear * 3), 'keep' => max($burn * 30, $dear * 6, 400.0)];
+    }
+
+    /**
+     * Trade on the world market, from what its prices say (they come from the ruleset's `market`): buy what it is short of (food it
+     * eats, what its upkeep and its building need) with a share of its silver, and sell what it holds far past what it needs, never below
+     * what it means to keep and never more than the market takes.
      * @param array<string,mixed> $e @param array<string,float|int> $w
      * @return list<ComputerMove>
      */
@@ -564,27 +731,51 @@ final class EmpireStrategy implements ComputerStrategy
             return [];
         }
         $moves = [];
-        $food = $this->food();
+        $money = $this->money();
         $goods = (array)($e['afford']['goods'] ?? []);
-        // buy food when it runs short
-        if ($food !== null && $c->has('market_buy') && isset($goods[$food]) && $this->foodTurns($e) < 8 && (int)$goods[$food]['max'] > 0) {
-            $need = (float)($e['population'] ?? 0) * (float)($this->ruleset->population()['food_per_person'] ?? 1) * 12;
-            $moves[] = new ComputerMove('market_buy', ['resource' => $food, 'amount' => max(1, min((int)$goods[$food]['max'], (int)ceil($need)))], 'buys food');
+        $cash = $this->cash($e);
+        $food = $this->food();
+        $buys = 0;
+        foreach ($prices as $resource => $p) {
+            $resource = (string)$resource;
+            if ($resource === $money || !$this->can($c, 'market_buy') || $buys >= 3) {
+                continue;
+            }
+            $stock = $this->stock($resource, $e);
+            $held = (int)($e['resources'][$resource] ?? 0);
+            $each = max(1, (int)($p['buy'] ?? 1));
+            $most = (int)($goods[$resource]['max'] ?? 0);
+            // food that runs short is bought at once; anything else only when it has a use (upkeep, or a thing it builds) and the shortfall bites
+            $needed = $stock['low'] > 0 && $held < $stock['low'] && ($resource === $food || $this->isNeeded($resource) || $this->burn($resource, $e) > 0);
+            if (!$needed || $most < 1 || !$this->chance($c, $this->eager('market_buy', $resource === $food && $this->foodTurns($e) < 8 ? 1.0 : 0.6))) {
+                continue;
+            }
+            // as much as it lacks to reach its target, in a share of its silver
+            $amount = min($most, (int)ceil($stock['target'] - $held), (int)floor($cash * $this->share($c, 0.3) / $each));
+            if ($resource === $food && $held < $stock['low'] * 0.5) {
+                $amount = min($most, (int)ceil($stock['target'] - $held), (int)floor($cash * 0.8 / $each));   // hunger comes first
+            }
+            if ($amount > 0) {
+                $moves[] = new ComputerMove('market_buy', ['resource' => $resource, 'amount' => $amount], "buys $resource");
+                $cash -= $amount * $each;
+                $buys++;
+            }
         }
-        // sell what it holds far more of than it needs, as far as the market takes it
-        if ($c->has('market_sell') && $this->chance($c, 0.08 * $w['market'] * $skill + 0.05)) {
+        // sell a surplus, a good at a time: only what is past what it means to keep, as far as the market takes it
+        if ($this->can($c, 'market_sell') && $this->chance($c, $this->eager('market_sell', 0.08 * $w['market'] * $skill + 0.05))) {
+            $sells = 0;
             foreach ($prices as $resource => $p) {
                 $resource = (string)$resource;
                 $held = (int)($e['resources'][$resource] ?? 0);
-                $keep = $resource === $food ? 30.0 * (float)($e['population'] ?? 0) + 200 : 400.0;
-                if ($resource === $this->money() || (int)($p['sell'] ?? 0) < 1 || $held <= $keep * 1.5
-                    || (int)($p['stock'] ?? 0) >= (int)($p['max_stock'] ?? 0)) {
+                $keep = $this->stock($resource, $e)['keep'];
+                $room = (int)($p['max_stock'] ?? 0) - (int)($p['stock'] ?? 0);
+                if ($resource === $money || (int)($p['sell'] ?? 0) < 1 || $held <= $keep * 1.5 || $room < 1 || $sells >= 2) {
                     continue;
                 }
-                $amount = (int)min(floor(($held - $keep) * 0.5), max(0, (int)$p['max_stock'] - (int)$p['stock']));
+                $amount = (int)min(floor(($held - $keep) * 0.5), $room);
                 if ($amount > 0) {
-                    $moves[] = new ComputerMove('market_sell', ['resource' => $resource, 'amount' => $amount], 'sells a surplus');
-                    break;
+                    $moves[] = new ComputerMove('market_sell', ['resource' => $resource, 'amount' => $amount], "sells surplus $resource");
+                    $sells++;
                 }
             }
         }
@@ -634,16 +825,15 @@ final class EmpireStrategy implements ComputerStrategy
             return [[], 0];
         }
         $scores = [];
+        $groups = $this->ruleset->opGroups() === null ? null : array_values((array)($e['op_groups'] ?? []));
         foreach ($ops as $key => $def) {
-            $agents = 0;
-            foreach ($this->unitsOfRole((string)($def['agent'] ?? '')) as $k) {
-                $agents += (int)($e['units'][$k] ?? 0);
-            }
+            $agents = $this->agentCount($e, (string)($def['agent'] ?? ''));
             $affordable = true;
             foreach ((array)($def['cost'] ?? []) as $resource => $amount) {
                 $affordable = $affordable && (int)($e['resources'][$resource] ?? 0) >= (int)$amount * 2;
             }
-            if ($agents < 1 || !$affordable || self::opTurns($def) > $budget || ($def['target'] ?? 'enemy') === 'raiders') {
+            if ($agents < 1 || !$affordable || self::opTurns($def) > $budget || ($def['target'] ?? 'enemy') === 'raiders'
+                || ($groups !== null && isset($def['group']) && !in_array($def['group'], $groups, true))) {
                 continue;
             }
             $effect = (string)($def['effect'] ?? '');
@@ -673,14 +863,16 @@ final class EmpireStrategy implements ComputerStrategy
      * A rival to act on: one that is not under protection or out of range, not a friend and within reach. A hard player picks
      * the strongest it may beat, a normal one any it may beat, an easy one anyone at all.
      * @param array<string,mixed> $e
+     * @param ?array<int,true> $only when given, the empires (by id) it may be picked from
      * @return ?array<string,mixed>
      */
-    private function pickTarget(ComputerContext $c, array $e, bool $attack): ?array
+    private function pickTarget(ComputerContext $c, array $e, bool $attack, ?array $only = null): ?array
     {
         $mine = max(1, (int)($e['score'] ?? 1));
         $options = [];
         foreach ($c->targets() as $t) {
-            if (!($t['protected'] ?? false) && !($t['range'] ?? false) && !($t['friend'] ?? false) && ($t['reach'] ?? true) !== false) {
+            if (!($t['protected'] ?? false) && !($t['range'] ?? false) && !($t['friend'] ?? false) && ($t['reach'] ?? true) !== false
+                && ($only === null || isset($only[(int)$t['empire_id']]))) {
                 $options[] = $t;
             }
         }
@@ -714,6 +906,11 @@ final class EmpireStrategy implements ComputerStrategy
         }
         $moves = [];
         $spent = 0;
+        // an attack needs a war first where the ruleset says so: it declares one on the rival it means to hit, within the wars it may have
+        $needsWar = $this->ruleset->diplomacy()['require_war'];
+        $atWar = $this->warsOf($c);
+        $maxWars = $this->ruleset->diplomacy()['max_wars'];
+        $declared = count(array_filter((array)($c->view['wars'] ?? []), static fn(array $war): bool => (bool)($war['declared_by_me'] ?? false)));
         for ($i = 0; $i < ($weight >= 4 ? 2 : 1); $i++) {
             if (!$this->chance($c, min(0.95, 0.18 * $weight))) {
                 continue;
@@ -727,9 +924,15 @@ final class EmpireStrategy implements ComputerStrategy
                 $types[(string)$key] = (float)($def['share'] ?? 0.1) * 10 + (($def['takes'] ?? '') === 'land' ? 1.0 : 0.5);
             }
             $type = $this->choose($c, $types, $skill);
-            $target = $type === null ? null : $this->pickTarget($c, $e, true);
+            $mayDeclare = $needsWar && $this->can($c, 'declare_war') && ($maxWars === null || $declared < $maxWars);
+            $target = $type === null ? null : $this->pickTarget($c, $e, true, $needsWar && !$mayDeclare ? $atWar : null);
             if ($type === null || $target === null) {
                 break;
+            }
+            if ($needsWar && !isset($atWar[(int)$target['empire_id']])) {
+                $moves[] = new ComputerMove('declare_war', ['target' => (int)$target['empire_id']], 'declares war on ' . ($target['name'] ?? ''));
+                $atWar[(int)$target['empire_id']] = true;
+                $declared++;
             }
             $def = $this->ruleset->attackTypes()[$type];
             $moves[] = new ComputerMove('attack', ['target' => (int)$target['empire_id'], 'type' => $type, 'units' => $this->sendable($def, $e)],
@@ -750,6 +953,21 @@ final class EmpireStrategy implements ComputerStrategy
             }
         }
         return [$moves, $spent];
+    }
+
+    /** @return array<int,true> the empires the player is at war with, by id (from its state and the target list) */
+    private function warsOf(ComputerContext $c): array
+    {
+        $out = [];
+        foreach ((array)($c->view['wars'] ?? []) as $war) {
+            $out[(int)$war['other_id']] = true;
+        }
+        foreach ($c->targets() as $t) {
+            if ($t['war'] ?? false) {
+                $out[(int)$t['empire_id']] = true;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -774,6 +992,522 @@ final class EmpireStrategy implements ComputerStrategy
         return $out;
     }
 
+    // ------------------------------------------------------------------ people at work, tax and settings, pulling down
+
+    /**
+     * What one worker of a job is worth a turn in money's terms: what it makes (each good at the dearer of what the strategy makes of it
+     * and its price on the world market) less its wage.
+     * @param array<string,mixed> $def @param array<string,mixed> $e
+     */
+    private function jobValue(array $def, array $e): float
+    {
+        $v = 0.0;
+        foreach ((array)($def['produces'] ?? []) as $what => $amount) {
+            $v += (float)$amount * max($this->worth((string)$what, $e), $this->unitValue((string)$what, $e));
+        }
+        foreach ((array)($def['wage'] ?? []) as $what => $amount) {
+            $v -= (float)$amount * $this->unitValue((string)$what, $e);
+        }
+        return $v;
+    }
+
+    /**
+     * Put idle people to work in the job that pays (or that its ops need hands for), and lay workers off from a job that costs more than
+     * it makes or whose wages it cannot pay.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function jobs(ComputerContext $c, array $e, array $w, float $skill): array
+    {
+        $jobs = $this->ruleset->jobs();
+        $money = $this->money();
+        if ($jobs === [] || $money === null) {
+            return [];
+        }
+        $agents = $w['ops'] > 0 ? array_flip($this->opAgents()) : [];
+        $cash = $this->cash($e);
+        $moves = [];
+        if ($this->can($c, 'fire') && $this->chance($c, $this->eager('fire', 0.4))) {
+            foreach ($jobs as $key => $def) {
+                $n = (int)($e['workers'][$key] ?? 0);
+                if ($n < 1 || isset($agents[$key])) {
+                    continue;
+                }
+                // a job that costs more than it makes, or whose wages for a turn it cannot pay
+                $unpaid = (float)($def['wage'][$money] ?? 0) * $n > $cash;
+                if ($this->jobValue($def, $e) < 0 || $unpaid) {
+                    $moves[] = new ComputerMove('fire', ['job' => (string)$key, 'count' => max(1, intdiv($n, 4))], "lays off $key workers");
+                    break;
+                }
+            }
+        }
+        $idle = (int)($e['idle'] ?? 0);
+        if ($idle > 0 && $this->can($c, 'hire') && $this->chance($c, $this->eager('hire', 0.7))) {
+            $scores = [];
+            foreach ($jobs as $key => $def) {
+                $v = $this->jobValue($def, $e);
+                if (isset($agents[$key]) && $this->agentCount($e, (string)$key) < 3) {
+                    $v = max($v, 0.0) + 5.0;   // the hands its ops need
+                }
+                if ($v > 0) {
+                    $scores[(string)$key] = $v;
+                }
+            }
+            $key = $this->choose($c, $scores, $skill);
+            if ($key !== null) {
+                $count = max(1, (int)floor($idle * 0.8));
+                $wage = (float)($jobs[$key]['wage'][$money] ?? 0);
+                if ($wage > 0) {
+                    $count = min($count, (int)floor($cash * 0.3 / ($wage * 8)));   // eight turns of wages, from a third of its silver
+                }
+                if ($count > 0) {
+                    $moves[] = new ComputerMove('hire', ['job' => $key, 'count' => $count], "puts $count to work as $key");
+                }
+            }
+        }
+        return $moves;
+    }
+
+    /**
+     * The tax rate the empire aims for: the ruleset's own (`computer.tax`), else the usual rate, lower while the people are unhappy
+     * (the unrest level is not the best one) and higher while silver runs short.
+     * @param array{min:int, default:int, max:int} $range @param array<string,mixed> $e
+     */
+    private function taxTarget(array $range, array $e): int
+    {
+        if ($this->tuning['tax'] !== null) {
+            return max($range['min'], min($range['max'], $this->tuning['tax']));
+        }
+        $levels = $this->ruleset->unrestLevels();
+        $worse = $levels === [] ? false : array_search((string)($e['unrest'] ?? ''), $levels, true);
+        $money = $this->money();
+        if ($worse !== false && $worse > 0) {
+            return $range['min'] + (int)floor(($range['default'] - $range['min']) / 2);
+        }
+        if ($money !== null && $this->cash($e) < $this->burn($money, $e) * 6 + 100) {
+            return $range['default'] + (int)ceil(($range['max'] - $range['default']) / 2);
+        }
+        return $range['default'];
+    }
+
+    /**
+     * What the empire sets a setting to: the ruleset's own choice for it (`computer.settings`), else, for a choice made once, the option
+     * whose modifiers the personality values most and, for shares, the military units' share set by how much it cares for an army. A
+     * rate has no default to aim for. Null when there is nothing to change.
+     * @param array<string,mixed> $def @param array<string,mixed> $e @param array<string,float|int> $w
+     */
+    private function settingTarget(string $key, array $def, array $e, array $w, string $personality): mixed
+    {
+        $now = $e['settings'][$key] ?? null;
+        if (array_key_exists($key, $this->tuning['settings'])) {
+            return $this->tuning['settings'][$key];
+        }
+        if ($def['kind'] === 'choice' && $now === null) {
+            $best = null;
+            $top = -INF;
+            foreach ((array)$def['options'] as $option => $o) {
+                $v = $this->buildingValue(['modifiers' => (array)($o['modifiers'] ?? [])], $e, $w, $personality);
+                if ($v > $top) {
+                    $top = $v;
+                    $best = (string)$option;
+                }
+            }
+            return $best;
+        }
+        if ($def['kind'] !== 'shares') {
+            return null;
+        }
+        $want = $w['army'] + ($personality === 'raider' ? 1 : 0);
+        $out = [];
+        foreach ((array)$def['targets'] as $target) {
+            $isArmy = isset($this->ruleset->units()[$target]) && ($this->ruleset->units()[$target]['role'] ?? 'military') === 'military';
+            $share = $isArmy ? (int)min(100, round(15 * $want / 5) * 5) : (int)($now[$target] ?? 0);
+            if ($share > 0) {
+                $out[(string)$target] = $share;
+            }
+        }
+        while (array_sum($out) > 100) {
+            $out[(string)array_key_last($out)] -= min(5, array_sum($out) - 100);
+        }
+        return array_filter($out);
+    }
+
+    /** Whether two values of a setting differ enough to bother: shares by 15 points or more, anything else at all. */
+    private static function differs(mixed $now, mixed $want): bool
+    {
+        if (!is_array($want)) {
+            return $now != $want;
+        }
+        $now = is_array($now) ? $now : [];
+        foreach (array_keys($now + $want) as $k) {
+            if (abs((int)($now[$k] ?? 0) - (int)($want[$k] ?? 0)) >= 15) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Set the tax rate toward its target, a step at a time, and the empire's settings (drills, a calling).
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function policy(ComputerContext $c, array $e, array $w): array
+    {
+        if ($c->step !== 0) {
+            return [];
+        }
+        $moves = [];
+        $range = $this->ruleset->population()['tax_rate'] ?? null;
+        if (is_array($range) && $this->can($c, 'tax', 'tax_rate') && $this->chance($c, $this->eager('tax_rate', 0.5))) {
+            $now = (int)($e['tax_rate'] ?? $range['default']);
+            $target = $this->taxTarget($range, $e);
+            if ($target !== $now) {
+                $step = max(1, (int)ceil(($range['max'] - $range['min']) / 5));
+                $rate = $now < $target ? min($target, $now + $step) : max($target, $now - $step);
+                $moves[] = new ComputerMove('tax', ['rate' => $rate], "sets the tax to $rate");
+            }
+        }
+        if ($this->can($c, 'set_setting') && $this->chance($c, $this->eager('set_setting', 0.5))) {
+            foreach ($this->ruleset->empireSettings() as $key => $def) {
+                $now = $e['settings'][$key] ?? null;
+                $want = $this->settingTarget((string)$key, $def, $e, $w, $c->personality);
+                if ($want === null || ($def['kind'] === 'choice' && $now !== null) || !self::differs($now, $want)) {
+                    continue;
+                }
+                $moves[] = new ComputerMove('set_setting', ['setting' => (string)$key, 'value' => $want], "sets $key");
+                if (count($moves) >= 2) {
+                    break;
+                }
+            }
+        }
+        return $moves;
+    }
+
+    /**
+     * Pull down a building that costs more than it gives, or, when every acre is built on and something much better is wanted and
+     * paid for but has no room, the least useful building that stands in the way, for part of its cost back.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function demolish(ComputerContext $c, array $e, array $w, float $skill): array
+    {
+        $owned = array_filter((array)($e['buildings'] ?? []), static fn(mixed $n): bool => (int)$n > 0);
+        if ($owned === [] || $c->step !== 0 || !$this->can($c, 'demolish') || !$this->chance($c, $this->eager('demolish', 0.2))) {
+            return [];
+        }
+        $defs = $this->ruleset->buildings();
+        $needed = [];   // what a building that stands needs: it may not go while another one needs it
+        foreach ($owned as $key => $n) {
+            foreach ((array)($defs[$key]['requires'] ?? []) as $need) {
+                $needed[(string)$need] = true;
+            }
+        }
+        $value = [];
+        foreach ($owned as $key => $n) {
+            if (isset($defs[$key]) && !isset($needed[(string)$key])) {
+                $value[(string)$key] = $this->buildingValue($defs[$key], $e, $w, $c->personality);
+            }
+        }
+        asort($value);
+        foreach ($value as $key => $v) {
+            if ($v < -0.5) {
+                return [new ComputerMove('demolish', ['building' => $key, 'count' => max(1, intdiv((int)$owned[$key], 4))], "pulls down $key")];
+            }
+        }
+        $free = $e['free_land']['total'] ?? null;
+        if ($free === null || (int)$free > 0 || $value === []) {
+            return [];
+        }
+        $afford = (array)($e['afford']['buildings'] ?? []);
+        $slots = $this->ruleset->construction()['slots'];
+        if ($slots !== null && count((array)($e['construction'] ?? [])) >= $slots) {
+            return [];   // it is the queue that is full, not the land
+        }
+        $best = null;
+        $top = 0.0;
+        foreach ($defs as $key => $def) {
+            $held = (int)($e['buildings'][$key] ?? 0);
+            $blocked = isset($afford[$key]) && (int)$afford[$key]['max'] === 0 && (array)$afford[$key]['short'] === []
+                && (!isset($def['max']) || $held < (int)$def['max']) && $this->mayHave($def, $e);
+            $per = $this->buildingValue($def, $e, $w, $c->personality) / max(1, (int)($def['acres'] ?? 1));
+            if ($blocked && $per > $top) {
+                $top = $per;
+                $best = (string)$key;
+            }
+        }
+        if ($best === null) {
+            return [];
+        }
+        foreach ($value as $key => $v) {
+            $acres = max(1, (int)($defs[$key]['acres'] ?? 1));
+            $sameLand = !isset($defs[$best]['land']) || ($defs[$key]['land'] ?? $defs[$best]['land']) === $defs[$best]['land'];
+            if ($key !== $best && $sameLand && (int)($defs[$key]['acres'] ?? 0) > 0 && $top > 2 * max(0.0, $v / $acres) + 0.5) {
+                $need = (int)ceil(max(1, (int)($defs[$best]['acres'] ?? 1)) / $acres);
+                return [new ComputerMove('demolish', ['building' => $key, 'count' => min((int)$owned[$key], max(1, $need), 3)],
+                    "pulls down $key to make room for $best")];
+            }
+        }
+        return [];
+    }
+
+    /** Whether the empire's race, its buildings and the ones that exclude it allow a building at all. @param array<string,mixed> $def @param array<string,mixed> $e */
+    private function mayHave(array $def, array $e): bool
+    {
+        $races = (array)($def['races'] ?? []);
+        if ($races !== [] && !in_array((string)($e['race'] ?? ''), $races, true)) {
+            return false;
+        }
+        foreach ((array)($def['requires'] ?? []) as $need) {
+            if ((int)($e['buildings'][$need] ?? 0) < 1) {
+                return false;
+            }
+        }
+        foreach ((array)($def['excludes'] ?? []) as $out) {
+            if ((int)($e['buildings'][$out] ?? 0) > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ the bank
+
+    /**
+     * Cash in the holdings whose term is over and, when silver runs short, take some back out of an account.
+     * @param array<string,mixed> $e
+     * @return list<ComputerMove>
+     */
+    private function bankCollect(ComputerContext $c, array $e): array
+    {
+        $bank = $c->view['bank'] ?? null;
+        $config = $this->ruleset->feature('bank');
+        $money = $this->money();
+        if (!is_array($bank) || !is_array($config) || $money === null) {
+            return [];
+        }
+        $moves = [];
+        foreach ((array)($bank['holdings'] ?? []) as $h) {
+            if ((int)$h['due_at'] <= $c->now && $this->can($c, 'cash_in')) {
+                $moves[] = new ComputerMove('cash_in', ['holding' => (int)$h['id']], 'cashes in a ' . $h['holding']);
+            }
+        }
+        $short = $this->burn($money, $e) * 6 + 100 - $this->cash($e);
+        if ($short > 0 && $this->can($c, 'withdraw')) {
+            foreach ((array)($config['accounts'] ?? []) as $key => $a) {
+                $held = (int)($e['resources'][$a['to']] ?? 0);
+                if ($a['from'] === $money && $held > 0) {
+                    $moves[] = new ComputerMove('withdraw', ['account' => (string)$key, 'amount' => (int)min($held, ceil($short * 2))], 'draws on its savings');
+                    break;
+                }
+            }
+        }
+        return $moves;
+    }
+
+    /**
+     * Bank silver it has no use for: into an account whose interest pays for the fees within a week (no more than the interest cap
+     * takes), and into a short holding that pays its rate at the end of its term.
+     * @param array<string,mixed> $e
+     * @return list<ComputerMove>
+     */
+    private function bankSave(ComputerContext $c, array $e): array
+    {
+        $bank = $c->view['bank'] ?? null;
+        $config = $this->ruleset->feature('bank');
+        $money = $this->money();
+        if (!is_array($bank) || !is_array($config) || $money === null || $c->step !== 0) {
+            return [];
+        }
+        $surplus = $this->cash($e) - ($this->burn($money, $e) * 12 + 500);
+        $moves = [];
+        if ($surplus >= 200 && $this->can($c, 'deposit') && $this->chance($c, $this->eager('deposit', 0.5))) {
+            foreach ((array)($config['accounts'] ?? []) as $key => $a) {
+                $i = $config['interest'][$a['to']] ?? null;
+                if ($a['from'] !== $money || $i === null || (float)$i['rate'] <= 0) {
+                    continue;
+                }
+                $perDay = (float)$i['rate'] * 24 / max(1, (int)$i['every']);
+                if ($perDay * 7 <= 2 * (float)($a['fee'] ?? 0)) {
+                    continue;   // a week's interest does not pay the fees both ways
+                }
+                $room = isset($i['cap']) ? (int)floor((float)$i['cap'] / (float)$i['rate']) - (int)($e['resources'][$a['to']] ?? 0) : PHP_INT_MAX;
+                $amount = (int)min(floor($surplus * 0.5), $room);
+                if ($amount >= 100) {
+                    $moves[] = new ComputerMove('deposit', ['account' => (string)$key, 'amount' => $amount], 'banks a surplus');
+                    $surplus -= $amount;
+                    break;
+                }
+            }
+        }
+        if ($surplus >= 300 && $this->can($c, 'invest') && $this->chance($c, $this->eager('invest', 0.3))) {
+            $open = array_flip(array_map('strval', array_column((array)($bank['holdings'] ?? []), 'holding')));
+            $best = null;
+            $top = 0.0;
+            foreach ((array)($config['holdings'] ?? []) as $key => $h) {
+                $rate = (float)($bank['rates'][$key] ?? $h['rate']);
+                if ($h['resource'] === $money && !isset($open[(string)$key]) && (int)$h['term'] <= 7 && $rate > $top) {
+                    $top = $rate;
+                    $best = (string)$key;
+                }
+            }
+            if ($best !== null) {
+                $moves[] = new ComputerMove('invest', ['holding' => $best, 'amount' => (int)floor($surplus * 0.5)], "invests in $best");
+            }
+        }
+        return $moves;
+    }
+
+    // ------------------------------------------------------------------ alliances and trade deals
+
+    /**
+     * Answer the invitations to an alliance, found one now and then and, as its leader, ask a friend in.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function alliances(ComputerContext $c, array $e, array $w): array
+    {
+        if ($c->step !== 0 || !$this->ruleset->diplomacy()['alliances'] || $w['diplomacy'] <= 0) {
+            return [];
+        }
+        $mine = $c->view['alliance'] ?? null;
+        $moves = [];
+        if (is_array($mine)) {
+            if ((int)$mine['leader_id'] === (int)($e['empire_id'] ?? 0) && $this->can($c, 'invite', 'create_alliance')
+                && $this->chance($c, $this->eager('create_alliance', 0.08 * $w['diplomacy']))) {
+                $friends = array_values(array_filter($c->targets(), static fn(array $t): bool => ($t['friend'] ?? false) && !($t['protected'] ?? false)));
+                if ($friends !== []) {
+                    $t = $friends[$this->dice($c, 0, count($friends) - 1)];
+                    $moves[] = new ComputerMove('invite', ['empire' => (int)$t['empire_id']], 'asks ' . ($t['name'] ?? '') . ' into its alliance');
+                }
+            }
+            return $moves;
+        }
+        $joined = false;
+        $invites = array_values((array)($c->view['invitations'] ?? []));
+        foreach ($invites as $inv) {
+            if (!$joined && $this->can($c, 'join_alliance') && $this->chance($c, $this->eager('join_alliance', min(0.9, 0.3 + 0.1 * $w['diplomacy'])))) {
+                $moves[] = new ComputerMove('join_alliance', ['alliance' => (int)$inv['alliance_id']], 'joins ' . ($inv['name'] ?? 'an alliance'));
+                $joined = true;
+            } elseif ($c->has('decline_invite') && $this->chance($c, 0.5)) {
+                $moves[] = new ComputerMove('decline_invite', ['alliance' => (int)$inv['alliance_id']], 'declines an invitation');
+            }
+        }
+        if (!$joined && $invites === [] && $this->can($c, 'create_alliance') && $this->chance($c, $this->eager('create_alliance', 0.03 * $w['diplomacy']))) {
+            $base = trim((string)preg_replace('/[^A-Za-z0-9 ]+/', '', (string)($e['name'] ?? '')));
+            $letters = (string)preg_replace('/[^A-Za-z0-9]/', '', $base);
+            if (strlen($letters) >= 2) {
+                $moves[] = new ComputerMove('create_alliance', ['name' => substr(rtrim(substr($base, 0, 22)), 0, 22) . ' League',
+                    'tag' => strtoupper(substr($letters, 0, 3)) . $this->dice($c, 0, 9)], 'founds an alliance');
+            }
+        }
+        return $moves;
+    }
+
+    /** What the empire holds of a resource or a unit. @param array<string,mixed> $e */
+    private function held(array $e, string $key): int
+    {
+        return (int)($e['resources'][$key] ?? $e['units'][$key] ?? 0);
+    }
+
+    /** What goods are worth in money's terms. @param array<string,int|float> $goods @param array<string,mixed> $e */
+    private function goodsValue(array $goods, array $e): float
+    {
+        $sum = 0.0;
+        foreach ($goods as $key => $n) {
+            $sum += (float)$n * $this->unitValue((string)$key, $e);
+        }
+        return $sum;
+    }
+
+    /**
+     * Answer the trade deals offered to it (take one that is fair and that it can pay, decline the rest) and now and then offer a
+     * friend (an ally or a treaty partner) some of what it has too much of for what it is short of, or for silver.
+     * @param array<string,mixed> $e @param array<string,float|int> $w
+     * @return list<ComputerMove>
+     */
+    private function deals(ComputerContext $c, array $e, array $w): array
+    {
+        $trade = $this->ruleset->trade();
+        if ($trade === null) {
+            return [];
+        }
+        $moves = [];
+        $open = 0;
+        foreach ((array)($c->view['deals'] ?? []) as $d) {
+            if ($d['mine'] ?? false) {
+                $open++;
+                continue;
+            }
+            $pays = (array)$d['wants'];
+            $able = true;
+            foreach ($pays as $k => $n) {
+                $able = $able && $this->held($e, (string)$k) >= (int)$n;
+            }
+            if ($trade['transport'] !== []) {
+                $room = 0;
+                foreach ($trade['transport'] as $unit => $carries) {
+                    $room += (int)floor(((int)($e['units'][$unit] ?? 0)) * (float)$carries);
+                }
+                $able = $able && array_sum($pays) <= $room;   // it must carry what it sends
+            }
+            $fair = $this->goodsValue((array)$d['gives'], $e) >= $this->goodsValue($pays, $e) * 0.95;
+            $yes = $able && $fair && $this->can($c, 'accept_deal') && $this->chance($c, 0.85);
+            $name = $yes ? 'accept_deal' : 'decline_deal';
+            if ($c->has($name)) {
+                $moves[] = new ComputerMove($name, ['deal' => (int)$d['deal_id']], $yes ? 'takes a deal' : 'turns a deal down');
+            }
+        }
+        if ($c->step !== 0 || !$this->can($c, 'offer_deal') || $open >= $trade['max_deals']
+            || !$this->chance($c, $this->eager('offer_deal', 0.04 + 0.03 * $w['diplomacy']))) {
+            return $moves;
+        }
+        $partners = array_values(array_filter($c->targets(), static fn(array $t): bool => ($t['friend'] ?? false) && !($t['protected'] ?? false)
+            && ($t['reach'] ?? true) !== false));
+        $give = null;
+        $want = null;
+        $surplus = 0.0;
+        $lack = 0.0;
+        foreach ((array)($c->view['market'] ?? []) as $resource => $p) {
+            $resource = (string)$resource;
+            if ($resource === $this->money()) {
+                continue;
+            }
+            $held = (int)($e['resources'][$resource] ?? 0);
+            $stock = $this->stock($resource, $e);
+            if ($held > $stock['keep'] * 1.5 && ($held - $stock['keep']) * $this->unitValue($resource, $e) > $surplus) {
+                $give = $resource;
+                $surplus = ($held - $stock['keep']) * $this->unitValue($resource, $e);
+            } elseif ($held < $stock['low'] && ($stock['target'] - $held) * $this->unitValue($resource, $e) > $lack
+                && ($resource === $this->food() || $this->isNeeded($resource) || $this->burn($resource, $e) > 0)) {
+                $want = $resource;
+                $lack = ($stock['target'] - $held) * $this->unitValue($resource, $e);
+            }
+        }
+        if ($give === null || $partners === []) {
+            return $moves;
+        }
+        $count = (int)floor(($this->held($e, $give) - $this->stock($give, $e)['keep']) * 0.3);
+        if ($trade['transport'] !== []) {
+            $room = 0;
+            foreach ($trade['transport'] as $unit => $carries) {
+                $room += (int)floor(((int)($e['units'][$unit] ?? 0)) * (float)$carries);
+            }
+            $count = min($count, $room);   // it must be able to carry what it sends
+        }
+        $ask = $want ?? $this->money();
+        if ($ask === null) {
+            return $moves;
+        }
+        $back = (int)floor($count * $this->unitValue($give, $e) / $this->unitValue($ask, $e));
+        if ($count >= 1 && $back >= 1) {
+            $t = $partners[$this->dice($c, 0, count($partners) - 1)];
+            $moves[] = new ComputerMove('offer_deal', ['target' => (int)$t['empire_id'], 'gives' => [$give => $count], 'wants' => [$ask => $back]],
+                "offers $give to " . ($t['name'] ?? ''));
+        }
+        return $moves;
+    }
+
     // ------------------------------------------------------------------ the ruleset's own actions
 
     /**
@@ -786,6 +1520,22 @@ final class EmpireStrategy implements ComputerStrategy
         $h = $this->tuning['actions'][$action] ?? ['weight' => null, 'target' => null, 'never' => false];
         $h['never'] = $h['never'] || $h['weight'] === 0.0;
         return $h;
+    }
+
+    /**
+     * Whether one of the engine's own actions may be played: the game has it and the ruleset's hint (named $hint, or as the action) does
+     * not rule it out.
+     */
+    private function can(ComputerContext $c, string $action, ?string $hint = null): bool
+    {
+        return $c->has($action) && !$this->hint($hint ?? $action)['never'];
+    }
+
+    /** The chance a move is played now: $base, scaled by the hint's weight (5 leaves it as it is, 10 doubles it, 0 is never). */
+    private function eager(string $hint, float $base): float
+    {
+        $h = $this->hint($hint);
+        return $h['never'] ? 0.0 : min(1.0, $base * ($h['weight'] ?? 5.0) / 5.0);
     }
 
     /**

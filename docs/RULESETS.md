@@ -1109,6 +1109,8 @@ optional and `RulesetSchema` refuses a key it does not know:
 ```php
 'computer' => [
     'aggression' => 1.0,                 // 0 to 3: how readily attackers attack; 0 never attacks (default 1.0)
+    'tax' => 20,                         // the tax rate they aim for, within population.tax_rate (default: the strategy reads the empire)
+    'settings' => ['levy' => 12],        // what they set an empire setting to (below), by its key in `empire_settings`
     'personalities' => [                 // builder, raider, trader, turtle
         'raider' => [
             'aggression' => 2.0,         // this personality's own aggression (default: the one above)
@@ -1121,6 +1123,8 @@ optional and `RulesetSchema` refuses a key it does not know:
         'harvest' => ['weight' => 3],                       // worth 3 plain turns where the strategy can read nothing of it
         'envoy' => ['target' => 'rival', 'weight' => 2],    // an own action that needs a target: whom it may go to
         'end' => ['never' => true],                         // never played (an action that ends the round, say)
+        'market_sell' => ['weight' => 3],                   // the engine's own moves are hint keys too (below)
+        'declare_war' => ['never' => true],
     ],
     'names' => [                         // words for generated names
         'players' => ['Alder', 'Birch'],         // player names, 2 to 12 letters or digits
@@ -1159,6 +1163,25 @@ optional and `RulesetSchema` refuses a key it does not know:
   The hints bind only the built-in strategy: a `strategy` class of the ruleset replaces all of it, and a language model (the optional
   driver) is not held to them. The schema refuses a hint for an action the ruleset does not have, a `weight` outside 0 to 10, a `target`
   that is not one of the three or is on an action that takes none, and any other key.
+- **The engine's own moves.** Besides the keys of `actions` and `ruleset_actions`, `computer.actions` takes the names of the moves the
+  strategy plays from the engine's own sections (`EmpireStrategy::MOVES`), with `weight` (0 to 10: a multiplier on how often it is played,
+  5 being the usual, 0 never) and `never` (no `target`): `declare_war`, `market_buy`, `market_sell`, `tax_rate`, `set_setting`, `settle`,
+  `demolish`, `hire`, `fire`, `deposit`, `withdraw`, `invest`, `cash_in`, `offer_deal`, `accept_deal` (also stops it declining), `create_alliance`
+  (also inviting) and `join_alliance`. The moves exist only where the ruleset has the section behind them: wars where `diplomacy.require_war`
+  is on, the market where `market` trades goods, `tax_rate` with `population.tax_rate`, `set_setting` with `empire_settings`, `hire` and `fire`
+  with `jobs`, the bank moves with `bank`, deals with `trade` (a deal's goods must fit the ruleset's `transport`), alliances with
+  `diplomacy.alliances`.
+- **`tax` and `settings`.** `computer.tax` is a whole number within `population.tax_rate` (`min` to `max`): the rate computer players move
+  toward a step (a fifth of the range) at a time; without it they keep the default rate, lower it while the people are unrestful and raise it
+  while silver runs short. `computer.settings` maps a key of `empire_settings` to what computer players set it to: a whole number within a
+  `rate`'s bounds, the key of one of a `choice`'s options, or for `shares` a map of its targets to whole percents adding up to at most 100.
+  Without an entry a choice is made once, to the option whose modifiers the personality values most; shares for the army's units follow
+  how much the personality cares for an army; a `rate` is left alone.
+- **What they read of the ops, war and the market.** An op's `agent` is a unit key or a job key: the strategy trains those units (or hires
+  those workers) and casts the op with them. Where `diplomacy.require_war` is on, an attack is preceded by a declaration of war unless the
+  empires are at war already or `max_wars` is reached. The market is read from `market` and the world's prices: it buys the goods that its
+  buildings, units, people and upkeep use more of than it holds and sells a surplus (above one and a half times what it keeps) of every good
+  the market takes.
 - **Left alone.** The `demo` ruleset sets no section, and a ruleset with none works with the defaults.
 ## Own rules
 

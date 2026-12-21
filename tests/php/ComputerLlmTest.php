@@ -295,6 +295,49 @@ final class ComputerLlmTest extends DbTestCase
         $this->assertSame(1, (int)$this->row($id)['wakes']);
     }
 
+    public function testAMoveOfTheModelThatWouldEndTheRoundIsRefusedAndTakenBack(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        // a round whose goal is one acre away from the start, and silver to buy it with
+        $this->db()->execute('DELETE FROM rounds');
+        $round = $this->game->rounds->start('Round 2', 30, [], ['key' => 'first_land', 'target' => 61]);
+        $e = $this->game->store->forPlayer($round, $id) ?? $this->game->empires->create($round, $id, 'Modelria', ['race' => 'human']);
+        $this->db()->execute('UPDATE empires SET turns_used = 20 WHERE empire_id = :id', ['id' => $e->id]);
+        $this->db()->execute('UPDATE computer_players SET next_wake_at = :t WHERE user_id = :id', ['t' => self::T0 - 10, 'id' => $id]);
+        $this->game->empires->change($e->id, static function ($x): void {
+            $x->state = $x->state->with(['resources' => ['gold' => 5000] + $x->state->resources]);
+        });
+        $gold = $this->gold($id);
+        $this->llm->queue[] = FakeLlmTransport::tools([['buy_land', ['land_type' => 'plains', 'acres' => 5]], ['end_session', '{}']]);
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertContains('computer_ends_round', implode(' ', $r['notes']), 'counted as refused');
+        $this->assertTrue($this->game->rounds->current() !== null, 'the model did not end the round');
+        $this->assertFalse($this->game->rounds->closed($round));
+        $this->assertSame($gold, $this->gold($id), 'the move was taken back whole');
+        $this->assertSame(60, (int)array_sum($this->game->store->forPlayer($round, $id)->state->land));
+    }
+
+    public function testTheModelSeesTheRulesetsOwnStateOfItsOwnEmpireOnly(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $round = $this->game->rounds->current()['round_id'];
+        $e = $this->game->store->forPlayer($round, $id);
+        $this->game->empires->change($e->id, static function ($x): void {
+            $x->state = $x->state->with(['extra' => ['secret_plan' => 'moat', 'streak' => 3]]);
+        });
+        $other = $this->game->computers->add('raider', 'normal', true);
+        $o = $this->game->store->forPlayer($round, $other);
+        $this->game->empires->change($o->id, static function ($x): void {
+            $x->state = $x->state->with(['extra' => ['their_secret' => 'tunnel']]);
+        });
+        $this->llm->queue[] = FakeLlmTransport::tools([['end_session', '{}']]);
+        $this->game->computers->wake($id, true, true);
+        $said = $this->said();
+        $this->assertContains('secret_plan', $said, 'its own private state is in the view');
+        $this->assertFalse(str_contains($said, 'their_secret') || str_contains($said, 'tunnel'), 'no other player\'s');
+    }
     public function testACostThatTheProviderDoesNotReportIsEstimatedFromTheTokens(): void
     {
         $this->enable(['price_in' => '2', 'price_out' => '10']);
