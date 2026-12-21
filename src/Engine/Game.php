@@ -1256,7 +1256,7 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
      * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
-     * - computer_players (every ruleset): keeps the admin's number of computer players and wakes the ones that are due; every 10 minutes, in batches.
+     * - computer_players (every ruleset): keeps the admin's number of computer players (about every 10 minutes) and wakes the ones that are due, each at its own second; every minute, in batches.
      */
     public function schedule(Scheduler $scheduler): void
     {
@@ -1302,7 +1302,7 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
             }, 60, true);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
-        $scheduler->register('computer_players', fn(): string => $this->computers->run(), 10, true);
+        $scheduler->register('computer_players', fn(): string => $this->computers->run(PHP_SAPI === 'cli' ? ComputerPlayers::sleeper() : null), 1, true);
         if ($this->bank !== null && $this->bank->interest() !== []) {
             $scheduler->register('bank_interest', function (): string {
                 $round = $this->runningRound();

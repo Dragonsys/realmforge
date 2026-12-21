@@ -160,6 +160,14 @@ return [
         // Players one run of the timed task wakes, and the most moves one session plays.
         'batch' => 5,
         'max_actions' => 40,
+        // No two days alike: each local day a player's play window opens up to drift_hours earlier or later, is length_percent per cent
+        // shorter or longer and holds up to session_drift sessions more or fewer; day_off_percent per cent of the days are a day off, and
+        // on extra_percent per cent of the other days it plays once outside its window.
+        'drift_hours' => 2,
+        'length_percent' => 40,
+        'session_drift' => 2,
+        'day_off_percent' => 14,
+        'extra_percent' => 20,
     ],
 
     // The optional language-model driver of computer players (docs/CORE_SPEC.md#the-language-model-driver): off. A player plays with the model only

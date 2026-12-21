@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Computer players wake at random times ([#227](https://github.com/Dragonsys/realmforge/issues/227)): no two days alike, so a player cannot read a pattern in when a computer plays. Each local day a computer player rolls a plan from its usual rhythm with the game's dice and keeps it in its row (migration `core/0019_computer_rhythm.sql`): its window opens earlier or later (default up to 2 hours) and runs shorter or longer (40 per cent), it holds more or fewer sessions (up to 2), about one day in seven is a day off, and one day in five it also plays once outside its window (never in the dead of the night unless its hours take it in); the gaps between sessions are wide and skewed. The five settings are on the admin Computer players page and in the `computer` defaults. The `computer_players` task now runs every minute (it tops the round up about every ten) and wakes each player at its own second, with pauses capped at 45 seconds a run, in the worker too, so activity does not cluster at the task's run times; a session now sets the account's last sign-in as a person's visit does, and the admin page shows each day's plan in plain words.
 - Computer players play like a regular player ([#225](https://github.com/Dragonsys/realmforge/issues/225)): no computer move, built-in
   or model, can end a round (`Game::computerPlay()` runs every move in one transaction and takes it back with `computer_ends_round` when it
   closed the round, so a goal, a last-empire win or a daily end is left to people; churn and lowered-target removals are guarded the same way);
@@ -30,7 +31,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   family-agnostic; the empire family adds `Engine\Computer\EmpireStrategy`, which reads any
   ruleset's config and plays through `Game::apiActions()` with the computer's user id, in four personalities (builder, raider,
   trader, turtle) and three difficulties (easy, normal, hard). Each player has a time zone and play hours, and the new timed task
-  `computer_players` (every 10 minutes) tops the round up and wakes the players that are due, in batches. Admin settings (the new
+  `computer_players` (every minute, see #227) tops the round up and wakes the players that are due, in batches. Admin settings (the new
   `computer` defaults in `config/config.php`): how many to keep, the mix, whether people may attack them (off keeps them out of target
   lists and refuses attacks and ops with `no_target`, through `Engine\ComputerTargets`), joining and leaving, a disclosure line on the
   front page and the Round page, the batch size and the move limit. The new admin page **Computer players** (`/admin/computer-players`:

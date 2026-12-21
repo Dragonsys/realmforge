@@ -18,7 +18,7 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
     <?php else: ?>
     <table>
         <thead><tr><th>Player</th><th>In this round</th><th>Personality</th><th>Difficulty</th><th>Last woke (UTC)</th><th>Next wake (UTC)</th>
-            <th>Today</th><th>Language model</th><th>Actions</th></tr></thead>
+            <th>Plan (its own time)</th><th>Today</th><th>Language model</th><th>Actions</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): ?>
             <tr>
@@ -28,6 +28,8 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
                 <td><?= e($r['difficulty']) ?></td>
                 <td><?= e($when($r['last_wake_at'])) ?></td>
                 <td><?= e($when($r['next_wake_at'])) ?></td>
+                <td><?= $r['plan'] === null ? '<span class="muted">none yet; it rolls one at its next wake</span>'
+                    : e(\RealmForge\Core\ComputerSchedule::describe($r['plan'], $r['timezone'])) ?></td>
                 <td><?= e($r['actions_today']) ?> moves, <?= e($r['wakes_today']) ?> session(s)<?= $r['refused_today'] > 0 ? ', ' . e($r['refused_today']) . ' refused' : '' ?></td>
                 <td>
                     <?php
@@ -128,11 +130,31 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
         <label class="choice" for="c-disclosure"><input id="c-disclosure" name="disclosure" type="checkbox" value="1"<?= $settings['disclosure'] ? ' checked' : '' ?>>
             Say on the front page and the Round page that the game has computer players</label>
         <div class="row">
-            <label for="c-batch">Players woken per run (every 10 minutes)</label>
+            <label for="c-batch">Players woken per run (every minute)</label>
             <input id="c-batch" name="batch" type="number" min="1" max="50" value="<?= e($settings['batch']) ?>">
             <label for="c-max">Most moves in one session</label>
             <input id="c-max" name="max_actions" type="number" min="5" max="200" value="<?= e($settings['max_actions']) ?>">
         </div>
+        <fieldset>
+            <legend>No two days alike</legend>
+            <div class="row">
+                <label for="c-drift">Window opens up to (hours earlier or later)</label>
+                <input id="c-drift" name="drift_hours" type="number" min="0" max="6" value="<?= e($settings['drift_hours']) ?>">
+                <label for="c-length">Window runs shorter or longer by up to (%)</label>
+                <input id="c-length" name="length_percent" type="number" min="0" max="80" value="<?= e($settings['length_percent']) ?>">
+                <label for="c-sdrift">Sessions more or fewer by up to</label>
+                <input id="c-sdrift" name="session_drift" type="number" min="0" max="4" value="<?= e($settings['session_drift']) ?>">
+            </div>
+            <div class="row">
+                <label for="c-off">Days off (% of days)</label>
+                <input id="c-off" name="day_off_percent" type="number" min="0" max="50" value="<?= e($settings['day_off_percent']) ?>">
+                <label for="c-extra">Days with one extra session outside the window (% of days)</label>
+                <input id="c-extra" name="extra_percent" type="number" min="0" max="100" value="<?= e($settings['extra_percent']) ?>">
+            </div>
+            <p class="muted">Each player keeps the hours it was given as its usual rhythm. Every day in its own time zone it rolls a fresh plan from
+                them with the game's dice, so nobody can read its hours from the clock or the calendar. An extra session never falls in the dead
+                of the night (1:00 to 5:00) unless the player's usual hours do.</p>
+        </fieldset>
         <button type="submit">Save the settings</button>
     </form>
 </section>

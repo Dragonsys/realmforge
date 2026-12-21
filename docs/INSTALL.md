@@ -113,7 +113,7 @@ visitors do not wait for them. Once cron is set up, turn that off: **Run due tas
 panel's Settings page, or `'scheduler' => ['run_on_page_load' => false]` in `config/local.php` (see
 [Settings](#settings) for which one wins).
 
-The `computer_players` task (every 10 minutes) keeps the computer players the admin asked for and plays their turns with the built-in strategy; it does nothing until a
+The `computer_players` task (every minute; it tops the round up about every ten) keeps the computer players the admin asked for and plays their turns with the built-in strategy, waking each at its own second so their activity does not cluster at the moments the task runs; it does nothing until a
 target is set. The optional language-model worker has its own cron line ([The language model](#the-language-model-optional)).
 
 A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
@@ -160,9 +160,9 @@ menu (`/admin/computer-players`):
 - **Settings** (administrator): how many to keep in a round (0 is none), the mix of personalities (builder, raider, trader, turtle) and
   difficulties (easy, normal, hard), whether human players may attack them and cast ops on them (off keeps them out of every target list),
   whether they join and leave during a round, whether the front page and the Round page say the game has computer players (on by
-  default; the line never names them), how many are woken per run and the most moves in one session. The defaults can also be set in the
+  default; the line never names them), how many are woken per run, the most moves in one session, and how much their days vary (the window opening up to so many hours earlier or later, running shorter or longer by up to a percentage, holding more or fewer sessions, days off and now and then an extra session outside the window, so a player cannot read a pattern in when they play). The defaults can also be set in the
   `computer` section of `config/local.php`; what the admin stores overrides them.
-- **List and buttons** (gamemaster): each player's empire, personality, difficulty, last and next wake and moves today; **Wake now** plays a session at
+- **List and buttons** (gamemaster): each player's empire, personality, difficulty, last and next wake, the day's plan and moves today; **Wake now** plays a session at
   once, **Remove** makes its empire give itself up, and **Add** founds one in the running round. Needs the timed tasks (above) to be running.
 - A computer account has a normal-looking name, an email ending in `.invalid` and a password nobody can use, so it cannot sign in, reset a password or
   use an API token. The admin's Players list marks them.

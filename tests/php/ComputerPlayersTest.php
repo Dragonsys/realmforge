@@ -25,6 +25,7 @@ final class ComputerPlayersTest extends DbTestCase
 {
     protected const RULESET = 'test';
     private const T0 = 1_800_000_000;
+    private const CALM = '{"drift_hours":0,"length_percent":0,"session_drift":0,"day_off_percent":0,"extra_percent":0}';
     private const HOUR = 3600;
 
     private Clock $clock;
@@ -37,7 +38,15 @@ final class ComputerPlayersTest extends DbTestCase
             $db->execute($sql);
         }
         $this->clock = new Clock(self::T0);
+        $this->calm();
         $this->play(self::config());
+    }
+
+    /** The daily rhythm held still (no drift, no day off, no extra session), so these tests find a player awake in its usual hours. */
+    private function calm(): void
+    {
+        $this->db()->execute("INSERT INTO settings (name, value, updated_at) VALUES ('computer', :v, 0) ON DUPLICATE KEY UPDATE value = :v2",
+            ['v' => self::CALM, 'v2' => self::CALM]);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -379,11 +388,16 @@ final class ComputerPlayersTest extends DbTestCase
         $this->assertTrue(in_array($r['timezone'], ComputerSchedule::ZONES, true));
         $this->assertTrue($r['play_hours'] >= 4 && $r['play_hours'] <= 12, 'play hours ' . $r['play_hours']);
         $this->assertTrue($r['sessions'] >= 1);
-        $this->assertTrue(ComputerSchedule::awake(self::T0, 'UTC', 6, 6), '08:00 is inside 06:00 to 12:00');
-        $this->assertFalse(ComputerSchedule::awake(self::T0, 'UTC', 12, 6), '08:00 is outside 12:00 to 18:00');
-        $next = ComputerSchedule::nextWake(self::T0, 'UTC', 12, 6, 3, new SeededRandom(5));
+        // held still (no drift, no day off, no extra session) a day is the usual rhythm
+        $calm = ['drift_hours' => 0, 'length_percent' => 0, 'session_drift' => 0, 'day_off_percent' => 0, 'extra_percent' => 0];
+        $morning = ComputerSchedule::rollDay(self::T0, ['timezone' => 'UTC', 'play_start' => 6, 'play_hours' => 6, 'sessions' => 3], $calm, new SeededRandom(5));
+        $this->assertTrue(ComputerSchedule::awake($morning, self::T0), '08:00 is inside 06:00 to 12:00');
+        $afternoon = ComputerSchedule::rollDay(self::T0, ['timezone' => 'UTC', 'play_start' => 12, 'play_hours' => 6, 'sessions' => 3], $calm, new SeededRandom(5));
+        $this->assertFalse(ComputerSchedule::awake($afternoon, self::T0), '08:00 is outside 12:00 to 18:00');
+        $rhythm = ['timezone' => 'UTC', 'play_start' => 12, 'play_hours' => 6, 'sessions' => 3];
+        [, $next] = ComputerSchedule::nextWake(self::T0, $afternoon, $rhythm, $calm, new SeededRandom(5));
         $this->assertTrue($next > self::T0, 'the next wake is later');
-        $this->assertTrue(ComputerSchedule::sessionsLeft(self::T0, 'UTC', 6, 6, 3) >= 1);
+        $this->assertTrue(ComputerSchedule::sessionsLeft($morning, self::T0) >= 1);
     }
 
     // ------------------------------------------------------------------ attacks on them

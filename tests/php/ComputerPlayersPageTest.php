@@ -104,6 +104,10 @@ final class ComputerPlayersPageTest extends TestCase
             $this->assertContains('There are no computer players yet.', $page['body']);
             $this->assertContains('<a href="/admin/computer-players"', $page['body'], 'in the admin menu');
             $this->assertContains('action="/admin/computer-players/settings"', $page['body']);
+            foreach (['drift_hours' => '2', 'length_percent' => '40', 'session_drift' => '2', 'day_off_percent' => '14', 'extra_percent' => '20'] as $field => $default) {
+                $this->assertContains('name="' . $field . '" type="number"', $page['body'], "the form has $field");
+                $this->assertSame(1, preg_match('/name="' . $field . '" type="number" min="\d+" max="\d+" value="' . $default . '"/', $page['body']), "$field shows its default");
+            }
             $this->assertNotContains('played by the computer', $visitor->request('GET', '/')['body'], 'nothing to disclose yet');
 
             // add one by hand
@@ -111,6 +115,7 @@ final class ComputerPlayersPageTest extends TestCase
             $this->assertContains('A computer player was added.', $added['body']);
             $this->assertContains('<td>builder</td>', $added['body']);
             $this->assertContains('<td>hard</td>', $added['body']);
+            $this->assertContains('none yet; it rolls one at its next wake', $added['body'], 'a new player has no plan before its first wake');
             $this->assertSame(1, preg_match('#/admin/computer-players/(\d+)/wake#', $added['body'], $id));
             $this->assertSame(1, preg_match('#<a href="/admin/players/' . $id[1] . '">([^<]+)</a>#', $added['body'], $name));
 
@@ -121,6 +126,12 @@ final class ComputerPlayersPageTest extends TestCase
             $this->assertContains('played by the computer', $visitor->request('GET', '/round')['body']);
             $saved = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/settings', self::settingsForm(2, false, false));
             $this->assertContains('The settings were saved.', $saved['body']);
+            $tuned = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/settings', ['drift_hours' => '3', 'day_off_percent' => '10'] + self::settingsForm(2, false, false));
+            $this->assertContains('The settings were saved.', $tuned['body']);
+            $this->assertSame(1, preg_match('/name="drift_hours" type="number" min="0" max="6" value="3"/', $tuned['body']), 'the rhythm settings are saved and shown');
+            $this->assertSame(1, preg_match('/name="day_off_percent" type="number" min="0" max="50" value="10"/', $tuned['body']));
+            $badRhythm = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/settings', ['day_off_percent' => '90'] + self::settingsForm(2, false, false));
+            $this->assertContains('Nothing was saved', $badRhythm['body'], 'a day off rate over 50 per cent is refused');
             $this->assertNotContains('played by the computer', $visitor->request('GET', '/')['body'], 'the admin switched the line off');
             $bad = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/settings', ['target' => '-5'] + self::settingsForm(2, true, true));
             $this->assertContains('Nothing was saved', $bad['body']);
@@ -136,6 +147,7 @@ final class ComputerPlayersPageTest extends TestCase
             // wake it, then remove it
             $woke = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/' . $id[1] . '/wake', []);
             $this->assertSame(1, preg_match('/It (played \d+ moves?[;.]|found nothing to play|did not play|stopped)/', $woke['body']), 'a wake reports what happened');
+            $this->assertSame(1, preg_match('/\d{4}-\d{2}-\d{2} \([A-Za-z_]+\/[A-Za-z_]+\): (plays from \d\d:\d\d to \d\d:\d\d|a day off)/', $woke['body']), 'and the page tells the day\'s plan in plain words');
             $gone = $this->submit($admin, '/admin/computer-players', '/admin/computer-players/' . $id[1] . '/remove', []);
             $this->assertContains('The computer player was removed', $gone['body']);
             $this->assertContains('There are no computer players yet.', $gone['body']);

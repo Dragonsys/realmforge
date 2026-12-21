@@ -68,6 +68,7 @@ final class ComputerLlmTest extends DbTestCase
 {
     protected const RULESET = 'test';
     private const T0 = 1_800_000_000;
+    private const CALM = '{"drift_hours":0,"length_percent":0,"session_drift":0,"day_off_percent":0,"extra_percent":0}';
     private const KEY = 'sk-test-0123456789abcd';
 
     private Clock $clock;
@@ -80,7 +81,15 @@ final class ComputerLlmTest extends DbTestCase
             $this->db()->execute($sql);
         }
         $this->clock = new Clock(self::T0);
+        $this->calm();
         $this->play(new SeededRandom(7));
+    }
+
+    /** The daily rhythm held still (no drift, no day off, no extra session), so these tests find a player awake in its usual hours. */
+    private function calm(): void
+    {
+        $this->db()->execute("INSERT INTO settings (name, value, updated_at) VALUES ('computer', :v, 0) ON DUPLICATE KEY UPDATE value = :v2",
+            ['v' => self::CALM, 'v2' => self::CALM]);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -566,6 +575,33 @@ final class ComputerLlmTest extends DbTestCase
         // a player the model may not play is not queued
         $this->settings()->save(self::form(['enabled' => '0']));
         $this->assertFalse($this->game->computers->queueWake($id));
+    }
+
+    public function testTheWorkerPlaysEachPlayerAtItsOwnSecondAndNeverPausesPastTheCap(): void
+    {
+        $this->enable();
+        $ids = [$this->player(), $this->player(), $this->player(), $this->player()];
+        foreach ([self::T0 + 8, self::T0 + 31, self::T0 - 20, self::T0 + 600] as $i => $t) {
+            $this->db()->execute('UPDATE computer_players SET next_wake_at = :t WHERE user_id = :id', ['t' => $t, 'id' => $ids[$i]]);
+        }
+        $this->llm->default = FakeLlmTransport::tools([['end_session', '{}']]);
+        $slept = [];
+        $sleep = function (float $seconds) use (&$slept): void {
+            $slept[] = $seconds;
+            $this->clock->advance((int)ceil($seconds));
+        };
+        $this->assertContains('played 3 player(s)', $this->game->computers->runWorker($sleep));
+        $this->assertSame(0, (int)$this->row($ids[3])['wakes'], 'a player due in ten minutes is left for a later run');
+        $this->assertTrue(array_sum($slept) <= \RealmForge\Core\ComputerPlayers::SPREAD_SECONDS, 'the pauses stay within the cap: ' . json_encode($slept));
+        $at = array_map(fn(int $id): int => (int)$this->row($id)['last_wake_at'] - self::T0, array_slice($ids, 0, 3));
+        $this->assertTrue(abs($at[0] - 8) <= 3 && abs($at[1] - 31) <= 3, 'the first two played at their own seconds: ' . json_encode($at));
+        $this->assertTrue($at[2] >= 0 && $at[2] <= 31, 'the overdue one after a short pause: ' . json_encode($at));
+        // the admin's Wake now is played at once, not after a pause
+        $this->db()->execute('UPDATE computer_players SET llm_wake_at = :t WHERE user_id = :id', ['t' => $this->clock->now(), 'id' => $ids[3]]);
+        $slept = [];
+        $this->game->computers->runWorker($sleep);
+        $this->assertSame(1, (int)$this->row($ids[3])['wakes']);
+        $this->assertSame([], $slept, 'no pause for a queued wake');
     }
 
     public function testTheWorkerDoesNothingWhileTheMasterSwitchIsOffButStillBeats(): void
