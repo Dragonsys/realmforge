@@ -73,6 +73,9 @@ final class Targets
         foreach ($alliance === null ? [] : $g->alliances->members($alliance['alliance_id']) as $m) {
             $friends[$m['empire_id']] = true;
         }
+        foreach ($g->relations->partners($e->id) as $partner) {   // the members of an alliance its own has a peaceful treaty with
+            $friends[$partner] = true;
+        }
         $active = array_column($g->db->fetchAll(
             'SELECT empire_id, COALESCE(last_turn_at, created_at) AS active FROM empires WHERE round_id = :r AND status = \'active\'',
             ['r' => $e->roundId]), 'active', 'empire_id');

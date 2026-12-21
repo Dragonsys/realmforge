@@ -68,6 +68,16 @@ op, aid, trade deal, treaty, alliance invitation or ruleset action, with `target
 | `GET /api/v1/targets` | The War page's list of other empires (`targets`: each `empire_id`, `name`, `rank`, `score`, `land`, whether it is `protected`, out of attack `range` or a `friend`, whether you are at `war` with it, what the rankings page shows of it (`population`, `networth`, `race`, `titles`, `title_points` and the ruleset's ranking `columns`, less what the ruleset's `rankings.hide` hides) and, with a map, its `distance` in steps (link weights on a graph) and `reach`: true when you may act on it from where you stand, false when not) and the `filters` used: `?hide=` (comma-separated: `protected`, `range`, `friends`, `idle`, `reach`) and `?sort=` (`rank`, `score`, `land` or `distance`), or without them the player's kept filters. `reach` hides the empires not known to be in reach; `distance` sorts the nearest first. Without a map, or when you or the empire stand nowhere, `distance` is null and `reach` true. Where fog hides an empire's place both are null (the rankings still show it) |
 | `GET /api/v1/actions` | Every action's name and the parameters it reads |
 
+**Nations.** With `diplomacy.nations.enabled` on, `GET /api/v1/me` also has `nation`: null without an alliance, else `enabled`, `voting`
+(members elect), `title` (the ruleset's word for the leader), `leader_id`, `leader_since`, `term_ends` (null without a term), `election` (null,
+or the open one: `election_id`, `kind` (`term`, `vacancy` or `confidence`), `opened_at`, `closes_at`, `candidates` (each `empire_id`, `name`,
+`votes`), `voted` and `members` (counts), `my_vote` (an empire id or null) and `standing`) and `motions` (null where no-confidence motions are
+off, else `filed`, `needed` and `mine`). With `relations` on too it has `alliance_relations` (the alliance's pending and active wars and
+treaties: `relation_id`, `kind` (`war` or `treaty`), `type`, `other_id`, `other`, `other_tag`, `proposed_by_me`, `status` (`pending` or `active`),
+`proposed_at`, `started_at` and `binding_until`) and `alliances` (the round's alliances with their `alliance_id`, `name`, `tag`, `members` and
+`score`, to pick a target for a war or treaty). The `alliance` entry carries `leader_since` and `home_server` (null: reserved for play between
+servers, unused). A game with nations off leaves these keys out and refuses the actions with `nations_off` or `relations_off`.
+
 ## Actions
 
 `POST /api/v1/actions/{name}` with the parameters as one JSON object (`Content-Type: application/json`). Numbers may
@@ -126,6 +136,11 @@ each time it is sent.
 | `invite`, `remove_member` | `empire` | Invite or remove an empire (the leader) |
 | `join_alliance`, `decline_invite` | `alliance` | Join, or turn down, an alliance that invited the empire |
 | `leave_alliance` | | Leave the alliance |
+| `stand_for_leader`, `no_confidence` | | With `diplomacy.nations` on and `election` set to `vote`: stand in the alliance's open election; file a motion of no confidence in the leader (refused with `no_confidence_off` when the ruleset sets no `no_confidence`, `election_open` while an election is open, `motion_filed` the second time and `leader_motion` for the leader). Both are refused with `nations_off` otherwise |
+| `vote_leader` | `empire` | Vote in the alliance's open election for a member who stands (`no_election`, `not_standing`); a later vote replaces the earlier one while the election is open |
+| `declare_alliance_war`, `end_alliance_war` | `alliance` | The leader of an alliance declares war on another alliance, or ends one it declared (`alliance_not_at_war`); the war counts against `max_wars` and every member of both alliances is at war with the other side. Needs `diplomacy.nations` with `relations` on, else `relations_off` |
+| `propose_alliance_treaty` | `alliance`, `type` | The leader offers a treaty of one of the ruleset's types to another alliance's leader (`treaty_exists`, `treaty_in_force`, `at_war`, `treaty_requires`, `same_alliance`, `no_such_alliance`) |
+| `accept_alliance_treaty`, `decline_alliance_treaty`, `withdraw_alliance_treaty`, `end_alliance_treaty` | `relation` | The other leader answers an offer; the proposer withdraws it; either leader ends a treaty once its `binding_hours` have passed (`treaty_binding`, `no_treaty`) |
 | `market_buy`, `market_sell` | `resource`, `amount` | Trade with the world market (a resource with `trade: false` is refused with `not_tradable`, as it is in listings and trade deals) |
 | `list_goods` | `resource`, `amount`, `price` | Offer goods to other players |
 | `buy_listing` | `order`, `amount` | Buy from another player's listing |

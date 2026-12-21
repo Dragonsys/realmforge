@@ -328,6 +328,22 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function nations(): array
+    {
+        $n = $this->config['diplomacy']['nations'] ?? [];
+        return [
+            'enabled' => (bool)($n['enabled'] ?? false),
+            'leader_title' => isset($n['leader_title']) ? trim((string)$n['leader_title']) : null,
+            'election' => (string)($n['election'] ?? 'vote'),
+            'term_hours' => isset($n['term_hours']) ? (int)$n['term_hours'] : (array_key_exists('term_hours', $n) ? null : 168),
+            'vote_hours' => (int)($n['vote_hours'] ?? 24),
+            'win' => (string)($n['win'] ?? 'plurality'),
+            'tie' => (string)($n['tie'] ?? 'incumbent'),
+            'no_confidence' => isset($n['no_confidence']) ? (float)$n['no_confidence'] : null,
+            'relations' => (bool)($n['relations'] ?? true),
+        ];
+    }
+
     public function navigation(): array
     {
         $n = $this->config['navigation'] ?? [];

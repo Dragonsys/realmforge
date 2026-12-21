@@ -5,6 +5,9 @@
  * @var \RealmForge\Engine\Empire $empire @var \RealmForge\Rulesets\RulesetInterface $rules @var array $treatyTypes
  * @var array $treaties @var array $wars @var ?array $alliance @var array $members @var array $invitations
  * @var bool $alliancesOn (diplomacy.alliances) @var array $invited @var array $allianceRankings @var ?int $allianceSize
+ * @var int $now @var bool $nationsOn (diplomacy.nations) @var bool $votingOn (the members elect their leader) @var bool $relationsOn (relations between alliances)
+ * @var string $leaderTitle @var ?array $nation the alliance's election and term (NationService::status()) @var array $electionHistory
+ * @var array $relations the alliance's wars and treaties @var list<array{alliance_id:int, name:string, tag:string, members:int, score:int}> $relatable
  * @var array $aidTypes (empty when diplomacy.aid is off)
  * @var list<array{empire_id:int, name:string}> $others @var list<array{empire_id:int, name:string}> $aidTargets
  * @var list<array{name:string, reason:string}> $aidSkipped @var list<array{empire_id:int, name:string}> $inviteTargets
@@ -24,6 +27,9 @@ $button = static function (string $action, array $fields, string $label, bool $s
         . '<button type="submit" class="small' . ($secondary ? ' secondary' : '') . '">' . e($label) . '</button></form>';
 };
 $offers = array_filter($treaties, static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']);
+$leaderNow = $alliance !== null && $alliance['leader_id'] === $empire->id;
+$relationOffers = $leaderNow ? array_filter($relations, static fn(array $r): bool => $r['status'] === 'pending' && !$r['proposed_by_me']) : [];
+$title = $nationsOn ? $leaderTitle : 'leader';
 // a custom treaty's terms in words: "30% of the army defends, 10% tribute, binding 48 hours"
 $termWords = static function (?array $terms): string {
     $parts = [];
@@ -44,7 +50,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
 <h1><?= e($lang->page('diplomacy')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 
-<?php if ($invitations !== [] || $offers !== []): ?>
+<?php if ($invitations !== [] || $offers !== [] || $relationOffers !== []): ?>
 <?php $ui->open('diplomacy.waiting', 'card waiting'); ?>
     <h2>Waiting for your answer</h2>
     <ul>
@@ -59,6 +65,12 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                 <?= $button('accept_treaty', ['treaty' => $t['treaty_id']], 'Accept') ?>
                 <?= $button('decline_treaty', ['treaty' => $t['treaty_id']], 'Decline', true) ?></li>
         <?php endforeach; ?>
+        <?php foreach ($relationOffers as $r): ?>
+            <li>Your <?= e($lang->term('alliance')) ?> is offered <?= e($lang::article($lang->name((string)$r['type'], 'treaty'))) ?> by
+                <strong><?= e($r['other']) ?></strong> [<?= e($r['other_tag']) ?>]
+                <?= $button('accept_alliance_treaty', ['relation' => $r['relation_id']], 'Accept') ?>
+                <?= $button('decline_alliance_treaty', ['relation' => $r['relation_id']], 'Decline', true) ?></li>
+        <?php endforeach; ?>
     </ul>
 <?php $ui->close(); ?>
 <?php endif; ?>
@@ -70,13 +82,13 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <h2><?= e($lang->term('alliance', true)) ?></h2>
     <?php if ($alliance !== null): ?>
         <?php $leader = $alliance['leader_id'] === $empire->id; ?>
-        <p>You are in <strong><?= e($alliance['name']) ?></strong> [<?= e($alliance['tag']) ?>]<?= $leader ? ', and you lead it' : '' ?>.
+        <p>You are in <strong><?= e($alliance['name']) ?></strong> [<?= e($alliance['tag']) ?>]<?= $leader ? ($nationsOn ? ', and you are its ' . e($title) : ', and you lead it') : '' ?>.
             Members never fight each other.</p>
         <table>
             <thead><tr><th>Member</th><th class="num">Score</th><th></th></tr></thead>
             <tbody>
             <?php foreach ($members as $m): ?>
-                <tr><td><?= e($m['name']) ?><?= $m['empire_id'] === $alliance['leader_id'] ? ' (leader)' : '' ?></td>
+                <tr><td><?= e($m['name']) ?><?= $m['empire_id'] === $alliance['leader_id'] ? ' (' . e($title) . ')' : '' ?></td>
                     <td class="num"><?= e($lang->number($m['score'])) ?></td>
                     <td><?= $leader && $m['empire_id'] !== $empire->id ? $button('remove_member', ['empire' => $m['empire_id']], 'Remove', true) : '' ?></td></tr>
             <?php endforeach; ?>
@@ -95,6 +107,97 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             </form>
         <?php elseif ($leader): ?>
             <p class="muted">Every other <?= e($lang->term('empire')) ?> is in <?= e($lang->aTerm('alliance')) ?> or already invited.</p>
+        <?php endif; ?>
+        <?php if ($nation !== null && $votingOn): ?>
+            <h3>Choosing the <?= e($title) ?></h3>
+            <?php $election = $nation['election']; ?>
+            <?php if ($election === null): ?>
+                <p>The <?= e($title) ?> has led since <?= e($when($nation['leader_since'])) ?><?= $nation['term_ends'] !== null ? '; the next election is called on ' . e($when($nation['term_ends'])) : '' ?>.</p>
+            <?php else: ?>
+                <p>An election is open until <?= e($when($election['closes_at'])) ?> (<?= e($lang->span(max(0, $election['closes_at'] - $now))) ?> left).
+                    <?= e($election['voted']) ?> of <?= e($election['members']) ?> members have voted. Until it ends, the <?= e($title) ?> keeps the powers.</p>
+                <?php if ($election['candidates'] !== []): ?>
+                    <table>
+                        <thead><tr><th>Candidate</th><th class="num">Votes</th><th></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($election['candidates'] as $c): ?>
+                            <tr><td><?= e($c['name']) ?><?= $election['my_vote'] === $c['empire_id'] ? ' (your vote)' : '' ?></td>
+                                <td class="num"><?= e($c['votes']) ?></td>
+                                <td><?= $election['my_vote'] === $c['empire_id'] ? '' : $button('vote_leader', ['empire' => $c['empire_id']], 'Vote') ?></td></tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php else: ?>
+                    <p class="muted">No one is standing yet.</p>
+                <?php endif; ?>
+                <?php if (!$election['standing']): ?>
+                    <p><?= $button('stand_for_leader', [], 'Stand for ' . $title) ?></p>
+                <?php endif; ?>
+            <?php endif; ?>
+            <?php if ($nation['motions'] !== null && $election === null && !$leader): ?>
+                <p><?= e($nation['motions']['filed']) ?> of the <?= e($nation['motions']['needed']) ?> motions of no confidence it takes to call an election are filed.
+                    <?= $nation['motions']['mine'] ? '' : $button('no_confidence', [], 'File a motion of no confidence', true) ?></p>
+            <?php endif; ?>
+            <?php if ($electionHistory !== []): ?>
+                <p class="muted">Past elections:
+                    <?= e(implode('; ', array_map(static fn(array $h): string => gmdate('j M', $h['closed_at']) . ' '
+                        . ($h['result'] === 'failed' ? 'no winner' : ($h['winner'] ?? '?') . ($h['result'] === 'kept' ? ' stayed' : ' elected')), $electionHistory))) ?>.</p>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($relationsOn): ?>
+            <h3>Relations with other <?= e($lang->term('alliances')) ?></h3>
+            <?php if ($relations === []): ?>
+                <p>Your <?= e($lang->term('alliance')) ?> is at war with no one and holds no <?= e($lang->term('treaty')) ?>.</p>
+            <?php else: ?>
+                <table>
+                    <thead><tr><th>With</th><th>Relation</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($relations as $r): ?>
+                        <tr><td><?= e($r['other']) ?> [<?= e($r['other_tag']) ?>]</td>
+                            <td><?= $r['kind'] === 'war' ? e($lang->page('war')) : e($lang->name((string)$r['type'], 'treaty')) ?></td>
+                            <td><?php if ($r['kind'] === 'war'): ?><?= $r['proposed_by_me'] ? 'you declared it' : 'they declared it' ?>, since <?= e($when((int)$r['started_at'])) ?>
+                                <?php elseif ($r['status'] === 'active'): ?>in force<?= $r['binding_until'] !== null && $r['binding_until'] > 0 && $r['binding_until'] !== $r['started_at'] ? ', binding until ' . e($when($r['binding_until'])) : '' ?>
+                                <?php else: ?><?= $r['proposed_by_me'] ? 'offered, waiting for their answer' : 'offered to you' ?><?php endif; ?></td>
+                            <td><?php if ($leader): ?>
+                                <?php if ($r['kind'] === 'war' && $r['proposed_by_me']): ?><?= $button('end_alliance_war', ['alliance' => $r['other_id']], 'Call it off', true) ?>
+                                <?php elseif ($r['kind'] === 'treaty' && $r['status'] === 'active'): ?><?= $button('end_alliance_treaty', ['relation' => $r['relation_id']], 'End', true) ?>
+                                <?php elseif ($r['kind'] === 'treaty' && $r['proposed_by_me']): ?><?= $button('withdraw_alliance_treaty', ['relation' => $r['relation_id']], 'Withdraw', true) ?>
+                                <?php endif; ?>
+                            <?php endif; ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+            <?php if ($leader && $relatable !== []): ?>
+                <form method="post" action="<?= e($paths->url('/empire/act/declare_alliance_war')) ?>" class="row">
+                    <?= $csrf->field() ?>
+                    <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
+                    <label for="relation-war"><?= e($lang->term('alliance', true)) ?></label>
+                    <select id="relation-war" name="alliance">
+                        <?php foreach ($relatable as $a): ?><option value="<?= e($a['alliance_id']) ?>"><?= e($a['name']) ?> [<?= e($a['tag']) ?>]</option><?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="small">Declare war</button>
+                </form>
+                <?php if ($treatyTypes !== []): ?>
+                    <form method="post" action="<?= e($paths->url('/empire/act/propose_alliance_treaty')) ?>" class="row">
+                        <?= $csrf->field() ?>
+                        <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
+                        <label for="relation-treaty"><?= e($lang->term('alliance', true)) ?></label>
+                        <select id="relation-treaty" name="alliance">
+                            <?php foreach ($relatable as $a): ?><option value="<?= e($a['alliance_id']) ?>"><?= e($a['name']) ?> [<?= e($a['tag']) ?>]</option><?php endforeach; ?>
+                        </select>
+                        <label for="relation-type"><?= e($lang->term('treaty', true)) ?></label>
+                        <select id="relation-type" name="type">
+                            <?php foreach ($treatyTypes as $k => $def): ?><?php if (!isset($def['requires'])): ?><option value="<?= e($k) ?>"><?= e($lang->name($k, 'treaty')) ?></option><?php endif; ?><?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="small">Offer</button>
+                    </form>
+                <?php endif; ?>
+            <?php elseif ($leader): ?>
+                <p class="muted">There is no other <?= e($lang->term('alliance')) ?> to deal with.</p>
+            <?php else: ?>
+                <p class="muted">Only the <?= e($title) ?> sets these.</p>
+            <?php endif; ?>
         <?php endif; ?>
         <p><?= $button('leave_alliance', [], 'Leave the ' . $lang->term('alliance'), true) ?></p>
     <?php else: ?>

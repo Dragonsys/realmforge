@@ -202,6 +202,40 @@ final class RulesetSchemaTest extends TestCase
         $this->assertProblem('actions.farm.turns', function (array &$c): void { $c['actions']['farm']['turns'] = 0; });
     }
 
+    public function testNationsSettingsAreChecked(): void
+    {
+        $full = ['enabled' => true, 'leader_title' => 'president', 'election' => 'vote', 'term_hours' => 168, 'vote_hours' => 24,
+            'win' => 'majority', 'tie' => 'networth', 'no_confidence' => 0.5, 'relations' => true];
+        $this->assertSame([], $this->problems(function (array &$c) use ($full): void { $c['diplomacy']['nations'] = $full; }), 'all of them');
+        $this->assertSame([], $this->problems(function (array &$c): void { $c['diplomacy']['nations'] = []; }), 'none: the defaults');
+        $this->assertSame([], $this->problems(function (array &$c) use ($full): void {
+            $c['diplomacy']['nations'] = ['term_hours' => null, 'no_confidence' => null, 'leader_title' => null, 'election' => 'founder'] + $full;
+        }), 'no term, no motions, no title');
+        foreach (['enabled' => 'yes', 'relations' => 1, 'election' => 'dictator', 'win' => 'half', 'tie' => 'coin', 'term_hours' => 0,
+            'vote_hours' => 0, 'no_confidence' => 0, 'leader_title' => ''] as $key => $bad) {
+            $this->assertProblem("diplomacy.nations.$key", function (array &$c) use ($full, $key, $bad): void {
+                $c['diplomacy']['nations'] = [$key => $bad] + $full;
+            });
+        }
+        $this->assertProblem('diplomacy.nations.no_confidence', function (array &$c) use ($full): void {
+            $c['diplomacy']['nations'] = ['no_confidence' => 1.5] + $full;
+        });
+        $this->assertProblem('diplomacy.nations.mayor', function (array &$c) use ($full): void { $c['diplomacy']['nations'] = ['mayor' => true] + $full; });
+        $this->assertProblem('diplomacy.nations', function (array &$c): void { $c['diplomacy']['nations'] = ['enabled']; });
+        $this->assertProblem('diplomacy.nations', function (array &$c): void { $c['diplomacy']['nations'] = true; });
+    }
+
+    public function testNationsDefaultToOff(): void
+    {
+        $r = new \RealmForge\Rulesets\ConfigRuleset(self::testConfig());
+        $this->assertSame(['enabled' => false, 'leader_title' => null, 'election' => 'vote', 'term_hours' => 168, 'vote_hours' => 24,
+            'win' => 'plurality', 'tie' => 'incumbent', 'no_confidence' => null, 'relations' => true], $r->nations());
+        $c = self::testConfig();
+        $c['diplomacy']['nations'] = ['enabled' => true, 'term_hours' => null, 'no_confidence' => 0.6, 'leader_title' => ' queen '];
+        $n = (new \RealmForge\Rulesets\ConfigRuleset($c))->nations();
+        $this->assertTrue($n['enabled'] && $n['term_hours'] === null && $n['no_confidence'] === 0.6 && $n['leader_title'] === 'queen');
+    }
+
     public function testTheSwitchesForAlliancesAidAndMessages(): void
     {
         $this->assertSame([], $this->problems(function (array &$c): void {

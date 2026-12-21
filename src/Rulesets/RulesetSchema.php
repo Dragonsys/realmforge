@@ -1140,6 +1140,51 @@ final class RulesetSchema
         }
         $this->bool($d, 'alliances', 'diplomacy');
         $this->bool($d, 'aid', 'diplomacy');
+        $this->checkNations($d['nations'] ?? null);
+    }
+
+    /**
+     * Nations (optional, `diplomacy.nations`; defaults in ConfigRuleset::nations()): `enabled`, `leader_title` (text),
+     * `election` (founder or vote), `term_hours` (null: no term), `vote_hours`, `win` (plurality or majority), `tie`
+     * (incumbent, networth or oldest), `no_confidence` (null, or the share of members who must file a motion, above 0
+     * up to 1) and `relations` (true or false).
+     */
+    private function checkNations(mixed $n): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n) || ($n !== [] && array_is_list($n))) {
+            $this->error('diplomacy.nations', 'must be a list of settings');
+            return;
+        }
+        $known = ['enabled', 'leader_title', 'election', 'term_hours', 'vote_hours', 'win', 'tie', 'no_confidence', 'relations'];
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, $known, true)) {
+                $this->error("diplomacy.nations.$k", 'is not a nations setting (' . implode(', ', $known) . ')');
+            }
+        }
+        $this->bool($n, 'enabled', 'diplomacy.nations');
+        $this->bool($n, 'relations', 'diplomacy.nations');
+        if (array_key_exists('leader_title', $n) && $n['leader_title'] !== null
+            && (!is_string($n['leader_title']) || trim($n['leader_title']) === '' || mb_strlen($n['leader_title']) > 32)) {
+            $this->error('diplomacy.nations.leader_title', 'must be a word of up to 32 characters, or null');
+        }
+        foreach (['election' => ['founder', 'vote'], 'win' => ['plurality', 'majority'], 'tie' => ['incumbent', 'networth', 'oldest']] as $key => $choices) {
+            if (array_key_exists($key, $n) && !in_array($n[$key], $choices, true)) {
+                $this->error("diplomacy.nations.$key", 'must be one of ' . implode(', ', $choices));
+            }
+        }
+        if (($n['term_hours'] ?? null) !== null) {
+            $this->int($n, 'term_hours', 'diplomacy.nations', 1);
+        }
+        $this->int($n, 'vote_hours', 'diplomacy.nations', 1, false);
+        if (($n['no_confidence'] ?? null) !== null) {
+            $v = $n['no_confidence'];
+            if ((!is_int($v) && !is_float($v)) || $v <= 0 || $v > 1) {
+                $this->error('diplomacy.nations.no_confidence', 'must be null, or a share of the members above 0 and up to 1');
+            }
+        }
     }
 
     /** The rankings table (optional): `hide`, a list of the engine columns (RANKING_HIDE) to leave out of it. */

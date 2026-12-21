@@ -91,6 +91,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
     public readonly OpService $ops;
     public readonly RaiderService $raiders;
     public readonly AllianceService $alliances;
+    public readonly NationService $nations;
+    public readonly AllianceRelations $relations;
     public readonly DiplomacyService $diplomacy;
     public readonly Messages $messages;
     public readonly MarketService $market;
@@ -185,8 +187,11 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->messages->allowPlayers($ruleset->messages()['players']);
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
+        $this->nations = new NationService($db, $ruleset, $this->store, $this->news, $clock, $this->alliances);
+        $this->relations = new AllianceRelations($db, $ruleset, $this->alliances, $this->store, $this->news, $clock);
+        $this->alliances->useNations($this->nations, $this->relations);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
-            $this->news, $clock, $this->protection, $management);
+            $this->news, $clock, $this->protection, $management, $this->relations);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
@@ -962,6 +967,10 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
             // what a person finds on the Diplomacy page and not in the state: the wars it is in and the alliances that asked it in
             $view['wars'] = $this->diplomacy->enabled() ? $this->diplomacy->wars($e->id) : [];
             $view['invitations'] = $this->alliances->invitations($e->id);
+            $mine = $this->nations->enabled() ? $this->alliances->of($e->id) : null;
+            if ($mine !== null) {
+                $view['members'] = $this->alliances->members($mine['alliance_id']);   // for a vote: who is strongest
+            }
         }
         return $view;
     }
@@ -1132,6 +1141,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
     {
         return [
             ...($this->alliances->enabled() ? [] : EmpireApi::ALLIANCE_ACTIONS),
+            ...($this->nations->voting() ? [] : EmpireApi::NATION_ACTIONS),
+            ...($this->relations->enabled() ? [] : EmpireApi::RELATION_ACTIONS),
             ...($this->diplomacy->aidOn() ? [] : EmpireApi::AID_ACTIONS),
             ...($this->messages->playersAllowed() ? [] : EmpireApi::WRITE_ACTIONS),
         ];
@@ -1257,6 +1268,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
      * - computer_players (every ruleset): keeps the admin's number of computer players (about every 10 minutes) and wakes the ones that are due, each at its own second; every minute, in batches.
+     * - elections (rulesets with `diplomacy.nations` on and `election` set to `vote`): closes the alliances' elections that are due and opens
+     *   the term elections; every minute, in its own transactions.
      */
     public function schedule(Scheduler $scheduler): void
     {
@@ -1300,6 +1313,9 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
                 $round = $this->runningRound();
                 return 'refilled ' . ($round === null ? 0 : $this->raiders->refill((int)$round['round_id'])) . ' raider camp(s)';
             }, 60, true);
+        }
+        if ($this->nations->voting()) {
+            $scheduler->register('elections', fn(): string => 'ran ' . $this->nations->run() . ' election step(s)', 1, true);
         }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
         $scheduler->register('computer_players', fn(): string => $this->computers->run(PHP_SAPI === 'cli' ? ComputerPlayers::sleeper() : null), 1, true);
