@@ -309,8 +309,13 @@ return [
     ],
 
     // a realm founded after the first week starts a little poorer: 2% less silver and grain for each day after the
-    // seventh, never below three quarters of the start (day 8 keeps 98%)
-    'round' => ['join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]]],
+    // seventh, never below three quarters of the start (day 8 keeps 98%). Rounds that start on their own, once the admin's
+    // own names are used up, are named after the vale's years, each used once before the server's pattern takes over.
+    'round' => [
+        'join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]],
+        'names' => ['The Long Winter', 'The Barley Moon', 'The Wet Spring', 'The Lantern Year', 'The Quiet Summer',
+            'The Ember Autumn', 'The Hollow Frost', 'The Silver Harvest'],
+    ],
 
     // Round modifiers the admin may start a round with (the engine adds fast, slow, peaceful and no_trade): a harvest
     // round gives every realm half again as much food, and lean times halve the silver a new realm starts with and the

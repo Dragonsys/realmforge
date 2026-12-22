@@ -178,7 +178,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
-| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`. Without it a round ends only on its date and anyone may join at any time |
+| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`; and the names it offers (`names`, see "Round names" below). Without it a round ends only on its date, anyone may join at any time and rounds are named by the server's pattern |
 | `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful`, `no_trade`, `no_alliances`, `no_aid` and `no_messages` to every game |
 | `round_goals` | Optional goals the admin may start a round with (see "Round goals" below): key => `name`, `description`, `measure`, `kind` (`first_to` or `best`) and, for `first_to`, a default `target`; `false` for an engine goal hides it. The engine adds `first_land`, and with a `networth` section `first_networth` and `best_networth` |
 | `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
@@ -308,6 +308,17 @@ any time, and every new empire starts the same. Every key is optional.
 | `join.late` | An empire founded on day `d` of the round, after `after_day` (default 0, which is off), starts with `scale` (resource, unit or building => a factor from above 0 to 10) applied once for each day after `after_day`: `start x factor^(d - after_day)`, never below `floor` (a share of the start amount from 0 to 1; default 0). The round's day is 1 on the day it starts (in-game days in a WorldCalendar game). A restart (`defeat.restart`) is not a late join |
 | `ends_on_day` | 1 to 28: the round ends at the end of that day of a month (UTC; days 29 to 31 do not exist in every month). A round starting at time T ends on the first such day at least `min_days` after T, so the end moves a month on when the day is too near. `RoundService::start()` takes the length from it and ignores a number of days: the admin's start form shows the date instead of a number of days, and a round that starts on its own (`rounds.auto_start`) ends the same way |
 | `min_days` | 1 to 365 (default 14): the least length of a round with `ends_on_day`. Needs `ends_on_day` |
+| `names` | A list of names for rounds that start on their own, to suit the setting (see "Round names" below) |
+
+**Round names.** A round that starts on its own (`rounds.auto_start`) is named from the first source that has a name left:
+the name the admin set for the next round, the admin's own list (`rounds.names`), this ruleset's `round.names`, then the
+server's pattern (`rounds.name`, `Round {n}`). `round.names` is a list of strings: each 1 to 64 characters with no control
+characters, no leading, trailing or doubled spaces, none repeated (in any case), at most 200 (the schema names the path of
+a bad one, such as `round.names.3`). The names are used in the order written, each once, as long as no round of the server has
+that name already; the admin's `rounds.name_order` setting (`random`) decides the order for the admin's own list and this one.
+Write names that suit the setting and are your own: do not borrow the names of an original game. Hearthvale offers eight, named
+after the vale's years (`The Long Winter`, `The Barley Moon`). `RulesetInterface::roundRules()` returns them as `names`
+(empty without any). A round started by hand is named by the admin, who is offered the next name. See CORE_SPEC.md, "Round names".
 
 **Ending a round from play.** An action's `ActionResult::endRound($winner, $reason)` ends the round, and so may an
 `end_round` key (`['winner' => ..., 'reason' => ...]`) in an item of `daily()` and in the array `battleOutcome()` or

@@ -80,7 +80,7 @@ does, not how; class and method names are RealmForge's own public interface, whi
 
 - At most one round is active. An admin starts one with a name and a length in days (or, when the ruleset names a set
   end day, `round.ends_on_day`, with the date it gives); with `rounds.auto_start`, the next one starts on its own
-  `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its number) and lasting `rounds.days`
+  `rounds.pause_hours` after the last ended, named as [Round names](#round-names) say and lasting `rounds.days`
   (or until the set end day), `rounds.modifiers` and `rounds.goal`, or, when `rounds.season` is set, that season instead
   of these. The first round is always started by hand.
 - A round starts with a choice of the ruleset's round modifiers (none by default): the admin ticks them in the start
@@ -258,6 +258,38 @@ cannot reset an administrator's password and sign in as them.
 - The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
   header holds a valid IP address.
 
+## Round names
+
+A round has a **name** and a **number**. The name is what pages call it; the number is its place among the rounds of its
+ruleset (the first is 1; `RoundService::current()`, `details()` and `past()` give both as `name` and `number`, and so does
+the API). Pages show a round by its name alone, never with its number, so a renamed round shows only its new name; every
+name is escaped with `e()`.
+
+- **Rules for a name:** 1 to 64 characters (runs of white space become one space, ends trimmed), no control characters. A
+  name an earlier round (any round of the server, in any case) already has takes the round's number: `The Long Winter 4`
+  (`RoundNames::unique()`), whether the round is started by hand, started on its own or renamed.
+- **Rename:** the admin (the administrator role; a gamemaster starts and ends rounds but cannot rename them) changes the name
+  of the running round or of any past one on the dashboard (`POST /admin/rounds/{id}/rename`, `RoundService::rename()`). It is one
+  transaction with a row in the admin log (`round.rename`, with `user_id` 0 as the computer players' settings have:
+  `changes` holds the `round_id` and the name `from` and `to`). Everything that reads a round's name from its row shows the new
+  one at once. News and notices that spelled the old name out (the news that says a round ended, and the notice each player
+  got) stay as they were written, since they are a record of what was said then.
+- **Names for rounds that start on their own:** `RoundService::nextName()` takes the first of these that has a name left:
+  1. **the name set for the next round** (`POST /admin/rounds/next-name`, kept in the setting `rounds.next_name`, which is not
+     one of `Settings::EDITABLE`; logged as `round.next_name`). Starting a round, by hand or on its own, uses it and clears it;
+     a round started by hand with another name clears it too.
+  2. **the admin's list** (`rounds.names`, one name per line, up to 200 lines of up to 64 characters; blank lines, repeats and
+     long lines are left out, and the Settings page refuses a line that is too long), used in the order written or, with
+     `rounds.name_order` set to `random`, by the dice (the next name is drawn from the names left).
+  3. **the ruleset's list** (`round.names`, see RULESETS.md), used the same way.
+  4. **the pattern** `rounds.name` (`{n}` is the round's number; `Round {n}` by default).
+
+  A name in a list is *used* when a round of the server carries it (the rounds table is the record: no extra state to
+  keep), so a list is not used again while it has names left and never wraps; a renamed round frees its old name. An
+  admin's list that is used up falls through to the ruleset's, and then to the pattern, which always has a name. The
+  dashboard's start form offers the name a round started now would get (with a list used at random, one of the names
+  left; the start may draw another if the form is not used as it is).
+
 ## Admin panel
 
 - **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
@@ -265,6 +297,10 @@ cannot reset an administrator's password and sign in as them.
 - **Computer players:** the list, adding, waking and removing them (gamemaster) and their settings (administrator); see [Computer players](#computer-players).
 - **Backups:** the finished backups with download, delete and a **Restore** link, a button to start one, and an upload to restore
   from a file (see [Backups](#backups) and [Restoring a backup](#restoring-a-backup)); administrator only.
+- **Round names:** the dashboard's round card renames the running round and, in the list of past rounds, each past
+  one, and names the round that starts next (see [Round names](#round-names)); the names for rounds that start on their own are
+  on the Settings page (`rounds.names`, `rounds.name_order`, `rounds.name`). Renaming and naming the next round need the
+  administrator role.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all

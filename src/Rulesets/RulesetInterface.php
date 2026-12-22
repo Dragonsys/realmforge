@@ -347,10 +347,12 @@ interface RulesetInterface
      * in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
      * building => the share of its start amount kept, as a factor per day after `after_day`) and `floor`, the least share),
      * `ends_on_day` (1 to 28: a round ends at the end of the first such day at least `min_days` after it starts, or null
-     * for a length in days). The defaults end a round only on its date, keep joining open and scale nothing.
+     * for a length in days), and `names` (the names the ruleset offers rounds that start on their own, after the admin's
+     * own: a list of up to 64 characters each, empty for none). The defaults end a round only on its date, keep joining
+     * open, scale nothing and name rounds by the server's pattern.
      * @return array{end:array{remaining:?int, min_started:int},
      *     join:array{close_below:?int, close_days_left:?int, late:array{after_day:int, scale:array<string,float>, floor:float}},
-     *     ends_on_day:?int, min_days:int}
+     *     ends_on_day:?int, min_days:int, names:list<string>}
      */
     public function roundRules(): array;
 

@@ -8,6 +8,7 @@ use RealmForge\Core\GameError;
 use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
@@ -583,6 +584,7 @@ class ConfigRuleset implements RulesetInterface
                     'floor' => (float)($late['floor'] ?? 0)]],
             'ends_on_day' => isset($r['ends_on_day']) ? (int)$r['ends_on_day'] : null,
             'min_days' => (int)($r['min_days'] ?? 14),
+            'names' => RoundNames::parseList(is_array($r['names'] ?? null) ? $r['names'] : []),
         ];
     }
 

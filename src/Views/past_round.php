@@ -2,7 +2,7 @@
 $pointed = array_filter($results, static fn(array $r): bool => isset($r['details']['title_points'])) !== [];
 // a round played without alliances has no alliance tags: the column is left out
 $allied = array_filter($results, static fn(array $r): bool => array_key_exists('alliance', $r['details'] ?? [])) !== []; ?>
-<h1><?= e($round['name']) ?></h1>
+<h1><?= e((string)$round['name']) ?></h1>
 <p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
 <?php $ui->open('past_round.fame'); ?>

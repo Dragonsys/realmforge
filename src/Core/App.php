@@ -173,7 +173,7 @@ final class App
         $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
 
         $home = new HomeController($view, $game, $lang);
-        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game);
+        $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game, new AdminLog($db, $clock));
         $backups = new BackupService($db, $clock, (array)($this->config['backups'] ?? []), (string)$ruleset['key']);
         $tools = new AdminToolsController($view, $auth, $csrf, $session, new Settings($db, $clock),
             new Announcements($db, $clock), $backups, $this->config, $game?->players(), $game);
@@ -224,6 +224,8 @@ final class App
         $router->post('/admin/tasks/{name}/run', [$admin, 'runTask']);
         $router->post('/admin/rounds', [$admin, 'startRound']);
         $router->post('/admin/rounds/{id}/end', [$admin, 'endRound']);
+        $router->post('/admin/rounds/{id}/rename', [$admin, 'renameRound']);
+        $router->post('/admin/rounds/next-name', [$admin, 'nextRoundName']);
         $router->get('/admin/players', [$tools, 'players']);
 
         $router->get('/admin/announcements', [$tools, 'announcements']);
