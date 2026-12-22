@@ -93,7 +93,7 @@ final class GameListing
             'game' => ['key' => (string)$this->ruleset['key'], 'name' => (string)$this->ruleset['name'],
                 'family' => (string)($this->ruleset['family'] ?? '')],
             'signup_open' => $this->game->signupOpen(),
-        ] + $this->counts($values['show_players'], $round);
+        ] + $this->counts($values['show_players'], $values['show_active_players'], $round);
         if ($round !== null) {
             $listing['round'] = ['name' => $round['name'], 'starts_at' => self::time($round['starts_at']),
                 'ends_at' => self::time($round['ends_at'])];
@@ -126,22 +126,23 @@ final class GameListing
     }
 
     /**
-     * `players` and `active_players`: both 0 with no round, both null when the admin hides them. Active players are those who spent
-     * a turn in the last ACTIVE_DAYS days, and never more than the players.
+     * `players` and `active_players`, each on its own: a whole number while the admin shows it, null while the admin hides it. With
+     * no round both are 0. Active players are those who spent a turn in the last ACTIVE_DAYS days, and when both counts are sent the
+     * active ones are never more than the players.
      * @param ?array{round_id:int} $round
      * @return array{players:?int, active_players:?int}
      */
-    private function counts(bool $show, ?array $round): array
+    private function counts(bool $showPlayers, bool $showActive, ?array $round): array
     {
-        if (!$show) {
-            return ['players' => null, 'active_players' => null];
-        }
         if ($round === null) {
-            return ['players' => 0, 'active_players' => 0];
+            return ['players' => $showPlayers ? 0 : null, 'active_players' => $showActive ? 0 : null];
         }
-        $players = $this->game->playerCount($round['round_id']);
-        $active = $this->game->activePlayerCount($round['round_id'], $this->clock->now() - self::ACTIVE_DAYS * 86400);
-        return ['players' => $players, 'active_players' => min($players, $active)];
+        $players = $showPlayers ? $this->game->playerCount($round['round_id']) : null;
+        $active = $showActive ? $this->game->activePlayerCount($round['round_id'], $this->clock->now() - self::ACTIVE_DAYS * 86400) : null;
+        if ($players !== null && $active !== null) {
+            $active = min($players, $active);
+        }
+        return ['players' => $players, 'active_players' => $active];
     }
 
     /** The engine's version as MAJOR.MINOR.PATCH: a pre-release suffix such as -dev is left off. */

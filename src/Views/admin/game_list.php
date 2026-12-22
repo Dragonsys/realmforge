@@ -1,6 +1,6 @@
 <?php
 /**
- * @var array{enabled:bool, description:string, show_players:bool, address:string} $values @var array<string,string> $problems
+ * @var array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string} $values @var array<string,string> $problems
  * @var int $max @var string $defaultAddress @var ?string $gameUrl @var bool $listed @var ?string $json
  * @var ?string $joinUrl @var ?string $leaveUrl @var ?string $skipReason @var ?array{ok:bool, text:string} $result @var ?string $onListUrl
  * @var \RealmForge\Core\Csrf $csrf
@@ -13,7 +13,7 @@ include __DIR__ . '/nav.php';
         unless you turn it on here. When you turn it on, the game tells the list its own address, and the list reads a small file
         from this site. The game sends no key and nothing else. Turn the listing off and the game tells the list, which takes
         the game off its list.</p>
-    <p><strong>The description and the player counts are public.</strong> The listing never names players or admins.</p>
+    <p><strong>The description and the player counts you choose to show are public.</strong> The listing never names players or admins.</p>
 </section>
 <?php if ($problems !== []): ?>
     <p class="notice error" role="alert">Nothing was saved. Fix what is marked below.</p>
@@ -32,7 +32,11 @@ include __DIR__ . '/nav.php';
         <?php endif; ?>
         <label class="choice" for="gl-players">
             <input id="gl-players" name="show_players" type="checkbox" value="1"<?= $values['show_players'] ? ' checked' : '' ?>>
-            Show the player counts (all players, and those who played in the last 7 days)
+            Show the player count (everyone in the round)
+        </label>
+        <label class="choice" for="gl-active">
+            <input id="gl-active" name="show_active_players" type="checkbox" value="1"<?= $values['show_active_players'] ? ' checked' : '' ?>>
+            Show the active player count (those who played in the last 7 days)
         </label>
         <label for="gl-address">The list's address (an https:// address with no path; http:// only for a list on this computer)</label>
         <input id="gl-address" name="address" type="text" maxlength="255" value="<?= e($values['address']) ?>"
@@ -71,8 +75,9 @@ include __DIR__ . '/nav.php';
                 <?= $csrf->field() ?>
                 <button type="submit">Register again</button>
             </form>
-            <p class="muted">Turning the listing on, and saving it while it is on, registers the game by itself. The button
-                tries again, for example after the list was down.</p>
+            <p class="muted">Turning the listing on, and saving it while it is on, registers the game by itself. So does a round that
+                starts, ends or is renamed, and switching to another ruleset, so the list learns of it at once. The button tries
+                again, for example after the list was down.</p>
         <?php elseif ($result !== null): ?>
             <p class="notice <?= $result['ok'] ? 'ok' : 'error' ?>" role="status"><?= e($result['text']) ?></p>
         <?php else: ?>

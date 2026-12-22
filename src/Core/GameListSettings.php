@@ -6,9 +6,10 @@ namespace RealmForge\Core;
 
 /**
  * The admin's choices for the game list (docs/GAME_LIST.md): whether the game is listed (off until the admin turns it
- * on), the description players read there, whether the player count is public, and the list's address. They are one
- * server setting, `game_list` in the `settings` table (JSON `{"enabled":..,"description":..,"show_players":..,"address":..}`),
- * with no migration. Settings::reset() and the ruleset switch leave it alone: it is the admin's own opt-in, not a config key.
+ * on), the description players read there, whether the player count and the active player count are public (each on its own),
+ * and the list's address. They are one server setting, `game_list` in the `settings` table (JSON
+ * `{"enabled":..,"description":..,"show_players":..,"show_active_players":..,"address":..}`), with no migration: a setting stored
+ * before the two counts had a switch each has no `show_active_players`, and then `show_players` decides both. Settings::reset() and the ruleset switch leave it alone: it is the admin's own opt-in, not a config key.
  */
 final class GameListSettings
 {
@@ -23,9 +24,10 @@ final class GameListSettings
     public function __construct(private Database $db, private Clock $clock) {}
 
     /**
-     * The stored choices, or the defaults (not listed, no description, the player count shown, the default list) when there
-     * are none or the table is not there yet.
-     * @return array{enabled:bool, description:string, show_players:bool, address:string}
+     * The stored choices, or the defaults (not listed, no description, both counts shown, the default list) when there
+     * are none or the table is not there yet. A setting stored with only `show_players` (from before each count had its own
+     * switch) turns both counts on or off with it.
+     * @return array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string}
      */
     public function get(): array
     {
@@ -35,6 +37,7 @@ final class GameListSettings
             'enabled' => ($data['enabled'] ?? false) === true,
             'description' => is_string($data['description'] ?? null) ? $data['description'] : '',
             'show_players' => ($data['show_players'] ?? true) !== false,
+            'show_active_players' => ($data['show_active_players'] ?? $data['show_players'] ?? true) !== false,
             'address' => self::addressProblem($address, true) === null ? self::normalizeAddress($address) : self::DEFAULT_ADDRESS,
         ];
     }
@@ -48,7 +51,7 @@ final class GameListSettings
     /**
      * Whether the game is listed: the admin turned the listing on and there is a description to show. The listing file
      * answers 404 and the footer has no link otherwise.
-     * @param ?array{enabled:bool, description:string, show_players:bool, address:string} $values the choices, or null to read them
+     * @param ?array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string} $values the choices, or null to read them
      */
     public function listed(?array $values = null): bool
     {
@@ -73,6 +76,7 @@ final class GameListSettings
     {
         $enabled = (bool)Field::parse('bool', 0, 1, $input['enabled'] ?? null)[0];
         $showPlayers = (bool)Field::parse('bool', 0, 1, $input['show_players'] ?? null)[0];
+        $showActive = (bool)Field::parse('bool', 0, 1, $input['show_active_players'] ?? null)[0];
         $description = self::cleanText($input['description'] ?? null);
         $address = trim(is_scalar($input['address'] ?? null) ? (string)$input['address'] : '');
         $address = $address === '' ? self::DEFAULT_ADDRESS : $address;
@@ -93,7 +97,7 @@ final class GameListSettings
             return $problems;
         }
         $json = json_encode(['enabled' => $enabled, 'description' => $description, 'show_players' => $showPlayers,
-            'address' => self::normalizeAddress($address)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            'show_active_players' => $showActive, 'address' => self::normalizeAddress($address)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $this->db->transaction(function (Database $db) use ($json): void {
             $db->execute(
                 'INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',

@@ -82,6 +82,10 @@ final class App
             return;
         }
         $game = $family->start($db, $ruleset, $this->config);
+        $gameList = GameListRegistrar::forServer($db, $clock, $this->config);
+        if ($game !== null) {
+            $gameList->watch($game); // a round that starts, ends or is renamed updates the game list at once
+        }
         $modules = GameFamilies::modules($db, $this->config, $ruleset, $family, $clock);
         $loaded = $game === null ? [] : $modules->boot($game);
         $scheduler = GameSchedule::build($db, $this->config, $game);
@@ -245,13 +249,11 @@ final class App
                 $game->pagesOff(), $game->hooks()->owners('nav.links'), $game->hooks()->owners('footer.links'), $game->map() !== null);
             $router->get('/admin/navigation', [$navPage, 'form']);
             $router->post('/admin/navigation', [$navPage, 'save']);
-            $registrar = new GameListRegistrar($db, $clock, GameListRegistrar::defaultTransport(), $gameListSettings,
-                (string)($this->config['app']['url'] ?? ''));
-            $gameList = new GameListController($view, $auth, $csrf, $session, $gameListSettings,
-                new GameListing($gameListSettings, $game, $ruleset, $lang, $images, $clock, $baseUrl), $registrar, $baseUrl, (string)$ruleset['key']);
-            $router->get('/admin/game-list', [$gameList, 'form']);
-            $router->post('/admin/game-list', [$gameList, 'save']);
-            $router->post('/admin/game-list/register', [$gameList, 'register']);
+            $gameListPage = new GameListController($view, $auth, $csrf, $session, $gameListSettings,
+                new GameListing($gameListSettings, $game, $ruleset, $lang, $images, $clock, $baseUrl), $gameList, $baseUrl, (string)$ruleset['key']);
+            $router->get('/admin/game-list', [$gameListPage, 'form']);
+            $router->post('/admin/game-list', [$gameListPage, 'save']);
+            $router->post('/admin/game-list/register', [$gameListPage, 'register']);
             if ($computerPlayers !== null) {
                 $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config);
                 $router->get('/admin/computer-players', [$adminComputers, 'index']);
@@ -292,7 +294,7 @@ final class App
         $router->post('/admin/modules/{name}/uninstall', [$mods, 'uninstall']);
         $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
         $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
-        $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config),
+        $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config, gameList: $gameList),
             $backups, $this->config, $ruleset,
             $game instanceof RoundHooks ? $game : null);
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);

@@ -48,6 +48,9 @@ final class RoundService
     /** SQL for a round's number (table alias `r`): its place among the rounds of its ruleset, counted by id. */
     private const NUMBER = '(SELECT COUNT(*) FROM rounds n WHERE n.ruleset = r.ruleset AND n.round_id <= r.round_id)';
 
+    /** Who is told when a round starts, ends or is renamed (onChange()). */
+    private ?\Closure $changed = null;
+
     /**
      * @param array<string,mixed> $settings the server's rounds section: auto_start, pause_hours, days, name ({n} is the
      *     round's number), modifiers (the round modifiers of rounds that start on their own: keys, in a list or split by
@@ -72,6 +75,16 @@ final class RoundService
         private array $rulesetNames = [],
         private ?Random $random = null,
     ) {}
+
+    /**
+     * Who to tell when a round starts, ends or is renamed: $changed runs once the change has committed (never inside its transaction;
+     * Database::afterCommit(), so several changes of one transaction tell it once). The game list uses it to learn what its listing
+     * says now (GameListRegistrar::changed()). Null stops telling.
+     */
+    public function onChange(?\Closure $changed): void
+    {
+        $this->changed = $changed;
+    }
 
     /**
      * The active round. `number` is its place among the rounds of its ruleset (the first is 1); `name` is what pages call it
@@ -334,6 +347,7 @@ final class RoundService
             $id = $db->lastInsertId();
             $db->execute('DELETE FROM settings WHERE name = :n', ['n' => self::NEXT_NAME]);
             $this->hooks?->roundStarted($db, $id, $begins);
+            $this->announce();
             return $id;
         });
     }
@@ -428,9 +442,18 @@ final class RoundService
                 if ($audit !== null) {
                     $audit($db, $roundId, $from, $to);
                 }
+                $this->announce();
             }
             return ['round_id' => $roundId, 'from' => $from, 'to' => $to];
         });
+    }
+
+    /** Tell who asked to hear about a change (onChange()) that there is one; the call waits for the commit. */
+    private function announce(): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)();
+        }
     }
 
     /** How many rounds this ruleset has had, running and ended. */
@@ -550,6 +573,7 @@ final class RoundService
                 ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],
                 'winner' => $standings[0]['name'] ?? null, 'reason' => $reason]);
+            $this->announce();
             return true;
         });
     }

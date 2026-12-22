@@ -14,36 +14,6 @@ use RealmForge\Core\Settings;
 use RealmForge\Core\StreamListTransport;
 use RealmForge\Version;
 
-/** A ListTransport that sends nothing: it records each call and answers from a queue (or one fixed reply). */
-final class FakeListTransport implements ListTransport
-{
-    /** @var list<array{url:string, body:string, headers:list<string>, timeout:int}> */
-    public array $calls = [];
-    /** @var list<ListReply|\Throwable> */
-    public array $replies = [];
-    public ListReply $default;
-
-    public function __construct()
-    {
-        $this->default = new ListReply(200, '{"ok":true,"status":"updated","name":"Hearthvale"}');
-    }
-
-    public function answer(int $status, string $body): void
-    {
-        $this->replies[] = new ListReply($status, $body);
-    }
-
-    public function post(string $url, string $body, array $headers, int $timeout): ListReply
-    {
-        $this->calls[] = ['url' => $url, 'body' => $body, 'headers' => $headers, 'timeout' => $timeout];
-        $reply = array_shift($this->replies) ?? $this->default;
-        if ($reply instanceof \Throwable) {
-            throw $reply;
-        }
-        return $reply;
-    }
-}
-
 /**
  * The game telling the game list about itself (docs/GAME_LIST.md, #199): when it registers and unregisters, what it sends, how it reads
  * each kind of answer, what it keeps, and the two real transports against a local stand-in list. Needs the test database server.
@@ -52,8 +22,8 @@ final class GameListRegistrarTest extends DbTestCase
 {
     private const LIST = 'https://games.dragonsys.org';
     private const GAME = 'https://rf.dragonroost.org';
-    private const OFF = ['enabled' => false, 'description' => 'D', 'show_players' => true, 'address' => self::LIST];
-    private const ON = ['enabled' => true, 'description' => 'D', 'show_players' => true, 'address' => self::LIST];
+    private const OFF = ['enabled' => false, 'description' => 'D', 'show_players' => true, 'show_active_players' => true, 'address' => self::LIST];
+    private const ON = ['enabled' => true, 'description' => 'D', 'show_players' => true, 'show_active_players' => true, 'address' => self::LIST];
 
     private function registrar(FakeListTransport $transport, string $appUrl = self::GAME, int $now = 1_800_000_000): GameListRegistrar
     {
@@ -67,6 +37,15 @@ final class GameListRegistrarTest extends DbTestCase
         $last = $r->last();
         $this->assertTrue($last !== null, 'a result is kept');
         return $last === null ? '' : GameListRegistrar::describe($last);
+    }
+
+    public function testAServersRegistrarTakesTheGamesAddressFromAppUrl(): void
+    {
+        $clock = new Clock(1_800_000_000);
+        $t = new FakeListTransport();
+        $this->assertSame(self::GAME, GameListRegistrar::forServer($this->db(), $clock, ['app' => ['url' => self::GAME . '/']], $t)->gameUrl());
+        $this->assertNull(GameListRegistrar::forServer($this->db(), $clock, [], $t)->gameUrl(), 'no app.url, no address');
+        $this->assertNull(GameListRegistrar::forServer($this->db(), $clock, ['app' => ['url' => 'http://rf.example.org']], $t)->gameUrl(), 'https only');
     }
 
     public function testItRegistersWhenTheListingIsOnAndUnregistersWhenItIsOff(): void
