@@ -204,7 +204,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         <form method="post" action="<?= e($paths->url('/empire/act/create_alliance')) ?>" class="stack">
             <?= $csrf->field() ?>
             <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
-            <p>Found <?= e($lang->aTerm('alliance')) ?><?= $allianceSize !== null ? ' of up to ' . e($allianceSize) . ' ' . e($lang->term('empires')) : '' ?>; you lead it and invite the others.</p>
+            <p>Found <?= e($lang->aTerm('alliance')) ?><?= $allianceSize !== null ? ' of up to ' . e($allianceSize) . ' ' . e($lang->term('empires')) : '' ?>. You lead it and invite the others.</p>
             <label for="alliance-name">Name</label>
             <input id="alliance-name" name="name" maxlength="32" required>
             <label for="alliance-tag">Tag</label>
@@ -323,7 +323,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <p class="muted">Aid goes to <?= e($lang->aTerm('empire')) ?> whose <?= e($lang->term('treaty')) ?> with you allows it (<?= e(implode(', ', array_map(fn(string $k): string => $lang->name($k, 'treaty'), array_keys($aidTypes)))) ?>).
         It costs <?= e($rules->diplomacy()['aid_turns']) ?> turn<?= $rules->diplomacy()['aid_turns'] === 1 ? '' : 's' ?>.</p>
     <?php if ($aidTargets === []): ?>
-        <p>No <?= e($lang->term('empire')) ?> can receive aid from you yet: first sign <?= e($lang->aTerm('treaty')) ?> that allows it.</p>
+        <p>No <?= e($lang->term('empire')) ?> can receive aid from you yet. First sign <?= e($lang->aTerm('treaty')) ?> that allows it.</p>
     <?php else: ?>
         <form method="post" action="<?= e($paths->url('/empire/act/send_aid')) ?>" class="stack">
             <?= $csrf->field() ?>

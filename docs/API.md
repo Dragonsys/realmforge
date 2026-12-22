@@ -3,7 +3,8 @@
 Every RealmForge server answers a JSON API at `/api/v1`, so players can write their own tools and a mobile client is
 possible. It reads the same game and runs the same engine calls as the web pages: each action is one transaction.
 
-The API's paths are fixed: a ruleset's `paths` section ([RULESETS.md](RULESETS.md#paths)) renames only the web pages and never `/api/v1`.
+The API's paths are fixed. A ruleset's `paths` section ([RULESETS.md](RULESETS.md#paths)) renames only the web pages
+and never `/api/v1`.
 
 ## Tokens
 
@@ -21,10 +22,10 @@ or "sign out everywhere" deletes them.
 
 ## Limits
 
-Each token may make `api.per_minute` calls a minute (60 by default; the admin sets it under **Settings**). Every
-answer to a call made with a valid token carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`; past the limit the
-answer is `429` with `Retry-After` (the seconds left in the minute). The admin can turn the API off (`api.enabled`);
-every call but `GET /api/v1` then answers `404` with `api_off`, and `GET /api/v1` says `"enabled": false`.
+Each token may make `api.per_minute` calls a minute (60 by default, and the admin sets it under **Settings**). Every
+answer to a call made with a valid token carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Past the limit the
+answer is `429` with `Retry-After` (the seconds left in the minute). The admin can turn the API off (`api.enabled`).
+Every call but `GET /api/v1` then answers `404` with `api_off`, and `GET /api/v1` says `"enabled": false`.
 
 ## Answers
 
@@ -47,10 +48,10 @@ Answers are JSON objects. A refusal has a `4xx` status and says why:
 
 A round id that is a number but names no round gets empty `results` and `hall_of_fame`, and a null `round`.
 
-An empire that has fallen (see [Defeat and starting over](RULESETS.md#defeat-and-starting-over)) is refused every
-action that changes it with `empire_out`, except `restart` and `abdicate`, and every action aimed at it, by an attack,
-op, aid, trade deal, treaty, alliance invitation or ruleset action, with `target_out`. It stays readable: `me` shows its
-`status`.
+An empire that has fallen (see [Defeat and starting over](RULESETS.md#defeat-and-starting-over)) is refused with
+`empire_out` on every action that changes it, except `restart` and `abdicate`. Every action aimed at it, by an attack,
+op, aid, trade deal, treaty, alliance invitation or ruleset action, is refused with `target_out`. It stays readable,
+and `me` shows its `status`.
 
 ## Reading
 
@@ -89,16 +90,16 @@ opener), `can_join`, `blocked` (null, or `key` and `params` of the refusal that 
 ## Actions
 
 `POST /api/v1/actions/{name}` with the parameters as one JSON object (`Content-Type: application/json`). Numbers may
-be JSON numbers or strings of digits; `units`, `resources`, `gives` and `wants` are objects of key to count, such as
-`{"soldier": 20}`. Which actions a game allows depends on its ruleset: a game without combat refuses `attack`, and so
-on.
+be JSON numbers or strings of digits, and `units`, `resources`, `gives` and `wants` are objects of key to count, such as
+`{"soldier": 20}`. Which actions a game allows depends on its ruleset, so a game without combat refuses `attack`, and
+so on.
 
-To make a retry safe, send an `Idempotency-Key` header (1 to 64 letters, digits and `_ . : -`) with an action: a
-repeat with the same key from the same token runs nothing and gets the first answer again, with the same status and
-the header `Idempotent-Replayed: true`. A repeat while the first is still running gets 409 `in_progress`, and a key
-already used for another action gets 422 `key_reused`, and a malformed key 422 `bad_param`. A refusal is kept and
-replayed like any answer; after a server error the key is freed, so a retry with it runs. Keys are kept for a day. Without the header an action runs
-each time it is sent.
+To make a retry safe, send an `Idempotency-Key` header (1 to 64 letters, digits and `_ . : -`) with an action. A repeat
+with the same key from the same token runs nothing and gets the first answer again, with the same status and the header
+`Idempotent-Replayed: true`. A repeat while the first is still running gets 409 `in_progress`, a key already used for
+another action gets 422 `key_reused`, and a malformed key gets 422 `bad_param`. A refusal is kept and replayed like any
+answer, but after a server error the key is freed, so a retry with it runs. Keys are kept for a day. Without the header
+an action runs each time it is sent.
 
 | Action | Parameters | Does |
 |--------|------------|------|
@@ -168,7 +169,7 @@ each time it is sent.
 | `inbox` | | The player's `inbox` and `sent` messages, one by one |
 | `read_message`, `delete_message` | `message` | Read or delete one message |
 
-An action that changes nothing to report answers `{"ok": true}`; the others answer what they made or cost, such as
+An action with nothing to report answers `{"ok": true}`, and the others answer what they made or cost, such as
 `{"empire_id": 7, "turns": 48, "score": 720}` or `{"deal_id": 12}`.
 
 ## Example

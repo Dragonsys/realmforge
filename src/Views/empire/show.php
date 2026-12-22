@@ -201,7 +201,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php elseif (!$ticks): ?>
 <?php $ui->open('empire.turns'); ?>
     <h2>Your turns</h2>
-    <p>Spending a turn does not run your economy here: it runs at the nightly run (<?= e(sprintf('%02d:00', (int)$rules->nightlyHour())) ?>
+    <p>Spending a turn does not run your economy here. It runs at the nightly run (<?= e(sprintf('%02d:00', (int)$rules->nightlyHour())) ?>
         UTC). Your turns pay for attacks, covert ops and actions.</p>
 <?php $ui->close(); ?>
 <?php else: ?>

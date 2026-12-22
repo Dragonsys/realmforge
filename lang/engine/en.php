@@ -170,7 +170,7 @@ return [
     // ---------------------------------------------------------------- stored turns near the cap (TurnsWarning)
     'turns.near' => 'Your stored turns are nearly full: {turns} of {max}.',
     'turns.full_in' => 'Full in {time}.',
-    'turns.full' => 'Your turns are full ({max}): new turns are being lost. Spend some to keep them.',
+    'turns.full' => 'Your turns are full ({max}), so new turns are being lost. Spend some to keep them.',
 
     // ---------------------------------------------------------------- computer players (docs/CORE_SPEC.md#computer-players)
     'computer.disclosure' => 'Some of the {term.empires} in this game are played by the computer.',
@@ -221,7 +221,6 @@ return [
     'error.admin_lock_both' => 'Set a time to lock until or lift the lock, not both.',
     'error.admin_falls_again' => 'The {term.empire} would fall again at once ({reason}). Change its amounts first.',
     'error.bad_empire_name' => '{A_term.empire} name is 3 to 32 letters, digits, spaces, dots, dashes or apostrophes.',
-    'error.bad_choice' => 'Please make every choice on the form.',
     'error.has_empire' => 'You already have {a_term.empire} in this round.',
     'error.join_closed' => 'New {term.empires} can no longer join this round: {why}.',
     'why.few' => 'fewer than {n} {term.empires} are still in play',
@@ -267,7 +266,7 @@ return [
     'error.offer_closed' => 'That offer is no longer open.',
     'error.offer_expired' => 'That offer has run out.',
     'error.module_off' => '{module} is not available in this game.',
-    'error.daily_limit' => 'You may do that only {max} times a day, and you have.',
+    'error.daily_limit' => 'You have already done that {max} times today, the most allowed.',
     'error.bad_stake' => 'A stake is a whole number of at least 1.',
     'error.stake_too_high' => 'The most you may stake is {max} {resource}.',
     'error.module_not_allowed' => 'This game does not let that module change {detail}.',
@@ -297,7 +296,7 @@ return [
     'error.market_empty' => 'For sale: only {acres} {term.acre:acres}.',
     'error.no_turns' => 'That takes {need} turns and you have {have}.',
     'error.not_daily' => 'This game does not use daily turns.',
-    'error.not_ticking' => 'Turns here are not spent on their own: they pay for attacks, ops and actions, and your economy runs at the nightly run.',
+    'error.not_ticking' => 'Turns here are not spent on their own. They pay for attacks, ops and actions, and your economy runs at the nightly run.',
     'error.not_calendar' => 'This game has no world calendar.',
     'error.bad_slot' => 'A day has no such action slot.',
     'error.too_far' => 'You can plan only {days} days ahead.',

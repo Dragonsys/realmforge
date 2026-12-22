@@ -30,10 +30,10 @@ most of the API 1 parts described below (not forms or the admin menu), and from 
 ## For admins
 
 Modules live in `modules/<name>/` in the project folder (or in `modules.dir`, if you set it). To add one, copy its
-folder there. The admin panel's **Modules** page then lists it. The page is one table with a row for each module, and a
-line above it that counts the modules installed, and how many of them are active and inactive (and how many are off for
-this ruleset, or have lost their folder), then how many more are in the folder and not installed, how many installed
-modules do not fit this game, and how many modules are hidden. The columns:
+folder there. The admin panel's **Modules** page then lists it. The page is one table with a row for each module. A
+line above it counts the modules installed and how many of them are active and inactive (and how many are off for this
+ruleset, or have lost their folder), then how many more are in the folder and not installed, how many installed
+modules do not fit this game, and how many modules are hidden. The columns are:
 
 | Column | What it shows |
 |--------|---------------|
@@ -197,17 +197,19 @@ final class Chronicle extends Module
 - `settings()`, `setting($key)` and `preferences($userId)`;
 - `table('battles')`, which gives `mod_chronicle_battles`;
 - `path('x')`, which gives `/m/chronicle/x`;
-- `gameUrl('/empire/bank')`, the address of a page of the game itself as the running ruleset names it (a ruleset may rename `/empire` and `/messages`; see [RULESETS.md](RULESETS.md#paths)): link to a game page with it, never with a hand-written path. A module's templates get the same as `$paths->url(...)`.
+- `gameUrl('/empire/bank')`, the address of a page of the game itself as the running ruleset names it (a ruleset may
+  rename `/empire` and `/messages`; see [RULESETS.md](RULESETS.md#paths)). Link to a game page with it, never with a
+  hand-written path. A module's templates get the same as `$paths->url(...)`.
 
 A hook point either lets handlers **listen** or **filter**:
 
 - A listener gets the event as an array and returns nothing.
 - A filter gets the value and a context array, and returns the value, changed or not.
 
-Handlers run by priority, lowest first; equal priorities run in the order the modules were loaded. A handler that
-throws is logged and skipped, and the page or turn goes on; a filter that throws leaves the value as it was.
+Handlers run by priority, lowest first, and equal priorities run in the order the modules were loaded. A handler that
+throws is logged and skipped, and the page or turn goes on. A filter that throws leaves the value as it was.
 Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run
-inside the action's database transaction, so what they write is kept or rolled back with the action; `player.signup`
+inside the action's database transaction, so what they write is kept or rolled back with the action. `player.signup`
 and `player.login` run after the account change is saved, and `round.daily` runs outside any transaction (a module
 changes each empire in a transaction of its own, [below](#changing-an-empire-from-a-hook)).
 
@@ -235,7 +237,7 @@ Links must be paths on this site (starting with one `/`); anything else is dropp
 My empire. The ruleset's `navigation` section and the admin's Navigation page may hide the key (all of that module's
 links at once) or move it (see [RULESETS.md](RULESETS.md#navigation)); the module does not have to do anything. A
 module still decides who sees a link, through the `player` in the hook's context. The list a handler returns is read as
-before (`[path, label]`); which handler added each entry is worked out by comparing the list before and after each
+before (`[path, label]`). Which handler added each entry is worked out by comparing the list before and after each
 handler, so a handler that rewrites the list takes ownership of the entries it adds or changes.
 
 **A module's links in the footer.** `footer.links` works like `nav.links`: a handler adds `[path, label]` pairs, and
@@ -286,11 +288,11 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
   [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
   the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted`,
-  `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in; every
+  `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in, and every
   other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
-  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5, and
-  read-only access to the game's [map](#the-map) (`$this->module->map()`), also from 0.5, and the `choice`
-  [setting and preference type](#settings-and-preferences) (a drop-down list), also from 0.5.
+  `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5. Also
+  from 0.5 it adds read-only access to the game's [map](#the-map) (`$this->module->map()`) and the `choice`
+  [setting and preference type](#settings-and-preferences) (a drop-down list).
 
 A module on API 1 that calls the host gets a `ModuleError`. One that names a point from API 2 is not loaded: its
 manifest has a problem, which the admin's Modules page shows (`hooks[0]: empire.defeated came in module API 2, so
@@ -378,10 +380,10 @@ The schema checks the section, so a bad entry is named when the ruleset is loade
 
 A module whose pages and hooks make no sense without an entry (a lottery that can only play through the host) says
 `"needs_ruleset_entry": true` in its manifest. On a ruleset with no entry for it, even an empty one, it is not loaded
-at all, instead of showing a menu link and a page that can only say "not available in this game" and running its hooks
-for nothing; the admin's Modules page shows it as [off for this ruleset](#off-for-this-ruleset), and it comes back by
-itself on a ruleset that has the entry. A module that works without an entry (one that only listens, for example)
-leaves the key out. The key is refused on `"api": 1`, which has no host.
+at all. Otherwise it would show a menu link and a page that can only say "not available in this game", and run its
+hooks for nothing. The admin's Modules page shows it as [off for this ruleset](#off-for-this-ruleset), and it comes
+back by itself on a ruleset that has the entry. A module that works without an entry (one that only listens, for
+example) leaves the key out. The key is refused on `"api": 1`, which has no host.
 
 ### Changing an empire from a hook
 
@@ -421,7 +423,7 @@ public function onDaily(array $event): void
 ```
 
 `forEmpire()` takes the empire's row lock, runs the callable, applies what it asked for and saves, in **one transaction
-for that empire**: not one for all of them, as the daily run has none. A failure rolls back that empire only and is
+for that empire**, not one for all of them, since the daily run has none. A failure rolls back that empire only and is
 thrown again to the module, which may catch it and go on with the next empire. It refuses with `no_round`,
 `round_closed`, `no_empire`, `empire_out` and `module_off`, and cannot run inside another change (a `ModuleError`; a
 listener of `empire.turn_ended` uses the `EmpireChange` of its event instead). A module on API 1 has no host and so no
@@ -494,10 +496,10 @@ public function onDaily(array $event): void
 
 ### State between moves
 
-A move reads and keeps its own state, such as a streak or an unfinished game: `$play->state()` answers what the module
+A move reads and keeps its own state, such as a streak or an unfinished game. `$play->state()` answers what the module
 kept for this player in this round (name => value), and `$play->keep(['streak' => 3, 'last' => null])` stores each
 name given (`null` forgets it) and leaves the rest. A name is lower-case letters, digits and `_`, starting with a
-letter, up to 64 characters; a value is plain data (up to 60,000 bytes as JSON). It lives in the core table
+letter, up to 64 characters, and a value is plain data (up to 60,000 bytes as JSON). It lives in the core table
 `module_state` (`database/migrations/core/0011_module_state.sql`): module, owner key (`empire:12`), round, name, value
 and update time. Only `Play` reads and writes it, and a module has its own state apart from any other module's.
 
@@ -512,10 +514,11 @@ module's tables are, and a module installed again finds the kept state.
 A module on API 2 may read the running round's map, when the ruleset has one (the `map` section,
 [RULESETS.md](RULESETS.md#the-map)). `$this->module->map()` answers a read-only `MapReader`, or null when the ruleset has
 no map; on API 1 it throws a `ModuleError`, like the other API 2 helpers. The reader has no way to place, move or remove
-anything: writes may come in a later API. It reads the round that is running now, through the same view as the Map page and
-`GET /api/v1/map`, so what a module sees is what the game shows. With fog of war (`map.rules.fog`, see
-[RULESETS.md](RULESETS.md#map-rules)) the reader of a module sees nothing by itself, since it has no player: call
-`$map->as($userId)` for the reader of what that player sees, from their own empire's place. A ruleset with no fog shows every reader the whole map.
+anything, though writes may come in a later API. It reads the round that is running now, through the same view as the
+Map page and `GET /api/v1/map`, so what a module sees is what the game shows. With fog of war (`map.rules.fog`, see
+[RULESETS.md](RULESETS.md#map-rules)) the reader of a module sees nothing by itself, since it has no player. Call
+`$map->as($userId)` for the reader of what that player sees, from their own empire's place. A ruleset with no fog
+shows every reader the whole map.
 
 | Method | Answers |
 |--------|---------|
@@ -592,10 +595,10 @@ public function routes(ModuleRoutes $routes, Web $web): void
 `$web` has the views (with the module's `views/` folder searched first, inside the site's layout), CSRF tokens, the
 session, the language strings, the signed-in player (`$web->players`) and the server settings. A form must carry
 `$csrf->field()` and its handler must check `$web->csrf->validRequest()`. Templates escape every value with `e()`.
-The module API has no admin sign-in check: a page meant only for admins must do its own check.
+The module API has no admin sign-in check, so a page meant only for admins must do its own check.
 The field also carries a one-time token, so a module's form runs once however often it is sent (a double click, a
-reload): a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
-redirect and leaves its message with `$web->session->flash()`; a handler that shows a page keeps nothing.
+reload), and a repeat goes to the page the first one redirected to, with its message. For that, the handler ends in a
+redirect and leaves its message with `$web->session->flash()`, while a handler that shows a page keeps nothing.
 
 A module's page sits inside the site's layout, so it takes the ruleset's page width, stylesheet and the player's theme
 like every player page (see [RULESETS.md](RULESETS.md#layout-and-style) and
@@ -636,10 +639,11 @@ modules/chronicle/
   from the file's content (`?v=` and the first 12 digits of its SHA-256), so a changed file has a new address. The
   Content-Security-Policy (`img-src 'self'`) is unchanged. It serves a file only when the module is installed, switched
   on and running on this server (the same conditions as its pages under `/m/<name>/`, so not while it is [off for this
-  ruleset](#off-for-this-ruleset)), the installed version is the one in the folder, the name is a valid image name of a
-  file inside `assets/` (a link that leads out of it does not count), and, with the tested-version check on, the file is
-  listed in the module's tested version with the same SHA-256. Everything else, including an unknown module, a missing
-  file, `..` and any other path trick, is a plain 404 that says nothing about why. Only the requested file is hashed.
+  ruleset](#off-for-this-ruleset)), when the installed version is the one in the folder, when the name is a valid image
+  name of a file inside `assets/` (a link that leads out of it does not count), and, with the tested-version check on,
+  when the file is listed in the module's tested version with the same SHA-256. Everything else, including an unknown
+  module, a missing file, `..` and any other path trick, is a plain 404 that says nothing about why. Only the requested
+  file is hashed.
 - **In the module's class.** `$this->module->image('banner', 'banner')` returns an `<img>` tag, or an empty string when
   there is nothing to show: no such key, a file that is missing or cannot be read, or a module that is not serving its
   files. The text then stays alone. The arguments are the key, the size (`icon`, the default, `card` or `banner`, the

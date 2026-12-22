@@ -172,7 +172,7 @@ class SetupController
         $migrator = new Migrator($database, $ruleset, null, (string)$info['family']);
         if ($migrator->schemaInstalled()) {
             return $this->formError($post, 'That database already has tables, so setup will not install into it. '
-                . 'Use an empty database, or, to upgrade an existing game, sign in and use the Admin page instead.');
+                . 'Use an empty database. To upgrade an existing game, sign in and use the Admin page instead.');
         }
 
         $settings = [

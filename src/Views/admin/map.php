@@ -16,12 +16,12 @@ include __DIR__ . '/nav.php';
         <?php if ($canRegenerate): ?>
             <form method="post" action="/admin/map/regenerate" class="stack">
                 <?= $csrf->field() ?>
-                <p class="muted">No empire has been founded in this round yet, so the map may be made again: it is generated anew from the
-                    ruleset's settings. Once an empire exists this button is gone.</p>
+                <p class="muted">No empire has been founded in this round yet, so you can still generate the map again from the
+                    ruleset's settings. The button goes away once an empire exists.</p>
                 <button type="submit">Regenerate the map</button>
             </form>
         <?php else: ?>
-            <p class="muted">An empire has been founded in this round, so the map can no longer be made again.</p>
+            <p class="muted">An empire has been founded in this round, so the map can no longer be regenerated.</p>
         <?php endif; ?>
     </section>
     <section class="card">

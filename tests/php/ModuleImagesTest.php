@@ -366,20 +366,20 @@ final class ModuleImagesTest extends DbTestCase
     public function testTheTestedListCoversTheChroniclesBanner(): void
     {
         $verified = require __DIR__ . '/../../config/modules.php';
-        $list = $verified['chronicle']['1.1.0'] ?? [];
+        $list = $verified['chronicle']['1.1.1'] ?? [];
         $this->assertTrue(isset($list['assets/banner.png']), 'the banner is in the list');
         $this->assertSame(hash_file('sha256', self::SHIPPED . '/chronicle/assets/banner.png'), $list['assets/banner.png'] ?? null);
 
         $m = $this->modules(true);
-        $this->assertSame([], $m->fileProblems('chronicle', '1.1.0'));
+        $this->assertSame([], $m->fileProblems('chronicle', '1.1.1'));
         file_put_contents("$this->dir/chronicle/assets/banner.png", ImagesTest::png(10, 10));
-        $this->assertSame(['assets/banner.png has been changed'], $m->fileProblems('chronicle', '1.1.0'));
+        $this->assertSame(['assets/banner.png has been changed'], $m->fileProblems('chronicle', '1.1.1'));
         $e = $this->assertThrows(ModuleError::class, fn() => $m->install('chronicle'));
         $this->assertContains('assets/banner.png has been changed', $e->getMessage());
         unlink("$this->dir/chronicle/assets/banner.png");
-        $this->assertSame(['assets/banner.png is missing'], $m->fileProblems('chronicle', '1.1.0'));
+        $this->assertSame(['assets/banner.png is missing'], $m->fileProblems('chronicle', '1.1.1'));
         file_put_contents("$this->dir/chronicle/assets/extra.png", ImagesTest::png(10, 10));
-        $this->assertContains('assets/extra.png is not part of the tested version', implode("\n", $m->fileProblems('chronicle', '1.1.0')));
+        $this->assertContains('assets/extra.png is not part of the tested version', implode("\n", $m->fileProblems('chronicle', '1.1.1')));
 
         // the banner is a real picture within the limits
         $size = getimagesize(self::SHIPPED . '/chronicle/assets/banner.png');

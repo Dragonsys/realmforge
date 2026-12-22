@@ -127,7 +127,7 @@ final class BackupInspector
         }
         $unknown = array_values(array_diff($info['migrations'], ($this->migrationNames)(), $this->moduleMigrations()));
         if ($unknown !== []) {
-            $problems[] = 'This backup was made by a newer RealmForge (or with a module that is not installed here): this server does not know '
+            $problems[] = 'This backup was made by a newer RealmForge, or with a module that is not installed here. This server does not know '
                 . count($unknown) . ' of its migrations, such as ' . $unknown[0] . '. Update the engine first.';
         }
         if ($info['engine'] !== null && version_compare(self::base($info['engine']), self::base(Version::VERSION), '>')) {

@@ -1,11 +1,12 @@
 # QM Promisance 4.81: study notes
 
-Phase 2 of [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md). These notes describe how QM Promisance 4.81 (QMT Productions,
-2001-2014, GPL v2 or later) works. They are a prose spec ([CLEAN_ROOM.md](CLEAN_ROOM.md)): build work reads these notes, never
-the original. The original lives outside this repository (for example `../realmforge-reference/qmpromisance/`); every
-`file:line` below is relative to that folder and is for checking the spec only.
+This is phase 2 of [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md). These notes describe how QM Promisance 4.81 (QMT
+Productions, 2001-2014, GPL v2 or later) works. They are a prose spec ([CLEAN_ROOM.md](CLEAN_ROOM.md)), so build work
+reads these notes and never the original. The original lives outside this repository (for example
+`../realmforge-reference/qmpromisance/`), and every `file:line` below is relative to that folder and is there only for
+checking the spec.
 
-The notes record mechanics and formulas only. No game text is copied: RealmForge writes all its own wording.
+The notes record mechanics and formulas only. No game text is copied, because RealmForge writes all its own wording.
 
 Contents:
 
@@ -222,9 +223,10 @@ interval** in a loop:
 - **Daily, starting 12 h after round start** (`update_daily`, :107-118): lottery draw; with `SCORE_ENABLE`,
   `score += sqrt(nw / 1,250,000)`.
 
-After the loop, once per run: expire public-market lots, unlink idle and dead empires, clean up empty clans, rebuild
-ranks (dense ordinal by networth, or by score then networth), end the round early if one empire is left after the
-closing time, and mark empires idle for 30 min as offline. At the round end the schedule is cleared.
+After the loop, it does a few things once per run. It expires public-market lots, unlinks idle and dead empires,
+cleans up empty clans and rebuilds ranks (dense ordinal by networth, or by score then networth). It also ends the round
+early if one empire is left after the closing time, and marks empires idle for 30 min as offline. At the round end the
+schedule is cleared.
 
 ## 7. Economy actions
 
@@ -239,11 +241,11 @@ closing time, and mark empires idle for 30 min as offline. At the round end the 
 | Aid | aid.php | 2 | §8 |
 | Bank, lottery, markets | | 0 | §8, §9 |
 
-There is **no "buy land" action** and **no unit training**: land comes from exploring and attacks, units from the
+There is **no "buy land" action** and **no unit training**. Land comes from exploring and attacks, and units from the
 private market and the troop factories.
 
-**Explore** (prom_empire.php:631-643): `acres = ceil(20 / (land*0.00022 + 0.25) * mod(explore))` per turn, all as
-freeland, free of charge. At 250 acres that is 66 a turn.
+**Explore** (prom_empire.php:631-643): each turn brings `acres = ceil(20 / (land*0.00022 + 0.25) * mod(explore))`, all
+as freeland and free of charge. At 250 acres that is 66 a turn.
 
 **Build** (build.php:22-33, 36-104):
 
@@ -291,23 +293,23 @@ food: buy 30 flat, sell 6 flat
   adds `lost*base/5` to the jackpot.
 - Proceeds and returns are credited lazily, as news "attachments" the seller collects on the next page view.
 
-**Aid** (aid.php, 2 turns, not while protected): up to 20% of each resource per shipment; a convoy of at least
-`2 * floor(nw/10000)` sea units goes along and is given away. Refused if the target is more than 10 times the
-sender's networth (50 times within the clan or an ally), on another era without a gate, or at war with the sender's
-clan. Credit system: a burst of 5 shipments, then one per hour; free and unlimited for clan and allies outside the
-closing week.
+**Aid** (aid.php, 2 turns, not while protected): a shipment carries up to 20% of each resource, and a convoy of at
+least `2 * floor(nw/10000)` sea units goes along and is given away. It is refused if the target is more than 10 times
+the sender's networth (50 times within the clan or an ally), is on another era without a gate, or is at war with the
+sender's clan. The credit system allows a burst of 5 shipments, then one per hour, and aid to the clan and allies is
+free and unlimited outside the closing week.
 
 ## 9. Bank and lottery
 
-**Bank** (bank.php, no turns): loan rate `7.5 + size` (8.0-9.2), savings rate `4.0 - size` (2.3-3.5), loan cap
-`nw*50`, savings cap `nw*100`. No new loans in the closing week. Interest is applied **per turn spent** at `rate/52`
-(§5), not by real time; savings earn nothing while protected. Nothing settles at the round end; networth already
-counts `bank/2` and `-loan*2`.
+**Bank** (bank.php, no turns): the loan rate is `7.5 + size` (8.0-9.2), the savings rate `4.0 - size` (2.3-3.5), the
+loan cap `nw*50` and the savings cap `nw*100`. No new loans are made in the closing week. Interest is applied **per
+turn spent** at `rate/52` (§5), not by real time, and savings earn nothing while protected. Nothing settles at the
+round end, because networth already counts `bank/2` and `-loan*2`.
 
 **Lottery** (lottery.php, prom_turns.php:66-104): a ticket costs `round(nw / log25(nw))`, at most 3 per empire, and
-the price goes to the jackpot. One draw a day picks `rand(1, 3 * empire rows)`; the holder of that number wins the
-whole jackpot, which resets to 1,000,000,000; otherwise it carries over. Tickets are cleared after each draw. The
-jackpot also collects the market tax and expired-lot losses.
+the price goes to the jackpot. One draw a day picks `rand(1, 3 * empire rows)`, and the holder of that number wins the
+whole jackpot, which resets to 1,000,000,000. If nobody holds it, the jackpot carries over. Tickets are cleared after
+each draw, and the jackpot also collects the market tax and expired-lot losses.
 
 ## 10. Combat
 
@@ -395,7 +397,7 @@ failure: lose rand(ceil(1% of wizards), ceil(5% + 1)) wizards
 ```
 
 Success is a **fixed threshold, with no dice**. Hostile spells follow the attack rules (no protection, eras, clans,
-networth range 10x or 30x at war, the attack counter, desertion of wizards only) and cost 6 health; spying skips
+networth range 10x or 30x at war, the attack counter, desertion of wizards only) and cost 6 health, while spying skips
 all of that.
 
 | Spell | Target | Cost mult | Succeeds when | Effect |
@@ -473,71 +475,76 @@ Land upkeep is 8 a turn per acre; every acre adds 500 networth.
 
 ## 13. Clans
 
-Settings: leave only after 72 h, rejoin after 24 h, unsharing takes 2 h, relation changes after 48 h, 3 alliances,
-3 wars, invites last 48 h, late joining allowed. Size limit `round(10 + live empires/100)`.
+Settings: a member can leave only after 72 h and rejoin after 24 h, unsharing takes 2 h, relation changes after 48 h,
+a clan may have 3 alliances and 3 wars, invites last 48 h, and late joining is allowed. The size limit is
+`round(10 + live empires/100)`.
 
-- Created free by any unprotected empire outside the closing week; 8-character name; joined with a shared clan
-  password or an invite.
-- Roles: leader, assistant and two officers. All four manage relations; leader and assistant manage members and the
-  clan profile; only the leader changes the top two slots. If the leader's empire goes, the assistant takes over,
-  then the richest active member.
-- Relations: alliance requests become mutual on acceptance; ending one needs 48 h. War is declared one-sided and
-  takes effect at once; peace is a request the other side accepts.
-- In play: no attacks or hostile spells on the own clan or allies; war widens the networth range, lifts the attack
-  limit and desertion, gives +20% offence and costs war tax; members who share forces lend 10% of their units to a
-  defending clanmate (capped at 100% of the defender's own defence) at the price of 10% of their own defence.
-- Clan forum with topics, sticky and locked flags, and a news topic for officers.
-- Clan ranking: total networth of members.
+- Any unprotected empire can create a clan for free outside the closing week. The name is 8 characters, and members
+  join with a shared clan password or an invite.
+- There are four roles: leader, assistant and two officers. All four manage relations, the leader and assistant manage
+  members and the clan profile, and only the leader changes the top two slots. If the leader's empire goes, the
+  assistant takes over, then the richest active member.
+- An alliance request becomes mutual on acceptance, and ending one needs 48 h. War is declared one-sided and takes
+  effect at once, while peace is a request the other side accepts.
+- In play, a clan cannot attack or cast hostile spells on its own members or allies. War widens the networth range,
+  lifts the attack limit and desertion, gives +20% offence and costs war tax. Members who share forces lend 10% of
+  their units to a defending clanmate (capped at 100% of the defender's own defence) at the price of 10% of their own
+  defence.
+- The clan forum has topics, sticky and locked flags, and a news topic for officers.
+- The clan ranking is the total networth of its members.
 
 ## 14. News and messages
 
-- Empire news: an event code (attachments 100-105, magic 201-214, military 300-307, clan 400-428) and nine numbers.
-  Shown for 7 days; never purged within a round. "Attachment" events carry goods (market proceeds, returns, lottery
-  winnings, aid) that are credited when the player next views the page.
-- Clan news: member, rank, relation-request and relation events.
-- Public news search: attacks, hostile spells (not spying) and aid, last 100.
-- Private messages: burst of 5, then one per 10 minutes; one reply per message; reports go to a moderator inbox;
-  soft delete; personal notes stored as a message to oneself; silenced empires cannot message players.
+- Empire news is an event code (attachments 100-105, magic 201-214, military 300-307, clan 400-428) plus nine numbers.
+  It is shown for 7 days and never purged within a round. "Attachment" events carry goods (market proceeds, returns,
+  lottery winnings, aid) that are credited when the player next views the page.
+- Clan news covers member, rank, relation-request and relation events.
+- The public news search shows the last 100 attacks, hostile spells (not spying) and aid.
+- Private messages allow a burst of 5, then one per 10 minutes, and one reply per message. Reports go to a moderator
+  inbox, deletion is soft, personal notes are stored as a message to oneself, and silenced empires cannot message
+  players.
 
 ## 15. Accounts
 
 - A user owns empires (1 per round by default). bcrypt passwords via the bundled phpass.
-- Signup checks name uniqueness, a typed-twice email against an email ban list, and a typed-twice password; the
+- Signup checks name uniqueness, a typed-twice email against an email ban list, and a typed-twice password. The
   empire gets the starting values, 100 turns and a validation code.
-- Email validation is required only after 150 turns; the game then locks until the code is entered. Resend once an
-  hour.
-- Sessions are database rows (2 h idle). The whole page runs in one transaction: lock rows are taken with
+- Email validation is required only after 150 turns, and the game then locks until the code is entered. The code can
+  be resent once an hour.
+- Sessions are database rows (2 h idle). The whole page runs in one transaction, with lock rows taken by
   `SELECT ... FOR UPDATE` in the header and committed in the footer.
-- Roles: moderator and admin flags on the user. An admin's empire is marked and cannot interact with players.
-- Bans: IPv4 mask, IPv6 CIDR and email wildcard entries with expiry and hit counts. No automatic multi-account
-  detection; admins compare last IPs and flag empires by hand.
-- Vacation: protected after 12 h, minimum 72 h, no turns while away; not in the closing week.
+- Moderator and admin are flags on the user. An admin's empire is marked and cannot interact with players.
+- Bans are IPv4 mask, IPv6 CIDR and email wildcard entries with expiry and hit counts. There is no automatic
+  multi-account detection, so admins compare last IPs and flag empires by hand.
+- Vacation protects an empire after 12 h, lasts at least 72 h, gives no turns while away, and is not allowed in the
+  closing week.
 - Idle removal ("unlinking", `u_id = 0`): new empires idle 3 days, stalled at validation 2 days, active empires 14
   days, dead empires 2 days, self-deleted empires 3 days (at once while protected). Unlinked empires leave their
   clan, market lots and tickets, and appear in the graveyard.
 
 ## 16. Rounds and history
 
-- Three world times: `round_time_begin`, `round_time_closing`, `round_time_end`. Before the closing time signups are
-  open; between closing and end is the **closing week**: no signups, no clan creation, no vacation, no new loans,
-  aid to allies is no longer free, and new-empire protection ends for everyone.
+- There are three world times: `round_time_begin`, `round_time_closing` and `round_time_end`. Signups are open before
+  the closing time. Between closing and end is the **closing week**, with no signups, no clan creation, no vacation
+  and no new loans, aid to allies no longer free, and new-empire protection ended for everyone.
 - The round ends at `round_time_end`, or early after the closing time if one empire is left.
-- Recording history (admin, after the end): write the round row, unlink dead and deleted empires, re-rank, add
-  career stats to users, copy surviving empires and clans into the history tables, update each user's average and
-  best relative rank (`1 - (rank - 1)/maxrank`).
-- Reset: truncate every per-round table (empires, news, messages, clans, market, lottery, effects, sessions), keep
-  users, history, log and bans, reset the jackpot, recreate admin and moderator empires, reschedule turns.
+- Recording history (admin, after the end) writes the round row, unlinks dead and deleted empires, re-ranks, adds
+  career stats to users, copies surviving empires and clans into the history tables, and updates each user's average
+  and best relative rank (`1 - (rank - 1)/maxrank`).
+- The reset truncates every per-round table (empires, news, messages, clans, market, lottery, effects, sessions). It
+  keeps users, history, log and bans, resets the jackpot, recreates admin and moderator empires and reschedules turns.
 
 ## 17. Admin tools
 
-Users (edit, flags, delete if no empires), empires (flags: multi, disabled, validated, silenced; delete and undelete;
-link and unlink; change owner), empire editor (resources, units, land, race, era), clans (leader, rename), market
-(remove lots), messages (report inbox, read any message), event log, bans, round history, round dates and reset, and
-the ability to play as any empire. Command-line utilities rebuild locks, fix ranks and IDs, and edit world variables.
+The admin tools cover users (edit, flags, delete if no empires), empires (flags: multi, disabled, validated,
+silenced; delete and undelete; link and unlink; change owner), the empire editor (resources, units, land, race, era),
+clans (leader, rename), the market (remove lots), messages (report inbox, read any message), the event log, bans, round
+history, round dates and reset, and the ability to play as any empire. Command-line utilities rebuild locks, fix ranks
+and IDs, and edit world variables.
 
 ## 18. Bugs and quirks
 
-Behaviour to fix rather than port, unless a ruleset wants it on purpose:
+These behaviours should be fixed rather than ported, unless a ruleset wants one on purpose:
 
 1. **Spell cost precedence** (prom_spell.php:24): `mod(magic) * size` multiplies only the wizard-tower term.
 2. **Tower defence** counts on every attack type, uses the defender's full infantry (ignoring sharing and health),
@@ -591,7 +598,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   `baronies` package lives in the add-ons repository, Dragonsys/rf-modules, not in this one).
 - **Networth** and the **size factor** as the shared score and the brake on big empires.
 - The **scheduler shape**: set-based SQL per interval, catch-up of missed intervals, daily and hourly jobs. RealmForge
-  already has this (`src/Core/Scheduler.php`); the normal, hourly and daily jobs become tasks.
+  already has this (`src/Core/Scheduler.php`), and the normal, hourly and daily jobs become tasks.
 - **Effects table** with time-based and turn-based expiry.
 - **Turn bank**: a cap plus stored overflow.
 - **Combat**: the power formula with modifiers, health and towers, the 1.05 win margin, random losses with caps,
@@ -608,7 +615,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
 
 - Credit market proceeds, returns, aid and lottery wins **in the same transaction** instead of through news
   attachments.
-- Make bank interest time-based or say plainly that it is per turn; settle or ignore the bank at the round end on
+- Make bank interest time-based, or say plainly that it is per turn, and settle or ignore the bank at the round end on
   purpose.
 - Fix the bugs in §18.
 - One `empires` row plus `empire_resources`, `empire_land`, `empire_units` and `empire_buildings` rows instead of 75
@@ -626,8 +633,8 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   `sovereign` ruleset has bonds, a bank and a lottery, plan phase 11).
 - Page-load turn processing without cron; the in-game guide; styles; BBCode.
 
-**Mapping the Promisance economy onto `baronies`** (the proposal made before phase 3; the plan's land types are farmland, mines,
-towns, barracks, labs and fortified zones; units are infantry, armour, aircraft and missiles):
+**Mapping the Promisance economy onto `baronies`** (the proposal made before phase 3). The plan's land types are
+farmland, mines, towns, barracks, labs and fortified zones, and its units are infantry, armour, aircraft and missiles:
 
 | Promisance | `baronies` | Note |
 |------------|----------|------|

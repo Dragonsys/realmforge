@@ -11,7 +11,7 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
 ?>
 <h1><?= e($thread['notices'] ? 'Notices' : $thread['subject']) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
-<p class="muted"><?= $thread['notices'] ? 'What happened to your ' . e($lang->term('empire')) . ' that needs your eye.' : 'A conversation with ' . e($other) . '.' ?>
+<p class="muted"><?= $thread['notices'] ? 'Things that happened to your ' . e($lang->term('empire')) . ' and need your attention.' : 'A conversation with ' . e($other) . '.' ?>
     <a href="<?= e($paths->url('/messages')) ?>">Back to messages</a></p>
 
 <?php $ui->open('messages.thread', 'thread'); ?>

@@ -56,7 +56,7 @@ $size = static function (int $bytes): string {
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="muted"><strong>Restore</strong> replaces all the live data with the backup, after a fresh backup of it; you confirm first.
+    <p class="muted"><strong>Restore</strong> takes a fresh backup of the live data and then replaces it with the one you picked; you confirm first.
         By hand: <code>gunzip &lt; realmforge-....sql.gz | mysql your_database</code> (or <code>mariadb</code>), which replaces every table.</p>
     <?php endif; ?>
 </section>

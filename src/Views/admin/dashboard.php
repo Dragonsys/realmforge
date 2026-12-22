@@ -137,7 +137,7 @@ include __DIR__ . '/nav.php';
             <input id="round-next-name" name="name" type="text" maxlength="64" value="<?= e($nextName ?? '') ?>">
             <button type="submit" class="secondary">Save</button>
         </form>
-        <p class="muted">The next round, started by hand or on its own, takes this name and it is cleared; leave it empty to take names from the
+        <p class="muted">The next round, started by hand or on its own, takes this name, and the field is then cleared. Leave it empty to take names from the
             lists in Settings, then the ruleset's own, then the pattern.</p>
     <?php endif; ?>
     <?php if ($past !== []): ?>

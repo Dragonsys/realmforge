@@ -53,7 +53,7 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
 <?php if ($bank->holdingTypes() !== []): ?>
 <?php $ui->open('bank.holdings'); ?>
     <h2>Holdings</h2>
-    <p>Put resources in for a term. Cashed in at the end of the term, a holding pays its rate on top; cashed in early, only what you put in.</p>
+    <p>Put resources in for a term. A holding cashed in at the end of the term pays its rate on top; cash it in early and you get back only what you put in.</p>
     <table>
         <thead><tr><th>Holding</th><th>Term</th><th class="num">Pays</th><th></th></tr></thead>
         <tbody>

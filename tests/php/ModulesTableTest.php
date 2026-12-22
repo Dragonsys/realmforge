@@ -71,7 +71,7 @@ final class ModulesTableTest extends DbTestCase
         $this->make('foreign', ['families' => ['saga'], 'author' => 'Amy']);
         $this->make('fresh', ['api' => 1, 'images' => null, 'author' => 'Bo']);
         $this->make('toonew', ['api' => 99, 'description' => null, 'author' => null]);
-        $this->record('chronicle', '1.1.0', true, self::T0);
+        $this->record('chronicle', '1.1.1', true, self::T0);
         $this->record('dormant', '1.1.0', false, self::T0 + 3600);
         $this->record('foreign', '1.1.0', true, self::T0 + 7200);
         $this->record('ghost', '0.9.0', true, self::T0 + 10800);
@@ -131,7 +131,7 @@ final class ModulesTableTest extends DbTestCase
         self::remove($this->dir);
         $this->make('chronicle');
         $this->assertSame('No modules are installed. 1 more is in the modules folder, not installed.', $this->table()['summary']);
-        $this->record('chronicle', '1.1.0', true);
+        $this->record('chronicle', '1.1.1', true);
         $this->assertSame('1 module is installed: 1 active, 0 inactive.', $this->table()['summary']);
     }
 
@@ -146,7 +146,7 @@ final class ModulesTableTest extends DbTestCase
         // title, with the version and name under it
         $this->assertSame('Chronicle', $rows['chronicle']['title']);
         $this->assertContains('<strong>Chronicle</strong>', $page);
-        $this->assertContains('1.1.0, chronicle', $page);
+        $this->assertContains('1.1.1, chronicle', $page);
         $this->assertSame('The battles page.', $rows['chronicle']['description']);
         $this->assertContains('The battles page.', $page);
         $this->assertSame('Zed', $rows['dormant']['author']);

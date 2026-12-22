@@ -100,10 +100,10 @@ return [
     'hint.forage' => 'Gather 80 food from the woods. A league partner gets a quarter as much.',
     'name.charter' => 'Charter',
     'name.pillage' => 'Pillage farms',
-    'hint.pillage' => 'Carry off 60 food from the farms of an empire you are at war with.',
+    'hint.pillage' => 'Carry off 60 grain from the farms of an empire you are at war with.',
     // the realm's own actions, with a line on the Actions page
     'name.alms' => 'Give alms',
-    'hint.alms' => 'Hand out gold to poor families: 20 gold each, and each lifts good cheer by 1.',
+    'hint.alms' => 'Give 20 silver to each poor family. Every gift lifts good cheer by 1.',
     'name.envoy' => 'Send an envoy',
     'hint.envoy' => 'Send gifts to another realm. The envoy arrives at the next nightly run, and the whole vale hears of it.',
     // meters

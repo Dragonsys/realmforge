@@ -1,8 +1,8 @@
 # Clean-room audit
 
-Phase 4c, done on 2026-12-10 under [CLEAN_ROOM.md](CLEAN_ROOM.md). Every file in `src/`, `config/`, `database/`,
-`public/`, `lang/`, `scripts/`, `bin/` and `tests/` was reviewed before the license changed. This page records what
-was found and what was done.
+This is the phase 4c audit, done on 2026-12-10 under [CLEAN_ROOM.md](CLEAN_ROOM.md). Every file in `src/`, `config/`,
+`database/`, `public/`, `lang/`, `scripts/`, `bin/` and `tests/` was reviewed before the license changed, and this
+page records what I found and what I did about it.
 
 ## Method
 
@@ -15,9 +15,9 @@ was found and what was done.
    building patterns.
 2. **Engine files from phases 3 and 4.** They were compared with QM Promisance using only
    [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md), the prose spec written during the phase 2 study. Promisance's source
-   was not opened. The question for each file: does it follow Promisance's structure (its file and function split,
-   one long turn routine, its table and column names, the quirks and patterns the notes list in sections 18 and 19),
-   beyond sharing a mechanic or a formula, which the policy allows?
+   was not opened. For each file I asked whether it follows Promisance's structure, meaning its file and function
+   split, its one long turn routine, its table and column names, and the quirks and patterns the notes list in
+   sections 18 and 19. Sharing a mechanic or a formula doesn't count, because the policy allows that.
 3. **Everything else** (front controller, views, text, rulesets, migrations, tests, tooling) was read for anything
    taken from another project, such as copied text, names, data tables or file structure.
 4. The originals and my private notes moved out of the repository folder to `../realmforge-reference/` beforehand,
@@ -60,15 +60,15 @@ Compared using [PROMISANCE_NOTES.md](PROMISANCE_NOTES.md) only. Nothing needed r
 | `src/Core/Players.php`, `PlayerAuth.php`, `NewsService.php`, `RoundService.php` | Password hashing with a timing-safe dummy check, a new session id at sign-in, rate limits, news as an event key with JSON parameters, rounds as rows. They avoid the patterns of section 19 and the news slots of section 14 |
 | `src/Controllers/GameController.php`, `PlayerController.php`, `HomeController.php` | CSRF on every POST, then a redirect; `$_POST` only (section 19 lists the opposite) |
 
-Two points share a *mechanic* with Promisance. The policy allows both:
+Two points share a *mechanic* with Promisance, and the policy allows both:
 
 - Spending several turns on one focus action (farm, explore and so on) that boosts a normal tick, as Promisance's
-  turn routine does (section 5). In RealmForge the actions and their boosts are ruleset config. There is no
+  turn routine does (section 5). In RealmForge the actions and their boosts are ruleset config, and there is no
   interruptible mode, no condensed mode, and none of the quirks in section 18.
 - The per-turn tick itself, which section 20 keeps as a concept.
 
 No quirk from section 18 is reproduced. The migrations share only plain words with Promisance's schema (section 2):
-`users`, `empires`, `turns`, `turns_used`, `score`, `name`. There are no `e_`, `u_` or `n_` column prefixes, and no
+`users`, `empires`, `turns`, `turns_used`, `score` and `name`. There are no `e_`, `u_` or `n_` column prefixes, and no
 `var`, `market`, `lottery` or `empire_effect` tables.
 
 ## Reviewed and kept

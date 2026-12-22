@@ -69,7 +69,7 @@ final class RulesetController extends AdminPage
         // only a key from the installed packages is used: the form's text never reaches a folder path
         $to = $this->switch->installedKey((string)($_POST['ruleset'] ?? ''));
         if ($to === null) {
-            $this->session->flash('The server cannot switch: there is no ruleset package with that key.', 'error');
+            $this->session->flash('The server cannot switch because there is no ruleset package with that key.', 'error');
             return $this->redirect('/admin/ruleset');
         }
         if (($_POST['confirm'] ?? '') !== '1') {
@@ -87,7 +87,7 @@ final class RulesetController extends AdminPage
         }
         $name = (string)(Rulesets::all()[$to]['name'] ?? $to);
         $this->session->flash("The server now runs $name. " . count($done['applied']) . ' migration(s) applied'
-            . ($done['modules_off'] === [] ? '' : '; switched off: ' . implode(', ', $done['modules_off']))
+            . ($done['modules_off'] === [] ? '' : ', and these modules were switched off: ' . implode(', ', $done['modules_off']))
             . '. Start a round when you are ready.');
         return $this->redirect('/admin');
     }

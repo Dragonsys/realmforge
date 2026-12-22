@@ -16,7 +16,7 @@
     <?php else: ?>
         <?php if ($pending): ?>
             <p><?= e($round['name']) ?> opens for sign-up now and starts <?= e(gmdate('j M Y, H:i', $round['starts_at'])) ?> UTC.
-                Found your <?= e($lang->term('empire')) ?> before then; <a href="/round">the round's rules</a> say how it works.</p>
+                Found your <?= e($lang->term('empire')) ?> before then. <a href="/round">The round's rules</a> explain how it works.</p>
         <?php else: ?>
             <p><?= e($round['name']) ?> ends at <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
         <?php endif; ?>

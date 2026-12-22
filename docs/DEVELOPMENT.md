@@ -114,7 +114,7 @@ specs and the plans, never with an original open. The core's own behaviour is wr
 which:
 
 1. while a restore of a backup runs (`restore-job.json` in the backups folder), answers only the restore's progress page
-   for the admin and the cron URL, which advances it; every other page says 503 "being updated"
+   for the admin and the cron URL, which advances it, and every other page says 503 "being updated"
    (`App::whileRestoring()`);
 2. sends a server with no database settings, or an empty database, to the installer at `/setup/`;
 3. lays the settings stored from the admin panel over the config;
@@ -137,7 +137,7 @@ Controllers check input, call a service and render a view. Game rules live in se
 JSON API and the scheduler share them. The empire page's found, start again, give up, turns, build, train, release,
 land and tax forms, and the Offers page's accept and decline, have their own routes; the other game pages' forms post
 to `/empire/act/{action}`, which runs the JSON API's action of that name (`Game::apiActions()`) with the form's
-fields as its parameters; a new API action gets a form without a new controller method.
+fields as its parameters. That way a new API action gets a form without a new controller method.
 
 ## Rules for the code
 
@@ -145,7 +145,7 @@ fields as its parameters; a new API action gets a form without a new controller 
 - **Rules are data:** formulas, unit stats, land types, spells and prices go in the ruleset's config file
   (`rulesets/<key>/config.php`), never in services.
 - **One transaction per action:** wrap every turn, tick or action in `$db->transaction(fn(Database $db) => ...)`. It
-  commits when the callback returns and rolls back when it throws; a nested call joins the outer transaction.
+  commits when the callback returns and rolls back when it throws, and a nested call joins the outer transaction.
 - **SQL:** MySQL/MariaDB only, through `Database::query()` and friends with bound parameters: no `ILIKE`,
   `RETURNING`, `::casts` or `ON CONFLICT`; use `INSERT ... ON DUPLICATE KEY UPDATE` and `LAST_INSERT_ID()`.
 - **Views:** escape every printed value with `e()`. The pages send a strict Content-Security-Policy, so no inline
@@ -166,8 +166,8 @@ fields as its parameters; a new API action gets a form without a new controller 
 Add a new file; never edit one that has been released (servers record each file's checksum, and Admin flags a file
 that changed after it was applied).
 
-- Tables every family uses: `database/migrations/core/NNNN_what.sql`. A shared feature's tables, made for every family:
-  `database/migrations/shared/NNNN_<feature>.sql`. A family's tables:
+- Tables every family uses go in `database/migrations/core/NNNN_what.sql`, a shared feature's tables (made for every
+  family) in `database/migrations/shared/NNNN_<feature>.sql`, and a family's tables in
   `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables come with the ruleset's package
   (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The
   Migrator applies core, then shared, then the family, then the ruleset.
@@ -181,19 +181,25 @@ that changed after it was applied).
 ## Timed tasks
 
 `Core\GameSchedule::build()` registers `housekeeping` (hourly) for every server, `backup` (every minute) while backups
-are on and `rounds` (every minute) while the ruleset is a whole game, then asks the running game for its own
-(`FamilyGame::schedule()`). The empire family's, in `Engine\Game::schedule()`, are `turns` (DailyTurns: a turn every
-day / `turns_per_day`; ContinuousWithActions: an action turn every day / `action_turns_per_day`; it also sends the
-turns reminders), `clock` (a DailyTurns game with `pace.clock`, every minute, in place of `turns`: at the refill
-hour each empire's day of turns arrives at once, guarded by `empires.clock_day`; it plays the turns an empire would
-lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `group_attacks` (settles the group attacks whose window is over),
-`ops`, `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `elections` (opens and closes an alliance's
-elections, only where the members vote), `computer_players` (every minute; tops the round up and wakes the computer players that are due),
-`bank_interest`, `daily_titles`, `offers` (the daily
-run), `offers_expire` and `events` (draws the game year's events and strikes the ones due), each only
-where the ruleset uses it (`daily` and `computer_players` always), plus a ruleset's own
-tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
-game tasks are only registered while the ruleset is a whole game.
+are on, and `rounds` (every minute) while the ruleset is a whole game. It then asks the running game for its own tasks
+(`FamilyGame::schedule()`), which are only registered while the ruleset is a whole game.
+
+The empire family's tasks are in `Engine\Game::schedule()`. Each is registered only where the ruleset uses it, except
+`daily` and `computer_players`, which are always there. A ruleset's own tasks are added as `<key>_<name>`
+(`RulesetPages::tasks()`). A few need a note:
+
+- `turns` gives a turn every day / `turns_per_day` in DailyTurns, or an action turn every day / `action_turns_per_day`
+  in ContinuousWithActions. It also sends the turns reminders.
+- `clock` runs every minute in place of `turns` in a DailyTurns game with `pace.clock`. At the refill hour each
+  empire's day of turns arrives at once, guarded by `empires.clock_day`. It plays the turns an empire would lose, and
+  sends the reminders.
+- `group_attacks` settles the group attacks whose window is over.
+- `elections` opens and closes an alliance's elections, only where the members vote.
+- `computer_players` runs every minute, tops the round up and wakes the computer players that are due.
+- `offers` is the daily run, and `events` draws the game year's events and strikes the ones due.
+
+The others are `economy`, `world_day`, `orders`, `attacks`, `ops`, `daily`, `actions`, `nightly`, `land_market`,
+`market`, `raiders`, `bank_interest`, `daily_titles` and `offers_expire`.
 
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
@@ -267,7 +273,7 @@ every family shares:
 | `Goal` | A round's goal as stored in the round (`first_to` or `best`): what an empire has of its measure |
 
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
-`BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles) and
+`BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles),
 `OffersService` (offers a player may take or decline; `Grant` gives what an offer promises) and `EventsService`
 (round-wide random events: the year's draw into `round_events` and the strikes, which reuse `Grant`). They reach an
 empire only through the family's adapters in `Engine/Adapters`: `EmpirePurse` (resources, changed in one
@@ -362,11 +368,13 @@ SAGA_PLAN and TRADERS_PLAN.
 ## Branches and versions
 
 Work happens on `dev`, in short `feature/`, `fix/`, `docs/` or `chore/` branches merged by pull request. Only releases
-go to `main`. Versions follow Semantic Versioning 2.0.0: `src/Version.php` holds the next version with a `-dev`
-suffix until it is released. A release starts with a release-prep change into `dev` that sets the version, dates the
-changelog and reviews every living doc in full (README, everything in `docs/`, the module and ruleset READMEs, the
-changelog, and the engine's default Privacy Policy, the `privacy.default` text in `lang/engine/en.php`) against the
-code at the new version, fixing everything stale. The default privacy text is checked against `database/migrations`
-and what the code keeps and deletes: a new table or column that holds personal data, or a changed retention, changes
-that text in the same release. Then it merges `dev` into `main`, is tagged
-`v<version>` with notes on GitHub, and starts `dev` again from `main` at the next `-dev` version.
+go to `main`. Versions follow Semantic Versioning 2.0.0, and `src/Version.php` holds the next version with a `-dev`
+suffix until it is released.
+
+A release starts with a release-prep change into `dev`. It sets the version, dates the changelog, and reviews every
+living doc in full against the code at the new version, fixing everything stale. Those docs are the README, everything
+in `docs/`, the module and ruleset READMEs, the changelog, and the engine's default Privacy Policy (the
+`privacy.default` text in `lang/engine/en.php`). The default privacy text is checked against `database/migrations` and
+what the code keeps and deletes, so a new table or column that holds personal data, or a changed retention, changes
+that text in the same release. After that, `dev` is merged into `main`, tagged `v<version>` with notes on GitHub, and
+started again from `main` at the next `-dev` version.

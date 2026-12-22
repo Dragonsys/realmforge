@@ -514,7 +514,7 @@ final class RestoreService
         foreach ($s['expected'] as $table => $rows) {
             $shadow = DumpReader::shadow((string)$table);
             if (!in_array($shadow, $live, true)) {
-                throw new RestoreError("The spare table for $table is missing; the backup was not loaded completely.");
+                throw new RestoreError("The spare table for $table is missing, so the backup was not loaded completely.");
             }
             if ((int)$this->db->fetchValue('SELECT COUNT(*) FROM `' . $shadow . '`') !== (int)$rows) {
                 throw new RestoreError("The spare table for $table does not hold the rows the backup has ($rows).");
