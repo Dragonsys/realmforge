@@ -32,9 +32,10 @@ realmforge/
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
-│   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles
+│   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles,
+│   │                      #   computer players and the language-model driver's calls, message thread ids
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
-│   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat)
+│   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat, nations, group attacks)
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -48,7 +49,7 @@ realmforge/
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
 │                          #   make_demo_art.php and make_module_art.php (generate the demo ruleset's and the chronicle
-│                          #   module's pictures, drawing on art_canvas.php)
+│                          #   module's pictures, built on art_canvas.php)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, asset(), a public file's URL with its version
@@ -60,7 +61,7 @@ realmforge/
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
-│   │                      #   Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
+│   │                      #   RoundNames (names for rounds), GamePaths (the web paths a ruleset renames), Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
 │   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
 │   │                      #   themes), GameMap, MapSpec, MapGenerator, MapTopology, MapStore, MapHooks, MapReader
@@ -80,7 +81,7 @@ realmforge/
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, EmpireEditor and EditorContext (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
-│   │                      #   WorldService, EmpireMap (the map's empire side) and the rest in the table below
+│   │                      #   WorldService, EmpireMap (the map's empire side), EmpirePaths (the routes a ruleset may rename) and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,
@@ -185,10 +186,12 @@ are on and `rounds` (every minute) while the ruleset is a whole game, then asks 
 day / `turns_per_day`; ContinuousWithActions: an action turn every day / `action_turns_per_day`; it also sends the
 turns reminders), `clock` (a DailyTurns game with `pace.clock`, every minute, in place of `turns`: at the refill
 hour each empire's day of turns arrives at once, guarded by `empires.clock_day`; it plays the turns an empire would
-lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
-`daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest`, `daily_titles`, `offers` (the daily
+lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `group_attacks` (settles the group attacks whose window is over),
+`ops`, `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `elections` (opens and closes an alliance's
+elections, only where the members vote), `computer_players` (every minute; tops the round up and wakes the computer players that are due),
+`bank_interest`, `daily_titles`, `offers` (the daily
 run), `offers_expire` and `events` (draws the game year's events and strikes the ones due), each only
-where the ruleset uses it (`daily` always), plus a ruleset's own
+where the ruleset uses it (`daily` and `computer_players` always), plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
@@ -238,6 +241,8 @@ every family shares:
 | `OpService` | Covert ops and spells: the caster's agents (units or workers) and costs, groups and tiers, the daily caps, the ruleset's chance against the target's agents and its preview in bands, the built-in effects and the ruleset's outcome, timed effects, learning op groups, and the batched task for delayed ops and ops planned in WorldCalendar |
 | `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid (refused with `aid_off` when `diplomacy.aid` is off), and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
 | `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings. With `diplomacy.alliances` off every action is refused (`alliances_off`) and the reads show none |
+| `NationService`, `AllianceRelations` | Nations (the ruleset's `diplomacy.nations`, off by default): an alliance's elected leader (candidates, votes, terms, vacancies, motions of no confidence, the timed `elections` task) and the wars and treaties between alliances, which `DiplomacyService` counts for every member |
+| `GroupAttackService` | Group attacks (the ruleset's `combat.group`, off by default): allies open a group against an empire (or an enemy alliance), commit units, join and launch; the timed `group_attacks` task settles each group once, as one battle through `CombatService`, and shares the losses and the gains |
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |

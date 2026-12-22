@@ -21,8 +21,9 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
 2. Rounds that end, with game modes, map layouts and modifiers as data, so a round is set up in the admin panel.
 3. Shared core with the other families: accounts, rounds, news, messages, scheduler, admin, API, modules, and since
    0.4.0 the Round settings page, round modifiers, goals and seasons, navigation, layout and themes, names for things
-   and the Privacy Policy page, and since 0.5.0 pictures (the `images` section), the map, the admin's player editor and
-   admin roles, each with a family side that Traders answers (`FamilyGame`).
+   and the Privacy Policy page, since 0.5.0 pictures (the `images` section), the map, the admin's player editor and
+   admin roles, and since 0.6.0 names for rounds, the paths a ruleset gives its pages and the computer players'
+   framework, each with a family side that Traders answers (`FamilyGame`, including `paths()` and `computers()`).
 4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
 
 ## Rulesets
@@ -58,7 +59,10 @@ fines and police pursuit; starbases; new-player protection; contraband and custo
 anonymous bounties.
 
 **A living galaxy.** NPC factions (traders, police, raiders, free captains) playing by the players' rules; an optional
-LLM driver for NPCs with prompt-injection defences and spend budgets; an NPC news writer; port rumours that may be
+LLM driver for NPCs with prompt-injection defences and spend budgets (the core's 0.6.0 computer-player framework
+already has a family-neutral driver of this kind: `ComputerLlm`, `LlmTools` and `LlmText`, with limits per session,
+player and day, tool calls checked against the game's own action list, and player text cleaned before the model sees
+it, so Traders can write its strategy and host for it rather than a second driver); an NPC news writer; port rumours that may be
 true, stale or false; galactic events (plagues, storms, meteor swarms, booms, trade booms, turn surges); milestone news
 with filters.
 
@@ -137,7 +141,8 @@ the next round starts on Traders. bnt-enhanced keeps running, under its AGPL lic
 10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
 
 Phase 4b, which Traders needed, is done, so Traders can start at any time; it runs alongside the Empire and Saga
-work.
+work. On GitHub the work is filed as the milestone 0.10.0 Traders (#242, #259-#267), after 0.7.0 Orders, 0.8.0 Tabletop
+and 0.9.0 Saga base, and before 0.11.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
 
 ## Open questions
 

@@ -626,7 +626,7 @@ Behaviour to fix rather than port, unless a ruleset wants it on purpose:
   `sovereign` ruleset has bonds, a bank and a lottery, plan phase 11).
 - Page-load turn processing without cron; the in-game guide; styles; BBCode.
 
-**Mapping the Promisance economy onto `baronies`** (proposal for phase 3; the plan's land types are farmland, mines,
+**Mapping the Promisance economy onto `baronies`** (the proposal made before phase 3; the plan's land types are farmland, mines,
 towns, barracks, labs and fortified zones; units are infantry, armour, aircraft and missiles):
 
 | Promisance | `baronies` | Note |
@@ -642,7 +642,7 @@ towns, barracks, labs and fortified zones; units are infantry, armour, aircraft 
 | health | popular support / military morale | The plan's "out of balance" penalty |
 | attack types | standard / raid / guerrilla / nuclear | `standard` keeps the land rules; the others are new |
 
-Questions for phase 3, to settle before code:
+Questions that were open before phase 3 (the `baronies` ruleset in the add-ons repository has the answers):
 
 1. Does `baronies` keep a private market with per-empire stock, or a simpler fixed-price shop?
 2. Is the turn rate Promisance's 1 every 10 minutes (144 a day, cap 250) or the plan's 40 a day with a cap of 100?

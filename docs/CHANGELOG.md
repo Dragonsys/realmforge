@@ -3,7 +3,7 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.6.0-dev
+## [0.6.0] - 2026-12-21
 
 ### Added
 
@@ -1626,6 +1626,8 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.6.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.6.0
+[0.5.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.0

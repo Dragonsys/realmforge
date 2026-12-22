@@ -567,7 +567,7 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
-- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 76
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 77
   keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
   aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
   `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
@@ -847,7 +847,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   from the user id, the date or anything else a person can see, so the public code does not reveal anyone's hours): the window opens up to
   `drift_hours` earlier or later than the usual hour (default 2) and is `length_percent` per cent shorter or longer (default 40; never under
   two hours or over 18 hours unless the usual window is itself outside that), it holds the usual number of sessions plus or minus up to
-  `session_drift` (default 2; 1 to 8), `day_off_percent` of the days are a day off (default 14, about one in seven; no session at all),
+  `session_drift` (default 2; a day always holds 1 to 8), `day_off_percent` of the days are a day off (default 14, about one in seven; no session at all),
   and on `extra_percent` of the other days (default 20) there is one extra session at a random time outside the window (half an hour clear
   of it) and not in the dead of the night (local 01:00 to 05:00), unless the player's usual hours take in those hours (a night owl). The plan
   is stored in the player's row (migration `0019`), so the scheduler and the worker agree and a restart changes nothing. It is rolled
@@ -892,7 +892,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   (`ComputerSchedule::describe()`), today's moves), adds one (a chosen or random kind), wakes one
   now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; the account and name stay in the
   standings). The settings form needs the admin role (`/admin/computer-players/settings` is not in `AdminRoles::PAGES`). Add, remove
-  and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`). The Players list and the
+  and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`); the language-model settings and a player's own switch and model go there too (`computer.llm`, `computer.llm_player`). The Players list and the
   player's page mark computer players, for admins only. The page's language-model parts are in the next section.
 
 ## The language-model driver

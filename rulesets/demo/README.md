@@ -14,7 +14,7 @@
 ## The game
 
 Hearthvale is the example ruleset that ships with RealmForge. It is not a game of its own: it is small, and it uses
-nearly every config section once (all but `messages`, `modules` and `rankings`), so a new server has something to play straight
+nearly every config section once (all but `computer`, `messages`, `modules`, `paths` and `rankings`), so a new server has something to play straight
 away and a ruleset author has a working example to copy.
 
 - **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
@@ -34,7 +34,8 @@ away and a ruleset author has a working example to copy.
   rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the
   Book of Thorns (blight, gloom), and elves may learn both; six ops a day in all, scouting aside. A newcomer may give
   up its protection early.
-- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, fellowships that elect a steward and deal with other fellowships, a food and ore
+- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, fellowships that elect a steward for a week and deal with other fellowships, group attacks in which allies pool their
+  raids and marches (up to three of them, a half hour to join, each keeping 80% of its share of the spoils), a food and ore
   market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
 - **Raiders, coffers and titles:** the Thornhollow camp holds spearmen, silver, grain and land; spies track it, forays
   take a quarter of its loot and land (even under protection), and on some days it strikes back. A strongbox in the

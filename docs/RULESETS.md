@@ -7,8 +7,8 @@ engine. A server runs one ruleset at a time. The design is in
 and for people who write them.
 
 The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
-config section (all but `messages`, `modules` and `rankings`), so a fresh install has a game to play and ruleset authors have a
-working example. The game rulesets
+config section (all but `computer`, `messages`, `modules`, `paths` and `rankings`), so a fresh install has a game to play
+and ruleset authors have a working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
@@ -41,7 +41,7 @@ working example. The game rulesets
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
 its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.6, and this engine is 0.5.0`.
+wrong with each, for example `it needs engine ^0.7, and this engine is 0.6.0`.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
@@ -99,9 +99,9 @@ a stylesheet and an image for its themes, and its pictures) and a README.
     "key": "demo",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.21.0",
+    "version": "1.23.0",
     "family": "empire",
-    "engine": "^0.5",
+    "engine": "^0.6",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -189,6 +189,7 @@ While a ruleset is being written, the file may hold only `turn_model`: the insta
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
 | `rankings` | Optional settings of the rankings table (the front page's Top list and the Rankings page): `hide`, a list of the engine's own columns to leave out, any of `land`, `population`, `networth` and `title_points` (each once; nothing else is allowed, and `score` always stays). For a game whose score is not about land and people (followers, a daily profit), so the table does not print columns of zeros. Default: nothing hidden, every column the table always had. A hidden column has no heading, no cell and no sort link, and a request for `/rankings?sort=` on it gets the default order. The API's rankings still list every field, and a ranking column of the ruleset's own (`ranking_columns`) is not hidden by this. The headings are the lang keys `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` and, in the fallen table, `ranking.fallen.fate`, `ranking.fallen.cause` and `ranking.fallen.when` (see "Names for things and pages"); the Land heading is `term.land` |
+| `computer` | Optional: how the engine's computer players play in this ruleset (see "Computer players" below): `aggression`, `tax`, `settings`, `personalities`, `build_order`, `unit_order`, `actions` (hints for single actions), `names` and `strategy` (a class of the ruleset's own). Nothing set: the built-in strategy plays with its defaults |
 
 ### The daily clock
 
@@ -315,10 +316,12 @@ the name the admin set for the next round, the admin's own list (`rounds.names`)
 server's pattern (`rounds.name`, `Round {n}`). `round.names` is a list of strings: each 1 to 64 characters with no control
 characters, no leading, trailing or doubled spaces, none repeated (in any case), at most 200 (the schema names the path of
 a bad one, such as `round.names.3`). The names are used in the order written, each once, as long as no round of the server has
-that name already; the admin's `rounds.name_order` setting (`random`) decides the order for the admin's own list and this one.
+that name already; the admin's `rounds.name_order` setting (`in_order`, the default, or `random`) decides the order for the
+admin's own list and this one. A name that an earlier round already has gets the round's number added (`The Long Winter 4`).
 Write names that suit the setting and are your own: do not borrow the names of an original game. Hearthvale offers eight, named
 after the vale's years (`The Long Winter`, `The Barley Moon`). `RulesetInterface::roundRules()` returns them as `names`
-(empty without any). A round started by hand is named by the admin, who is offered the next name. See CORE_SPEC.md, "Round names".
+(empty without any). A round started by hand is named by the admin, who is offered the next name. Pages show a round by its name
+alone; the round's number is only in the API. See CORE_SPEC.md, "Round names".
 
 **Ending a round from play.** An action's `ActionResult::endRound($winner, $reason)` ends the round, and so may an
 `end_round` key (`['winner' => ..., 'reason' => ...]`) in an item of `daily()` and in the array `battleOutcome()` or
@@ -775,8 +778,9 @@ was.
   that is not the start of a game path, has a placeholder or a slash at either end; a value with another character, an
   empty segment or a slash at either end; a value whose first segment is one the engine uses (`account`, `admin`, `api`,
   `assets`, `cron`, `hall-of-fame`, `login`, `logout`, `m`, `map`, `module`, `modules`, `news`, `privacy`, `public`, `r`,
-  `rankings`, `register`, `round`, `ruleset`, `setup`, `signup`; `GamePaths::RESERVED` is the list, and a test keeps it in
-  step with the core's routes); and a map in which two game routes could answer the same request (two pages with one
+  `rankings`, `register`, `round`, `ruleset`, `setup`, `signup`, and the files the engine serves from its root such as
+  `site.webmanifest`, `theme.css` and `webcron.php`; `GamePaths::RESERVED` is the list, and a test keeps it in step with
+  the core's routes); and a map in which two game routes could answer the same request (two pages with one
   value, or a path under `/messages/{id}`). A path mapped to itself is allowed and changes nothing. A clash with a module's
   routes cannot happen: a module's pages are always under `/m/<name>/` and a ruleset class's under `/r/<key>/`, and `m` and
   `r` are reserved, so a ruleset with a bad map is refused when it loads and no module is ever shadowed.
@@ -824,7 +828,7 @@ with the views, so a section cannot go missing from it:
 | `hall_of_fame` | `latest`, `past` |
 | `past_round` | `fame`, `standings` |
 | `empire` | `since`, `report`, `overview`, `settings`, `settle`, `stores`, `pools`, `turns`, `bonuses`, `land`, `buildings`, `debt`, `workers`, `forces`, `news`, `abdicate` |
-| `war` | `outcome`, `recent`, `reports`, `targets`, `calendar`, `attack`, `outgoing`, `camps`, `ops`, `books`, `expeditions` |
+| `war` | `outcome`, `recent`, `reports`, `targets`, `calendar`, `attack`, `group`, `outgoing`, `camps`, `ops`, `books`, `expeditions` |
 | `diplomacy` | `waiting`, `recent`, `alliance`, `treaties`, `wars`, `aid` |
 | `market` | `waiting`, `recent`, `world`, `players`, `deals` |
 | `bank` | `accounts`, `holdings` |
@@ -1240,7 +1244,7 @@ optional and `RulesetSchema` refuses a key it does not know:
     ],
     'names' => [                         // words for generated names
         'players' => ['Alder', 'Birch'],         // player names, 2 to 12 letters or digits
-        'empires' => ['Northreach', 'The Grey Fells'],   // empire names that pass the empire name rule
+        'empires' => ['Northreach', 'The Grey Fells'],   // empire names that pass the empire name rule; a computer player founds its empire with one
     ],
     'strategy' => 'MyStrategy',          // a class in the ruleset's src/ (below)
 ],
@@ -1279,7 +1283,7 @@ optional and `RulesetSchema` refuses a key it does not know:
   strategy plays from the engine's own sections (`EmpireStrategy::MOVES`), with `weight` (0 to 10: a multiplier on how often it is played,
   5 being the usual, 0 never) and `never` (no `target`): `declare_war`, `market_buy`, `market_sell`, `tax_rate`, `set_setting`, `settle`,
   `demolish`, `hire`, `fire`, `deposit`, `withdraw`, `invest`, `cash_in`, `offer_deal`, `accept_deal` (also stops it declining), `create_alliance`
-  (also inviting), `join_alliance`, and with `diplomacy.nations` on `stand_for_leader`, `vote_leader`, `declare_alliance_war`, `propose_alliance_treaty` and `accept_alliance_treaty` (also stops it declining). The moves exist only where the ruleset has the section behind them: wars where `diplomacy.require_war`
+  (also inviting) and `join_alliance`; with `diplomacy.nations` on `stand_for_leader`, `vote_leader`, `declare_alliance_war`, `propose_alliance_treaty` and `accept_alliance_treaty` (also stops it declining), and with `combat.group` on `open_group_attack`, `join_group_attack` and `launch_group_attack`. The moves exist only where the ruleset has the section behind them: wars where `diplomacy.require_war`
   is on, the market where `market` trades goods, `tax_rate` with `population.tax_rate`, `set_setting` with `empire_settings`, `hire` and `fire`
   with `jobs`, the bank moves with `bank`, deals with `trade` (a deal's goods must fit the ruleset's `transport`), alliances with
   `diplomacy.alliances`.
@@ -1298,6 +1302,7 @@ optional and `RulesetSchema` refuses a key it does not know:
   buildings, units, people and upkeep use more of than it holds and sells a surplus (above one and a half times what it keeps) of every good
   the market takes.
 - **Left alone.** The `demo` ruleset sets no section, and a ruleset with none works with the defaults.
+
 ## Own rules
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
@@ -1427,9 +1432,10 @@ Battles, ops and settings that the config cannot describe use these hooks:
 - `roundGoals()`, `chooseRoundGoal($key, $target)`, `seasons()` and `chooseSeason($key)` are the goals and seasons of
   the config (see "Round goals" and "Seasons and tournaments"): `ConfigRuleset` implements them, and a ruleset class
   keeps them. A class that refuses a combination does it in its constructor, as for modifiers.
-- `navigation()`, `paths()`, `layout()`, `theme()`, `messages()` and `diplomacy()` give the config sections of that name with
-  their defaults filled in (see "Navigation", "Paths", "Layout and style", "Colours and themes" and "Switching off alliances,
-  aid and messages"). `ConfigRuleset` reads the config, so a class that extends it needs nothing; only a ruleset that
+- `navigation()`, `paths()`, `layout()`, `theme()`, `messages()`, `diplomacy()`, `computer()`, `nations()` (the
+  `diplomacy.nations` section) and `groupAttacks()` (`combat.group`) give the config sections of that name with their
+  defaults filled in (see "Navigation", "Paths", "Layout and style", "Colours and themes", "Switching off alliances, aid and
+  messages", "Computer players", "Nations" and "Group attacks"). `ConfigRuleset` reads the config, so a class that extends it needs nothing; only a ruleset that
   implements `RulesetInterface` itself must add them.
 - `onTransfer($goods, $from, $to, $kind)` sees goods passing between empires before the receiver gets them (`$kind`:
   `deal`, each side's part of a trade deal; or `aid`) and returns `goods` (what arrives: the engine never lets more of
