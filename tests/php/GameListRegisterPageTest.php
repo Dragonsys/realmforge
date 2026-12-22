@@ -115,7 +115,7 @@ final class GameListRegisterPageTest extends TestCase
     /** @param array<string,string> $extra */
     private function on(FakeList $list, array $extra = []): array
     {
-        return ['enabled' => '1', 'description' => 'A calm round.', 'show_players' => '1', 'address' => $list->address()] + $extra;
+        return ['enabled' => '1', 'description' => 'A calm round.', 'show_players' => '1', 'show_active_players' => '1', 'address' => $list->address()] + $extra;
     }
 
     public function testTheGameRegistersWhenTheListingIsTurnedOnAndSavedAndUnregistersWhenItIsTurnedOff(): void

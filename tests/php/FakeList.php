@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\Database;
+use RealmForge\Core\ListReply;
+use RealmForge\Core\ListTransport;
+
 /**
  * A stand-in for the game list: a php -S server on a free local port that records the requests it gets and answers what a
  * test tells it to (answer()). Its address is plain http on 127.0.0.1, which the game list setting allows for a list on this
@@ -96,5 +100,56 @@ final class FakeList
     public function forget(): void
     {
         file_put_contents($this->log, '');
+    }
+}
+
+/** A ListTransport that sends nothing: it records each call and answers from a queue (or one fixed reply). */
+final class FakeListTransport implements ListTransport
+{
+    /** @var list<array{url:string, body:string, headers:list<string>, timeout:int}> */
+    public array $calls = [];
+    /** @var list<ListReply|\Throwable> */
+    public array $replies = [];
+    public ListReply $default;
+
+    public function __construct()
+    {
+        $this->default = new ListReply(200, '{"ok":true,"status":"updated","name":"Hearthvale"}');
+    }
+
+    public function answer(int $status, string $body): void
+    {
+        $this->replies[] = new ListReply($status, $body);
+    }
+
+    public function post(string $url, string $body, array $headers, int $timeout): ListReply
+    {
+        $this->calls[] = ['url' => $url, 'body' => $body, 'headers' => $headers, 'timeout' => $timeout];
+        $reply = array_shift($this->replies) ?? $this->default;
+        if ($reply instanceof \Throwable) {
+            throw $reply;
+        }
+        return $reply;
+    }
+}
+
+
+/**
+ * A ListTransport that sends nothing and notes, for each call, whether the database had a transaction open at that moment
+ * (an update to the list must never go out inside the change's transaction).
+ */
+final class ProbeListTransport implements ListTransport
+{
+    /** @var list<bool> for each call: whether a transaction was open */
+    public array $inTransaction = [];
+    public int $calls = 0;
+
+    public function __construct(private Database $db) {}
+
+    public function post(string $url, string $body, array $headers, int $timeout): ListReply
+    {
+        $this->calls++;
+        $this->inTransaction[] = $this->db->inTransaction();
+        return new ListReply(200, '{"ok":true,"status":"updated","name":"Hearthvale"}');
     }
 }

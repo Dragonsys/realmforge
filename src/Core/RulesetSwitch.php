@@ -13,20 +13,29 @@ use RealmForge\Services\Migrator;
  * with their results and Hall of Fame (each round names its ruleset). Deleted: every round's play data (the old game's
  * roundPurge()), the rounds' news, the admin's navigation choices (their keys belong to the old ruleset), and the old
  * ruleset's own tables and migration records. Then the new ruleset's migrations run, it is
- * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off.
+ * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off. A game that is
+ * listed on the game list then tells the list about the new game at once (GameListRegistrar::changed()).
  *
  * The switch is refused while a round is running, so no round is ever thrown away without its results.
  */
 final class RulesetSwitch
 {
-    /** @param array<string,mixed> $config the server settings (rulesets.verify, modules.*) */
+    private GameListRegistrar $gameList;
+
+    /**
+     * @param array<string,mixed> $config the server settings (rulesets.verify, modules.*)
+     * @param ?GameListRegistrar $gameList who tells the game list after a switch (the server's own, built from $config, when null)
+     */
     public function __construct(
         private Database $db,
         private Clock $clock,
         private array $config,
         private ?string $dir = null,
         private ?string $root = null,
-    ) {}
+        ?GameListRegistrar $gameList = null,
+    ) {
+        $this->gameList = $gameList ?? GameListRegistrar::forServer($db, $clock, $config);
+    }
 
     /**
      * Why the server cannot switch from $from to $to (none when it can).
@@ -92,6 +101,7 @@ final class RulesetSwitch
                 $off[] = $name;
             }
         }
+        $this->gameList->changed();
         return ['applied' => $result['applied'], 'dropped' => $dropped, 'modules_off' => $off];
     }
 

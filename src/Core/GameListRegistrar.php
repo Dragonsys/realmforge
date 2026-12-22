@@ -9,7 +9,8 @@ use RealmForge\Version;
 /**
  * The game tells the game list about itself (docs/GAME_LIST.md, "Registering"): one small form post with the game's own
  * address, to `<list>/register` when the admin turns the listing on or saves it while on, and to `<list>/unregister` when the
- * admin turns it off. The list answers from what it reads at the game's own listing, so the game sends no key and no data
+ * admin turns it off, and again, as an update, whenever something the listing says has changed while the game is listed (changed()).
+ * The list answers from what it reads at the game's own listing, so the game sends no key and no data
  * about itself beyond its address. The last result is kept (a separate `game_list_result` row in `settings`, which the
  * Settings reset keeps) for the admin's Game list page. Nothing here throws and nothing blocks a save: a list that is down,
  * slow or unhappy only leaves a result to read, and the admin can register again.
@@ -21,6 +22,12 @@ final class GameListRegistrar
 
     /** Seconds the list may take to answer. */
     public const TIMEOUT = 10;
+
+    /** Seconds the list may take to answer an update the game sends by itself after a change (an admin or the scheduler is waiting on it). */
+    public const CHANGE_TIMEOUT = 5;
+
+    /** The key under which the updates after a change are queued (Database::afterCommit()), so many changes send one. */
+    private const CHANGED_KEY = 'game-list';
 
     /** The longest reason from the list that is kept. */
     private const ERROR_MAX = 300;
@@ -36,6 +43,23 @@ final class GameListRegistrar
         private GameListSettings $settings,
         private string $appUrl,
     ) {}
+
+    /**
+     * The registrar of a server: it reads the game's address from `app.url` in $config and sends with $transport, the best the
+     * server has when none is given (tests give a fake one).
+     * @param array<string,mixed> $config
+     */
+    public static function forServer(Database $db, Clock $clock, array $config, ?ListTransport $transport = null): self
+    {
+        return new self($db, $clock, $transport ?? self::defaultTransport(), new GameListSettings($db, $clock),
+            (string)($config['app']['url'] ?? ''));
+    }
+
+    /** Have the game tell this registrar whenever a round starts, ends or is renamed (RoundService::onChange()). */
+    public function watch(FamilyGame $game): void
+    {
+        $game->rounds()->onChange($this->changed(...));
+    }
 
     /** The best transport this server has: curl when the extension is loaded, otherwise PHP's http stream wrapper. */
     public static function defaultTransport(): ListTransport
@@ -64,8 +88,8 @@ final class GameListRegistrar
     /**
      * What to do after the admin's settings were saved (and the save committed): register when the game is listed now (it was just
      * turned on, or it is on and was saved again), unregister when it was listed and is not any more, nothing otherwise.
-     * @param array{enabled:bool, description:string, show_players:bool, address:string} $before the choices before the save
-     * @param array{enabled:bool, description:string, show_players:bool, address:string} $after the choices now
+     * @param array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string} $before the choices before the save
+     * @param array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string} $after the choices now
      * @return ?array<string,mixed> the stored result (see last()), or null when nothing was sent
      */
     public function afterSave(array $before, array $after): ?array
@@ -74,6 +98,23 @@ final class GameListRegistrar
             return $this->register($after['address']);
         }
         return $this->settings->listed($before) ? $this->unregister($before['address']) : null;
+    }
+
+    /**
+     * Something the listing says has changed (a round started, ended or was renamed, the ruleset was switched): update the list
+     * straight away, with the same registration the admin's save sends, so it reads the listing again. It waits for the change to
+     * commit (Database::afterCommit(): never inside the change's transaction, and a change that rolls back sends nothing), several
+     * changes before then send once, and it sends nothing while the game is not listed or does not know its own address. The
+     * result is kept like any other; nothing here throws, so a list that is down or slow never undoes or fails the change.
+     */
+    public function changed(): void
+    {
+        $this->db->afterCommit(function (): void {
+            $values = $this->settings->get();
+            if ($this->settings->listed($values) && $this->gameUrl() !== null) {
+                $this->run('register', $values['address'], self::CHANGE_TIMEOUT);
+            }
+        }, self::CHANGED_KEY);
     }
 
     /** @return array<string,mixed> the stored result */
@@ -139,9 +180,9 @@ final class GameListRegistrar
     }
 
     /** @return array<string,mixed> */
-    private function run(string $action, string $listAddress): array
+    private function run(string $action, string $listAddress, int $timeout = self::TIMEOUT): array
     {
-        $result = $this->send($action, $listAddress);
+        $result = $this->send($action, $listAddress, $timeout);
         try {
             $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
             $now = $this->clock->now();
@@ -156,7 +197,7 @@ final class GameListRegistrar
     }
 
     /** @return array<string,mixed> */
-    private function send(string $action, string $listAddress): array
+    private function send(string $action, string $listAddress, int $timeout): array
     {
         $result = ['action' => $action, 'at' => $this->clock->now(), 'list' => $listAddress, 'ok' => false, 'kind' => 'skipped',
             'status' => null, 'name' => null, 'error' => null];
@@ -174,7 +215,7 @@ final class GameListRegistrar
         ];
         try {
             $reply = $this->transport->post(GameListSettings::normalizeAddress($listAddress) . '/' . $action,
-                http_build_query(['url' => $game]), $headers, self::TIMEOUT);
+                http_build_query(['url' => $game]), $headers, $timeout);
         } catch (\Throwable $e) {
             $reply = new ListReply(0, '', $e->getMessage());
         }

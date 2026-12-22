@@ -30,11 +30,12 @@ final class GameSchedule
         $game ??= GameFamilies::start($db, $config);
         if ($game !== null) {
             $rounds = $game->rounds();
-            $scheduler->register('rounds', static function () use ($rounds): string {
+            // one update for the game list when the task ends a round and starts the next (Database::hold())
+            $scheduler->register('rounds', static fn(): string => $db->hold(static function () use ($rounds): string {
                 $ended = $rounds->endDue();
                 $started = $rounds->startDue();
                 return "ended $ended round(s)" . ($started !== null ? ", started round $started" : '');
-            }, 1);
+            }), 1);
         }
         $game?->schedule($scheduler);
         return $scheduler;

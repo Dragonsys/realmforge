@@ -42,6 +42,8 @@ final class GameFamilies
         $game = $family->start($db, $ruleset, $config, $clock);
         if ($game !== null) {
             self::modules($db, $config, $ruleset, $family, $clock)->boot($game);
+            // a round that starts, ends or is renamed (the scheduler, the computer players' worker) updates the game list at once
+            GameListRegistrar::forServer($db, $clock ?? new Clock(), $config)->watch($game);
         }
         return $game;
     }

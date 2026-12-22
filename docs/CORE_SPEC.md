@@ -75,6 +75,10 @@ does, not how; class and method names are RealmForge's own public interface, whi
   string is "Unrecognised", an old one names the product, its version and the minimum.
 - Transactions: run a piece of work; commit when it returns (passing its result back), roll back and rethrow when it
   throws. Work started while a transaction is open joins it instead: the outermost call decides.
+- After commit: `afterCommit(work, key)` runs a notice once the outermost transaction has committed (at once when none is
+  open); a rollback drops it, the same key queued twice runs once, and whatever it throws is ignored, so a notice to
+  another server never undoes the change it follows. `hold(work)` keeps the notices of every transaction inside it back
+  until it is done, so several changes in a row send one (the game list uses both, see [GAME_LIST.md](GAME_LIST.md)).
 
 ## Rounds
 
@@ -530,7 +534,7 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
 
 - `GameListSettings` keeps the admin's choices as the server setting `game_list` (the `settings` table, JSON, no
   migration): `enabled` (off by default), `description` (1 to 500 characters of plain text, needed while enabled),
-  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
+  `show_players` and `show_active_players` (one switch for each count, on by default; a setting stored with only `show_players` has it decide both) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
   `https://games.dragonsys.org`). A form with a bad value stores nothing; a save runs in one transaction. The game is
   *listed* when it is enabled and has a description. `Settings::reset()` and the ruleset switch leave the setting alone.
 - `GET /.well-known/game-listing.json` (`GameListing`, answered by `App` before the session starts, so no cookie is ever
@@ -542,7 +546,8 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   `FamilyGame::playerCount()`, `activePlayerCount()` (players whose last turn was in the last 7 days, `GameListing::ACTIVE_DAYS`) and
   `signupOpen()` give the family's numbers.
 - The game's address is `app.url` when set, else the request's scheme and host (`GameListing::baseUrl()`); no closing slash.
-- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, it posts `url=<app.url>`
+- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, and after a change to what the listing says
+  (a round started, ended or renamed, through `RoundService::onChange()`, or a ruleset switch; sent after the change has committed, once for several changes, with a 5 second wait, `changed()`), it posts `url=<app.url>`
   to `<list>/register`; after a save that turns it off, to `<list>/unregister` (10 seconds, `https` only except for a list
   on this computer, no redirect; `CurlListTransport`, or `StreamListTransport` without the curl extension, behind
   `ListTransport`). With no good `app.url` it sends nothing. The last result is the `settings` row `game_list_result`, which
