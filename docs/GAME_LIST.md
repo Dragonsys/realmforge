@@ -106,9 +106,9 @@ The game publishes its listing at:
 | `updated_at` | yes | When the listing's details last changed. |
 | `extra` | no | Up to 8 more facts for players, as names and values, both plain text (names up to 32 characters, values up to 100). The list shows them as they are, so an engine can describe what only it has, such as how resets work. |
 
-Times are in UTC, written as ISO 8601 with a `Z`, such as `2027-01-28T17:09:00Z`. All text is UTF-8 plain text: the list
-escapes it when showing it, and never shows it as HTML. Leave out what is not set; the list ignores fields it does not
-know, so a later format can add fields without breaking older lists.
+Times are in UTC, written as ISO 8601 with a `Z`, such as `2027-01-28T17:09:00Z`. All text is UTF-8 plain text, which
+the list escapes when showing it and never shows as HTML. Leave out what is not set. The list ignores fields it does
+not know, so a later format can add fields without breaking older lists.
 
 **No personal data.** A listing never names players or admins, and never gives an email address. The player counts are
 the only thing about players, and the admin can hide each of them.
@@ -129,16 +129,17 @@ about a bad value when it is saved and not from the list.
 
 ### The icon
 
-`icon` is optional. When it is there, the list downloads it, once, and shows its own copy.
+`icon` is optional. When it is there, the list downloads it once and shows its own copy, because showing a game's icon
+from the game's own server would tell that server about every visitor of the list.
 
-- **Why:** showing a game's icon from the game's own server would tell that server about every visitor of the list.
-- **The address** is a full `https` address on the game's own host, on the standard port, up to 255 characters.
-- **The picture** is up to 64 KB and at most 1024 by 1024 pixels. PNG, JPEG, GIF, WebP, BMP and ICO are read. SVG and
-  anything that is not a picture are refused. The list makes a new 64 by 64 PNG from it (a picture that is not square
-  is centred, and transparency is kept) and keeps nothing of the original.
-- **When it is fetched:** when the game joins, when the `icon` address in the listing changes (or the list's copy is
-  missing), and about once a week as a conditional request with the stored `ETag` and `Last-Modified`.
-- **A failed fetch** is tried again a day later and never stops a game from joining or being checked.
+The address is a full `https` address on the game's own host, on the standard port, up to 255 characters. The picture
+is up to 64 KB and at most 1024 by 1024 pixels. PNG, JPEG, GIF, WebP, BMP and ICO are read, while SVG and anything that
+is not a picture are refused. The list makes a new 64 by 64 PNG from it (a picture that is not square is centred, and
+transparency is kept) and keeps nothing of the original.
+
+The list fetches it when the game joins, when the `icon` address in the listing changes (or the list's copy is
+missing), and about once a week as a conditional request with the stored `ETag` and `Last-Modified`. A failed fetch is
+tried again a day later and never stops a game from joining or being checked.
 
 **Put a version in the icon address** (`.../favicon.png?v=3`) and change it whenever the picture changes. The list asks
 again only when the address changes or the weekly recheck comes round, so without a version a new picture can take a
@@ -159,13 +160,15 @@ url=https%3A%2F%2Frf.dragonroost.org
 ```
 
 - The body is one form field, `url`: the game's address, as in its listing (no trailing slash).
-- No cookie, no token, no key. Send a clear user agent, such as `RealmForge/0.6.0 (+https://rf.dragonroost.org)`.
+- Send no cookie, token or key, but do send a clear user agent, such as
+  `RealmForge/0.6.0 (+https://rf.dragonroost.org)`.
 - Send it from the game's server, not from the admin's browser.
 - Send it when the admin turns the listing on, and again whenever the listing's details change while it is on: the
   admin saves the listing's settings, a round starts, ends or is renamed, or the game switches to another ruleset.
-  Send it **after** the game has saved the change, so the file the list reads already answers. The list reads the game at once, while the request waits, so allow it up to 10 seconds.
-- Only `POST` is answered; a read of the address gets `405`. The answers are JSON with `Cache-Control: no-store`.
-- Do not follow a redirect. Use `https`. (An engine may allow plain `http` for a test list on the same computer.)
+  Send it **after** the game has saved the change, so the file the list reads already answers. The list reads the game
+  at once, while the request waits, so allow it up to 10 seconds.
+- Only `POST` is answered, and a read of the address gets `405`. The answers are JSON with `Cache-Control: no-store`.
+- Do not follow a redirect, and use `https` (an engine may allow plain `http` for a test list on the same computer).
 
 The list answers JSON, and it counts each request against the same limit as its join page.
 
@@ -204,7 +207,7 @@ url=https%3A%2F%2Frf.dragonroost.org
 
 Send it when the admin turns the listing off, after the game has saved the setting, so the listing already answers
 `404`. The list reads the game's listing at once and removes the game **only if the listing now answers `404`**. So
-only the game itself can take itself off the list; a request for a game that is still opted in removes nothing.
+only the game itself can take itself off the list, and a request for a game that is still opted in removes nothing.
 
 | When | HTTP | Body |
 |------|------|------|
@@ -264,10 +267,11 @@ removes the game if the file is gone.
   own path to it; `icon` stays the game's address).
 - Each listed game can link to the list, to the whole list or to its own engine's view.
 
-The table has one row for each game with these columns: the game (its name as a link, with the icon before it, the
+The table has one row for each game. Its columns are the game (its name as a link, with the icon before it, the
 description under it in small text, and a "not answering" mark when it fails), the engine and game with the engine's
-version, whether sign-up is open, the players and the active players (each a number, or "hidden"), the round (its name, start and end),
-the language, when it was last checked, and the game's own `extra` facts. A look can reorder, relabel or drop columns.
+version, whether sign-up is open, the players and the active players (each a number, or "hidden"), the round (its
+name, start and end), the language, when it was last checked, and the game's own `extra` facts. A look can reorder,
+relabel or drop columns.
 
 ## Styling a game's own page
 
@@ -417,8 +421,8 @@ What an engine needs, in any language:
 7. **A version in the icon address**, if the listing has an `icon`, changed whenever the picture changes
    ([The icon](#the-icon)).
 
-Pick an engine `key` that no other engine uses and that is not reserved, and keep it the same for good; the list groups
-games by it. To give the engine's page on the list its own look, see [Styling a game's own page](#styling-a-games-own-page).
+Pick an engine `key` that no other engine uses and that is not reserved, and keep it the same for good, because the
+list groups games by it. To give the engine's page on the list its own look, see [Styling a game's own page](#styling-a-games-own-page).
 
 ### Serving the listing file
 
@@ -475,8 +479,8 @@ registers with curl when that extension is loaded, and with PHP's http stream wr
 **Admin → Game list** (`/admin/game-list`; admin only, with the form token) is there while the server runs a whole
 game. It has the five settings below, the registration status with a **Register again** button while the game is listed,
 and, once the game is listed, the listing as it will be published (pretty-printed and escaped). The links "Join the
-game list" and "Leave the game list" stay under "By hand". The page says that the description and the player counts the admin chooses to show are
-public.
+game list" and "Leave the game list" stay under "By hand". The page says that the description and the player counts
+the admin chooses to show are public.
 
 | Setting | Default | Rule |
 |---------|---------|------|
@@ -489,9 +493,9 @@ public.
 The five are one server setting, `game_list` in the `settings` table (JSON, no migration; the two switches are the keys
 `show_players` and `show_active_players`). A setting saved before the active player count had its own switch has only
 `show_players`, and then that one switch turns both counts on or off, exactly as it did, until the admin saves the page
-again. Nothing is rewritten when the game is updated. A form with any bad value
-stores nothing, and a save runs in one transaction. Resetting the Settings page and switching the ruleset leave it as it
-is: it is the admin's own opt-in. After a ruleset switch, check the description.
+again. Nothing is rewritten when the game is updated. A form with any bad value stores nothing, and a save runs in one
+transaction. Resetting the Settings page and switching the ruleset leave it as it is, since it is the admin's own
+opt-in. After a ruleset switch, check the description.
 
 The manual links are `<list address>/join?url=<game address, URL-encoded>` and `<list address>/leave?url=<game address,
 URL-encoded>`. The Leave link is shown whether the game is listed or not.
@@ -540,15 +544,15 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
   task, or a round that ends because a goal was reached) and a switch to another ruleset (`RulesetSwitch`) each send the same
   `POST <list>/register`. It goes out through one hook point, `GameListRegistrar::changed()`, which the round service calls
   through `RoundService::onChange()` and the ruleset switch calls itself. The update waits for the change to commit
-  (`Database::afterCommit()`): it is never sent inside the change's transaction, it is dropped when the change rolls back, and
-  several changes in one transaction send one update. The scheduler's `rounds` task holds its updates until it is done
-  (`Database::hold()`), so ending a round and starting the next sends one. Nothing is sent while the game is not listed or has
-  no good `app.url`. The wait for the list is 5 seconds (`GameListRegistrar::CHANGE_TIMEOUT`), shorter than the admin's own save
-  or button, since an admin or the scheduler is waiting on it. The result is kept exactly as for a save, so the Game list
-  page shows it. A list that is down or slow never undoes or fails the change. What moves **without** a change the game
-  can see, such as a tournament's sign-up window passing its start or the days left running out, is not sent: the list
-  reads the listing again on its own schedule. The game's language and its favicon change only with the ruleset or the
-  ruleset package, so a switch covers them.
+  (`Database::afterCommit()`), so it is never sent inside the change's transaction, it is dropped when the change rolls
+  back, and several changes in one transaction send one update. The scheduler's `rounds` task holds its updates until it
+  is done (`Database::hold()`), so ending a round and starting the next sends one. Nothing is sent while the game is not
+  listed or has no good `app.url`. The wait for the list is 5 seconds (`GameListRegistrar::CHANGE_TIMEOUT`), shorter
+  than the admin's own save or button, since an admin or the scheduler is waiting on it. The result is kept exactly as
+  for a save, so the Game list page shows it. A list that is down or slow never undoes or fails the change. Anything
+  that moves **without** a change the game can see, such as a tournament's sign-up window passing its start or the days
+  left running out, is not sent, because the list reads the listing again on its own schedule. The game's language and
+  its favicon change only with the ruleset or the ruleset package, so a switch covers them.
 - **A failure never blocks saving.** The choices are saved first and in their own transaction; the registration
   comes after, never throws, and only leaves a result and a note under the page's heading. The admin retries with
   **Register again**, or uses the Join link by hand.

@@ -212,7 +212,7 @@ final class MapPageTest extends TestCase
             // the admin's page: an empire stands somewhere now, so the button is gone and a request is refused
             $locked = $admin->request('GET', '/admin/map')['body'];
             $this->assertNotContains('Regenerate the map', $locked);
-            $this->assertContains('An empire has been founded in this round, so the map can no longer be made again.', $locked);
+            $this->assertContains('An empire has been founded in this round, so the map can no longer be regenerated.', $locked);
             $this->assertContains('Annwood', $locked);
             $refused = $this->submit($admin, '/admin/map', '/admin/map/regenerate', []);
             $this->assertContains('The map cannot be made again: this round has a realm already.', $refused['body']);

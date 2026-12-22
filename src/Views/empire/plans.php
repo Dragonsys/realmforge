@@ -49,9 +49,9 @@ $names = array_column($others, 'name', 'empire_id');
 ?>
 <h1><?= e($lang->page('plans')) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
-<p>Each in-game day gives you <?= e($slots) ?> action<?= $slots === 1 ? '' : 's' ?>. Plan them up to <?= e($queueDays) ?>
-    day<?= $queueDays === 1 ? '' : 's' ?> ahead; a slot with no plan plays itself. Your next open day is day <?= e($openDay + 1) ?>.
-    A plan that takes several slots starts at the slot you pick and runs on into the next day if it must; it happens in
+<p>Each in-game day gives you <?= e($slots) ?> action<?= $slots === 1 ? '' : 's' ?>, and you can plan them up to <?= e($queueDays) ?>
+    day<?= $queueDays === 1 ? '' : 's' ?> ahead. A slot with no plan plays itself. Your next open day is day <?= e($openDay + 1) ?>.
+    A plan that takes several slots starts at the slot you pick, runs on into the next day if it must, and happens in
     its last slot.</p>
 
 <?php $ui->open('plans.planned'); ?>

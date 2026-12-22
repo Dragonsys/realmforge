@@ -312,7 +312,7 @@ final class AdminFlowTest extends TestCase
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);
-            $this->assertContains('Installed chronicle 1.1.0. Switch it on when you are ready.', $page['body']);
+            $this->assertContains('Installed chronicle 1.1.1. Switch it on when you are ready.', $page['body']);
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'installed, but off');
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/enable', []);
             $this->assertContains('chronicle is on.', $page['body']);

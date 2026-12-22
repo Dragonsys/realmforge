@@ -337,7 +337,7 @@ return [
     // Seasons: a tournament of three days with an hour of sign-up before it. Realms are founded in that hour, nothing runs
     // until it ends, nobody joins or starts again after, and the first to a hoard of 5,000 silver wins. It runs fast.
     'seasons' => [
-        'skirmish' => ['name' => 'The Hearthvale skirmish', 'description' => 'A short tournament: everyone starts equal, and the first to a hoard of silver wins.',
+        'skirmish' => ['name' => 'The Hearthvale skirmish', 'description' => 'A short tournament in which everyone starts equal and the first to a hoard of silver wins.',
             'days' => 3, 'modifiers' => ['fast'], 'goal' => ['key' => 'hoard', 'target' => 5000], 'tournament' => true, 'signup_hours' => 1],
     ],
 

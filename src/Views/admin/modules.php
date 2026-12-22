@@ -20,8 +20,8 @@ $support = static fn(array $s): string => '<span class="' . ($s['ok'] ? 'yes' : 
 $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-m-d H:i', $t)) . ' UTC';
 ?>
 <h1>Modules</h1>
-<p class="muted">A module adds a feature without changing the engine. Modules are trusted PHP: install only modules you
-    trust. Folders go in <code>modules/</code>; see docs/MODULES.md.
+<p class="muted">A module adds a feature without changing the engine. Modules are trusted PHP code, so install only ones you
+    trust. Put their folders in <code>modules/</code>; see docs/MODULES.md.
     <?php if ($verify): ?>A module is installed only when every file matches a tested version.
     <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed files are installed as they are.<?php endif; ?></p>
 

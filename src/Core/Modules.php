@@ -327,7 +327,7 @@ final class Modules
             throw new ModuleError("$name cannot be switched on: " . implode('; ', $problems) . '.');
         }
         if ($manifest['version'] !== $installed['version']) {
-            throw new ModuleError("$name's files are version {$manifest['version']} but {$installed['version']} is installed: install it again to upgrade.");
+            throw new ModuleError("$name's files are version {$manifest['version']} but {$installed['version']} is installed. Install it again to upgrade.");
         }
         $this->checkFiles($name, $installed['version']);
         $this->db->execute('UPDATE modules SET enabled = 1 WHERE name = :n', ['n' => $name]);

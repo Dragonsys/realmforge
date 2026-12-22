@@ -90,7 +90,7 @@ final class ApiController
     public function index(): string
     {
         return $this->send(200, ['api' => self::VERSION, 'enabled' => $this->enabled(),
-            'auth' => 'Authorization: Bearer <token>; make a token on your account page (/account/tokens)',
+            'auth' => 'Authorization: Bearer <token>. Make a token on your account page (/account/tokens).',
             'per_minute' => $this->perMinute()]);
     }
 
@@ -118,7 +118,7 @@ final class ApiController
             $this->caller = $this->tokens->authenticate($token);
             if ($this->caller === null) {
                 header('WWW-Authenticate: Bearer');
-                return $this->send(401, ['error' => 'bad_token', 'message' => 'Send a valid token: Authorization: Bearer <token>.']);
+                return $this->send(401, ['error' => 'bad_token', 'message' => 'Send a valid token in the header Authorization: Bearer <token>.']);
             }
             $bucket = 'api:' . $this->caller['token_id'];
             if (!$this->limiter->allowed($bucket, $this->perMinute(), 60)) {

@@ -112,7 +112,7 @@ final class AdminComputerController extends AdminPage
                 $this->computers->settings()->setTarget($this->computers->settings()->get()['target'] - 1);
             }
             $this->record($userId, 'computer.remove', ['retired' => ['from' => false, 'to' => true]]);
-            $this->session->flash('The computer player was removed; its empire gave itself up.');
+            $this->session->flash('The computer player was removed, and its empire gave itself up.');
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
         } catch (\Throwable $e) {
@@ -129,7 +129,7 @@ final class AdminComputerController extends AdminPage
         try {
             // a player the language-model worker plays is queued for it: a page never calls the model
             if ($this->computers->queueWake((int)$id)) {
-                $this->session->flash('It is queued: the language-model worker plays it at its next run (within a minute or two).');
+                $this->session->flash('It is queued. The language-model worker will play it on its next run, within a minute or two.');
                 return $this->redirect('/admin/computer-players');
             }
             $r = $this->computers->wake((int)$id, true);
@@ -148,7 +148,7 @@ final class AdminComputerController extends AdminPage
     private static function played(int $played, int $refused): string
     {
         if ($played === 0 && $refused === 0) {
-            return 'It found nothing to play: none of this game\'s moves are ones it can value or afford right now. '
+            return 'It found nothing to play, since none of this game\'s moves are ones it can value or afford right now. '
                 . 'A ruleset can add computer.actions hints to tell it which moves to make.';
         }
         $moves = static fn(int $n): string => $n . ($n === 1 ? ' move' : ' moves');

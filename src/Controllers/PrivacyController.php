@@ -75,7 +75,7 @@ final class PrivacyController extends AdminPage
         try {
             $this->session->flash($this->policy->save($code, (string)($_POST['body'] ?? ''))
                 ? "The Privacy Policy ($code) is saved."
-                : "The text for $code is cleared: the default Privacy Policy shows again.");
+                : "The text for $code is cleared, so the default Privacy Policy shows again.");
         } catch (GameError) {
             $this->session->flash('The text must be valid UTF-8 and at most ' . PrivacyPolicy::MAX_BYTES . ' bytes.', 'error');
         }

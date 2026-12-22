@@ -13,7 +13,7 @@ $verify = (bool)($config['rulesets']['verify'] ?? true);
 ?>
 <h1>Ruleset</h1>
 <p class="muted">A ruleset is the game the server runs. Ruleset packages go in <code>rulesets/</code>; see
-    docs/RULESETS.md. They are trusted PHP: add only packages you trust.
+    docs/RULESETS.md. They are trusted PHP code, so add only packages you trust.
     <?php if ($verify): ?>The server takes a ruleset only when every file matches a tested version.
     <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed packages are taken as they are.<?php endif; ?></p>
 
@@ -59,7 +59,7 @@ $verify = (bool)($config['rulesets']['verify'] ?? true);
                 </label>
             <?php endforeach; ?>
             <label class="choice"><input type="checkbox" name="confirm" value="1" required> I understand that the game
-                world is recreated and the deleted data cannot be got back except from a backup</label>
+                world is recreated and the deleted data cannot be recovered except from a backup</label>
             <button type="submit">Switch ruleset</button>
         </form>
     <?php endif; ?>
