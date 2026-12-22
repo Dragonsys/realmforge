@@ -208,6 +208,8 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
             <div class="row">
                 <label for="l-steps">Most calls in one session</label>
                 <input id="l-steps" name="steps" type="number" min="1" max="30" value="<?= e($llm['steps']) ?>">
+                <label for="l-tokens">Most tokens in one answer</label>
+                <input id="l-tokens" name="max_tokens" type="number" min="300" max="32000" value="<?= e($llm['max_tokens']) ?>">
                 <label for="l-wake">Most spent in one session</label>
                 <input id="l-wake" name="wake_cost" type="text" size="6" value="<?= e($llm['wake_cost']) ?>">
             </div>
@@ -223,6 +225,8 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
                 <label for="l-out">and out</label>
                 <input id="l-out" name="price_out" type="text" size="6" value="<?= e($llm['price_out']) ?>">
             </div>
+            <p class="muted">The answer limit counts a reasoning model's thinking too: too small and such a model is cut off before it answers (the calls
+                view then shows "cut off" and the built-in strategy plays on). Through OpenRouter the model is also asked to reason briefly.</p>
             <p class="muted">The provider's own cost figure is used when it gives one; the price estimate (set it high to be safe) covers the rest.</p>
         </fieldset>
         <button type="submit">Save the language-model settings</button>

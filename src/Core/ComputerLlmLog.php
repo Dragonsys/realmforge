@@ -19,7 +19,7 @@ final class ComputerLlmLog
     /**
      * Note one call.
      * @param string $kind `play` or `chat`
-     * @param string $status `ok`, `error` or `blocked`
+     * @param string $status `ok`, `error`, `cutoff` (the answer stopped at the token limit) or `blocked`
      */
     public function record(int $userId, string $kind, string $model, string $status, int $promptTokens, int $completionTokens,
         int $costMicro, int $moves, int $dropped, string $excerpt, ?string $key = null): void

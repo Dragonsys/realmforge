@@ -20,7 +20,7 @@ include __DIR__ . '/nav.php';
                 <td><?= e(gmdate('Y-m-d H:i:s', $c['created_at'])) ?></td>
                 <td><?= e($c['kind']) ?></td>
                 <td><?= e($c['model']) ?></td>
-                <td><?= e($c['status']) ?></td>
+                <td><?= e($c['status'] === 'cutoff' ? 'cut off' : $c['status']) ?></td>
                 <td><?= e($c['prompt_tokens']) ?> / <?= e($c['completion_tokens']) ?></td>
                 <td><?= e(\RealmForge\Core\ComputerLlmLog::dollars($c['cost_micro'])) ?></td>
                 <td><?= e($c['moves']) ?> / <?= e($c['dropped']) ?></td>

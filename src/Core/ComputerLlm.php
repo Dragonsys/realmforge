@@ -11,7 +11,7 @@ namespace RealmForge\Core;
  * A computer player is played by the model only when every one of these holds, otherwise the built-in strategy plays it (`blocked()`
  * names the first that fails): the player's `llm` switch and the master switch are on, there is a key and a model (the player's own, else
  * the default), the player's and the game's spend today is under its cap, and the player has not just failed three calls in a row
- * (it is tried again 30 minutes after the last). The scheduler leaves such a player to the worker while the worker's heartbeat is fresh
+ * (an error, or an answer cut off at the token limit; it is tried again 30 minutes after the last). The scheduler leaves such a player to the worker while the worker's heartbeat is fresh
  * (`handledByWorker()`), and plays it with the built-in strategy when the worker has gone quiet.
  *
  * The call (`complete()`) is made only from the command line: a page load, the web cron and the scheduler's run after a response never
@@ -26,8 +26,11 @@ final class ComputerLlm
     /** Seconds a call may take before it counts as failed. */
     private const TIMEOUT = 60;
 
-    /** The most tokens the model may answer with: a few tool calls, or one short message. */
-    public const MAX_TOKENS = 700;
+    /** The most tokens a reply to a message may use: a short message, with room for a reasoning model's thinking. */
+    public const CHAT_TOKENS = 800;
+
+    /** The finish reasons (lower case) that say an answer was cut off at the token limit: OpenAI's and OpenRouter's, Anthropic's and Gemini's. */
+    private const CUT_OFF = ['length', 'max_tokens', 'max_output_tokens'];
 
     private LlmTransport $transport;
 
@@ -148,11 +151,14 @@ final class ComputerLlm
 
     /**
      * One chat-completion call. It never throws for a failed call (the answer says why), but refuses outright outside the command line.
+     * The answer limit is $maxTokens, else the admin's `max_tokens` (a reasoning model's thinking counts against it). To OpenRouter, and
+     * only there, it also asks for low reasoning effort, so a reasoning model keeps most of the limit for its answer; other
+     * endpoints get no such field (one that does not know it may refuse the call).
      * @param list<array<string,mixed>> $messages
      * @param ?list<array<string,mixed>> $tools
      * @throws \LogicException when not run from the command line
      */
-    public function complete(string $model, array $messages, ?array $tools, int $maxTokens = self::MAX_TOKENS): LlmAnswer
+    public function complete(string $model, array $messages, ?array $tools, ?int $maxTokens = null): LlmAnswer
     {
         $this->requireCli();
         $key = $this->settings->key();
@@ -160,7 +166,10 @@ final class ComputerLlm
             return LlmAnswer::failed('no key');
         }
         $s = $this->settings->get();
-        $body = ['model' => $model, 'messages' => $messages, 'max_tokens' => $maxTokens, 'temperature' => 0.7];
+        $body = ['model' => $model, 'messages' => $messages, 'max_tokens' => $maxTokens ?? $s['max_tokens'], 'temperature' => 0.7];
+        if (self::acceptsReasoning($s['base_url'])) {
+            $body['reasoning'] = ['effort' => 'low'];
+        }
         if ($tools !== null) {
             $body['tools'] = $tools;
             $body['tool_choice'] = 'auto';
@@ -179,6 +188,12 @@ final class ComputerLlm
         if ($message === null) {
             return LlmAnswer::failed('the answer could not be read');
         }
+        $finish = [];
+        foreach (['finish_reason', 'native_finish_reason'] as $field) {
+            if (is_string($data['choices'][0][$field] ?? null)) {
+                $finish[] = strtolower($data['choices'][0][$field]);
+            }
+        }
         $content = is_string($message['content'] ?? null) ? $message['content'] : '';
         $calls = is_array($message['tool_calls'] ?? null) ? array_values($message['tool_calls']) : [];
         $usage = is_array($data['usage'] ?? null) ? $data['usage'] : [];
@@ -188,7 +203,14 @@ final class ComputerLlm
         $cost = isset($usage['cost']) && (is_int($usage['cost']) || is_float($usage['cost'])) && $usage['cost'] >= 0
             ? ComputerLlmSettings::micro((float)$usage['cost'])
             : (int)ceil($in * $s['price_in'] + $out * $s['price_out']);
-        return new LlmAnswer(true, $content, $calls, max(0, $in), max(0, $out), $cost);
+        return new LlmAnswer(true, $content, $calls, max(0, $in), max(0, $out), $cost, null, array_intersect($finish, self::CUT_OFF) !== []);
+    }
+
+    /** Whether the endpoint takes OpenRouter's `reasoning` field: only OpenRouter itself (its host or a subdomain of it). */
+    public static function acceptsReasoning(string $baseUrl): bool
+    {
+        $host = strtolower((string)parse_url($baseUrl, PHP_URL_HOST));
+        return $host === 'openrouter.ai' || str_ends_with($host, '.openrouter.ai');
     }
 
     /** An error text fit to store and show: cleaned, without the key, short. */

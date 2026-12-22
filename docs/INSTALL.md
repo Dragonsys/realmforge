@@ -188,11 +188,13 @@ model through any OpenAI-compatible chat endpoint (an aggregator such as OpenRou
    stored in the database **as it is, not encrypted, so it is included in database backups**: keep backups private, and **set a spending limit on
    the key at the provider** as well. Instead of typing it, you may put `'computer_llm_key' => '...'` in `config/local.php`; a key typed on the page wins.
 3. **Set the budgets** (US dollars; the defaults are 8 calls and $0.25 per session, $1 per player per day and $10 for the whole game per day) and, if the
-   provider reports no cost, the price estimate per million tokens (high by default).
+   provider reports no cost, the price estimate per million tokens (high by default). The **most tokens in one answer** (3000 by default) counts a
+   reasoning model's thinking too: set it too low and such a model is cut off before it answers, which the calls view shows as "cut off" (the built-in
+   strategy then plays that session). Through OpenRouter the model is also asked to reason briefly.
 4. **Switch players on.** Each row has a **model** box and an optional model of its own; only an administrator can change them.
    **Wake now** queues a model player for the worker. **calls** shows a player's latest calls (kept 30 days).
 
-A player falls back to the built-in strategy when the master switch is off, there is no key or model, a budget is spent, three calls in a row failed
+A player falls back to the built-in strategy when the master switch is off, there is no key or model, a budget is spent, three calls in a row failed or were cut off
 (it is tried again 30 minutes later) or the worker has gone quiet. Players' messages are answered in character (at most 5 an hour, 280 characters)
 when **chat** is on; without the model a computer player now and then sends a short stock line. Everything the model asks for is checked by the game
 like a person's move, and text from players reaches it only cleaned and marked as data.

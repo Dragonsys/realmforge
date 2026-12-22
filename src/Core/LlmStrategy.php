@@ -10,8 +10,9 @@ namespace RealmForge\Core;
  * plays and what it may call (LlmTools), and answers with tool calls, which become moves. The service plays every move through the
  * game's own actions, which check it again, so the model can ask for nothing a person could not do.
  *
- * It stops asking, and the built-in strategy plays on, when a call fails (so that wake is not wasted), when the player's or the game's
- * day cap is spent, and for an empire that has fallen (starting again is the built-in's job). It ends the session, with the model's
+ * It stops asking, and the built-in strategy plays on, when a call fails (so that wake is not wasted), when an answer cut off at the
+ * token limit brings no moves, when the session's first answer brings none (unless the model ended the session itself), when the
+ * player's or the game's day cap is spent, and for an empire that has fallen (starting again is the built-in's job). It ends the session, with the model's
  * part done, when the wake's own caps are reached: the admin's step cap and the cost cap. The model may also end it itself.
  */
 final class LlmStrategy implements ComputerStrategy
@@ -107,10 +108,22 @@ final class LlmStrategy implements ComputerStrategy
         $parsed = $this->tools->parse($answer->toolCalls, self::MOVES_PER_STEP, $this->note($answer->content));
         $moves = $this->limited($parsed['moves'], $c);
         $names = array_map(static fn(ComputerMove $m): string => $m->action, $moves);
-        $this->llm->log()->record($c->userId, 'play', $this->model, 'ok', $answer->promptTokens, $answer->completionTokens, $answer->costMicro,
-            count($moves), $parsed['dropped'] + count($parsed['moves']) - count($moves),
-            ($names === [] ? 'no moves' : implode(', ', $names)) . ($answer->content !== '' ? ' | ' . LlmText::clean($answer->content, 200) : ''));
-        $this->llm->succeeded($c->userId);
+        // an answer cut off at the token limit is logged as that, never as a model that chose to do nothing, and counts as a failed call
+        $this->llm->log()->record($c->userId, 'play', $this->model, $answer->cutOff ? 'cutoff' : 'ok', $answer->promptTokens, $answer->completionTokens,
+            $answer->costMicro, count($moves), $parsed['dropped'] + count($parsed['moves']) - count($moves),
+            ($answer->cutOff ? 'cut off at the answer limit; ' : '') . ($names === [] ? 'no moves' : implode(', ', $names))
+            . ($answer->content !== '' ? ' | ' . LlmText::clean($answer->content, 200) : ''));
+        if ($answer->cutOff) {
+            $this->llm->failed($c->userId);
+        } else {
+            $this->llm->succeeded($c->userId);
+        }
+        // no moves from a cut-off answer, or from the session's first answer unless the model ended the session itself: the built-in
+        // strategy plays on, as after a failed call, so the wake is not wasted
+        if ($moves === [] && ($answer->cutOff || ($this->calls === 1 && !$parsed['ended']))) {
+            $this->fellBack = true;
+            return $this->fallback->decide($c);
+        }
         if ($parsed['ended'] || $moves === []) {
             $this->ended = true;
         }

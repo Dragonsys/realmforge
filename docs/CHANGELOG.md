@@ -149,6 +149,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A language-model player played nothing when a reasoning model spent its whole answer limit thinking
+  ([#235](https://github.com/Dragonsys/realmforge/issues/235)): the 700-token limit was gone before the model reached a tool call, the log
+  said "no moves" as if it had chosen to do nothing, and the session ended with the player keeping every action. Now the answer limit is
+  the admin's new setting `max_tokens` (3000 by default, 300 to 32000; under Language model on the Computer players page and in the
+  `computer_llm` defaults of `config/config.php`; a form without it keeps the stored value, so no migration), and a call to OpenRouter (its
+  host only) also sends `"reasoning": {"effort": "low"}`; other endpoints get no such field. An answer whose finish reason is `length`, or
+  the provider's equivalent (`max_tokens`, `max_output_tokens`, also read from `native_finish_reason`), is logged with the new result
+  `cutoff` ("cut off" on the calls view) and counts toward the three failed calls in a row. When such an answer brings no moves, or the
+  session's first answer brings none (unless the model ended the session itself), the built-in strategy plays the rest of the session, as
+  it does after a failed call; a later answer with no moves still just ends the session. A reply to a message that was cut off is not sent
+  and counts as a failed call; replies now get 800 tokens (was 300).
 - A computer player with no empire in the running round (a new round, a game switched to another ruleset, or a player added before the
   round began) never played again: "Wake now" and the scheduled wakes skipped it as having no empire. Now its first wake founds an
   empire, with a name from the ruleset's `computer.names` and through the same action a person joins by, and it then plays as usual. A

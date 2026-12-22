@@ -42,6 +42,21 @@ final class FakeLlmTransport implements LlmTransport
             'tool_calls' => $out]]], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 100, 'cost' => $cost]]));
     }
 
+    /**
+     * An answer with the given finish reason: a reasoning model that spent the limit thinking ends with `length` and no tool call.
+     * @param list<array{0:string, 1:array<string,mixed>|string}> $calls
+     */
+    public static function finished(string $reason, array $calls = [], string $content = '', string $field = 'finish_reason'): ListReply
+    {
+        $out = [];
+        foreach ($calls as $i => [$name, $args]) {
+            $out[] = ['id' => "c$i", 'type' => 'function', 'function' => ['name' => $name, 'arguments' => is_string($args) ? $args : json_encode($args)]];
+        }
+        $message = ['role' => 'assistant', 'content' => $content] + ($out === [] ? [] : ['tool_calls' => $out]);
+        return new ListReply(200, (string)json_encode(['choices' => [['message' => $message, $field => $reason]],
+            'usage' => ['prompt_tokens' => 4240, 'completion_tokens' => 700, 'cost' => 0.0]]));
+    }
+
     public static function text(string $text, float $cost = 0.002): ListReply
     {
         return new ListReply(200, (string)json_encode(['choices' => [['message' => ['role' => 'assistant', 'content' => $text]]],
@@ -496,6 +511,159 @@ final class ComputerLlmTest extends DbTestCase
         $this->game->computers->wake($id, true, true);
         $this->assertSame(1, (int)$this->row($id)['llm_failures']);
         $this->assertSame('error', $this->calls($id)[0]['status']);
+    }
+
+    // ------------------------------------------------------------------ answers cut off at the limit, and answers with no moves (#235)
+
+    public function testAnAnswerCutOffAtTheLimitIsLoggedAsSuchAndTheBuiltInStrategyPlaysTheSession(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->llm->queue[] = FakeLlmTransport::finished('length');
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertSame(null, $r['error']);
+        $this->assertCount(1, $this->llm->requests, 'the model is not asked again');
+        $this->assertContains('then the built-in strategy played', implode(' ', $r['notes']));
+        $this->assertTrue($r['played'] > 0, 'the built-in strategy played the rest of the session');
+        $call = $this->calls($id)[0];
+        $this->assertSame(['cutoff', 0, 4240, 700], [$call['status'], $call['moves'], $call['prompt_tokens'], $call['completion_tokens']]);
+        $this->assertContains('cut off', $call['excerpt']);
+        $this->assertSame(1, (int)$this->row($id)['llm_failures'], 'a cut-off answer counts toward the failures in a row');
+        // the provider's own name for it, in the native finish reason, is taken too
+        $this->llm->queue[] = new ListReply(200, (string)json_encode(['choices' => [['message' => ['content' => ''], 'finish_reason' => 'stop',
+            'native_finish_reason' => 'MAX_TOKENS']], 'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 10]]));
+        $this->game->computers->wake($id, true, true);
+        $this->assertSame('cutoff', $this->calls($id)[0]['status']);
+        $this->assertSame(2, (int)$this->row($id)['llm_failures']);
+    }
+
+    public function testThreeCutOffAnswersInARowPauseTheModelForThatPlayer(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->llm->default = FakeLlmTransport::finished('length');
+        for ($i = 1; $i <= 3; $i++) {
+            $this->game->computers->wake($id, true, true);
+            $this->assertSame($i, (int)$this->row($id)['llm_failures']);
+        }
+        $this->assertSame('retry', $this->game->computers->llm()->blocked($this->row($id)));
+        $this->assertSame(self::T0 + 1800, (int)$this->row($id)['llm_retry_at']);
+    }
+
+    public function testACutOffAnswerWithMovesPlaysThemAndTheSessionGoesOn(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $before = $this->gold($id);
+        $this->llm->queue[] = FakeLlmTransport::finished('length', [['build', ['building' => 'house', 'count' => 1]]]);
+        $this->llm->queue[] = FakeLlmTransport::tools([['end_session', '{}']]);
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertCount(2, $this->llm->requests, 'the model is asked again');
+        $this->assertTrue($this->gold($id) < $before, 'the complete tool call was played');
+        $this->assertFalse(str_contains(implode(' ', $r['notes']), 'built-in strategy played'));
+        $calls = $this->calls($id);
+        $this->assertSame(['cutoff', 1], [$calls[1]['status'], $calls[1]['moves']]);
+        $this->assertSame(0, (int)$this->row($id)['llm_failures'], 'the good call after it cleared the count');
+    }
+
+    public function testTheFirstAnswerWithNoMovesLetsTheBuiltInStrategyPlay(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->llm->queue[] = FakeLlmTransport::text('I will wait and watch.');
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertCount(1, $this->llm->requests);
+        $this->assertContains('then the built-in strategy played', implode(' ', $r['notes']));
+        $this->assertTrue($r['played'] > 0);
+        $call = $this->calls($id)[0];
+        $this->assertSame(['ok', 0], [$call['status'], $call['moves']]);
+        $this->assertContains('no moves', $call['excerpt']);
+        $this->assertSame(0, (int)$this->row($id)['llm_failures'], 'the call worked, so no failure');
+        // an answer whose every call was dropped is an answer with no moves too
+        $this->llm->queue[] = FakeLlmTransport::tools([['no_such_action', '{}']]);
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertContains('then the built-in strategy played', implode(' ', $r['notes']));
+    }
+
+    public function testAFirstAnswerThatEndsTheSessionItselfIsTheModelsChoice(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->llm->queue[] = FakeLlmTransport::tools([['end_session', '{}']]);
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertCount(1, $this->llm->requests);
+        $this->assertSame(0, $r['played']);
+        $this->assertFalse(str_contains(implode(' ', $r['notes']), 'built-in strategy played'));
+    }
+
+    public function testALaterAnswerWithNoMovesJustEndsTheSession(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->llm->queue[] = FakeLlmTransport::tools([['build', ['building' => 'house', 'count' => 1]]]);
+        $this->llm->queue[] = FakeLlmTransport::text('That is enough for now.');
+        $r = $this->game->computers->wake($id, true, true);
+        $this->assertCount(2, $this->llm->requests, 'asked no more after the empty answer');
+        $this->assertSame(1, $r['played']);
+        $this->assertFalse(str_contains(implode(' ', $r['notes']), 'built-in strategy played'), 'nobody else plays the rest');
+        $this->assertSame(['ok', 'ok'], array_column($this->calls($id), 'status'));
+    }
+
+    public function testTheRequestCarriesTheAnswerLimitAndOnlyOpenRouterGetsTheReasoningField(): void
+    {
+        $this->enable(['base_url' => 'https://openrouter.ai/api/v1']);
+        $id = $this->player();
+        $this->llm->default = FakeLlmTransport::tools([['end_session', '{}']]);
+        $this->game->computers->wake($id, true, true);
+        $body = $this->llm->requests[0]['body'];
+        $this->assertSame(3000, $this->settings()->get()['max_tokens'], 'room for a reasoning model by default');
+        $this->assertSame(3000, $body['max_tokens']);
+        $this->assertSame(['effort' => 'low'], $body['reasoning']);
+        // the admin's limit
+        $this->enable(['base_url' => 'https://openrouter.ai/api/v1', 'max_tokens' => '5000']);
+        $this->llm->requests = [];
+        $this->game->computers->wake($id, true, true);
+        $this->assertSame(5000, $this->llm->requests[0]['body']['max_tokens']);
+        // any other endpoint gets no reasoning field
+        $this->enable(['base_url' => 'https://llm.example.test/api/v1']);
+        $this->llm->requests = [];
+        $this->game->computers->wake($id, true, true);
+        $this->assertSame(5000, $this->llm->requests[0]['body']['max_tokens'], 'a form that leaves the field out keeps the value');
+        $this->assertFalse(array_key_exists('reasoning', $this->llm->requests[0]['body']));
+        foreach (['https://openrouter.ai/api/v1' => true, 'https://eu.openrouter.ai/api/v1' => true, 'https://notopenrouter.ai/v1' => false,
+            'https://openrouter.ai.evil.test/v1' => false, 'http://localhost:8080/v1' => false, 'https://api.openai.com/v1' => false] as $url => $yes) {
+            $this->assertSame($yes, \RealmForge\Core\ComputerLlm::acceptsReasoning($url), $url);
+        }
+    }
+
+    public function testTheAnswerLimitIsChecked(): void
+    {
+        $s = $this->settings();
+        foreach (['299', '32001', 'many', ''] as $bad) {
+            $this->assertTrue($s->save(self::form(['max_tokens' => $bad])) !== [], "refused: $bad");
+        }
+        $this->assertSame([], $s->save(self::form(['max_tokens' => '300'])));
+        $this->assertSame(300, $s->get()['max_tokens']);
+        $this->assertSame([], $s->save(self::form(['max_tokens' => '32000'])));
+        $this->assertSame(32000, $s->get()['max_tokens']);
+    }
+
+    public function testAMessageReplyThatWasCutOffIsNotSentAndCountsAsAFailure(): void
+    {
+        $this->enable();
+        $id = $this->player();
+        $this->idle($id);
+        $annie = $this->human();
+        $m = $this->game->messages->send($annie, $id, 'Hello', 'Are you there?');
+        $this->llm->default = FakeLlmTransport::finished('length', [], 'Well, I was thinking that the');
+        $this->clock->set(self::T0 + 1000);
+        $this->settings()->beat();
+        $this->game->computers->runWorker();
+        $this->assertCount(1, $this->threadOf($m), 'half a sentence is not sent');
+        $this->assertSame(800, $this->llm->requests[0]['body']['max_tokens']);
+        $call = $this->calls($id)[0];
+        $this->assertSame(['chat', 'cutoff'], [$call['kind'], $call['status']]);
+        $this->assertSame(1, (int)$this->row($id)['llm_failures']);
     }
 
     // ------------------------------------------------------------------ the worker, the heartbeat and the scheduler
