@@ -21,11 +21,12 @@ final class GameListSettingsTest extends DbTestCase
         return new GameListSettings($this->db(), $clock ?? new Clock(1_800_000_000));
     }
 
-    public function testTheDefaultsAreOffWithTheCountShownAndTheDefaultList(): void
+    public function testTheDefaultsAreOffWithBothCountsShownAndTheDefaultList(): void
     {
         $this->db()->execute('DELETE FROM settings WHERE name = :n', ['n' => GameListSettings::NAME]);
         $s = $this->settings();
-        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => true, 'address' => 'https://games.dragonsys.org'], $s->get());
+        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => true, 'show_active_players' => true,
+            'address' => 'https://games.dragonsys.org'], $s->get());
         $this->assertFalse($s->listed());
         $this->assertNull($s->footerUrl());
         $this->assertNull($s->updatedAt());
@@ -35,17 +36,18 @@ final class GameListSettingsTest extends DbTestCase
     {
         $s = $this->settings();
         $problems = $s->save(['enabled' => '1', 'description' => "  Line one\r\nLine two \r\n", 'show_players' => '1',
-            'address' => 'https://lists.example.org/']);
+            'show_active_players' => '1', 'address' => 'https://lists.example.org/']);
         $this->assertSame([], $problems);
         $this->assertSame(['enabled' => true, 'description' => "Line one\nLine two", 'show_players' => true,
-            'address' => 'https://lists.example.org'], $s->get(), 'trimmed, one kind of line break, no closing slash');
+            'show_active_players' => true, 'address' => 'https://lists.example.org'], $s->get(), 'trimmed, one kind of line break, no closing slash');
         $this->assertTrue($s->listed());
         $this->assertSame('https://lists.example.org/realmforge', $s->footerUrl());
         $this->assertSame(1_800_000_000, $s->updatedAt());
 
         // unticked boxes are off; an empty address is the default list; off needs no description
         $this->assertSame([], $s->save(['description' => '', 'address' => '']));
-        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => false, 'address' => 'https://games.dragonsys.org'], $s->get());
+        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => false,
+            'show_active_players' => false, 'address' => 'https://games.dragonsys.org'], $s->get());
         $this->assertNull($s->footerUrl());
 
         // 500 characters are fine, the whole text kept
@@ -76,6 +78,47 @@ final class GameListSettingsTest extends DbTestCase
         $both = $s->save(['enabled' => '1', 'description' => '', 'address' => 'nope']);
         $this->assertSame(['description', 'address'], array_keys($both));
         $this->assertSame($before, $s->get(), 'nothing was stored');
+    }
+
+    public function testEachCountHasItsOwnSwitch(): void
+    {
+        $s = $this->settings();
+        foreach ([[true, true], [true, false], [false, true], [false, false]] as [$players, $active]) {
+            $this->assertSame([], $s->save(['enabled' => '1', 'description' => 'D'] + ($players ? ['show_players' => '1'] : [])
+                + ($active ? ['show_active_players' => '1'] : [])));
+            $got = $s->get();
+            $this->assertSame($players, $got['show_players'], 'the player count switch');
+            $this->assertSame($active, $got['show_active_players'], 'the active player count switch');
+        }
+    }
+
+    public function testASettingStoredBeforeTheTwoSwitchesCarriesOverToBoth(): void
+    {
+        $store = function (string $json): void {
+            $this->db()->execute('INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, 5) ON DUPLICATE KEY UPDATE value = :v2, updated_at = 5',
+                ['n' => GameListSettings::NAME, 'v' => $json, 'v2' => $json]);
+        };
+        $old = '{"enabled":true,"description":"D","show_players":%s,"address":"https://lists.example.org"}';
+        $store(sprintf($old, 'true'));
+        $got = $this->settings()->get();
+        $this->assertTrue($got['show_players'] && $got['show_active_players'], 'the old switch on: both counts on');
+        $store(sprintf($old, 'false'));
+        $got = $this->settings()->get();
+        $this->assertFalse($got['show_players'] || $got['show_active_players'], 'the old switch off: both counts off');
+        $this->assertTrue($this->settings()->listed(), 'nothing else changed');
+        $this->assertSame('https://lists.example.org', $got['address']);
+
+        // a setting with both keys keeps each as stored (the old key then means the player count alone)
+        $store('{"enabled":true,"description":"D","show_players":false,"show_active_players":true,"address":"https://lists.example.org"}');
+        $got = $this->settings()->get();
+        $this->assertFalse($got['show_players']);
+        $this->assertTrue($got['show_active_players']);
+
+        // and what is saved keeps the old key, so an older engine reads the player count's switch
+        $this->settings()->save(['enabled' => '1', 'description' => 'D', 'show_active_players' => '1']);
+        $stored = json_decode((string)$this->db()->fetchValue('SELECT value FROM settings WHERE name = :n', ['n' => GameListSettings::NAME]), true);
+        $this->assertSame(false, $stored['show_players']);
+        $this->assertSame(true, $stored['show_active_players']);
     }
 
     public function testTheAddressRules(): void
@@ -110,8 +153,8 @@ final class GameListSettingsTest extends DbTestCase
         $this->db()->execute('INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, 5) ON DUPLICATE KEY UPDATE value = :v2, updated_at = 5',
             ['n' => GameListSettings::NAME, 'v' => '{"enabled":"yes","description":7,"address":"http://nope"}',
                 'v2' => '{"enabled":"yes","description":7,"address":"http://nope"}']);
-        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => true, 'address' => 'https://games.dragonsys.org'],
-            $this->settings()->get());
+        $this->assertSame(['enabled' => false, 'description' => '', 'show_players' => true, 'show_active_players' => true,
+            'address' => 'https://games.dragonsys.org'], $this->settings()->get());
         $this->db()->execute('UPDATE settings SET value = :v WHERE name = :n', ['n' => GameListSettings::NAME, 'v' => 'not json']);
         $this->assertFalse($this->settings()->listed());
     }

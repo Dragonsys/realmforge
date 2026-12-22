@@ -85,10 +85,10 @@ final class RoundModifiers
      *   production per tick, ticks twice as often) and the action turns a day and kept (x2, x0.5). WorldCalendar: the
      *   length of a game day (x0.5, x2: each empire still plans its actions a day, so twice as many in the same time).
      *   Starting turns and protection stay as the ruleset sets them.
-     * - `peaceful`: attacks, ops (with their daily cap and books) and raiders off, and the `against.<type>`,
+     * - `peaceful`: attacks (and the group attacks of `combat.group`), ops (with their daily cap and books) and raiders off, and the `against.<type>`,
      *   `covert.<group>` and `magic.<group>` modifiers that named them. Only where there is something to switch off.
      * - `no_trade`: player trade (listings and deals) and the world market off. Only where there is either.
-     * - `no_alliances`, `no_aid` and `no_messages`: `diplomacy.alliances`, `diplomacy.aid` and `messages.players` set to
+     * - `no_alliances` (and group attacks, which need alliances), `no_aid` and `no_messages`: `diplomacy.alliances`, `diplomacy.aid` and `messages.players` set to
      *   false. Each only while the switch is on; `no_aid` only where a treaty allows aid.
      *
      * @param array<string,mixed> $c
@@ -111,14 +111,14 @@ final class RoundModifiers
         }
         $has = static fn(string $section): bool => !empty($c[$section]);
         if ($has('attack_types') || $has('ops') || $has('raiders')) {
-            $out['peaceful'] = self::define(['off' => ['attack_types', 'ops', 'op_limits', 'op_groups', 'raiders']], true);
+            $out['peaceful'] = self::define(['off' => ['attack_types', 'ops', 'op_limits', 'op_groups', 'raiders', 'combat.group']], true);
         }
         if ($has('trade') || $has('market')) {
             $out['no_trade'] = self::define(['off' => ['trade', 'market']], true);
         }
         $diplomacy = is_array($c['diplomacy'] ?? null) ? $c['diplomacy'] : [];
         if (($diplomacy['alliances'] ?? true) !== false) {
-            $out['no_alliances'] = self::define(['set' => ['diplomacy.alliances' => false]], true);
+            $out['no_alliances'] = self::define(['set' => ['diplomacy.alliances' => false], 'off' => ['combat.group']], true);
         }
         $aidTreaty = array_filter(is_array($c['treaties'] ?? null) ? $c['treaties'] : [], static fn(mixed $t): bool => is_array($t) && !empty($t['aid']));
         if (($diplomacy['aid'] ?? true) !== false && $aidTreaty !== []) {

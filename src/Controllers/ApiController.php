@@ -50,9 +50,9 @@ final class ApiController
         }));
         $router->get("$base/rounds", $this->guarded(fn(): array => ['rounds' => $this->game->rounds()->past()]));
         $router->get("$base/rounds/{id}/results", $this->guarded(fn(string $id): array =>
-            ['results' => $this->game->rounds()->results(self::id($id), 1000)]));
+            ['round' => $this->namedRound(self::id($id)), 'results' => $this->game->rounds()->results(self::id($id), 1000)]));
         $router->get("$base/rounds/{id}/hall-of-fame", $this->guarded(fn(string $id): array =>
-            ['hall_of_fame' => $this->game->rounds()->hallOfFame(self::id($id))]));
+            ['round' => $this->namedRound(self::id($id)), 'hall_of_fame' => $this->game->rounds()->hallOfFame(self::id($id))]));
         $router->get("$base/rankings", $this->guarded(fn(): array => ['rankings' => $this->currentRound(
             fn(int $r): array => $this->game->rankings($r, 500, (string)($_GET['sort'] ?? ''))),
             'fallen' => $this->currentRound(fn(int $r): array => $this->game->fallen($r))]));
@@ -211,6 +211,17 @@ final class ApiController
         }
         $result = ($actions[$name]['run'])($this->caller['user_id'] ?? 0, $params);
         return is_array($result) ? $result : ['result' => $result];
+    }
+
+    /**
+     * A round by its id, as the results and the Hall of Fame name it: `round_id`, `name` and `number` (its place among the
+     * rounds of its ruleset); null when there is no such round.
+     * @return array{round_id:int, name:string, number:int}|null
+     */
+    private function namedRound(int $id): ?array
+    {
+        $round = $this->game->rounds()->details($id);
+        return $round === null ? null : ['round_id' => $round['round_id'], 'name' => $round['name'], 'number' => $round['number']];
     }
 
     /** @param callable(int):array<mixed> $read @return array<mixed> */

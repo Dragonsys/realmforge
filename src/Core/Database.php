@@ -23,6 +23,14 @@ class Database
 
     private ?PDO $pdo = null;
 
+    /** @var array<string,callable> work waiting for the open transaction to commit, by key */
+    private array $afterCommit = [];
+
+    /** @var array<string,callable> work whose transaction has committed while a hold (see hold()) was open, by key */
+    private array $held = [];
+
+    private int $holds = 0;
+
     /** @param array{database: array<string,mixed>} $config host, port, database, username, password */
     public function __construct(private array $config) {}
 
@@ -110,6 +118,7 @@ class Database
     /**
      * Run $work as one transaction: it is committed when $work returns and rolled back when it throws, so a turn or an
      * action is never half-applied. Inside an open transaction, $work simply joins it and the outer call decides.
+     * What was queued with afterCommit() runs once the outermost transaction has committed, and is dropped on a rollback.
      *
      * @template T
      * @param callable(Database): T $work
@@ -125,12 +134,77 @@ class Database
         try {
             $result = $work($this);
             $pdo->commit();
-            return $result;
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            $this->afterCommit = [];
             throw $e;
+        }
+        $this->settle();
+        return $result;
+    }
+
+    /**
+     * Run $run once what is going on has been committed: straight away when no transaction is open, otherwise right after the
+     * outermost one commits (never when it rolls back). It is for a notice that must go out after a change and never inside it,
+     * such as a message to another server. Whatever $run throws is dropped: the change it follows is made. Two calls with the
+     * same $key before the work runs make it run once, with the later $run.
+     */
+    public function afterCommit(callable $run, string $key): void
+    {
+        if ($this->inTransaction()) {
+            $this->afterCommit[$key] = $run;
+        } elseif ($this->holds > 0) {
+            $this->held[$key] = $run;
+        } else {
+            self::call($run);
+        }
+    }
+
+    /**
+     * Run $work with the afterCommit() work of every transaction in it held back until it is done, so one notice goes out for
+     * several changes (the scheduler ends a round and starts the next one in two transactions). Returns what $work returns.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function hold(callable $work): mixed
+    {
+        $this->holds++;
+        try {
+            return $work();
+        } finally {
+            $this->holds--;
+            $this->settle();
+        }
+    }
+
+    /** Run the work that waits for a commit that happened, unless a hold is still open. */
+    private function settle(): void
+    {
+        if ($this->inTransaction()) {
+            return;
+        }
+        $this->held = $this->afterCommit + $this->held;
+        $this->afterCommit = [];
+        if ($this->holds > 0) {
+            return;
+        }
+        $run = $this->held;
+        $this->held = [];
+        foreach ($run as $fn) {
+            self::call($fn);
+        }
+    }
+
+    private static function call(callable $run): void
+    {
+        try {
+            $run();
+        } catch (\Throwable) {
+            // the change this follows is made; a notice that fails is only a notice
         }
     }
 

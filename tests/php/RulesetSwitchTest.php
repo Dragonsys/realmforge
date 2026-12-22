@@ -123,6 +123,17 @@ final class RulesetSwitchTest extends TestCase
             $this->assertContains('Tick the box', $unconfirmed['body']);
             $this->assertSame(1, $this->count('empires'), 'nothing happened yet');
 
+            // a key that is not an installed package is refused before any folder is touched
+            foreach (['../..', 'demo/../x', '', 'nosuchgame', 'Demo'] as $bad) {
+                $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => $bad, 'confirm' => '1']);
+                $this->assertContains('there is no ruleset package with that key', $refused['body'], "key '$bad' is refused");
+                $this->assertSame(1, $this->count('empires'), "key '$bad' changed nothing");
+                $sw = new \RealmForge\Core\RulesetSwitch(self::$db, new \RealmForge\Core\Clock(), []);
+                $this->assertThrows(\RealmForge\Core\GameError::class, fn() => $sw->run('test', $bad, null), "the switch itself refuses '$bad'");
+                $this->assertTrue($sw->installedKey($bad) === null, "'$bad' is not an installed key");
+            }
+            $this->assertNull((new Settings(self::$db, new \RealmForge\Core\Clock()))->ruleset(), 'nothing stored: still the old ruleset');
+
             // the admin's top bar choices name the old ruleset's links: the switch drops them
             $nav = new \RealmForge\Core\NavigationSettings(self::$db, new \RealmForge\Core\Clock());
             $nav->save(['news', 'oldlink'], ['oldlink', 'round'], ['module:old'], ['module:old']);

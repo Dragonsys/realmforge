@@ -19,7 +19,9 @@ final class Settings
         'rounds.auto_start' => ['bool', 0, 1, 'Start the next round on its own after the pause'],
         'rounds.pause_hours' => ['int', 0, 720, 'Hours between rounds started on their own'],
         'rounds.days' => ['int', 1, 365, 'Length in days of rounds started on their own'],
-        'rounds.name' => ['string', 1, 64, 'Name of rounds started on their own ({n} is the number)'],
+        'rounds.name' => ['string', 1, 64, 'Pattern for the name of rounds started on their own, when no name is left to give ({n} is the number)'],
+        'rounds.names' => ['string', 0, 14000, 'Names for rounds started on their own, one per line (each is used once; empty for none)'],
+        'rounds.name_order' => ['string', 0, 8, 'Order of the names above (in_order is the order written)'],
         'rounds.modifiers' => ['string', 0, 200, 'Round modifiers of rounds started on their own (keys split by commas; empty for none)'],
         'rounds.goal' => ['string', 0, 64, 'Goal of rounds started on their own (a goal key, or key:target for a first-to goal; empty for none)'],
         'rounds.season' => ['string', 0, 32, 'Season of rounds started on their own (a season key; it replaces their length, modifiers and goal; empty for none)'],
@@ -156,11 +158,12 @@ final class Settings
     /**
      * Forget every stored setting, so config/config.php and config/local.php apply again; the ruleset, the navigation
      * choices (NavigationSettings, which has its own button) and the game list's opt-in (GameListSettings) and last result
-     * (GameListRegistrar) stay.
+     * (GameListRegistrar) and the computer players' choices, key and heartbeat (ComputerSettings and ComputerLlmSettings, edited on their own page) stay.
      */
     public function reset(): void
     {
-        $this->db->execute('DELETE FROM settings WHERE name NOT IN (:n, :nav, :list, :result)',
+        // every name that starts with `computer` is the computer players' (ComputerSettings, ComputerLlmSettings and their notes)
+        $this->db->execute("DELETE FROM settings WHERE name NOT IN (:n, :nav, :list, :result) AND name NOT LIKE 'computer%'",
             ['n' => self::RULESET, 'nav' => NavigationSettings::NAME, 'list' => GameListSettings::NAME, 'result' => GameListRegistrar::NAME]);
     }
 }

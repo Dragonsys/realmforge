@@ -17,6 +17,9 @@ use RealmForge\Rulesets\RulesetInterface;
  * leave closes the alliance. Members may not attack each other or use hostile ops on each other (DiplomacyService).
  * An alliance's score is the sum of its members' scores.
  *
+ * With `diplomacy.nations` on (NationService, AllianceRelations) the members may elect the leader instead, and the leader
+ * sets the alliance's relations with other alliances; a leader who goes leaves a vacancy election when the members vote.
+ *
  * With `diplomacy.alliances` off (enabled()) every action here is refused with `alliances_off`, and the reads show no
  * alliance: an empire is in none, nobody is allied, no invitations, no rankings. What an earlier setting left in the
  * tables is not touched, only hidden.
@@ -33,6 +36,16 @@ final class AllianceService
         private NewsService $news,
         private Clock $clock,
     ) {}
+
+    private ?NationService $nations = null;
+    private ?AllianceRelations $relations = null;
+
+    /** Nations (the election of the leader, relations between alliances) take part in what happens when a member goes. */
+    public function useNations(NationService $nations, AllianceRelations $relations): void
+    {
+        $this->nations = $nations;
+        $this->relations = $relations;
+    }
 
     /** Are alliances part of this game (`diplomacy.alliances`)? */
     public function enabled(): bool
@@ -72,8 +85,8 @@ final class AllianceService
             }
             $now = $this->clock->now();
             $db->execute(
-                'INSERT INTO alliances (round_id, name, tag, leader_id, created_at) VALUES (:r, :n, :t, :l, :now)',
-                ['r' => $e->roundId, 'n' => $name, 't' => $tag, 'l' => $e->id, 'now' => $now]
+                'INSERT INTO alliances (round_id, name, tag, leader_id, leader_since, created_at) VALUES (:r, :n, :t, :l, :since, :now)',
+                ['r' => $e->roundId, 'n' => $name, 't' => $tag, 'l' => $e->id, 'since' => $now, 'now' => $now]
             );
             $id = $db->lastInsertId();
             $db->execute('INSERT INTO alliance_members (empire_id, alliance_id, joined_at) VALUES (:e, :a, :now)',
@@ -206,7 +219,7 @@ final class AllianceService
                 ['e' => $empireId]));
     }
 
-    /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int}|null the empire's alliance */
+    /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int, leader_since:int, home_server:?string}|null the empire's alliance */
     public function of(int $empireId): ?array
     {
         if (!$this->enabled()) {
@@ -265,13 +278,16 @@ final class AllianceService
     {
         $alliance = $this->of($empireId) ?? throw new GameError('no_alliance');
         $this->db->fetchOne('SELECT alliance_id FROM alliances WHERE alliance_id = :a FOR UPDATE', ['a' => $alliance['alliance_id']]);
+        $this->nations?->forget($empireId);
         $this->db->execute('DELETE FROM alliance_members WHERE empire_id = :e', ['e' => $empireId]);
         $left = $this->members($alliance['alliance_id']);
         if ($left === []) {
+            $this->relations?->closing($alliance['alliance_id']);
             $this->db->execute('DELETE FROM alliances WHERE alliance_id = :a', ['a' => $alliance['alliance_id']]);
         } elseif ($alliance['leader_id'] === $empireId) {
-            $this->db->execute('UPDATE alliances SET leader_id = :l WHERE alliance_id = :a',
-                ['l' => $left[0]['empire_id'], 'a' => $alliance['alliance_id']]);
+            $this->db->execute('UPDATE alliances SET leader_id = :l, leader_since = :now WHERE alliance_id = :a',
+                ['l' => $left[0]['empire_id'], 'now' => $this->clock->now(), 'a' => $alliance['alliance_id']]);
+            $this->nations?->leaderGone($alliance['alliance_id']);
         }
         $e = $this->store->load($empireId);
         if ($e !== null) {
@@ -296,10 +312,10 @@ final class AllianceService
 
     /**
      * The alliance the empire leads, locked.
-     * @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int}
+     * @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int, leader_since:int, home_server:?string}
      * @throws GameError not_leader
      */
-    private function led(int $empireId): array
+    public function led(int $empireId): array
     {
         $row = $this->db->fetchOne('SELECT * FROM alliances WHERE leader_id = :e FOR UPDATE', ['e' => $empireId]);
         return $row === null ? throw new GameError('not_leader') : self::alliance($row);
@@ -313,10 +329,12 @@ final class AllianceService
         }
     }
 
-    /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int} */
-    private static function alliance(array $row): array
+    /** @return array{alliance_id:int, round_id:int, name:string, tag:string, leader_id:int, leader_since:int, home_server:?string} */
+    public static function alliance(array $row): array
     {
         return ['alliance_id' => (int)$row['alliance_id'], 'round_id' => (int)$row['round_id'], 'name' => (string)$row['name'],
-            'tag' => (string)$row['tag'], 'leader_id' => (int)$row['leader_id']];
+            'tag' => (string)$row['tag'], 'leader_id' => (int)$row['leader_id'],
+            'leader_since' => (int)($row['leader_since'] ?? $row['created_at'] ?? 0),
+            'home_server' => isset($row['home_server']) ? (string)$row['home_server'] : null];
     }
 }

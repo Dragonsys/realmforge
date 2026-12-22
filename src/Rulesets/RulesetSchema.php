@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace RealmForge\Rulesets;
 
+use RealmForge\Core\ComputerSettings;
+use RealmForge\Core\GamePaths;
 use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\Navigation;
 use RealmForge\Core\Modules;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Sections;
 use RealmForge\Core\Themes;
+use RealmForge\Engine\Computer\EmpireStrategy;
 use RealmForge\Engine\DayClock;
 use RealmForge\Engine\EmpireFamily;
+use RealmForge\Engine\EmpirePaths;
+use RealmForge\Engine\EmpireService;
 use RealmForge\Shared\Features;
 
 /**
@@ -273,6 +279,8 @@ final class RulesetSchema
             }
         }
         $this->checkCombat($c['combat'] ?? null, count(is_array($c['unrest']['levels'] ?? null) ? $c['unrest']['levels'] : []));
+        $this->checkGroup(is_array($c['combat'] ?? null) ? ($c['combat']['group'] ?? null) : null,
+            is_array($c['attack_types'] ?? null) ? $c['attack_types'] : [], is_array($c['diplomacy'] ?? null) ? $c['diplomacy'] : []);
 
         foreach ($this->section($c, 'attack_types', false) as $k => $a) {
             $p = "attack_types.$k";
@@ -399,6 +407,7 @@ final class RulesetSchema
         $this->checkDiplomacy($c['diplomacy'] ?? null);
         $this->checkMessages($c['messages'] ?? null);
         $this->checkNavigation($c['navigation'] ?? null);
+        $this->checkPaths($c['paths'] ?? null);
         $this->checkRankings($c['rankings'] ?? null);
         $this->checkLayout($c['layout'] ?? null);
         $this->checkThemes($c['theme'] ?? null, $c['themes'] ?? null, $c['default_theme'] ?? null);
@@ -456,6 +465,13 @@ final class RulesetSchema
             $this->checkConvert($a, "ruleset_actions.$k", array_map('strval', $landKeys));
         }
         $this->checkOpLimits($c['op_limits'] ?? null, array_keys($this->section($c, 'ops', false)));
+        $ownActions = is_array($c['ruleset_actions'] ?? null) ? $c['ruleset_actions'] : [];
+        $this->checkComputer($c['computer'] ?? null, array_map('strval', $buildingKeys), array_map('strval', $unitKeys),
+            array_map('strval', array_keys($actions)), array_map('strval', array_keys($ownActions)),
+            array_map('strval', array_keys(array_filter($ownActions, static fn(mixed $a): bool => is_array($a)
+                && in_array('target', is_array($a['params'] ?? null) ? $a['params'] : [], true)))),
+            is_array($c['empire_settings'] ?? null) ? $c['empire_settings'] : [],
+            is_array($c['population']['tax_rate'] ?? null) ? $c['population']['tax_rate'] : null);
         $this->checkOpGroups($opGroups, $raceKeys);
         $this->checkScore($c['score'] ?? null, $resKeys, $unitKeys, $buildingKeys);
         $jobKeys = array_keys($jobs);
@@ -1003,12 +1019,13 @@ final class RulesetSchema
             return;
         }
         foreach (array_keys($r) as $k) {
-            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days'], true)) {
+            if (!in_array($k, ['end', 'join', 'ends_on_day', 'min_days', 'names'], true)) {
                 $this->error("round.$k", 'is not a known setting');
             }
         }
         $this->int($r, 'ends_on_day', 'round', 1, false, 28);
         $this->int($r, 'min_days', 'round', 1, false, 365);
+        $this->checkRoundNames($r['names'] ?? null);
         if (array_key_exists('min_days', $r) && !array_key_exists('ends_on_day', $r)) {
             $this->error('round.min_days', 'needs round.ends_on_day');
         }
@@ -1053,6 +1070,30 @@ final class RulesetSchema
         }
         if ($scale !== [] && (int)($late['after_day'] ?? 0) < 1) {
             $this->error('round.join.late.scale', 'needs round.join.late.after_day, from 1');
+        }
+    }
+
+    /** `round.names`: a list of names for rounds that start on their own, each 1 to 64 characters, none twice (in any case), at most 200. */
+    private function checkRoundNames(mixed $names): void
+    {
+        if ($names === null) {
+            return;
+        }
+        if (!is_array($names) || !array_is_list($names)) {
+            $this->error('round.names', 'must be a list of names');
+            return;
+        }
+        if (count($names) > RoundNames::MAX_LIST) {
+            $this->error('round.names', 'may have at most ' . RoundNames::MAX_LIST . ' names');
+        }
+        $seen = [];
+        foreach ($names as $i => $name) {
+            if (!is_string($name) || RoundNames::problem($name) !== null || RoundNames::clean($name) !== $name) {
+                $this->error("round.names.$i", 'must be a name of 1 to ' . RoundNames::MAX . ' characters, without control characters, extra spaces or space at its ends');
+            } elseif (isset($seen[mb_strtolower($name)])) {
+                $this->error("round.names.$i", 'repeats an earlier name');
+            }
+            $seen[mb_strtolower((string)$name)] = true;
         }
     }
 
@@ -1127,6 +1168,51 @@ final class RulesetSchema
         }
         $this->bool($d, 'alliances', 'diplomacy');
         $this->bool($d, 'aid', 'diplomacy');
+        $this->checkNations($d['nations'] ?? null);
+    }
+
+    /**
+     * Nations (optional, `diplomacy.nations`; defaults in ConfigRuleset::nations()): `enabled`, `leader_title` (text),
+     * `election` (founder or vote), `term_hours` (null: no term), `vote_hours`, `win` (plurality or majority), `tie`
+     * (incumbent, networth or oldest), `no_confidence` (null, or the share of members who must file a motion, above 0
+     * up to 1) and `relations` (true or false).
+     */
+    private function checkNations(mixed $n): void
+    {
+        if ($n === null) {
+            return;
+        }
+        if (!is_array($n) || ($n !== [] && array_is_list($n))) {
+            $this->error('diplomacy.nations', 'must be a list of settings');
+            return;
+        }
+        $known = ['enabled', 'leader_title', 'election', 'term_hours', 'vote_hours', 'win', 'tie', 'no_confidence', 'relations'];
+        foreach (array_keys($n) as $k) {
+            if (!in_array($k, $known, true)) {
+                $this->error("diplomacy.nations.$k", 'is not a nations setting (' . implode(', ', $known) . ')');
+            }
+        }
+        $this->bool($n, 'enabled', 'diplomacy.nations');
+        $this->bool($n, 'relations', 'diplomacy.nations');
+        if (array_key_exists('leader_title', $n) && $n['leader_title'] !== null
+            && (!is_string($n['leader_title']) || trim($n['leader_title']) === '' || mb_strlen($n['leader_title']) > 32)) {
+            $this->error('diplomacy.nations.leader_title', 'must be a word of up to 32 characters, or null');
+        }
+        foreach (['election' => ['founder', 'vote'], 'win' => ['plurality', 'majority'], 'tie' => ['incumbent', 'networth', 'oldest']] as $key => $choices) {
+            if (array_key_exists($key, $n) && !in_array($n[$key], $choices, true)) {
+                $this->error("diplomacy.nations.$key", 'must be one of ' . implode(', ', $choices));
+            }
+        }
+        if (($n['term_hours'] ?? null) !== null) {
+            $this->int($n, 'term_hours', 'diplomacy.nations', 1);
+        }
+        $this->int($n, 'vote_hours', 'diplomacy.nations', 1, false);
+        if (($n['no_confidence'] ?? null) !== null) {
+            $v = $n['no_confidence'];
+            if ((!is_int($v) && !is_float($v)) || $v <= 0 || $v > 1) {
+                $this->error('diplomacy.nations.no_confidence', 'must be null, or a share of the members above 0 and up to 1');
+            }
+        }
     }
 
     /** The rankings table (optional): `hide`, a list of the engine columns (RANKING_HIDE) to leave out of it. */
@@ -1233,6 +1319,73 @@ final class RulesetSchema
                 if (!$ok) {
                     $this->error("navigation.$list", "names an unknown link '" . (is_scalar($key) ? $key : '?') . "'"
                         . ($list === 'order' && $key === Navigation::PRIVACY ? ' (the Privacy link is in the footer and cannot be ordered)' : ''));
+                }
+            }
+        }
+    }
+
+    /**
+     * The web paths of the game's pages (optional): a list of engine path => the ruleset's own path, both without a leading
+     * slash (docs/RULESETS.md#paths). A key is the start, in whole segments, of one of the family's game paths
+     * (EmpirePaths::ROUTES: `empire`, `empire/actions`, `messages`) and has no placeholder. A value is one or more segments of
+     * lowercase letters, digits and dashes joined by `/`, whose first segment is none of GamePaths::RESERVED. No two of the
+     * resulting game routes may be able to answer the same request.
+     */
+    private function checkPaths(mixed $paths): void
+    {
+        if ($paths === null) {
+            return;
+        }
+        if (!is_array($paths) || ($paths !== [] && array_is_list($paths))) {
+            $this->error('paths', 'must be a list of engine path => path, such as \'empire\' => \'cart\'');
+            return;
+        }
+        $engine = EmpirePaths::paths();
+        $map = [];
+        foreach ($paths as $from => $to) {
+            $p = "paths.$from";
+            $from = (string)$from;
+            if ($from === '' || str_starts_with($from, '/') || str_ends_with($from, '/')) {
+                $this->error($p, 'must be an engine path without a slash at either end, such as empire or empire/actions');
+                continue;
+            }
+            if (str_contains($from, '{')) {
+                $this->error($p, 'must not hold a placeholder: name the start of the path (empire/offers), not {id}');
+                continue;
+            }
+            $known = false;
+            foreach ($engine as $path) {
+                $known = $known || array_slice(GamePaths::segments($path), 0, count(GamePaths::segments($from))) === GamePaths::segments($from);
+            }
+            if (!$known) {
+                $this->error($p, 'is not the start of a game page (' . implode(', ', array_unique(array_map(
+                    static fn(string $x): string => GamePaths::segments($x)[0], $engine))) . ' and what is under them)');
+                continue;
+            }
+            if (!is_string($to) || $to === '') {
+                $this->error($p, 'must be a path as text, such as \'cart\'');
+            } elseif (str_starts_with($to, '/') || str_ends_with($to, '/')) {
+                $this->error($p, "must have no slash at either end ('$to')");
+            } elseif (!GamePaths::valid($to)) {
+                $this->error($p, "must be one or more words of lowercase letters, digits and dashes, joined by / ('$to')");
+            } elseif (in_array(GamePaths::segments($to)[0], GamePaths::RESERVED, true)) {
+                $this->error($p, "starts with '" . GamePaths::segments($to)[0] . "', which the engine uses for its own pages");
+            } else {
+                $map[$from] = $to;
+            }
+        }
+        // the routes as the map puts them: two that could answer the same request are refused
+        $mapped = new GamePaths($map);
+        $urls = [];
+        foreach ($engine as $path) {
+            $urls[$path] = $mapped->url($path);
+        }
+        $reported = [];
+        foreach ($urls as $a => $urlA) {
+            foreach ($urls as $b => $urlB) {
+                if ($a < $b && GamePaths::collides($urlA, $urlB) && !isset($reported[$a . $b])) {
+                    $reported[$a . $b] = true;
+                    $this->error('paths', "would serve $a and $b at the same address (" . ($urlA === $urlB ? $urlA : "$urlA meets $urlB") . ')');
                 }
             }
         }
@@ -1561,6 +1714,69 @@ final class RulesetSchema
     }
 
     /**
+     * Group attacks (optional, `combat.group`; defaults in ConfigRuleset::groupAttacks()): `enabled`, `types` (attack types that
+     * send units, are fought at once and target empires), `window_minutes`, `min_members` (2 or more), `max_members` (null, or at
+     * least `min_members`), `partners`, `nations` (needs `diplomacy.nations`), `nation_target` (strongest or each), `share` (above 0,
+     * up to 1), `turns` (null, or a number of turns), `launch_early` and `cancel`. Turned on, it needs alliances.
+     * @param array<string,mixed> $attackTypes @param array<string,mixed> $diplomacy
+     */
+    private function checkGroup(mixed $g, array $attackTypes, array $diplomacy): void
+    {
+        if ($g === null) {
+            return;
+        }
+        if (!is_array($g) || ($g !== [] && array_is_list($g))) {
+            $this->error('combat.group', 'must be a list of settings');
+            return;
+        }
+        $known = ['enabled', 'types', 'window_minutes', 'min_members', 'max_members', 'partners', 'nations', 'nation_target', 'share',
+            'turns', 'launch_early', 'cancel'];
+        foreach (array_keys($g) as $k) {
+            if (!in_array($k, $known, true)) {
+                $this->error("combat.group.$k", 'is not a group attack setting (' . implode(', ', $known) . ')');
+            }
+        }
+        foreach (['enabled', 'partners', 'nations', 'launch_early', 'cancel'] as $flag) {
+            $this->bool($g, $flag, 'combat.group');
+        }
+        $this->int($g, 'window_minutes', 'combat.group', 1, false);
+        $this->int($g, 'min_members', 'combat.group', 2, false);
+        if (($g['max_members'] ?? null) !== null) {
+            $this->int($g, 'max_members', 'combat.group', max(2, is_int($g['min_members'] ?? null) ? $g['min_members'] : 2));
+        }
+        if (($g['turns'] ?? null) !== null) {
+            $this->int($g, 'turns', 'combat.group', 0);
+        }
+        $this->number($g, 'share', 'combat.group', 0.01, 1, false);
+        if (array_key_exists('nation_target', $g) && !in_array($g['nation_target'], ['strongest', 'each'], true)) {
+            $this->error('combat.group.nation_target', 'must be strongest or each');
+        }
+        if (array_key_exists('types', $g)) {
+            if (!is_array($g['types']) || !array_is_list($g['types']) || $g['types'] === []) {
+                $this->error('combat.group.types', 'must list attack types');
+            } else {
+                foreach ($g['types'] as $i => $t) {
+                    $def = is_string($t) ? ($attackTypes[$t] ?? null) : null;
+                    if (!is_array($def)) {
+                        $this->error("combat.group.types.$i", 'must be a key of attack_types');
+                    } elseif (($def['target'] ?? 'empires') !== 'empires' || ($def['battle'] ?? true) === false
+                        || (int)($def['travel_minutes'] ?? 0) > 0) {
+                        $this->error("combat.group.types.$i", 'must be an attack type that sends units, goes at once and targets empires');
+                    }
+                }
+            }
+        }
+        if (($g['enabled'] ?? false) === true) {
+            if (($diplomacy['alliances'] ?? true) === false) {
+                $this->error('combat.group.enabled', 'needs diplomacy.alliances: the allies who pool their armies');
+            }
+            if (($g['nations'] ?? false) === true && (!is_array($diplomacy['nations'] ?? null) || ($diplomacy['nations']['enabled'] ?? false) !== true)) {
+                $this->error('combat.group.nations', 'needs diplomacy.nations to be enabled');
+            }
+        }
+    }
+
+    /**
      * Auto-play (optional, for WorldCalendar): rules tried in order for a day slot with nothing planned. A rule names an
      * action and may set `below`: resource => amount, true when the empire holds less of any of them. A rule without
      * `below` always applies, so it belongs last. No rule applying means a plain tick.
@@ -1872,6 +2088,189 @@ final class RulesetSchema
         }
         $this->int($l, 'per_day', 'op_limits', 1);
         $this->keyList($l['exempt'] ?? [], 'op_limits.exempt', $opKeys);
+    }
+
+    /**
+     * How computer players play (optional): `strategy` (the name of a class in the ruleset's src/), `aggression`, `personalities`
+     * (each with its own `aggression` and `priorities`), `build_order`, `unit_order`, `actions` (a hint for an action) and `names`
+     * (docs/RULESETS.md#computer-players).
+     * @param list<string> $buildingKeys @param list<string> $unitKeys
+     * @param list<string> $focusKeys the keys of `actions` @param list<string> $ownKeys the keys of `ruleset_actions`
+     * @param list<string> $targetKeys the keys of the ruleset's own actions that take a target
+     * @param array<array-key,mixed> $settingDefs the ruleset's `empire_settings` @param ?array<array-key,mixed> $taxRange `population.tax_rate`
+     */
+    private function checkComputer(mixed $c, array $buildingKeys, array $unitKeys, array $focusKeys, array $ownKeys, array $targetKeys,
+        array $settingDefs = [], ?array $taxRange = null): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c) || ($c !== [] && array_is_list($c))) {
+            $this->error('computer', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($c) as $key) {
+            if (!in_array($key, ['strategy', 'aggression', 'tax', 'settings', 'personalities', 'build_order', 'unit_order', 'names', 'actions'], true)) {
+                $this->error("computer.$key", 'is not a known setting');
+            }
+        }
+        if (array_key_exists('strategy', $c) && (!is_string($c['strategy']) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $c['strategy']) !== 1)) {
+            $this->error('computer.strategy', 'must be the name of a class in the ruleset\'s src/ folder (letters and digits, starting with a capital)');
+        }
+        $this->number($c, 'aggression', 'computer', 0.0, 3.0, false);
+        if (array_key_exists('tax', $c)) {
+            $min = is_int($taxRange['min'] ?? null) ? $taxRange['min'] : null;
+            $max = is_int($taxRange['max'] ?? null) ? $taxRange['max'] : null;
+            if ($min === null || $max === null) {
+                $this->error('computer.tax', 'needs population.tax_rate: the ruleset has no tax rate to aim for');
+            } elseif (!is_int($c['tax']) || $c['tax'] < $min || $c['tax'] > $max) {
+                $this->error('computer.tax', "must be a whole number from $min to $max (the tax rate's range)");
+            }
+        }
+        if (array_key_exists('settings', $c)) {
+            $this->checkComputerSettings($c['settings'], $settingDefs);
+        }
+        if (array_key_exists('personalities', $c)) {
+            if (!is_array($c['personalities']) || ($c['personalities'] !== [] && array_is_list($c['personalities']))) {
+                $this->error('computer.personalities', 'must map personalities to settings');
+            } else {
+                foreach ($c['personalities'] as $name => $p) {
+                    if (!in_array($name, ComputerSettings::PERSONALITIES, true)) {
+                        $this->error("computer.personalities.$name", 'is not a personality (' . implode(', ', ComputerSettings::PERSONALITIES) . ')');
+                        continue;
+                    }
+                    if (!is_array($p)) {
+                        $this->error("computer.personalities.$name", 'must be a list of settings');
+                        continue;
+                    }
+                    $this->number($p, 'aggression', "computer.personalities.$name", 0.0, 3.0, false);
+                    foreach ($p['priorities'] ?? [] as $activity => $weight) {
+                        if (!in_array($activity, EmpireStrategy::ACTIVITIES, true)) {
+                            $this->error("computer.personalities.$name.priorities.$activity", 'is not an activity (' . implode(', ', EmpireStrategy::ACTIVITIES) . ')');
+                        } elseif (!is_int($weight) && !is_float($weight) || $weight < 0 || $weight > 10) {
+                            $this->error("computer.personalities.$name.priorities.$activity", 'must be a number from 0 to 10');
+                        }
+                    }
+                    foreach (array_keys($p) as $key) {
+                        if (!in_array($key, ['aggression', 'priorities'], true)) {
+                            $this->error("computer.personalities.$name.$key", 'is not a known setting');
+                        }
+                    }
+                }
+            }
+        }
+        foreach (['build_order' => $buildingKeys, 'unit_order' => $unitKeys] as $list => $allowed) {
+            if (array_key_exists($list, $c)) {
+                $this->keyList($c[$list], "computer.$list", $allowed);
+            }
+        }
+        if (array_key_exists('actions', $c)) {
+            $this->checkComputerActions($c['actions'], array_merge($focusKeys, $ownKeys, EmpireStrategy::MOVES), $targetKeys);
+        }
+        if (array_key_exists('names', $c)) {
+            $names = $c['names'];
+            if (!is_array($names)) {
+                $this->error('computer.names', 'must list `players` and `empires` words');
+                return;
+            }
+            foreach ($names as $kind => $words) {
+                $rule = $kind === 'players' ? '/^[A-Za-z0-9]{2,12}$/' : ($kind === 'empires' ? EmpireService::NAME_PATTERN : null);
+                if ($rule === null) {
+                    $this->error("computer.names.$kind", 'is not a known list (players, empires)');
+                    continue;
+                }
+                if (!is_array($words) || !array_is_list($words)) {
+                    $this->error("computer.names.$kind", 'must be a list of words');
+                    continue;
+                }
+                foreach ($words as $i => $w) {
+                    if (!is_string($w) || preg_match($rule, $w) !== 1 || str_contains($w, '  ')) {
+                        $this->error("computer.names.$kind.$i", $kind === 'players' ? 'must be 2 to 12 letters or digits'
+                            : 'must be a name an empire may have (3 to 32 letters, digits, spaces, dots, dashes or apostrophes)');
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * `computer.settings`: what computer players set an empire setting to, by the setting's key (a key of `empire_settings`): a whole number
+     * within a rate's bounds, the key of one of a choice's options, or for shares a map of target => whole percent adding up to at most 100.
+     * @param array<array-key,mixed> $defs the ruleset's `empire_settings`
+     */
+    private function checkComputerSettings(mixed $settings, array $defs): void
+    {
+        if (!is_array($settings) || ($settings !== [] && array_is_list($settings))) {
+            $this->error('computer.settings', 'must map settings to values');
+            return;
+        }
+        foreach ($settings as $key => $value) {
+            $p = "computer.settings.$key";
+            $def = $defs[$key] ?? null;
+            if (!is_array($def)) {
+                $this->error($p, 'is not a setting of the ruleset (a key of empire_settings)');
+                continue;
+            }
+            switch ($def['kind'] ?? null) {
+                case 'rate':
+                    if (!is_int($value) || (is_int($def['min'] ?? null) && $value < $def['min']) || (is_int($def['max'] ?? null) && $value > $def['max'])) {
+                        $this->error($p, 'must be a whole number within the setting\'s min and max');
+                    }
+                    break;
+                case 'choice':
+                    if (!is_string($value) || !isset($def['options'][$value])) {
+                        $this->error($p, 'must be the key of one of the setting\'s options');
+                    }
+                    break;
+                case 'shares':
+                    $ok = is_array($value) && ($value === [] || !array_is_list($value)) && array_sum(array_map('intval', $value)) <= 100;
+                    foreach ($ok ? $value : [] as $target => $n) {
+                        $ok = $ok && is_int($n) && $n >= 0 && $n <= 100 && in_array($target, (array)($def['targets'] ?? []), true);
+                    }
+                    if (!$ok) {
+                        $this->error($p, 'must map the setting\'s targets to whole percents adding up to at most 100');
+                    }
+                    break;
+            }
+        }
+    }
+
+    /**
+     * `computer.actions`: a hint for an action by key (a focus action, one of `ruleset_actions` or one of the engine's own, EmpireStrategy::MOVES): `weight` (a number from 0
+     * to 10; 0 means never), `target` (rival, ally or any: only for an own action that takes a target) and `never` (true or false).
+     * @param list<string> $actionKeys @param list<string> $targetKeys
+     */
+    private function checkComputerActions(mixed $hints, array $actionKeys, array $targetKeys): void
+    {
+        if (!is_array($hints) || ($hints !== [] && array_is_list($hints))) {
+            $this->error('computer.actions', 'must map actions to hints');
+            return;
+        }
+        foreach ($hints as $key => $hint) {
+            $p = "computer.actions.$key";
+            if (!in_array((string)$key, $actionKeys, true)) {
+                $this->error($p, 'is not an action of the ruleset (a key of actions or ruleset_actions, or one of ' . implode(', ', EmpireStrategy::MOVES) . ')');
+                continue;
+            }
+            if (!is_array($hint)) {
+                $this->error($p, 'must be a list of settings');
+                continue;
+            }
+            foreach (array_keys($hint) as $name) {
+                if (!in_array($name, ['weight', 'target', 'never'], true)) {
+                    $this->error("$p.$name", 'is not a known setting');
+                }
+            }
+            $this->number($hint, 'weight', $p, 0.0, 10.0, false);
+            $this->bool($hint, 'never', $p);
+            if (array_key_exists('target', $hint)) {
+                if (!in_array($hint['target'], EmpireStrategy::TARGETS, true)) {
+                    $this->error("$p.target", 'must be one of ' . implode(', ', EmpireStrategy::TARGETS));
+                } elseif (!in_array((string)$key, $targetKeys, true)) {
+                    $this->error("$p.target", 'is only for an action of ruleset_actions that takes a target');
+                }
+            }
+        }
     }
 
     /** @param list<string> $meterKeys */

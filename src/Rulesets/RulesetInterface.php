@@ -178,12 +178,45 @@ interface RulesetInterface
     public function diplomacy(): array;
 
     /**
+     * The `diplomacy.nations` section with its defaults filled in (docs/RULESETS.md#nations): `enabled` (off), the
+     * `leader_title` (null: the language's `term.leader`), the `election` mode (`founder`: the leader stays the founder
+     * and passes on by joining order; `vote`: the members elect), the `term_hours` of a leader (null: no term), how long
+     * a vote stays open (`vote_hours`), what it takes to win (`win`: plurality or majority of the members), how a tie is
+     * broken (`tie`: incumbent, networth or oldest member), `no_confidence` (null: no such vote; else the share of the
+     * members who must file a motion to force an election) and whether alliances may have `relations` with each other.
+     * @return array{enabled:bool, leader_title:?string, election:string, term_hours:?int, vote_hours:int, win:string,
+     *     tie:string, no_confidence:?float, relations:bool}
+     */
+    public function nations(): array;
+
+    /**
+     * The `combat.group` section with its defaults filled in (docs/RULESETS.md#group-attacks): group attacks, where allies pool their
+     * armies in one attack. `enabled` (off), the attack `types` that may be grouped (null: every one that sends units, goes at
+     * once and targets empires), the join window in `window_minutes`, the fewest (`min_members`, 2) and most (`max_members`, null:
+     * no limit) empires in one, whether `partners` with a treaty may join as well as alliance mates, whether a whole alliance
+     * may be the target (`nations`, needs `diplomacy.nations`) and which of its members it is fought against
+     * (`nation_target`: `strongest`, or `each` in turn), the `share` of the proportional gains each member gets, the `turns` each
+     * pays on joining (null: the attack type's own cost), whether the opener may `launch_early` and may `cancel`.
+     * @return array{enabled:bool, types:?list<string>, window_minutes:int, min_members:int, max_members:?int, partners:bool,
+     *     nations:bool, nation_target:string, share:float, turns:?int, launch_early:bool, cancel:bool}
+     */
+    public function groupAttacks(): array;
+
+    /**
      * The `navigation` section with its defaults filled in (docs/RULESETS.md#navigation): the keys of the top bar's links to
      * hide, the keys to put first, and the ruleset's own links (a key, the language key of its label, a path on this site
      * or an https:// address, and who sees it: all, players, empire or admin). Empty lists for a ruleset that sets nothing.
      * @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>}
      */
     public function navigation(): array;
+
+    /**
+     * The `paths` section (docs/RULESETS.md#paths): the web paths this ruleset gives the game's own pages, as engine path => its
+     * own path, both without a leading slash (`'empire' => 'cart'` shows `/empire/bank` as `/cart/bank`). Entries that rename
+     * nothing are left out. Empty for a ruleset that sets none: every page keeps the engine's path.
+     * @return array<string,string>
+     */
+    public function paths(): array;
 
     /**
      * The engine columns the `rankings.hide` setting leaves out of the rankings table on the front page and the Rankings page
@@ -314,10 +347,12 @@ interface RulesetInterface
      * in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
      * building => the share of its start amount kept, as a factor per day after `after_day`) and `floor`, the least share),
      * `ends_on_day` (1 to 28: a round ends at the end of the first such day at least `min_days` after it starts, or null
-     * for a length in days). The defaults end a round only on its date, keep joining open and scale nothing.
+     * for a length in days), and `names` (the names the ruleset offers rounds that start on their own, after the admin's
+     * own: a list of up to 64 characters each, empty for none). The defaults end a round only on its date, keep joining
+     * open, scale nothing and name rounds by the server's pattern.
      * @return array{end:array{remaining:?int, min_started:int},
      *     join:array{close_below:?int, close_days_left:?int, late:array{after_day:int, scale:array<string,float>, floor:float}},
-     *     ends_on_day:?int, min_days:int}
+     *     ends_on_day:?int, min_days:int, names:list<string>}
      */
     public function roundRules(): array;
 
@@ -682,7 +717,7 @@ interface RulesetInterface
      */
     public function newEmpire(array $choices): EmpireState;
 
-    /** @return array<string,list<string>> what the sign-up form must ask: choice name => allowed keys (e.g. race) */
+    /** @return array<string,array<array-key,string>> what the sign-up form must ask: choice name => allowed keys (e.g. race), as a list or keyed by name */
     public function newEmpireChoices(): array;
 
     /**
@@ -842,4 +877,19 @@ interface RulesetInterface
      * @return array<string,string>
      */
     public function honours(): array;
+
+    /**
+     * How computer players play this ruleset (docs/RULESETS.md#computer-players), with the defaults filled in: `strategy` (the name of
+     * a class in the ruleset's src/ that implements Core\ComputerStrategy, or null for the engine's own), `aggression` (a multiplier
+     * on how readily they attack), `tax` (the tax rate they aim for, null for the strategy's own reading of the empire) and `settings`
+     * (setting key => what they set it to), `personalities` (personality => its own `aggression` and `priorities`, activity => weight),
+     * `build_order` and `unit_order` (keys they favour first), `names` (extra words for made-up account names and for what they
+     * found) and `actions` (a hint for an action, focus or the ruleset's own, by key: `weight`, null for none; `target`, null or
+     * `rival`, `ally` or `any`, whom an action that needs a target may be played on; and `never`). Empty lists and no strategy for a
+     * ruleset that sets nothing.
+     * @return array{strategy:?string, aggression:float, tax:?int, settings:array<string,mixed>, personalities:array<string,array{aggression:?float, priorities:array<string,float>}>,
+     *     build_order:list<string>, unit_order:list<string>, names:array{players:list<string>, empires:list<string>},
+     *     actions:array<string,array{weight:?float, target:?string, never:bool}>}
+     */
+    public function computer(): array;
 }

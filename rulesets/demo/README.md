@@ -5,16 +5,16 @@
 | | |
 |---|---|
 | Key | `demo` |
-| Version | 1.21.0 |
+| Version | 1.23.0 |
 | Family | empire |
-| Engine | RealmForge `^0.5` |
+| Engine | RealmForge `^0.6` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 |
 
 ## The game
 
 Hearthvale is the example ruleset that ships with RealmForge. It is not a game of its own: it is small, and it uses
-nearly every config section once (all but `messages`, `modules` and `rankings`), so a new server has something to play straight
+nearly every config section once (all but `computer`, `messages`, `modules`, `paths` and `rankings`), so a new server has something to play straight
 away and a ruleset author has a working example to copy.
 
 - **Land:** plains (food and room for people), hills (ore) and marsh (nothing, until drained into plains), bought
@@ -34,7 +34,8 @@ away and a ruleset author has a working example to copy.
   rumours, reckon treaties and appraise a rival's worth; mages learn the Book of the Hearth (bless, cleanse) or the
   Book of Thorns (blight, gloom), and elves may learn both; six ops a day in all, scouting aside. A newcomer may give
   up its protection early.
-- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, a food and ore
+- **Diplomacy and trade:** peace treaties, pacts, fealty, leagues and charters on your own terms, fellowships that elect a steward for a week and deal with other fellowships, group attacks in which allies pool their
+  raids and marches (up to three of them, a half hour to join, each keeping 80% of its share of the spoils), a food and ore
   market, and trades between treaty partners, carried by soldiers, in which spies may change hands.
 - **Raiders, coffers and titles:** the Thornhollow camp holds spearmen, silver, grain and land; spies track it, forays
   take a quarter of its loot and land (even under protection), and on some days it strikes back. A strongbox in the
@@ -91,7 +92,9 @@ away and a ruleset author has a working example to copy.
   distance to each realm, and may hide those out of reach or sort by distance. No travel time is set, so attacks stay
   instant. They come from the `rules` of the `map` section.
 - **The round:** unrest, good cheer, honours, a daily prize, a score from land, people, troops and buildings, and a
-  net worth from everything a realm owns; the rankings also show each realm's muster and gold.
+  net worth from everything a realm owns; the rankings also show each realm's muster and gold. Rounds that start on
+  their own are named after the vale's years (`round.names`: The Long Winter, The Barley Moon and six more), each
+  once, after any names the admin has set.
 
 ## State
 
@@ -101,7 +104,7 @@ be released and a daily cap on ops. Version 1.2.0 adds the ruleset's own actions
 run. Version 1.3.0 adds watchtowers, fire arrows and leaving protection early. Version 1.4.0 adds two books of
 spells to learn, rumours, a reckoning of treaties, a cleansing and a delayed gloom. Version 1.5.0 adds the muster
 halls' drill, a calling chosen once, marsh to drain, and marches whose land arrives unsettled. Version 1.5.1 also runs on RealmForge 0.3. Version 1.6.0 needs
-RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Version 1.8.0 needs RealmForge 0.4: a realm with no acre left falls, a lord may give the realm up, and a fallen realm may start again once, keeping a quarter of its silver. Version 1.9.0 needs RealmForge 0.4: a realm founded after the first week starts with a little less silver and grain. Version 1.10.0 needs RealmForge 0.4: it offers two round modifiers of its own, a bountiful harvest and lean times. Version 1.11.0 needs RealmForge 0.4: it offers a goal of its own, the silver hoard, and a tournament season, the Hearthvale skirmish. Version 1.12.0 needs RealmForge 0.4: it adds the travelling merchant's daily offer. Version 1.13.0 needs RealmForge 0.4: it adds the yearly harvest festival. Version 1.14.0 needs RealmForge 0.4: it names its things and pages (realms and fellowships, the Marches, the Embassy, the Market square and the Standings) and puts the Round link first in the top bar, with a link to the ruleset guide. Version 1.15.0 needs RealmForge 0.4: it sets a wide page, puts the realm page in two columns and ships a small stylesheet. Version 1.16.0 needs RealmForge 0.4: it names each treaty in full (Peace treaty, Oath of fealty), since the engine no longer adds "treaty" after the name. Version 1.17.0 needs RealmForge 0.4: it sets three themes, Hearth, Moonlit and Parchment, for players to choose from. Version 1.17.1 also runs on RealmForge 0.5. Version 1.18.0 needs RealmForge 0.5: it shows pictures, a logo, a banner and an icon for its races, land types, buildings, units, resources, three ops and two attack types. Version 1.19.0 needs RealmForge 0.5: it adds a small generated map, with a picture for each kind of ground. Version 1.20.0 needs RealmForge 0.5: it adds rules to the map, a reach for attacks and ops and fog of war within four steps. Version 1.21.0 needs RealmForge 0.5: it adds a favicon of its own. Its numbers keep a test round short and lively; they are not balanced for a real game.
+RealmForge 0.3: it adds net worth, two ranking columns, an appraisal, skilled miners to hire, buildings that take land or turns, pulling buildings down, a temple fund that fills from upkeep and the gold spent on the vale's own actions (alms, envoys, draining) and pays the daily prize, upkeep that can run into debt, a shared tax that drifts and is handed back each day, a bank with a strongbox safe from raids and merchant charters, a raider camp to track and raid, which strikes back, an oath of fealty that pays tribute for a shield, a league that grows out of peace and shares the forage, a charter whose proposer sets its terms, trade carried by soldiers between treaty partners, pillage against at most two enemies, spies for sale, protection that also stops aid, a daily supply of mages shared by the whole vale, building and treaties that take a turn, and three titles the leaders take each day. Version 1.6.1 also runs on RealmForge 0.4. Version 1.7.0 needs RealmForge 0.4: pilfering takes one turn or two, rolled each time, and the turns an empire would lose over its cap are played for it (farming while food is short, otherwise taxing). Version 1.8.0 needs RealmForge 0.4: a realm with no acre left falls, a lord may give the realm up, and a fallen realm may start again once, keeping a quarter of its silver. Version 1.9.0 needs RealmForge 0.4: a realm founded after the first week starts with a little less silver and grain. Version 1.10.0 needs RealmForge 0.4: it offers two round modifiers of its own, a bountiful harvest and lean times. Version 1.11.0 needs RealmForge 0.4: it offers a goal of its own, the silver hoard, and a tournament season, the Hearthvale skirmish. Version 1.12.0 needs RealmForge 0.4: it adds the travelling merchant's daily offer. Version 1.13.0 needs RealmForge 0.4: it adds the yearly harvest festival. Version 1.14.0 needs RealmForge 0.4: it names its things and pages (realms and fellowships, the Marches, the Embassy, the Market square and the Standings) and puts the Round link first in the top bar, with a link to the ruleset guide. Version 1.15.0 needs RealmForge 0.4: it sets a wide page, puts the realm page in two columns and ships a small stylesheet. Version 1.16.0 needs RealmForge 0.4: it names each treaty in full (Peace treaty, Oath of fealty), since the engine no longer adds "treaty" after the name. Version 1.17.0 needs RealmForge 0.4: it sets three themes, Hearth, Moonlit and Parchment, for players to choose from. Version 1.17.1 also runs on RealmForge 0.5. Version 1.18.0 needs RealmForge 0.5: it shows pictures, a logo, a banner and an icon for its races, land types, buildings, units, resources, three ops and two attack types. Version 1.19.0 needs RealmForge 0.5: it adds a small generated map, with a picture for each kind of ground. Version 1.20.0 needs RealmForge 0.5: it adds rules to the map, a reach for attacks and ops and fog of war within four steps. Version 1.21.0 needs RealmForge 0.5: it adds a favicon of its own. Version 1.21.1 also runs on RealmForge 0.6. Version 1.22.0 needs RealmForge 0.6: alliances elect a steward for a week at a time, with a vote when the steward leaves or when half the members file a motion of no confidence, and their leaders may set wars and treaties between alliances; allies may also pool their raids and marches in a group attack, with up to three in it and each taking 80% of its share of the spoils. Version 1.23.0 needs RealmForge 0.6: it offers eight names for rounds that start on their own (`round.names`). Its numbers keep a test round short and lively; they are not balanced for a real game.
 
 ## Installing
 

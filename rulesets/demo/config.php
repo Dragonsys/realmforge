@@ -197,6 +197,10 @@ return [
         'min_score_ratio' => 0.25,
         'morale' => [1.0, 0.95, 0.85, 0.7],
         'leave_protection' => true,   // a newcomer may give up its protection early
+        // allies pool their forces in one raid or march: up to 3 of an alliance within half an hour (2 or more to go), each getting 80% of its
+        // proportion of the spoils; a whole alliance may be the target, and its strongest realm is the one fought
+        'group' => ['enabled' => true, 'types' => ['raid', 'march'], 'window_minutes' => 30, 'min_members' => 2, 'max_members' => 3,
+            'nations' => true, 'nation_target' => 'strongest', 'share' => 0.8],
     ],
 
     'ops' => [
@@ -281,6 +285,10 @@ return [
         'aid_share' => 0.5,
         'alliance_size' => 3,
         'max_wars' => 2,
+        // the members of an alliance elect their steward for a week at a time; they may call a vote of no confidence, and
+        // an alliance may go to war with, or sign a treaty with, another
+        'nations' => ['enabled' => true, 'leader_title' => 'steward', 'election' => 'vote', 'term_hours' => 168, 'vote_hours' => 24,
+            'win' => 'plurality', 'tie' => 'incumbent', 'no_confidence' => 0.5, 'relations' => true],
     ],
 
     // mages are scarce: the whole vale may train only 3 a day
@@ -301,8 +309,13 @@ return [
     ],
 
     // a realm founded after the first week starts a little poorer: 2% less silver and grain for each day after the
-    // seventh, never below three quarters of the start (day 8 keeps 98%)
-    'round' => ['join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]]],
+    // seventh, never below three quarters of the start (day 8 keeps 98%). Rounds that start on their own, once the admin's
+    // own names are used up, are named after the vale's years, each used once before the server's pattern takes over.
+    'round' => [
+        'join' => ['late' => ['after_day' => 7, 'scale' => ['gold' => 0.98, 'food' => 0.98], 'floor' => 0.75]],
+        'names' => ['The Long Winter', 'The Barley Moon', 'The Wet Spring', 'The Lantern Year', 'The Quiet Summer',
+            'The Ember Autumn', 'The Hollow Frost', 'The Silver Harvest'],
+    ],
 
     // Round modifiers the admin may start a round with (the engine adds fast, slow, peaceful and no_trade): a harvest
     // round gives every realm half again as much food, and lean times halve the silver a new realm starts with and the

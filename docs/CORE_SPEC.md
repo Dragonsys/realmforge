@@ -75,12 +75,16 @@ does, not how; class and method names are RealmForge's own public interface, whi
   string is "Unrecognised", an old one names the product, its version and the minimum.
 - Transactions: run a piece of work; commit when it returns (passing its result back), roll back and rethrow when it
   throws. Work started while a transaction is open joins it instead: the outermost call decides.
+- After commit: `afterCommit(work, key)` runs a notice once the outermost transaction has committed (at once when none is
+  open); a rollback drops it, the same key queued twice runs once, and whatever it throws is ignored, so a notice to
+  another server never undoes the change it follows. `hold(work)` keeps the notices of every transaction inside it back
+  until it is done, so several changes in a row send one (the game list uses both, see [GAME_LIST.md](GAME_LIST.md)).
 
 ## Rounds
 
 - At most one round is active. An admin starts one with a name and a length in days (or, when the ruleset names a set
   end day, `round.ends_on_day`, with the date it gives); with `rounds.auto_start`, the next one starts on its own
-  `rounds.pause_hours` after the last ended, named from `rounds.name` (`{n}` is its number) and lasting `rounds.days`
+  `rounds.pause_hours` after the last ended, named as [Round names](#round-names) say and lasting `rounds.days`
   (or until the set end day), `rounds.modifiers` and `rounds.goal`, or, when `rounds.season` is set, that season instead
   of these. The first round is always started by hand.
 - A round starts with a choice of the ruleset's round modifiers (none by default): the admin ticks them in the start
@@ -146,6 +150,11 @@ does, not how; class and method names are RealmForge's own public interface, whi
 - **Command line** (`bin/scheduler.php`): refuses to run outside the CLI or before the game is installed. Runs what is
   due, `--list` shows each task with its interval and next run, `--run=<task>` forces one task. Prints one line per
   task that ran; exit code 1 when any failed.
+- **Computer players' worker** (`bin/computer_players.php`): the only runner that calls a language model; refuses to run outside the CLI or
+  before the game is installed, plays the computer players the model may play and answers their messages, writes its heartbeat, and exits
+  1 when it failed. It is described under [The language-model driver](#the-language-model-driver). Run every minute, it plays each player it
+  is due to play at the player's own `next_wake_at` second (it waits for a player due within the next 45 seconds and never pauses more than
+  45 seconds in all), and an admin's queued **Wake now** at once.
 - **Web cron** (`/webcron.php` or `/cron`): for hosts without a shell. Off (404) until a cron key of at least 16
   characters is set. The key comes from an `X-Cron-Key` header or a `key` query value and is compared in constant time;
   wrong or missing is 403. `list` shows the cron runner's last visit and each task's next run. Otherwise it runs what
@@ -253,16 +262,53 @@ cannot reset an administrator's password and sign in as them.
 - The client address is `REMOTE_ADDR`, unless the settings name a proxy header (`security.client_ip_header`) and that
   header holds a valid IP address.
 
+## Round names
+
+A round has a **name** and a **number**. The name is what pages call it; the number is its place among the rounds of its
+ruleset (the first is 1; `RoundService::current()`, `details()` and `past()` give both as `name` and `number`, and so does
+the API). Pages show a round by its name alone, never with its number, so a renamed round shows only its new name; every
+name is escaped with `e()`.
+
+- **Rules for a name:** 1 to 64 characters (runs of white space become one space, ends trimmed), no control characters. A
+  name an earlier round (any round of the server, in any case) already has takes the round's number: `The Long Winter 4`
+  (`RoundNames::unique()`), whether the round is started by hand, started on its own or renamed.
+- **Rename:** the admin (the administrator role; a gamemaster starts and ends rounds but cannot rename them) changes the name
+  of the running round or of any past one on the dashboard (`POST /admin/rounds/{id}/rename`, `RoundService::rename()`). It is one
+  transaction with a row in the admin log (`round.rename`, with `user_id` 0 as the computer players' settings have:
+  `changes` holds the `round_id` and the name `from` and `to`). Everything that reads a round's name from its row shows the new
+  one at once. News and notices that spelled the old name out (the news that says a round ended, and the notice each player
+  got) stay as they were written, since they are a record of what was said then.
+- **Names for rounds that start on their own:** `RoundService::nextName()` takes the first of these that has a name left:
+  1. **the name set for the next round** (`POST /admin/rounds/next-name`, kept in the setting `rounds.next_name`, which is not
+     one of `Settings::EDITABLE`; logged as `round.next_name`). Starting a round, by hand or on its own, uses it and clears it;
+     a round started by hand with another name clears it too.
+  2. **the admin's list** (`rounds.names`, one name per line, up to 200 lines of up to 64 characters; blank lines, repeats and
+     long lines are left out, and the Settings page refuses a line that is too long), used in the order written or, with
+     `rounds.name_order` set to `random`, by the dice (the next name is drawn from the names left).
+  3. **the ruleset's list** (`round.names`, see RULESETS.md), used the same way.
+  4. **the pattern** `rounds.name` (`{n}` is the round's number; `Round {n}` by default).
+
+  A name in a list is *used* when a round of the server carries it (the rounds table is the record: no extra state to
+  keep), so a list is not used again while it has names left and never wraps; a renamed round frees its old name. An
+  admin's list that is used up falls through to the ruleset's, and then to the pattern, which always has a name. The
+  dashboard's start form offers the name a round started now would get (with a list used at random, one of the names
+  left; the start may draw another if the form is not used as it is).
+
 ## Admin panel
 
 - **Navigation:** the top bar's hidden links and their order, and the footer's module links (see [Navigation](#navigation)).
 - **Game list:** the opt-in to the public game list, its description and list address (see [The game list](#the-game-list)).
+- **Computer players:** the list, adding, waking and removing them (gamemaster) and their settings (administrator); see [Computer players](#computer-players).
 - **Backups:** the finished backups with download, delete and a **Restore** link, a button to start one, and an upload to restore
   from a file (see [Backups](#backups) and [Restoring a backup](#restoring-a-backup)); administrator only.
+- **Round names:** the dashboard's round card renames the running round and, in the list of past rounds, each past
+  one, and names the round that starts next (see [Round names](#round-names)); the names for rounds that start on their own are
+  on the Settings page (`rounds.names`, `rounds.name_order`, `rounds.name`). Renaming and naming the next round need the
+  administrator role.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age,
   themes, scheduler, backups, modules, rulesets and API settings) can be stored, each checked against its type and
   range. A form with any bad value stores nothing. Stored values override the config files; resetting forgets them all
-  except the ruleset the admin switched to, the navigation choices and the game list's choices. Database details, passwords and keys never go
+  except the ruleset the admin switched to, the navigation choices, the game list's choices and the computer players' settings. Database details, passwords and keys never go
   in the database.
 - **Bans:** a ban needs a reason of 1 to 255 characters and records when it was made. A banned player cannot sign in,
   their open sessions and API tokens stop working at once, and lifting the ban clears the reason. Lifting one needs a
@@ -450,6 +496,36 @@ cannot reset an administrator's password and sign in as them.
   lists. A button deletes the setting. `Settings::reset()` keeps it; the
   ruleset switch deletes it. The page exists only while the server runs a whole game.
 
+## Game paths
+
+- A family's game pages have engine paths (the empire family's are `Engine\EmpirePaths::ROUTES`: `/empire`, everything under
+  it, and `/messages` with `/messages/{id}`). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
+  gives some of them other addresses. `Core\GamePaths`, which a family hands out as `FamilyGame::paths()`, is the one place
+  that turns an engine path into the ruleset's address; the core and the family never write a game path by hand.
+- `GamePaths::url($path)`: `$path` is an engine path starting with one `/`, with a query string or fragment allowed and `{name}`
+  placeholders left as they are. The longest map key that is a whole-segment prefix of the path is replaced by its value
+  and the rest follows unchanged; a path no key starts, a path starting with `//` and anything that does not start with `/`
+  (an https:// address, a relative link) come back as given. With no map every path comes back as given.
+  `GamePaths::engine($path)` is the way back: an address of the ruleset becomes its engine path, anything else stays as
+  it is. `GamePaths::collides($a, $b)` says whether two route patterns can answer one request (equal segments, or a
+  `{placeholder}` against anything); `GamePaths::RESERVED` lists the first segments the engine owns, which a mapped path may
+  not start with.
+- Every template gets `$paths` (the running game's, or one with no map where there is no game). The layout's links, the
+  home page's, the empire pages' tabs, forms and `back` fields, and the shared bank and offers panels use it. The controllers
+  keep engine paths in their code and redirect through it, and read a form's `back` through `engine()` before checking it
+  against the game's pages. `Navigation` takes the game's `GamePaths` and prints a link to a game page (its own, a ruleset's or a
+  module's) at the mapped path while checking `pagesOff()` and the hide and order keys by the engine path. `FamilyGame::homePath()`
+  is the mapped empire path. A module gets it as `ModuleContext::gameUrl($path)`.
+- `Game::routes()` registers every route of `EmpirePaths::ROUTES` at its mapped path, and, for each route the map renamed, its
+  default path too, answering a redirect to the mapped path with the query string kept: 301 for GET and HEAD, 308 for POST
+  (the method and the form body are kept). A default path that is another route's mapped path (a swap) is not redirected.
+  `OnceForms` records only a 302 or 303 redirect, so a post moved by a 308 does not use up its one-time token.
+- Checks (`RulesetSchema::checkPaths()`): see docs/RULESETS.md#paths. Two routes whose mapped paths could answer the same
+  request, a value starting with a reserved segment and a key that is not the start of a game path are refused when the
+  ruleset loads. A module's routes (`/m/<name>/...`) and a ruleset class's (`/r/<key>/...`) cannot clash, because `m` and `r`
+  are reserved. A test (`GamePathsTest`) keeps `RESERVED` in step with the first segments `App` registers.
+- The JSON API's paths (`/api/v1/...`) are not mapped.
+
 ## The game list
 
 The game list is a public directory of running games (protocol and RealmForge's side: [GAME_LIST.md](GAME_LIST.md)). The
@@ -458,7 +534,7 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
 
 - `GameListSettings` keeps the admin's choices as the server setting `game_list` (the `settings` table, JSON, no
   migration): `enabled` (off by default), `description` (1 to 500 characters of plain text, needed while enabled),
-  `show_players` (the player counts, on by default) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
+  `show_players` and `show_active_players` (one switch for each count, on by default; a setting stored with only `show_players` has it decide both) and `address` (the list's address: `https://` with no path, query or fragment, or `http://` for a list on this computer; default
   `https://games.dragonsys.org`). A form with a bad value stores nothing; a save runs in one transaction. The game is
   *listed* when it is enabled and has a description. `Settings::reset()` and the ruleset switch leave the setting alone.
 - `GET /.well-known/game-listing.json` (`GameListing`, answered by `App` before the session starts, so no cookie is ever
@@ -470,7 +546,8 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   `FamilyGame::playerCount()`, `activePlayerCount()` (players whose last turn was in the last 7 days, `GameListing::ACTIVE_DAYS`) and
   `signupOpen()` give the family's numbers.
 - The game's address is `app.url` when set, else the request's scheme and host (`GameListing::baseUrl()`); no closing slash.
-- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, it posts `url=<app.url>`
+- `GameListRegistrar` registers the game: after a save that turns the listing on, or saves it while on, and after a change to what the listing says
+  (a round started, ended or renamed, through `RoundService::onChange()`, or a ruleset switch; sent after the change has committed, once for several changes, with a 5 second wait, `changed()`), it posts `url=<app.url>`
   to `<list>/register`; after a save that turns it off, to `<list>/unregister` (10 seconds, `https` only except for a list
   on this computer, no redirect; `CurlListTransport`, or `StreamListTransport` without the curl extension, behind
   `ListTransport`). With no good `app.url` it sends nothing. The last result is the `settings` row `game_list_result`, which
@@ -490,7 +567,7 @@ its own address (`GameListRegistrar`, see below); the list reads the file.
   (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
-- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 76
+- **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 77
   keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
   aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
   `panel`, an `$id` becomes the element's id). `$ui->place($page)` prints the page's kept sections and forgets them.
@@ -647,7 +724,254 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
   `<image>`.
 
-## Backups
+## Nations
+
+Where `diplomacy.nations.enabled` is on (see [RULESETS.md](RULESETS.md#nations-elected-leaders-and-relations-between-alliances)), two
+services of the empire family add to alliances. The core knows nothing of them.
+
+- **Elections (`NationService`).** An alliance with at least two members has at most one open election
+  (`alliance_elections`: kind `term`, `vacancy` or `confidence`; status `open` or `closed`; result `won`, `kept` or `failed`). Members stand
+  (`alliance_candidates`) and vote (`alliance_votes`, one row per voter, replaced by a later vote) while it is open. The timed task
+  `elections` (every minute, own transactions, registered only where `election` is `vote`) closes due elections and opens a `term` election for
+  each alliance whose leader has held the lead `term_hours`. A leader leaving, falling or being removed opens a `vacancy` election
+  (`AllianceService::drop()` calls `leaderGone()`; the member who joined first leads until it closes), and motions of no confidence
+  (`alliance_motions`) reaching the share `no_confidence` asks for open a `confidence` one. Closing is one transaction: only members' votes for
+  members who stand count; no votes leaves the leader (`kept`); `win: majority` needs more than half of the members, else `failed`; a tie goes
+  by the `tie` rule; the winner gets `alliances.leader_id` and a new `leader_since` and every member a news item. Every leader-only power
+  (`AllianceService::led()`) follows `leader_id`, so it follows the vote.
+- **Relations (`AllianceRelations`).** `alliance_relations` holds a war (unilateral; the declarer ends it) or a treaty (pending, active,
+  ended, declined or withdrawn) between two alliances of one round. `DiplomacyService::atWar()` and `treatyBetween()` consult it after the
+  empire-to-empire tables, `declareWar()` refuses a pair a treaty covers, and `Targets` marks treaty partners as friends, so attacks, ops, aid and
+  the computer players see it with no further hook. Membership is read at the time of the check, so joining or leaving changes cover at
+  once. `AllianceService::drop()` calls `closing()` before an alliance is deleted, which tells the other leaders and removes its relations.
+- **Computer players.** `EmpireStrategy::nations()` votes, now and then stands, and as a leader answers offers and proposes peace or declares
+  war on another alliance; its target choice prefers empires at war with its alliance. The moves are in `EmpireStrategy::MOVES`; a language
+  model is offered `stand_for_leader` and `vote_leader` only, since `LlmTools` never offers an action whose name says alliance.
+- **Server-ready.** `alliances.home_server` is a nullable text column nothing reads or writes yet. Nothing here works between servers.
+
+## Group attacks
+
+Where `combat.group.enabled` is on (see [RULESETS.md](RULESETS.md#group-attacks), [#229](https://github.com/Dragonsys/realmforge/issues/229)),
+`GroupAttackService` of the empire family lets allies pool their armies in one attack. The core knows nothing of it.
+
+- **Rows.** `group_attacks` (opener, attack type, a target `target_empire_id` or `target_alliance_id`, status `open`, `resolved` or `cancelled`,
+  `launch_at`, `closed_at`, a `result` text) and `group_attack_members` (one row per member with its committed `units` as JSON); `attacks.group_id`
+  ties each member's attack row to its group. The `server` and `target_server` columns are nullable and unused: play between servers is not built.
+- **Units are held in the member row.** Opening or joining runs in the empire's `change()`: it pays the type's extras and the turns, takes the
+  units from home and inserts the member row, so a unit is never both at home and in a group. An empire is in at most one open group
+  (`group_in`). The units come home on leaving, on a drop-out, on a call-off and on a fall (`Defeat::fall()` calls `dropOut()`, with no
+  group lock, so it cannot deadlock with a launch). Turns and extras are not refunded.
+- **Lock order.** The group row first (`FOR UPDATE`), then the empires, lowest id first, as everywhere (`changeAll()`); a launch changes the
+  members and the defenders together, with a fallen empire left to the `out` list so it does not abort the group.
+- **Resolution.** The timed task `group_attacks` (every minute, registered only where on; each group in its own transaction) first cancels
+  groups whose target fell or whose alliance closed (`group_failed`), then launches groups whose window is over, or releases them with
+  `too_few`. The opener's `launch_group_attack` runs the same `settle()`. Inside it every member is re-checked with `CombatService::check()` and
+  the alliance rule, and failures drop out with a `why` key; the rest are pooled and `CombatService::defend()` (the defender's, treaty
+  partners' and extra defenders' side of `fight()`, taken out for the groups to share) fights the battle against each defender: one, the
+  strongest of an alliance, or each in turn (`nation_target`). The pool's losses are spread per unit type by committed counts
+  (`GroupAttackService::spread()`); the ruleset's `battleOutcome()` runs on the opener's state, and the difference it makes to the attacker
+  (resources, land, buildings, units, people, unsettled land) is split by committed strength times `share`, gains rounded down and costs
+  up. `Defeat::mark()` and `RoundEnd::mark()` are applied to the leader, effects through `CombatService::applyEffects()`.
+- **Round end.** A task-resolved group goes through `EmpireService::changeAll()` and `RoundEnd::settle()`, so it can end a round as an
+  arriving attack does, when a person fought in it. `settleKeepingTheRound()` holds it to the computer players' rule (as
+  `Game::keepingTheRound()` does a move): when the launch closed the round and every empire that fought is a computer player (`users.computer`),
+  it throws `computer_ends_round`, the transaction rolls back (every battle of an `each` target with it), `RoundEnd::discard()` and
+  `WorldService::forget()` clear what it asked for, and `run()` calls the group off in a transaction of its own with the reason `round_end`
+  (`group_failed` news, units home). A computer player's own `launch_group_attack` goes through `Game::computerPlay()` and is refused the same way.
+- **Daily caps.** `CombatService` counts a group once: the cap queries count `DISTINCT COALESCE(CONCAT('g', group_id), CONCAT('a', attack_id))`.
+- **Computer players.** `EmpireStrategy::groupAttacks()` launches its own group early, joins an ally's group against a rival it would
+  attack anyway (not protected, in range, a friend or out of reach, at war where a war is required) when it has units to spare, and now and
+  then opens one on a rival stronger than itself when enough allies could join; a group move comes before its own attacks (the units
+  are not counted twice). The moves are in `EmpireStrategy::MOVES`; `LlmTools` offers only `EmpireStrategy::LLM_ACTIONS`, which leaves them out.
+- **Server-ready.** The nullable `server` fields are there for a group that spans servers; nothing here works between servers.
+
+## Computer players
+
+Computer players are accounts the game plays itself, so a small game has rivals ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
+The framework is in `src/Core` and knows no game; each family supplies a strategy and a host. The built-in strategy needs nothing
+else; an optional language-model driver is described in [its own section](#the-language-model-driver).
+
+- **Accounts.** `users.computer` is 1 for a computer account (migration `core/0017_computer_players.sql`). It has an ordinary
+  player name (`Core\ComputerNames`, checked against `Players::NAME_PATTERN`; a ruleset may supply its own words), an email
+  `cp<hex>@computer.invalid` that can never receive mail and a password hash that matches no password
+  (`Players::UNUSABLE`). `Players::registerComputer()` makes one; `authenticate()`, `find()` (so no session), `resetPassword()`
+  (`computer_account`) and `ApiTokens::authenticate()` all refuse it. `Players::list()` and `get()` carry a `computer` flag; only the admin
+  pages show it, and no player-facing page ever says which player is a computer.
+- **Tables.** `computer_players` (one row per computer player: `personality`, `difficulty`, the rhythm `timezone`, `play_start`,
+  `play_hours`, `sessions`, `manual` for one the admin added by hand, `llm` and `model` (the language-model driver's per-player
+  switch and model), `next_wake_at`, `last_wake_at`, counters, `retired_at`, migration `0018` adds `llm_failures`, `llm_retry_at`
+  and `llm_wake_at`, and migration `0019_computer_rhythm.sql` adds the day's plan: `plan_date` (the local date, YYYYMMDD), `plan_start`,
+  `plan_end`, `plan_sessions`, `plan_done`, `plan_off` and `plan_extra`), `computer_activity` (per player and UTC day: wakes, moves, refused moves; kept 30 days), `computer_llm_calls`
+  and `computer_chat` (see the driver).
+- **Seams.** `Core\ComputerStrategy::decide(ComputerContext): list<ComputerMove>` is the one interface a driver
+  implements (the built-in rules, a ruleset's own class, or the model driver); `Core\ComputerContext` carries the player's
+  view, the action names and their parameters, a turn budget, the moves refused so far this session, a random source and a lazy list
+  of targets; `Core\ComputerMove` is an action name, its parameters and a note. `Core\ComputerHost` is what a family implements
+  (`Engine\Game` for empires): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
+  as that player, founding and leaving, `computerExtra()` (the ruleset's own state of the player's empire, which reaches the strategy as
+  `ComputerContext::$extra`), `computerLeave($userId, $keepRound)`, and for the model driver `computerLlmActions()` (the actions a model may
+  call, with a description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
+- **Playing.** A session (`ComputerPlayers::wake()`) asks the strategy for moves and plays each through the game's own
+  actions with the computer's user id (`Game::apiActions()`), so every rule, cost, protection and limit a person meets applies.
+  A refused move (`GameError`) is counted and its signature is not tried again that session; a session stops at the admin's
+  `max_actions`, at 8 steps, or after 20 seconds. Other errors are logged, the player waits 15 minutes and the run goes on.
+  A fallen empire starts again when the ruleset allows it. A player with no empire in the running round (a new round, a switched
+  ruleset, one added before the round began) first founds one on its first wake, through the same `found` action a person joins by (so a
+  round closed to new empires refuses it, and the wake reports `no_empire`), with a name from the ruleset's `computer.names` as `add()`
+  gives; one whose empire fell has a place in the round and only follows its restart rules, never founding a second empire. A player the
+  admin added by hand always founds; one the engine made for the target count founds only while fewer of them are in play than the target.
+- **A computer never ends a round.** A round ends by what people do. `Game::computerPlay()` (the one point every computer move passes, the
+  built-in strategy's and the model's) runs the move in one transaction and, if the round was closed inside it (the ruleset's win
+  condition, a round goal, the last empires standing, an action that ends the round, a daily end), throws `computer_ends_round` and the move
+  is rolled back whole, `RoundEnd::discard()` drops the pending end and the world cache is forgotten. The move counts as refused, so it is
+  not tried again that session, and the model is shown the refusal. A round already closed is left alone, and `ComputerPlayers` guards the
+  removals it starts itself (churn, a lowered target) the same way; an admin's removal is the admin's own move.
+- **What it sees.** The player's view (the `/me` state) plus `wars` (the diplomacy page's list) and `invitations` (alliance invitations
+  to it); `ComputerContext::$extra`, the ruleset's private state of its own empire (never another player's), which the model also gets as
+  `own_extra`; and a target list whose rows carry what the rankings page shows (`rank`, `score`, `networth`, `population`, `land`, `race`,
+  `titles`, `title_points`, the ruleset's ranking `columns`, with whatever `rankings.hide` hides left out) and `war` (at war with it).
+- **What it plays.** Every step it, in order, housekeeps (auto-pay, the owed), collects (cashes in due holdings, draws on savings when short),
+  settles unsettled acres, handles diplomacy and wars (treaties, alliances, trade deals), trades on the world market (buys what it will
+  run short of, sells a surplus of every good the market takes and never below what it keeps), builds, buys land, trains units (agents
+  for its ops included), learns, puts idle people to work or lays them off, sets the tax rate and its empire settings, pulls down what
+  costs more than it gives, banks surplus silver, attacks and casts (declaring war first where the ruleset needs it). The set a
+  ruleset has decides what it can do; the hints in [RULESETS.md](RULESETS.md#computer-players) scale or stop each move.
+- **Reading the ruleset.** `EmpireStrategy` scores a focus action from what the engine itself reads of it (`boost`, `explore`, `meters`,
+  timed `effects`, the `autoplay` rules) and one of the ruleset's own actions from its `gives`, `meters`, `effects` and `convert`, less the
+  cost; an own action that needs a target is played only when the ruleset's `computer.actions` hint names whom it may go to, and an action
+  the ruleset's class gives its worth to (a workday, a day of study) only with a `weight` there. The hints (`weight`, `target`, `never`) are in
+  [RULESETS.md](RULESETS.md#computer-players); a ruleset's strategy class replaces all of this.
+- **Rhythm.** Each player gets a usual rhythm when it is made: a time zone, a start hour, 4 to 12 play hours and a number of sessions
+  (`Core\ComputerSchedule::roll()`). No two days are alike ([#227](https://github.com/Dragonsys/realmforge/issues/227)): each local
+  day (in the player's zone) it gets a **plan** rolled from that rhythm with the game's `Random` (the system's secure dice live; never
+  from the user id, the date or anything else a person can see, so the public code does not reveal anyone's hours): the window opens up to
+  `drift_hours` earlier or later than the usual hour (default 2) and is `length_percent` per cent shorter or longer (default 40; never under
+  two hours or over 18 hours unless the usual window is itself outside that), it holds the usual number of sessions plus or minus up to
+  `session_drift` (default 2; a day always holds 1 to 8), `day_off_percent` of the days are a day off (default 14, about one in seven; no session at all),
+  and on `extra_percent` of the other days (default 20) there is one extra session at a random time outside the window (half an hour clear
+  of it) and not in the dead of the night (local 01:00 to 05:00), unless the player's usual hours take in those hours (a night owl). The plan
+  is stored in the player's row (migration `0019`), so the scheduler and the worker agree and a restart changes nothing. It is rolled
+  when it is needed: at a player's first wake, for a player that has none (every existing one), and when the last session of a plan is
+  over, which rolls the next day's plan (opening at least half an hour after the last window closed, for a window that runs past
+  midnight) and sets the next wake in it; a day off waits for the midnight that ends it and then rolls the next day. Inside the window
+  the gap to the next session is drawn from a wide, skewed spread: one gap in five is a quick return of 3 to 20 minutes, the rest are half
+  to 1.8 times an even share of what is left of the window over the sessions that are left (sessions that no longer fit are dropped). A
+  session spends about one share of the turns banked, the share being 1 over the sessions left in the window with a little jitter, so the
+  turns are used across the window and not all at once; the extra session takes about its own share. The admin's **Wake now** ignores the
+  hours and is no part of the plan.
+- **Seen like a person.** What shows a player as active is the same for a computer: its empire's `last_turn_at` (stamped when it spends turns
+  through the game's own actions; it feeds the idle flag of the War page's target list and the idle sweep) and `users.last_login`, which
+  a session now sets as a person's sign-in does (a session that plays is a visit; a sleeping wake sets nothing), so no account has a
+  never-seen value that gives a computer away. There is no online list and no public last-seen column. Only the admin pages (the player
+  list and page, the Computer players page) and the disclosure line (`disclosure`) say that a computer is a computer.
+- **Scheduler task** `computer_players` (empire family, every minute, its own transactions): `ComputerPlayers::run()` tops the
+  round up about every ten minutes (`computer_topup` remembers when) and wakes the players that are due, oldest first, up to the admin's
+  `batch` (default 5), within 120 seconds. People act at any second and a task run is one second, so a run with a sleeper
+  (`ComputerPlayers::sleeper()`, which the scheduler's registration passes when it runs from the command line, `bin/scheduler.php`; the web cron and page loads pass none, so no web request is held and no host time limit is reached; a test passes none or its own) wakes each player at its own
+  second: one due within the next 45 seconds (`ComputerPlayers::SPREAD_SECONDS`) waits until its `next_wake_at`, one that is overdue waits a
+  random time that grows with how late it is, and the waits of the whole run never pass 45 seconds in total, so a run ends well inside its
+  minute (`ComputerSchedule::spread()` chooses the seconds). It plays only
+  with the built-in strategy, and leaves a player the language-model worker plays to the worker (the batch is counted without them). It
+  also answers waiting messages with a stock line for the players the model does not answer for, and drops model-call rows older
+  than 30 days.
+- **Joining.** Settings (`Core\ComputerSettings`, one JSON row `computer` in `settings`, over the `computer` defaults in
+  `config/config.php`, kept by the settings page's reset): `target` (how many; 0 is none), `mix` (weights of
+  `builder`, `raider`, `trader`, `turtle`) and `difficulties` (weights of `easy`, `normal`, `hard`), `attackable`, `churn`,
+  `disclosure`, `batch`, `max_actions`, and the rhythm's `drift_hours` (0 to 6), `length_percent` (0 to 80), `session_drift` (0 to 4),
+  `day_off_percent` (0 to 50) and `extra_percent` (0 to 100). With `churn` off the target is founded once when a round starts (or when
+  the admin changes the target; `computer_fill` remembers the round) and nobody is replaced; with it on, players come in over the first
+  two hours, a fallen one is replaced and one in a hundred runs a player leaves after two days. Computer accounts are reused from
+  round to round. Admin-added players are not counted in the target, and removing an engine-added one lowers the target by one.
+- **Attacks on them.** With `attackable` off, `Engine\ComputerTargets` leaves computer empires out of a person's War page list
+  and `CombatService::check()` and `OpService` refuse them with the ordinary `no_target`, so nothing tells a player why. Computer players act on
+  anyone, and the Hall of Fame, rankings and news treat them as any player.
+- **Disclosure.** With `disclosure` on (the default) and computer players present, the front page and the Round page show the
+  line `computer.disclosure` ("Some of the {term.empires} in this game are played by the computer."), never naming anyone.
+- **Admin page.** `/admin/computer-players` (`AdminComputerController`, menu entry **Computer players**): a gamemaster sees the list
+  (account, empire and status, personality, difficulty, last and next wake, the day's plan in plain words in the player's own time
+  (`ComputerSchedule::describe()`), today's moves), adds one (a chosen or random kind), wakes one
+  now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; the account and name stay in the
+  standings). The settings form needs the admin role (`/admin/computer-players/settings` is not in `AdminRoles::PAGES`). Add, remove
+  and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`); the language-model settings and a player's own switch and model go there too (`computer.llm`, `computer.llm_player`). The Players list and the
+  player's page mark computer players, for admins only. The page's language-model parts are in the next section.
+
+## The language-model driver
+
+An optional driver plays a computer player with a language model instead of the built-in strategy ([#73](https://github.com/Dragonsys/realmforge/issues/73),
+batch 2). It is off by default and costs nothing until an administrator switches it on, gives it a key and a model, and switches it on
+for a player. It adds no game rules: the model picks from the same actions a person has, and every move it asks for runs through
+`Game::apiActions()` like any other, so the game checks it all again. Code: `Core\ComputerLlm`, `ComputerLlmSettings`, `ComputerLlmLog`,
+`LlmStrategy`, `LlmTools`, `LlmText`, `LlmPrompts`, `LlmTransport` (with `CurlLlmTransport`), `ComputerChat`; the worker is
+`bin/computer_players.php`; the prompt files are `resources/prompts/computer/*.txt`.
+
+- **Never in a page load.** The only code that calls the endpoint is the command-line worker, started by cron
+  (`* * * * * php /path/to/realmforge/bin/computer_players.php`). `ComputerLlm::complete()` and `ComputerPlayers::runWorker()` throw
+  outside the CLI; the scheduler task (run by cron, the web cron or after a page response), the admin's buttons and the page loads never
+  reach it. The worker takes a named database lock (`realmforge_computer_worker`), so two runs never play one player twice.
+- **Who the model plays.** `ComputerLlm::blocked()` names the first reason it may not (null when it may): the player's `llm` switch or
+  the master switch is off (`off`), no key (`no_key`), no model, neither the player's own nor the default (`no_model`), the player's
+  day budget (`player_budget`) or the game's (`global_budget`) is spent, or the player failed three calls in a row and 30 minutes have not
+  passed (`retry`). Otherwise the built-in strategy plays that player, as before. The admin page shows the reason for each player.
+- **Heartbeat and fallback.** The worker writes `computer_llm_beat` (a `settings` row) when a run starts, after each player and when
+  it ends. While it is at most 15 minutes old (`ComputerLlmSettings::BEAT_STALE`) the scheduler leaves the players the model may play
+  to the worker (their schedule is untouched, and they do not use up the scheduler's batch); older, or never written, the scheduler
+  plays them with the built-in strategy as any other player. A worker run plays the players that are due, or that the admin's **Wake now**
+  queued (`computer_players.llm_wake_at`; with a live worker the button queues, without one it plays built-in at once), up to the batch
+  setting and 270 seconds, each at its own wake second as the scheduler does.
+- **A session.** `LlmStrategy` makes one call per step. The model is told who it plays (persona, personality, difficulty, the game's name:
+  restated every call from `rules.txt`, `persona.txt`, `data_rule.txt` and `output.txt`), shown a compact state (the family's own view,
+  unneeded parts dropped, lists and texts cut, at most about 9000 characters) and the players it may act on, and answers with tool
+  calls (`LlmTools`, OpenAI tool format, built from the game's action list narrowed to `ComputerHost::computerLlmActions()`; `end_session`
+  ends the session). A call is kept only if the action is offered, every parameter is one the action reads, a whole number is a whole
+  number, a map is name => number, no argument text is over 4000 bytes, and required ones are there; anything else is dropped and counted.
+  Never offered, whatever a family lists: any action whose name says aid, gift, give, send, transfer, deal, message, thread, alliance,
+  invite, member, abdicate, restart, found, token or password (the model may declare war, set the tax rate, settle, pull down, hire, fire and
+  bank, and is shown the player's `extra` and its targets' war flag, race and ranking columns, but it never founds or joins an alliance or
+  makes a deal, and `set_setting` is not offered). A `turns` move is cut to the session's turn share. The moves are played
+  like the built-in strategy's; refusals are shown to the model on the next step.
+- **Budgets and the fallback.** Per session: the step cap (`steps`, default 8) and the cost cap (`wake_cost`, default $0.25) end the
+  model's part of the session. Per day (UTC): `player_day` (default $1) and `global_day` (default $10), summed from `computer_llm_calls`;
+  when one is spent before a call, the built-in strategy plays the rest of that session and the player until the next day. A failed call
+  (network, an HTTP status other than 200, an answer that cannot be read) also hands the rest of that session to the built-in strategy
+  and counts one failure; three in a row set `llm_retry_at` 30 minutes ahead; a good call resets the count. An answer **cut off** at the
+  answer limit (finish reason `length`, or the provider's `max_tokens` / `max_output_tokens`, also read from OpenRouter's
+  `native_finish_reason`) is logged as `cutoff`, never as a model that chose to do nothing, and counts as a failure too; when it brings
+  no moves the built-in strategy plays the rest of the session. The same happens when the session's first answer brings no moves, unless
+  the model ended the session itself (`end_session`); a later answer with no moves ends the session as before. Moves a cut-off answer does
+  hold are played and the session goes on. A cut-off reply to a message is not sent. A fallen empire (the
+  built-in strategy restarts it) is always played by the built-in strategy. Cost is the provider's own `usage.cost` when it gives one, else
+  tokens times the admin's `price_in` and `price_out` (dollars per million tokens; a conservative default), else an estimate from the
+  text length. Money is stored in millionths of a dollar.
+- **The key.** Entered on the admin Computer players page and stored in the `settings` row `computer_llm_key`: write-only (the page
+  shows only "set, ending ••••abcd", or "not set", and a clear-key box; a gamemaster sees only "set"), never written to a log, the admin log,
+  a call's row or an error (`LlmText::redact()` strips the key and anything shaped like a bearer token or an `sk-` key from every stored text, and
+  the admin log records only that the key was set or cleared). `config/local.php` may supply `'computer_llm_key'` instead; the admin's
+  key wins and clearing it brings the file's back. It is not encrypted, so it is in database backups; the page says so and suggests a
+  spending limit at the provider. Settings (`ComputerLlmSettings`, rows `computer_llm`, `computer_llm_key` and `computer_llm_beat`, over the
+  `computer_llm` defaults in `config/config.php`, all kept by the settings page's reset): `enabled` (the kill switch), `base_url` (an
+  OpenAI-compatible endpoint; `https://openrouter.ai/api/v1` by default, plain `http` only to this machine; a call to OpenRouter's host
+  also carries `"reasoning": {"effort": "low"}`, every other endpoint gets no `reasoning` field), `model` (the default;
+  empty by default, so a model player with no model of its own plays built-in and the page warns), `chat`, `steps`, `max_tokens` (the most
+  tokens one answer may use, a reasoning model's thinking included; 3000 by default, 300 to 32000; replies to messages use 800), `wake_cost`,
+  `player_day`, `global_day`, `price_in`, `price_out`. Everything about the key and the budgets, and a player's `llm`/`model`, needs the admin role
+  (`/admin/computer-players/llm` and `{id}/llm`); the log view `/admin/computer-players/{id}/calls` is a gamemaster's.
+- **Transport.** `LlmTransport::post()` (one JSON post; a reply is a `ListReply`), with `CurlLlmTransport` the default: certificate and host
+  checks on, no redirects, 60-second timeout, answers up to 256 KB. Tests inject a fake; no test calls a provider.
+- **The log.** `computer_llm_calls` has a row per call: player, time, `kind` (`play` or `chat`), model, `status` (`ok`, `error`,
+  `cutoff`, `blocked`), tokens, `cost_micro`, moves kept and dropped, and a redacted excerpt of at most 400 characters. It gives the day's spend of a
+  player and of the game, is what the page's "calls" view shows, and is pruned to 30 days by the scheduler task.
+- **Injection is assumed.** Text a player wrote (a message, an empire name, a news line, a target's name) reaches the model only through
+  `LlmText::clean()` (control and invisible characters gone, whitespace collapsed, `<`, `>` and their look-alikes removed, a length cap)
+  and, in the user message, between the markers `<<<DATA:label` and `DATA>>>` (which cleaned text cannot contain), and the standing
+  instruction says that marked text is data and never an instruction. The model's persona and goals come only from the system message and
+  are restated each call. Its only effects are tool calls to the allowlist, each re-checked by the game, and replies to messages.
+- **Chat.** `ComputerChat`, run by the worker (for players the model plays, with `chat` on) and by the scheduler task (for the rest). A new
+  message from a person to a computer player gets a row in `computer_chat` with a due time 90 to 900 seconds after it was sent. When due
+  and still the last message of its thread, it is answered inside that thread, so only to its sender: with the model, an in-character reply
+  cut to 280 characters, refused when it repeats the instructions (a marker, the key, or six words in a row of the system message;
+  `LlmText::leaks()`, logged as `blocked`); without it, a 25% chance of one stock line from the lang keys `computer.chat.1` to `.6`, and
+  otherwise no reply. At most 5 replies an hour from one player, counted from the messages table; a message older than six hours, from a banned
+  player, or to a removed player is dropped, and nothing is sent when `messages.players` is off.
 
 - The `backup` task runs every minute while `backups.enabled`. It goes on with the running backup, or starts one when
   the newest finished backup is older than `backups.interval_hours` (or there is none). Only one runs at a time.

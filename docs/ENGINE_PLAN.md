@@ -12,7 +12,17 @@ and the map's rules), the admin's player editor
 ([#178](https://github.com/Dragonsys/realmforge/issues/178)), the public game list
 ([#72](https://github.com/Dragonsys/realmforge/issues/72), [#199](https://github.com/Dragonsys/realmforge/issues/199)) and
 the engine's own branding ([#204](https://github.com/Dragonsys/realmforge/issues/204)), all built; the changelog has the
-rest.
+rest. 0.6.0 followed on 2026-12-21: computer players
+([#73](https://github.com/Dragonsys/realmforge/issues/73), with [#223](https://github.com/Dragonsys/realmforge/issues/223),
+[#225](https://github.com/Dragonsys/realmforge/issues/225), [#227](https://github.com/Dragonsys/realmforge/issues/227),
+[#232](https://github.com/Dragonsys/realmforge/issues/232) and [#235](https://github.com/Dragonsys/realmforge/issues/235)),
+nations ([#228](https://github.com/Dragonsys/realmforge/issues/228)), group attacks
+([#229](https://github.com/Dragonsys/realmforge/issues/229)), names for rounds
+([#230](https://github.com/Dragonsys/realmforge/issues/230)), web paths a ruleset names
+([#206](https://github.com/Dragonsys/realmforge/issues/206)), the game list's player counts and instant updates
+([#282](https://github.com/Dragonsys/realmforge/issues/282)) and the fixes
+[#231](https://github.com/Dragonsys/realmforge/issues/231) and [#236](https://github.com/Dragonsys/realmforge/issues/236),
+all built.
 RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists it, ruleset by ruleset. This page turns that list into engine releases: what goes into each, in which
@@ -24,6 +34,7 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 - [0.3.0: economy, diplomacy and management](#030-economy-diplomacy-and-management)
 - [0.4.0: pace, round shapes and module reach](#040-pace-round-shapes-and-module-reach)
 - [0.5.0: names, images and maps](#050-names-images-and-maps)
+- [0.6.0: computer players, nations and paths](#060-computer-players-nations-and-paths)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -53,7 +64,8 @@ parts, and what the engine offers for each item. The item numbers are the add-on
 | **0.3.0** | Economy, diplomacy and management | 24, 19, 20, 21, 9, 17, 18, 13, 23; issues #76-#80, #86 | The first playable `glassfalcon` and `shires`; `sovereign` and `baronies` complete except for 0.4.0's items |
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
-| Later | Play between servers | 30, and what is left of 31 | Group attacks and nations |
+| **0.6.0** | Computer players, nations and paths (released 2026-12-21) | issues #73, #223, #225, #227, #232, #235 (computer players), #228 (nations), #229 (group attacks), #230, #206, #282, and the fixes #231, #236 | Small games with rivals from the start; alliances that elect leaders and fight together; a game's own page addresses |
+| Later | Play between servers | 30 (nations and group attacks on one server were built in 0.6.0), and what is left of 31 | Nations and group attacks between servers |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
 they come first. `baronies` is already playable, and its next needs (5, 7, 8, 14, 15) all fit in 0.2.0. Item 31's
@@ -450,7 +462,7 @@ Where each part sits:
 
 Every new setting defaults to today's behaviour, so a ruleset that sets none plays as on 0.3. Every new
 `RulesetInterface` method has a default in `ConfigRuleset`. Migrations continue each folder's numbering: `empire/0020`
-and `empire/0021`, `core/0010` to `core/0012` and `shared/0004` and `shared/0005`, as each part names them.
+and `empire/0021`, `core/0010` to `core/0012` and `shared/0004` and `shared/0005`, as each part names them. 0.6.0's `empire/0022_nations.sql` (nations, #228) and `empire/0023_group_attacks.sql` (#229) follow them.
 
 ### Part 1: a daily clock (item 12)
 
@@ -1125,7 +1137,7 @@ the tabs use too. New interface methods: `RulesetInterface::navigation()` and `F
 
 **Built in batch 3** (the full-width layout, [#75](https://github.com/Dragonsys/realmforge/issues/75), and a ruleset's
 own layout and style, [#100](https://github.com/Dragonsys/realmforge/issues/100)). `Core\Sections` holds the 73 section
-keys of 16 pages (0.5.0's Map page makes it 76 keys of 17) and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
+keys of 16 pages (0.5.0's Map page makes it 76 keys of 17, and 0.6.0's `war.group` 77) and does the placing; a view wraps a section in `$ui->open('empire.stores')` ... `$ui->close()` and
 prints the page with `$ui->place('empire')`. `View` gives every template `$ui`. `Core\RulesetAssets` and
 `RulesetAssetsController` serve `GET /ruleset/assets/{file}`. New interface methods: `RulesetInterface::layout()` and
 `FamilyGame::layout()`. No migration. Choices where this plan was silent:
@@ -1541,14 +1553,106 @@ MODULES.md the rules.
 - **Branding** ([#204](https://github.com/Dragonsys/realmforge/issues/204)). The engine's logo, favicon and app icons,
   generated by Dragonsys, and a web app manifest.
 
+## 0.6.0: computer players, nations and paths
+
+0.6.0 was released on 2026-12-21. Its parts came from the engine's own issue list, and each was built as its own
+change with tests and docs. Every new setting defaults to today's behaviour, so a ruleset that sets none plays as on
+0.5. Every new `RulesetInterface` method (`computer()`, `nations()`, `groupAttacks()` and `paths()`) has a default in
+`ConfigRuleset`. The `demo` ruleset (version 1.23.0, which needs `^0.6`) turns on nations, group attacks and round
+names; it sets no `computer` or `paths` section, since the engine's defaults serve it. The changelog has the details,
+and [CORE_SPEC.md](CORE_SPEC.md) and [RULESETS.md](RULESETS.md) the rules.
+
+### Part 1: computer players ([#73](https://github.com/Dragonsys/realmforge/issues/73))
+
+Players the game plays itself, so a small game has rivals. The framework, the built-in strategy and the admin page came
+first, then the optional language-model driver, then the follow-ups below.
+
+- *The framework (core).* `Core\ComputerPlayers`, `ComputerSettings`, `ComputerSchedule` and `ComputerNames` and the
+  seams `ComputerStrategy`, `ComputerContext`, `ComputerMove` and `ComputerHost` know no family; `FamilyGame::computers()`
+  hands a family's own. A computer account has an ordinary-looking name, an email ending in `.invalid` and a password
+  nobody can use (migrations `core/0017_computer_players.sql` and `core/0018_computer_llm.sql`). The empire family adds
+  `Engine\Computer\EmpireStrategy`, which plays through `Game::apiActions()` as the computer's user in four
+  personalities (builder, raider, trader, turtle) and three difficulties, and a ruleset may add a `computer` section
+  with `computer.actions` hints and a strategy class of its own. The admin's **Computer players** page and the
+  `computer` defaults in `config/config.php` set how many to keep, the mix, whether people may attack them and how they
+  are disclosed.
+- *The language-model driver (off by default).* Any OpenAI-compatible endpoint (OpenRouter by default) can play a
+  player in place of the built-in strategy, through tool calls built from the game's own action list (`Core\LlmTools`),
+  with spending limits per session, player and day (`computer_llm` defaults). Only the command-line worker
+  `bin/computer_players.php` ever calls the model, and the built-in strategy plays when a call fails, a budget is
+  spent or the worker is silent. Text players wrote reaches the model only after `Core\LlmText` has cleaned it.
+- *Played like a person* ([#225](https://github.com/Dragonsys/realmforge/issues/225)). No computer move can end a
+  round (`Game::computerPlay()` takes it back with `computer_ends_round`), and the built-in strategy now declares war
+  where a ruleset asks for it, casts ops, uses the world market, sets taxes and settings, banks, trades, and founds and
+  fills alliances, each scaled or ruled out by `computer.actions` hints.
+- *Random rhythm* ([#227](https://github.com/Dragonsys/realmforge/issues/227)). Each local day a computer player rolls a
+  plan (its window shifts and stretches, sessions vary, about one day in seven is a day off), kept in its row
+  (migration `core/0019_computer_rhythm.sql`), and the `computer_players` task runs every minute and wakes each player at
+  its own second.
+- *Follow-ups.* A first wake founds an empire when the round has none for the player
+  ([#232](https://github.com/Dragonsys/realmforge/issues/232)); a reasoning model gets room to think, with the admin's
+  `max_tokens` setting and a `cutoff` result that hands the session to the built-in strategy
+  ([#235](https://github.com/Dragonsys/realmforge/issues/235)); and the admin page says in plain words which strategy
+  each player uses and what it spent ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
+
+### Part 2: nations ([#228](https://github.com/Dragonsys/realmforge/issues/228))
+
+An optional `diplomacy.nations` section: alliance leaders the members elect (a vote, with a term, candidates, motions
+of no confidence and a tie-break), and relations between alliances (wars and treaties of the ruleset's types) that apply
+to every member. `NationService` and the timed task `elections` run the votes, `AllianceRelations` holds the relations,
+and `DiplomacyService` reads them, so attacks, aid and the target lists see them. Migration `empire/0022_nations.sql`
+(`alliances.home_server` is reserved for play between servers and unused). The Diplomacy page and the API gain the
+election and relation actions, computer players take part, and the `demo` ruleset elects a steward for a week.
+
+### Part 3: group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229))
+
+An optional `combat.group` section: allies commit units to one attack on an empire (or, with nations, on an enemy
+alliance), and the pool fights as one attack when its window closes or the opener launches early. Losses are shared per
+unit type and the spoils by committed strength. The timed task `group_attacks` resolves them; migration
+`empire/0023_group_attacks.sql` (the `server` fields are reserved for play between servers). The War page gains the
+`war.group` section, the API five actions, and `CombatService` gains `defend()`, `applyEffects()`, `helperShares()`
+and `repeats()` for the groups to reuse. Computer players join, open and launch groups. The `demo` ruleset allows raid
+and march groups.
+
+### Part 4: names, paths and the game list
+
+- **Round names** ([#230](https://github.com/Dragonsys/realmforge/issues/230)). A round has a `name` and a `number`
+  (its place among the rounds of its ruleset). The admin renames any round and names the next one; rounds that start on
+  their own take the first name left from the admin's next name, the admin's list (`rounds.names`, `rounds.name_order`),
+  the ruleset's `round.names` and the pattern `rounds.name`, and a name is used once (`Core\RoundNames`). No migration.
+- **Paths** ([#206](https://github.com/Dragonsys/realmforge/issues/206)). A ruleset's `paths` section moves the game's own
+  pages (`/empire` and `/messages` and everything under them) to addresses of its own, and every link, form and redirect
+  goes through `Core\GamePaths` (a module uses `ModuleContext::gameUrl()`); the old addresses redirect.
+  `RulesetInterface::paths()` and `FamilyGame::paths()` are new, and a family other than the empire's must answer `paths()` (and `computers()`, with null for none) as well.
+- **The game list** ([#282](https://github.com/Dragonsys/realmforge/issues/282)). The Game list page has a switch for each
+  player count, and a listed game updates the list as soon as a round starts, ends or is renamed or the ruleset
+  changes, after the change has committed (`GameListRegistrar::changed()`, `Database::afterCommit()`).
+
+### Part 5: fixes
+
+A message or notice and its thread id are saved in one transaction, and migration `core/0020_message_thread_ids.sql`
+repairs the rows already stranded ([#231](https://github.com/Dragonsys/realmforge/issues/231)); two SonarQube findings
+were fixed ([#236](https://github.com/Dragonsys/realmforge/issues/236)); and a ruleset's `config.php` is read in a
+scope of its own.
+
 ## Later
 
-- **Bigger engine features** from the engine's own issues: computer players
-  ([#73](https://github.com/Dragonsys/realmforge/issues/73)) and add-ons from GitHub
-  ([#83](https://github.com/Dragonsys/realmforge/issues/83)). Each gets its own plan when its turn comes. The Game Link
-  List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) was built in 0.5.0 (part 5).
-- **Group attacks and nations** (30) come with play between servers (phase 13 of
-  [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md)).
+- **The filed order after 0.6.0.** The milestones on GitHub are, in order: 0.7.0 Orders (#239, #245-#249), 0.8.0
+  Tabletop (#240, #250-#255), 0.9.0 Saga base (#241, #256-#258), 0.10.0 Traders (#242, #259-#267), 0.11.0 Saga parity
+  (#243, #268-#273), 0.12.0 Manager (#244, #274-#279) and 1.0.0 (#83, add-ons installed from GitHub). Each gets its own
+  plan when its turn comes; [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and
+  0.10.0.
+- **Bigger engine features** from the engine's own issues: add-ons from GitHub
+  ([#83](https://github.com/Dragonsys/realmforge/issues/83), 1.0.0). Computer players
+  ([#73](https://github.com/Dragonsys/realmforge/issues/73)) were built in 0.6.0 (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)
+  and [its driver](CORE_SPEC.md#the-language-model-driver)), and the Game Link
+  List ([#72](https://github.com/Dragonsys/realmforge/issues/72)) in 0.5.0 (part 5).
+- **Group attacks and nations** (30): nations on one server were built in 0.6.0
+  ([#228](https://github.com/Dragonsys/realmforge/issues/228): elected alliance leaders, wars and treaties between alliances, a nullable
+  `alliances.home_server`; see [CORE_SPEC.md](CORE_SPEC.md#nations)), and so were group attacks on one server
+  ([#229](https://github.com/Dragonsys/realmforge/issues/229): allies pool their armies in one attack, with nullable `server` fields; see
+  [CORE_SPEC.md](CORE_SPEC.md#group-attacks)). Only play between servers (nations and group attacks across them) waits for phase 13 of
+  [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;
   effects counted in the target's turns; a dry-run tick for forecasts. Each is picked up when its code is touched.
 

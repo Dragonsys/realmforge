@@ -58,7 +58,7 @@ final class EmpirePagesController
                 'actions' => $list,
                 'queued' => $this->game->actions->queued($e->id),
                 'protected' => $this->game->protection->active($e),
-                'back' => $page === 'actions' ? '/empire/actions' : '/empire/actions/' . $page,
+                'back' => $this->game->paths()->url($page === 'actions' ? '/empire/actions' : '/empire/actions/' . $page),
             ]);
     }
 
@@ -81,7 +81,12 @@ final class EmpirePagesController
             $shown = in_array('range', $filters['hide'], true) ? array_values(array_filter($wide, static fn(array $t): bool => !$t['range'])) : $wide;
             $attack[0] = self::keep($attack[0], $shown);
             $op[0] = self::keep($op[0], $wide);
+            $groups = $calendar ? null : $g->groups->view($e);
+            $mine = $groups === null || !$groups['settings']['nations'] ? null : $g->alliances->of($e->id);
             return [
+                'groups' => $groups,
+                'groupAlliances' => $groups === null || !$groups['settings']['nations'] ? [] : array_values(array_filter(
+                    $g->alliances->rankings($e->roundId, 100), static fn(array $a): bool => $a['alliance_id'] !== ($mine['alliance_id'] ?? 0))),
                 'combat' => $g->combat->enabled(),
                 'ops' => $g->ops->enabled() ? array_filter($g->ruleset->ops(), static fn(array $d): bool => $d['target'] !== 'raiders') : [],
                 'opBlocked' => $g->ops->enabled() ? array_filter(array_map(
@@ -165,6 +170,9 @@ final class EmpirePagesController
             $aidTypes = $g->diplomacy->aidOn() ? array_filter($g->ruleset->treaties(), static fn(array $t): bool => !empty($t['aid'])) : [];
             $aid = $aidTypes !== [] && !$g->calendar->enabled()
                 ? $this->eligible($e, fn(Empire $r) => $g->diplomacy->checkAid($e, $r)) : [[], []];
+            $nation = $alliance === null ? null : $g->nations->status($alliance['alliance_id'], $e->id);
+            $relations = $alliance === null ? [] : $g->relations->of($alliance['alliance_id']);
+            $related = array_column($relations, 'other_id');
             return [
                 'treatyTypes' => $g->ruleset->treaties(),
                 'treaties' => $treaties,
@@ -176,6 +184,12 @@ final class EmpirePagesController
                 'invited' => $invited,
                 'allianceRankings' => $g->alliances->rankings($e->roundId, 20),
                 'allianceSize' => $g->ruleset->diplomacy()['alliance_size'],
+                'now' => $g->clock->now(), 'nationsOn' => $g->nations->enabled(), 'votingOn' => $g->nations->voting(), 'relationsOn' => $g->relations->enabled(),
+                'leaderTitle' => $g->nations->title(), 'nation' => $nation,
+                'electionHistory' => $nation === null || !$nation['voting'] ? [] : $g->nations->history($alliance['alliance_id'], 5),
+                'relations' => $relations,
+                'relatable' => $alliance === null || !$leader ? [] : array_values(array_filter($g->alliances->rankings($e->roundId, 100),
+                    static fn(array $a): bool => $a['alliance_id'] !== $alliance['alliance_id'] && !in_array($a['alliance_id'], $related, true))),
                 'aidTypes' => $aidTypes,
                 'aidTargets' => $aid[0], 'aidSkipped' => $aid[1],
                 'inviteTargets' => !$leader ? [] : $this->eligible($e, function (Empire $o) use ($g, $invitedIds): void {
@@ -321,7 +335,8 @@ final class EmpirePagesController
      */
     public function act(string $action): string
     {
-        $back = (string)($_POST['back'] ?? '');
+        // the form says where it came from by the ruleset's path (an engine path is taken too); it is checked as an engine path
+        $back = $this->game->paths()->engine((string)($_POST['back'] ?? ''));
         if (!in_array($back, self::PAGES, true) && preg_match('#^/messages/\d{1,18}$#', $back) !== 1
             && preg_match('#^/(empire/actions|r/[a-z][a-z0-9_]{0,31})/[a-z][a-z0-9_]{0,31}$#', $back) !== 1) {
             $back = '/empire';
@@ -367,7 +382,8 @@ final class EmpirePagesController
             $this->session->set('_outcome', ['action' => $action, 'result' => $result]);
             $sent = is_array($result) && (($action === 'attack' && ($result['battle'] ?? null) === null)
                 || ($action === 'cast' && ($result['result']['queued'] ?? false) === true));
-            $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ''),
+            $called = is_array($result) && $action === 'launch_group_attack' && ($result['battle'] ?? null) === null;
+            $this->session->flash($this->lang->t('done.' . $action . ($sent ? '_sent' : ($called ? '_failed' : '')),
                 $this->words($params, is_array($result) ? $result : [])));
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
@@ -457,6 +473,20 @@ final class EmpirePagesController
         if ($e !== null) {
             $counts['/empire/diplomacy'] = count($g->alliances->invitations($e->id)) + count(array_filter(
                 $g->diplomacy->treaties($e->id), static fn(array $t): bool => $t['status'] === 'pending' && !$t['proposed_by_me']));
+            $mine = $g->alliances->of($e->id);
+            if ($mine !== null && $g->nations->enabled()) {
+                $nation = $g->nations->status($mine['alliance_id'], $e->id);
+                $counts['/empire/diplomacy'] += ($nation['election'] ?? null) !== null && $nation['election']['my_vote'] === null ? 1 : 0;
+                if ($mine['leader_id'] === $e->id) {
+                    $counts['/empire/diplomacy'] += count(array_filter($g->relations->of($mine['alliance_id']),
+                        static fn(array $r): bool => $r['status'] === 'pending' && !$r['proposed_by_me']));
+                }
+            }
+            $groups = $g->groups->view($e);
+            if ($groups !== null && !in_array('/empire/war', $off, true)) {
+                // group attacks of its alliance that it may still join
+                $counts['/empire/war'] = count(array_filter($groups['open'], static fn(array $x): bool => $x['can_join']));
+            }
             if ($g->offers !== null) {
                 $counts['/empire/offers'] = $g->offers->waiting(EmpirePurse::owner($e));
             }
@@ -572,6 +602,11 @@ final class EmpirePagesController
                 $words[$k] = $this->nameOf($k === 'to' ? 'user' : 'empire', (int)$params[$k]);
             }
         }
+        if (isset($params['alliance']) && is_scalar($params['alliance'])) {
+            $name = $this->game->db->fetchValue('SELECT name FROM alliances WHERE alliance_id = :a', ['a' => (int)$params['alliance']]);
+            $words['alliance'] = $name === null ? '?' : (string)$name;
+        }
+        $words['title'] = $this->game->nations->title();
         $words['money'] = $this->lang->name((string)$r->resourceWithRole('money'), 'resource');
         if (is_string($result['kind'] ?? null)) {
             $words['offer'] = $this->lang->name($result['kind'], 'offer');
@@ -597,10 +632,11 @@ final class EmpirePagesController
         return '?';
     }
 
+    /** Send the visitor to $to, an engine path such as /empire/bank: the ruleset's own path for it is the one used. */
     private function redirect(string $to): string
     {
         if (!headers_sent()) {
-            header('Location: ' . $to, true, 303);
+            header('Location: ' . $this->game->paths()->url($to), true, 303);
         }
         return '';
     }

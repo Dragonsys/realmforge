@@ -48,11 +48,13 @@ final class AdminRolesTest extends TestCase
         $moderator = ['/admin', '/admin/players', '/admin/players/7', '/admin/players/7/ban',
             '/admin/players/7/unban', '/admin/announcements', '/admin/announcements/3/delete'];
         $gamemaster = ['/admin/rounds',
-            '/admin/rounds/4/end', '/admin/map', '/admin/map/regenerate', '/admin/tasks/backup/run'];
+            '/admin/rounds/4/end', '/admin/map', '/admin/map/regenerate', '/admin/tasks/backup/run', '/admin/computer-players',
+            '/admin/computer-players/add', '/admin/computer-players/9/remove', '/admin/computer-players/9/wake', '/admin/computer-players/9/calls'];
         $admin = ['/admin/settings', '/admin/modules', '/admin/modules/chronicle', '/admin/modules/chronicle/install', '/admin/ruleset',
             '/admin/navigation', '/admin/privacy', '/admin/privacy/en', '/admin/game-list', '/admin/game-list/register', '/admin/backups',
             '/admin/backups/x.sql.gz', '/admin/migrate', '/admin/something-new', '/admin/players/7/other',
-            '/admin/players/7/rename', '/admin/players/7/role'];   // the last two are routes the one-form editor no longer has
+            '/admin/players/7/rename', '/admin/players/7/role', '/admin/computer-players/settings', '/admin/computer-players/llm',
+            '/admin/computer-players/9/llm'];   // the last two are routes the one-form editor no longer has
         foreach ([AdminRoles::MODERATOR => $moderator, AdminRoles::GAMEMASTER => $gamemaster, AdminRoles::ADMIN => $admin] as $needed => $paths) {
             foreach ($paths as $path) {
                 $this->assertSame($needed, AdminRoles::required($path), "$path needs $needed");

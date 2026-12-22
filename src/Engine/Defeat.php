@@ -29,7 +29,7 @@ use RealmForge\Shared\Offers\OffersService;
  * - it leaves its alliance, its treaties and wars end, its market listings and the trade deals it offered are withdrawn
  *   (the goods come back to it), its open offers (shared feature `offers`) close, the deals offered to it are let
  *   run out so their senders get the goods back, its day plans, queued actions, orders and unresolved ops are
- *   dropped, and attacks it sent come home;
+ *   dropped, attacks it sent come home, and the group attack it is in (`combat.group`) lets it go with its units;
  * - attacks of other empires on their way to it come home too, each in its sender's own transaction at the next
  *   `attacks` run (CombatService::recall()), because the fall holds no lock on the senders;
  * - it leaves the round's map, if the ruleset has one, so its place is free; a return (restore()) puts it on a place again;
@@ -56,6 +56,7 @@ final class Defeat
 
     private ?RoundEnd $roundEnd = null;
     private ?OffersService $offers = null;
+    private ?GroupAttackService $groups = null;
     private ?GameMap $map = null;
 
     /** The round's map, which a fallen empire leaves and a returning one is placed on again (null: the ruleset has none). */
@@ -68,6 +69,12 @@ final class Defeat
     public function useOffers(OffersService $offers): void
     {
         $this->offers = $offers;
+    }
+
+    /** The group attacks are set by Game: a fallen empire leaves the one it is in, its units home. */
+    public function useGroups(GroupAttackService $groups): void
+    {
+        $this->groups = $groups;
     }
 
     /** The round's end is set by Game once it exists. */
@@ -177,6 +184,7 @@ final class Defeat
         $this->closeOffers($e);
         $this->dropWork($e);
         $this->combat->bringHome($e);
+        $this->groups?->dropOut($e);
         $this->db->execute('DELETE FROM tribute_due WHERE empire_id = :e', ['e' => $e->id]);
         $this->map?->vacate($e->roundId, 'empire', $e->id);
         $this->store->save($e);

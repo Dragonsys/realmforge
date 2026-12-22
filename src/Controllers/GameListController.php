@@ -13,10 +13,11 @@ use RealmForge\Core\Session;
 use RealmForge\Core\View;
 
 /**
- * The admin's Game list page (/admin/game-list, docs/GAME_LIST.md): the opt-in, the description, whether the player count is
- * public and the list's address (GameListSettings), and, while the game is listed, the listing as it will be published, how the
+ * The admin's Game list page (/admin/game-list, docs/GAME_LIST.md): the opt-in, the description, whether the player count and the
+ * active player count are public (a switch each) and the list's address (GameListSettings), and, while the game is listed, the listing as it will be published, how the
  * game's registration with the list went (GameListRegistrar: it registers when the listing is turned on or saved while on,
- * unregisters when it is turned off, and can register again on the admin's click) and the manual Join and Leave links.
+ * unregisters when it is turned off, can register again on the admin's click, and updates the list by itself when a round
+ * starts, ends or is renamed or the ruleset is switched) and the manual Join and Leave links.
  */
 final class GameListController extends AdminPage
 {
@@ -66,6 +67,7 @@ final class GameListController extends AdminPage
             'enabled' => isset($_POST['enabled']),
             'description' => is_string($_POST['description'] ?? null) ? $_POST['description'] : '',
             'show_players' => isset($_POST['show_players']),
+            'show_active_players' => isset($_POST['show_active_players']),
             'address' => is_string($_POST['address'] ?? null) ? $_POST['address'] : '',
         ], $problems);
     }
@@ -87,7 +89,7 @@ final class GameListController extends AdminPage
     }
 
     /**
-     * @param array{enabled:bool, description:string, show_players:bool, address:string} $values what the form shows
+     * @param array{enabled:bool, description:string, show_players:bool, show_active_players:bool, address:string} $values what the form shows
      * @param array<string,string> $problems
      */
     private function render(array $values, array $problems): string

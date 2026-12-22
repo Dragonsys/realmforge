@@ -8,6 +8,7 @@ use RealmForge\Core\GameError;
 use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
@@ -328,6 +329,41 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
+    public function nations(): array
+    {
+        $n = $this->config['diplomacy']['nations'] ?? [];
+        return [
+            'enabled' => (bool)($n['enabled'] ?? false),
+            'leader_title' => isset($n['leader_title']) ? trim((string)$n['leader_title']) : null,
+            'election' => (string)($n['election'] ?? 'vote'),
+            'term_hours' => isset($n['term_hours']) ? (int)$n['term_hours'] : (array_key_exists('term_hours', $n) ? null : 168),
+            'vote_hours' => (int)($n['vote_hours'] ?? 24),
+            'win' => (string)($n['win'] ?? 'plurality'),
+            'tie' => (string)($n['tie'] ?? 'incumbent'),
+            'no_confidence' => isset($n['no_confidence']) ? (float)$n['no_confidence'] : null,
+            'relations' => (bool)($n['relations'] ?? true),
+        ];
+    }
+
+    public function groupAttacks(): array
+    {
+        $g = $this->config['combat']['group'] ?? [];
+        return [
+            'enabled' => (bool)($g['enabled'] ?? false),
+            'types' => isset($g['types']) ? array_values(array_map('strval', (array)$g['types'])) : null,
+            'window_minutes' => (int)($g['window_minutes'] ?? 60),
+            'min_members' => (int)($g['min_members'] ?? 2),
+            'max_members' => isset($g['max_members']) ? (int)$g['max_members'] : null,
+            'partners' => (bool)($g['partners'] ?? false),
+            'nations' => (bool)($g['nations'] ?? false),
+            'nation_target' => (string)($g['nation_target'] ?? 'strongest'),
+            'share' => (float)($g['share'] ?? 0.8),
+            'turns' => isset($g['turns']) ? (int)$g['turns'] : null,
+            'launch_early' => (bool)($g['launch_early'] ?? true),
+            'cancel' => (bool)($g['cancel'] ?? true),
+        ];
+    }
+
     public function navigation(): array
     {
         $n = $this->config['navigation'] ?? [];
@@ -337,6 +373,18 @@ class ConfigRuleset implements RulesetInterface
                 'audience' => (string)($l['audience'] ?? 'all')];
         }
         return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
+    }
+
+    public function paths(): array
+    {
+        $paths = $this->config['paths'] ?? [];
+        $out = [];
+        foreach (is_array($paths) ? $paths : [] as $from => $to) {
+            if (is_string($to) && (string)$from !== $to) {
+                $out[(string)$from] = $to;
+            }
+        }
+        return $out;
     }
 
     public function rankingsHide(): array
@@ -536,6 +584,7 @@ class ConfigRuleset implements RulesetInterface
                     'floor' => (float)($late['floor'] ?? 0)]],
             'ends_on_day' => isset($r['ends_on_day']) ? (int)$r['ends_on_day'] : null,
             'min_days' => (int)($r['min_days'] ?? 14),
+            'names' => RoundNames::parseList(is_array($r['names'] ?? null) ? $r['names'] : []),
         ];
     }
 
@@ -1637,5 +1686,34 @@ class ConfigRuleset implements RulesetInterface
     public function honours(): array
     {
         return array_map('strval', $this->config['honours'] ?? []);
+    }
+
+    public function computer(): array
+    {
+        $c = is_array($this->config['computer'] ?? null) ? $this->config['computer'] : [];
+        $personalities = [];
+        foreach (is_array($c['personalities'] ?? null) ? $c['personalities'] : [] as $key => $p) {
+            $personalities[(string)$key] = ['aggression' => isset($p['aggression']) ? (float)$p['aggression'] : null,
+                'priorities' => array_map('floatval', is_array($p['priorities'] ?? null) ? $p['priorities'] : [])];
+        }
+        $names = is_array($c['names'] ?? null) ? $c['names'] : [];
+        $actions = [];
+        foreach (is_array($c['actions'] ?? null) ? $c['actions'] : [] as $key => $a) {
+            $a = is_array($a) ? $a : [];
+            $actions[(string)$key] = ['weight' => isset($a['weight']) ? (float)$a['weight'] : null,
+                'target' => isset($a['target']) ? (string)$a['target'] : null, 'never' => (bool)($a['never'] ?? false)];
+        }
+        return [
+            'strategy' => is_string($c['strategy'] ?? null) ? $c['strategy'] : null,
+            'aggression' => (float)($c['aggression'] ?? 1.0),
+            'tax' => is_int($c['tax'] ?? null) ? $c['tax'] : null,
+            'settings' => is_array($c['settings'] ?? null) ? $c['settings'] : [],
+            'personalities' => $personalities,
+            'build_order' => array_values(array_map('strval', is_array($c['build_order'] ?? null) ? $c['build_order'] : [])),
+            'unit_order' => array_values(array_map('strval', is_array($c['unit_order'] ?? null) ? $c['unit_order'] : [])),
+            'names' => ['players' => array_values(array_map('strval', is_array($names['players'] ?? null) ? $names['players'] : [])),
+                'empires' => array_values(array_map('strval', is_array($names['empires'] ?? null) ? $names['empires'] : []))],
+            'actions' => $actions,
+        ];
     }
 }

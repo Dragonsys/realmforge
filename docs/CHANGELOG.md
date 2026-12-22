@@ -3,6 +3,189 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-21
+
+### Added
+
+- The game list shows each player count on its own, and learns of changes at once ([#282](https://github.com/Dragonsys/realmforge/issues/282)): the Game list page has a switch for the player count and another for the active player count in place of the single one (`players` and `active_players` are each a whole number or `null`, and never more active players than players when both are sent). A game whose settings were saved with the old switch keeps showing or hiding both exactly as before until the admin changes it. A listed game now also updates the list straight away, after the change has committed, when a round starts, ends or is renamed (by hand or by the scheduler) or the ruleset is switched, instead of waiting for the list's next visit; one update goes out for several changes, and a list that is down never undoes the change (`GameListRegistrar::changed()`, `Database::afterCommit()` and `hold()`).
+- Computer players wake at random times ([#227](https://github.com/Dragonsys/realmforge/issues/227)): no two days alike, so a player cannot read a pattern in when a computer plays. Each local day a computer player rolls a plan from its usual rhythm with the game's dice and keeps it in its row (migration `core/0019_computer_rhythm.sql`): its window opens earlier or later (default up to 2 hours) and runs shorter or longer (40 per cent), it holds more or fewer sessions (up to 2), about one day in seven is a day off, and one day in five it also plays once outside its window (never in the dead of the night unless its hours take it in); the gaps between sessions are wide and skewed. The five settings are on the admin Computer players page and in the `computer` defaults. The `computer_players` task now runs every minute (it tops the round up about every ten) and wakes each player at its own second, with pauses capped at 45 seconds a run, in the worker too, so activity does not cluster at the task's run times; a session now sets the account's last sign-in as a person's visit does, and the admin page shows each day's plan in plain words.
+- Nations: elected alliance leaders and relations between alliances ([#228](https://github.com/Dragonsys/realmforge/issues/228)).
+  A new optional `diplomacy.nations` section (checked by `RulesetSchema`, read through the new `RulesetInterface::nations()`; off by
+  default, and a game without it plays exactly as before): `enabled`, the `leader_title` (else the language's new `term.leader`), the
+  `election` mode (`founder`: the founder leads and the lead passes by joining order, as ever; `vote`: the members elect), the `term_hours`
+  of a leader (null: no term), the `vote_hours` an election stays open, what it takes to `win` (`plurality`, or a `majority` of the members:
+  without one the leader stays), how a `tie` is broken (`incumbent`, `networth` or `oldest`), `no_confidence` (null, or the share of the
+  members whose motions force an election) and whether alliances have `relations` with each other. Members stand and vote once in an
+  election (a vote may be changed while it is open, for any member who stands, oneself included); a `term` election opens when a term runs
+  out, a `vacancy` election when the leader leaves, falls or is put out (the member who joined first leads meanwhile), a `confidence`
+  election when enough motions are filed. The new timed task `elections` (every minute, only where the members vote) opens and closes them
+  (`NationService`), and the leader's powers (invite, remove, relations) follow the elected leader. Leaders of two alliances may set a
+  **war** (the declarer ends it, counted against `diplomacy.max_wars`) or a **treaty** of the ruleset's types (proposed, accepted,
+  declined, withdrawn or ended after its `binding_hours`; a type that `requires` another upgrades it) between their alliances
+  (`AllianceRelations`), and it applies to every member: `DiplomacyService::atWar()`, `treatyBetween()`, `declareWar()` and so
+  `checkHostile()`, the target lists' `war` and `friend` flags, aid and the computer players all see it, and joining or leaving an alliance changes
+  an empire's cover at once. A treaty between two empires goes first; a treaty's defend, covert, tribute and modifiers stay with
+  treaties between empires. Relations end when an alliance closes. Migration `empire/0022_nations.sql`: `alliances.home_server` (unused
+  for now: it will name the server a whole nation lives on) and `alliances.leader_since`, and the tables `alliance_elections`,
+  `alliance_candidates`, `alliance_votes`, `alliance_motions` and `alliance_relations`. The Diplomacy page shows the leader under the ruleset's
+  title, the election with its candidates, votes, time left and buttons, the motion of no confidence, and the alliance's wars and treaties
+  with the leader's forms; the API has `stand_for_leader`, `vote_leader`, `no_confidence`, `declare_alliance_war`, `end_alliance_war`,
+  `propose_alliance_treaty`, `accept_alliance_treaty`, `decline_alliance_treaty`, `withdraw_alliance_treaty` and `end_alliance_treaty`, and
+  `GET /api/v1/me` gains `nation`, `alliance_relations` and `alliances`. Computer players vote (a raider or trader who stands for itself,
+  a builder or turtle for its leader, others for the strongest), stand now and then, and as a leader answer treaty offers and offer peace
+  or declare war on other alliances; their attacks go first to empires at war with their alliance and never to a treaty partner; the new
+  moves are valid `computer.actions` hints (`stand_for_leader`, `vote_leader`, `declare_alliance_war`, `propose_alliance_treaty`,
+  `accept_alliance_treaty`), and a language model may stand and vote (`stand_for_leader`, `vote_leader`; alliance relations stay out of its
+  reach, as every change to an alliance does). The engine's `demo` ruleset turns nations on, with a `steward` chosen for a week.
+
+- Group attacks: allies pool their armies ([#229](https://github.com/Dragonsys/realmforge/issues/229)).
+  A new optional `combat.group` section (checked by `RulesetSchema`, read through the new `RulesetInterface::groupAttacks()`; off by
+  default, and a game without it plays exactly as before): `enabled` (needs `diplomacy.alliances`), the `types` that may be grouped (null: every
+  attack type that sends units, goes at once and targets empires), `window_minutes` a group stays open (60), `min_members` to launch (2),
+  `max_members` (null: no limit), `partners` (treaty partners may join as well as alliance members), `nations` (a whole alliance may be the
+  target; needs `diplomacy.nations`) with `nation_target` (`strongest`: fight its strongest member; `each`: fight its members in turn while
+  the pool keeps winning), the `share` of its proportion each member gets of the spoils (0.8), `turns` joining costs (null: the attack
+  type's own), `launch_early` (the opener may launch once `min_members` are in) and `cancel` (the opener may call it off). An alliance member
+  opens a group attack on an empire (or, with `nations`, an enemy alliance) and commits units, which leave home at once (as an attack's
+  units do) and are held in the group, so they cannot be sent twice; an empire is in one group at a time. Allies join within the window,
+  paying the attack's turns and costs on joining (not refunded when a member leaves or the group is called off; only the units return). The
+  group resolves once: when the new timed task `group_attacks` (every minute, own transactions) finds its window over, or when the opener
+  launches early. Every member and the target are checked again at the launch with the rules of an attack of one's own (war, treaties,
+  protection, range, the daily caps), and a member who may no longer fight drops out with its units back; fewer than `min_members` left
+  calls it off. The pooled units fight the defender's battle as one attack under the opener's modifiers; the losses are shared per unit
+  type by what each committed, and the gains the battle's outcome gives are shared by committed strength times `share` (the defender loses
+  all of it). A group counts once toward the daily caps (`attacks.group_id`). Each member has its own report, news and mailbox notice,
+  the target is told who joined, and the public news shows one battle. `Defeat` returns the units of a member that falls; a fallen target
+  or a closed alliance cancels the group at the next run. Migration `empire/0023_group_attacks.sql`: the tables `group_attacks` and
+  `group_attack_members` (nullable `server` fields reserved for play between servers, unused) and `attacks.group_id`. The War page lists
+  the open groups of the player's alliance (target, type, who is in, strength, time left) with open, join, leave, launch and call-off
+  forms; the API has `open_group_attack`, `join_group_attack`, `leave_group_attack`, `launch_group_attack` and `cancel_group_attack`, and
+  `GET /api/v1/me` gains `group_attacks`. Computer players join their allies' groups against a rival they would attack anyway when they
+  have units to spare, open one now and then against a rival stronger than themselves when enough allies could join, and launch their own
+  early; the moves are valid `computer.actions` hints and a language model is never offered them. A launch by a computer player goes through
+  the round-end guard; a group the task resolves ends a round as any attack that arrives would when a person fought in it, and a group of computer players only that would end the round is taken back whole and called off with the units home (`round_end`). `CombatService` gains `defend()`,
+  `applyEffects()`, `helperShares()` and `repeats()`, taken out of `fight()` and `outcome()` for the groups to reuse. The engine's `demo`
+  ruleset turns group attacks on (raid and march, up to three, half an hour, 80 per cent). `group` joins the words a ruleset key may not be.
+
+- Computer players play like a regular player ([#225](https://github.com/Dragonsys/realmforge/issues/225)): no computer move, built-in
+  or model, can end a round (`Game::computerPlay()` runs every move in one transaction and takes it back with `computer_ends_round` when it
+  closed the round, so a goal, a last-empire win or a daily end is left to people; churn and lowered-target removals are guarded the same way);
+  the built-in strategy declares war before an attack where `diplomacy.require_war` asks for it (within `max_wars`), casts ops with the unit or
+  job an op's `agent` names, buys and sells every good the world market trades by what it holds against what its buildings, units and
+  people use, and now also sets the tax rate and its empire settings, settles land, pulls buildings down, hires and fires, banks silver (deposit,
+  withdraw, invest, cash in), answers and offers trade deals and joins, founds and fills alliances; each is scaled or ruled out by
+  `computer.actions` hints (the engine's moves, `EmpireStrategy::MOVES`, are valid hint keys) and the ruleset may name its tax rate
+  (`computer.tax`) and settings (`computer.settings`). The strategy and the model see the ruleset's own state of the player's empire
+  (`ComputerContext::$extra`, `ComputerHost::computerExtra()`), the wars and alliance invitations of the player, and each target's war flag, race,
+  population, titles and ranking columns. `ComputerHost` gains `computerExtra()` and `computerLeave(…, $keepRound)`. Without `computer.tax` the
+  strategy never raises the tax past a rate where the ruleset's own tick shows unrest or slower growth. The `declare_war` action refuses a
+  war on an empire already at war with the player, whichever side declared it (`at_war`), for people as well as computer players.
+
+- Computer players ([#73](https://github.com/Dragonsys/realmforge/issues/73)): players the game plays itself, so a
+  small game has rivals. Migrations `core/0017_computer_players.sql` (`users.computer`, `computer_players`, `computer_activity`) and
+  `core/0018_computer_llm.sql` (the language-model driver's columns on `computer_players` and the tables `computer_llm_calls` and
+  `computer_chat`). A computer account has an ordinary-looking name, an email ending in `.invalid` and a password nobody can
+  use; sign-in, sessions, password reset and API tokens refuse it. The core framework (`Core\ComputerPlayers`, `ComputerSettings`,
+  `ComputerSchedule`, `ComputerNames`, and the seams `ComputerStrategy`, `ComputerContext`, `ComputerMove` and `ComputerHost`) is
+  family-agnostic; the empire family adds `Engine\Computer\EmpireStrategy`, which reads any
+  ruleset's config and plays through `Game::apiActions()` with the computer's user id, in four personalities (builder, raider,
+  trader, turtle) and three difficulties (easy, normal, hard). Each player has a time zone and play hours, and the new timed task
+  `computer_players` (every minute, see #227) tops the round up and wakes the players that are due, in batches. Admin settings (the new
+  `computer` defaults in `config/config.php`): how many to keep, the mix, whether people may attack them (off keeps them out of target
+  lists and refuses attacks and ops with `no_target`, through `Engine\ComputerTargets`), joining and leaving, a disclosure line on the
+  front page and the Round page, the batch size and the move limit. The new admin page **Computer players** (`/admin/computer-players`:
+  list, add, wake now and remove for a gamemaster, settings for an administrator; changes go to the admin log) and a mark on the
+  Players list and the player's page. A ruleset may add an optional `computer` section (checked by `RulesetSchema`; new
+  `RulesetInterface::computer()`) and a strategy class of its own in `src/`. The built-in strategy scores a focus action from the engine's
+  own sections (`boost`, `explore`, `meters`, timed `effects`, `autoplay`) and a ruleset's own action from its `gives`, `meters`, `effects`
+  and `convert`; `computer.actions.<action>` hints (`weight`, `target`: `rival`, `ally` or `any`, and `never`) let a ruleset give an
+  action its class reads (a workday, a day of study, a trade hired) a worth, let an action that needs a target be played against a
+  suitable empire, and keep an action from ever being played.
+  The optional **language-model driver** (off by default; new `computer_llm` defaults in `config/config.php`) plays a player through
+  any OpenAI-compatible chat endpoint (OpenRouter by default) instead of the built-in strategy. Only the new command-line worker
+  `bin/computer_players.php` (cron, every minute; takes a lock and writes a heartbeat) ever calls the model: never a page load, the web cron
+  or the scheduler. The key is typed on the admin page, stored in the `settings` table (not encrypted, so it is in backups; the page says so)
+  and write-only: only its last four characters are shown, and it is never logged; `config/local.php` may supply `computer_llm_key` instead
+  and the admin's key wins. Settings (administrator only): the master switch, endpoint, default model (empty by default), chat, calls per
+  session (8), dollars per session ($0.25), per player per day ($1) and for the game per day ($10), and a price estimate per million
+  tokens; each player has its own switch and model. The model sees a compact state and a persona restated every call, and answers
+  with tool calls built from the game's own action list (`Core\LlmTools`; nothing that gives, writes to or changes another player or an
+  account), each schema-checked and then played through `Game::apiActions()`, so the game checks it again. The built-in strategy plays
+  instead when the switch is off, there is no key or model, a budget is spent, three calls in a row fail (retried after 30 minutes), a
+  call fails, or the worker's heartbeat is over 15 minutes old. Text players wrote reaches the model only cleaned (`Core\LlmText`) and
+  between fixed data markers; replies to messages are in character, at most 280 characters and 5 an hour, sent after a delay and only
+  to the sender, and refused if they repeat the instructions; without the model a computer player now and then sends a short stock
+  line (lang keys `computer.chat.1` to `.6`). Every call is logged (tokens, cost, a redacted excerpt; kept 30 days) and shown per
+  player on the admin page, with today's spend per player and for the game, and **Wake now** queues a model player for the worker. The
+  instructions are plain files in `resources/prompts/computer/`. Adding a player that fails for any reason undoes itself (no account or
+  row is left), and the admin page shows the error on the page it came from, with the trace in the server's log, instead of the generic
+  500; a ruleset's sign-up choices may be keyed by name or empty; and a ruleset whose clock does not tick (`pace.clock.tick` off) is no
+  longer asked to spend turns every session. See CORE_SPEC.md, RULESETS.md and INSTALL.md.
+- Web paths a ruleset names for the game's own pages ([#206](https://github.com/Dragonsys/realmforge/issues/206)): the new
+  optional config key `paths` maps engine paths to the ruleset's own, such as `'empire' => 'cart'` and `'empire/actions' =>
+  'cart/street'` (both without a leading slash). The longest key that starts a path wins and the rest of it (`{id}`,
+  `{page}`, `{action}`, a query string) follows, so `/empire/bank` is `/cart/bank` and `/empire/actions/rites` is
+  `/cart/street/rites`. It covers `/empire` and everything under it and `/messages`; the core pages, the admin, setup, the
+  assets, the JSON API (`/api/v1`) and the pages of modules and ruleset classes keep their paths. Every link, form action,
+  `back` field and redirect of the engine's pages, the top bar, the front page, the layout's notes and the shared bank and
+  offers panels goes through the new `Core\GamePaths` (`$paths->url('/empire/bank')` in a template,
+  `FamilyGame::paths()` in PHP, `ModuleContext::gameUrl()` for a module), so no hand-written `/empire` path is left; the
+  controllers redirect through it and read a form's `back` as either the new or the engine path. With a map set, each
+  default path it moved still answers with a redirect to the new one, query string kept: 301 for GET and HEAD, 308 for POST.
+  `OnceForms` no longer records a 301, 307 or 308 as a finished form, so a post moved by a 308 still runs at its new address.
+  `RulesetSchema` refuses a `paths` that is not text to text, a key that does not start a game path or has a placeholder or
+  a slash at an end, a value with anything but lowercase letters, digits, dashes and `/` between whole segments, a value
+  starting with a segment the engine owns (`GamePaths::RESERVED`: `admin`, `api`, `setup`, `assets`, `ruleset`, `module`,
+  `modules`, `m`, `r`, `login`, `logout`, `register`, `signup`, `rankings`, `round`, `news`, `map`, `hall-of-fame`,
+  `account`, `privacy` and more) and two game routes that could answer the same request; a module's routes sit under
+  `/m/` and `/r/`, which are reserved, so they cannot clash. New `RulesetInterface::paths()` (empty for a ruleset that sets
+  none), `FamilyGame::paths()`, `Engine\EmpirePaths::ROUTES`. The demo ruleset sets none. See RULESETS.md, "Paths".
+- Rounds have real names ([#230](https://github.com/Dragonsys/realmforge/issues/230)). The admin dashboard renames the running round and
+  any past one (the administrator role; one transaction with an admin-log row `round.rename`), and names the round that starts next
+  (`round.next_name` in the log; the setting `rounds.next_name`, cleared when any round starts). Rounds that start on their own take the
+  first name left from: that next name, the admin's list (new settings `rounds.names`, one name per line, and `rounds.name_order`,
+  `in_order` or `random`, on the Settings page), the ruleset's list (new optional `round.names` of the ruleset, checked by
+  `RulesetSchema`, read through `roundRules()['names']`) and the pattern `rounds.name`; a name is used once, as long as no round of the
+  server has it, and a name an earlier round has takes the round's number ("The Long Winter 4"). A round now has a `number`
+  (its place among the rounds of its ruleset) beside its `name`: `RoundService::current()`, `details()` and `past()`, and the API's
+  `round` and `rounds`, give both, and `rounds/{id}/results` and `rounds/{id}/hall-of-fame` add the `round` they belong to. New
+  `RoundNames` (`unique()` and the list helpers). Pages show a round by its name alone, so a renamed round shows only its new name;
+  the number is for the API. News and notices that spelled out an old name keep it. No migration. See CORE_SPEC.md, "Round names", and RULESETS.md.
+
+### Changed
+
+- Admin, Computer players: the language-model column says in plain words which strategy each player is using, which model, why it
+  falls back to the built-in strategy, and what it spent today; the switch reads "Play with the language model"
+  ([#223](https://github.com/Dragonsys/realmforge/issues/223)).
+- The demo ruleset is version 1.23.0 and needs RealmForge 0.6 (`^0.6`): it turns on nations (a steward elected for a week, relations between alliances) ([#228](https://github.com/Dragonsys/realmforge/issues/228)) and group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229)), and offers eight names for rounds that start on their own ([#230](https://github.com/Dragonsys/realmforge/issues/230)).
+
+### Fixed
+
+- A language-model player played nothing when a reasoning model spent its whole answer limit thinking
+  ([#235](https://github.com/Dragonsys/realmforge/issues/235)): the 700-token limit was gone before the model reached a tool call, the log
+  said "no moves" as if it had chosen to do nothing, and the session ended with the player keeping every action. Now the answer limit is
+  the admin's new setting `max_tokens` (3000 by default, 300 to 32000; under Language model on the Computer players page and in the
+  `computer_llm` defaults of `config/config.php`; a form without it keeps the stored value, so no migration), and a call to OpenRouter (its
+  host only) also sends `"reasoning": {"effort": "low"}`; other endpoints get no such field. An answer whose finish reason is `length`, or
+  the provider's equivalent (`max_tokens`, `max_output_tokens`, also read from `native_finish_reason`), is logged with the new result
+  `cutoff` ("cut off" on the calls view) and counts toward the three failed calls in a row. When such an answer brings no moves, or the
+  session's first answer brings none (unless the model ended the session itself), the built-in strategy plays the rest of the session, as
+  it does after a failed call; a later answer with no moves still just ends the session. A reply to a message that was cut off is not sent
+  and counts as a failed call; replies now get 800 tokens (was 300).
+- A computer player with no empire in the running round (a new round, a game switched to another ruleset, or a player added before the
+  round began) never played again: "Wake now" and the scheduled wakes skipped it as having no empire. Now its first wake founds an
+  empire, with a name from the ruleset's `computer.names` and through the same action a person joins by, and it then plays as usual. A
+  round closed to new empires still refuses it (the wake reports no empire and tries again later), one whose empire fell follows the
+  restart rules and does not found a second empire, and a player the engine made for the "How many to keep in a round" count founds
+  only while fewer are in play than the target ([#232](https://github.com/Dragonsys/realmforge/issues/232)).
+- Two SonarQube findings are fixed ([#236](https://github.com/Dragonsys/realmforge/issues/236)): the admin's ruleset switch now uses a key taken from the list of installed rulesets (and the migrator finds the family and ruleset migration folders in the directory listing) instead of building a path from the posted text, and the Modules table's scrolling box no longer has a `tabindex` of its own (the links and buttons inside it take the keyboard focus).
+- A long choice in a dropdown (an expedition or an op with its costs) no longer pushes the box past the edge of its panel.
+- A ruleset's `config.php` is read in a scope of its own, so a variable it sets (a loop over `$key`, say) can no longer
+  rename the ruleset while it loads ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
+- A message or a game notice is saved and given its thread id in one transaction, so a reader in between no longer finds it with no
+  thread, which the message list showed as thread 0 and the Notices link opened as "Not found"; migration `core/0020_message_thread_ids.sql`
+  gives the rows already stranded a thread ([#231](https://github.com/Dragonsys/realmforge/issues/231)).
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
@@ -1443,6 +1626,8 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.6.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.6.0
+[0.5.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.3.0

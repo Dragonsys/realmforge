@@ -77,7 +77,7 @@ The game publishes its listing at:
   "name": "Ashen Baronies at Dragonroost",
   "description": "A fast post-apocalyptic round: 30 days, new players welcome.",
   "language": "en",
-  "engine": { "key": "realmforge", "name": "RealmForge", "version": "0.5.0" },
+  "engine": { "key": "realmforge", "name": "RealmForge", "version": "0.6.0" },
   "game": { "key": "baronies", "name": "Ashen Baronies", "family": "empire" },
   "signup_open": true,
   "players": 42,
@@ -99,8 +99,8 @@ The game publishes its listing at:
 | `engine` | yes | `key` (lower case letters, digits and dashes, 1 to 40 characters, such as `realmforge` or `bnt-enhanced`; not one of the [reserved keys](#rules-for-the-list)), `name` (for people, up to 80 characters) and `version` (the engine's version, `MAJOR.MINOR.PATCH`). |
 | `game` | no | Which variant of the engine is being played: `key` (the same rules as the engine's, but any key is allowed) and `name` (a RealmForge ruleset, or a BNT modifier set such as `blitz`), and optionally `family` (the engine's kind of game, up to 40 characters). Leave it out when the engine has only one game: the list then shows the engine's name and uses the engine's view and look. |
 | `signup_open` | yes | `true` if a new player can sign up now. |
-| `players` | yes | The total number of players in the game (a whole number from 0 to 1,000,000,000), or `null` if the admin hides the player counts. |
-| `active_players` | yes | How many of those players played in the last 7 days, or `null` when `players` is `null` (the admin hides both counts together). Never more than `players`. |
+| `players` | yes | The total number of players in the game (a whole number from 0 to 1,000,000,000), or `null` if the admin hides the player count. |
+| `active_players` | yes | How many players played in the last 7 days, or `null` if the admin hides the active player count. It is independent of `players`: either may be a number while the other is `null`. When both are numbers, it is never more than `players`. |
 | `round` | no | The current round: `name` (optional, up to 80 characters), `starts_at` and `ends_at` (either may be `null` if not set). Leave the field out if the game has no rounds. |
 | `icon` | no | The full `https` address of the game's picture, on the game's own host. See [The icon](#the-icon). |
 | `updated_at` | yes | When the listing's details last changed. |
@@ -111,7 +111,7 @@ escapes it when showing it, and never shows it as HTML. Leave out what is not se
 know, so a later format can add fields without breaking older lists.
 
 **No personal data.** A listing never names players or admins, and never gives an email address. The player counts are
-the only thing about players, and the admin can hide them.
+the only thing about players, and the admin can hide each of them.
 
 ### Limits
 
@@ -159,11 +159,11 @@ url=https%3A%2F%2Frf.dragonroost.org
 ```
 
 - The body is one form field, `url`: the game's address, as in its listing (no trailing slash).
-- No cookie, no token, no key. Send a clear user agent, such as `RealmForge/0.5.0 (+https://rf.dragonroost.org)`.
+- No cookie, no token, no key. Send a clear user agent, such as `RealmForge/0.6.0 (+https://rf.dragonroost.org)`.
 - Send it from the game's server, not from the admin's browser.
-- Send it when the admin turns the listing on, and again when the admin saves the listing's settings while it is on
-  (the listing changes then). Send it **after** the game has saved the settings, so the file the list reads already
-  answers. The list reads the game at once, while the request waits, so allow it up to 10 seconds.
+- Send it when the admin turns the listing on, and again whenever the listing's details change while it is on: the
+  admin saves the listing's settings, a round starts, ends or is renamed, or the game switches to another ruleset.
+  Send it **after** the game has saved the change, so the file the list reads already answers. The list reads the game at once, while the request waits, so allow it up to 10 seconds.
 - Only `POST` is answered; a read of the address gets `405`. The answers are JSON with `Cache-Control: no-store`.
 - Do not follow a redirect. Use `https`. (An engine may allow plain `http` for a test list on the same computer.)
 
@@ -266,7 +266,7 @@ removes the game if the file is gone.
 
 The table has one row for each game with these columns: the game (its name as a link, with the icon before it, the
 description under it in small text, and a "not answering" mark when it fails), the engine and game with the engine's
-version, whether sign-up is open, the players (and active players, or "hidden"), the round (its name, start and end),
+version, whether sign-up is open, the players and the active players (each a number, or "hidden"), the round (its name, start and end),
 the language, when it was last checked, and the game's own `extra` facts. A look can reorder, relabel or drop columns.
 
 ## Styling a game's own page
@@ -473,19 +473,23 @@ registers with curl when that extension is loaded, and with PHP's http stream wr
 ### The admin page
 
 **Admin → Game list** (`/admin/game-list`; admin only, with the form token) is there while the server runs a whole
-game. It has the four settings below, the registration status with a **Register again** button while the game is listed,
+game. It has the five settings below, the registration status with a **Register again** button while the game is listed,
 and, once the game is listed, the listing as it will be published (pretty-printed and escaped). The links "Join the
-game list" and "Leave the game list" stay under "By hand". The page says that the description and the player counts are
+game list" and "Leave the game list" stay under "By hand". The page says that the description and the player counts the admin chooses to show are
 public.
 
 | Setting | Default | Rule |
 |---------|---------|------|
 | List this game | off | While off, the listing file answers `404`. |
 | Description | empty | 1 to 500 characters of plain text (line breaks are kept; no other control characters). Needed while the game is listed. |
-| Show the player counts | on | When off, `players` and `active_players` are both `null`. |
+| Show the player count | on | When off, `players` is `null`. |
+| Show the active player count | on | When off, `active_players` is `null`. The two switches are independent: either count can be shown while the other is hidden. |
 | The list's address | `https://games.dragonsys.org` | An `https://` address (a port is allowed) with no path beyond `/`, no query, no fragment and no sign-in details. A plain `http://` address is allowed only when its host is this computer (`localhost`, a name ending in `.localhost` or `.test`, or an address in `127.0.0.0/8`), for a test list. A closing slash is dropped. Empty means the default. |
 
-The four are one server setting, `game_list` in the `settings` table (JSON, no migration). A form with any bad value
+The five are one server setting, `game_list` in the `settings` table (JSON, no migration; the two switches are the keys
+`show_players` and `show_active_players`). A setting saved before the active player count had its own switch has only
+`show_players`, and then that one switch turns both counts on or off, exactly as it did, until the admin saves the page
+again. Nothing is rewritten when the game is updated. A form with any bad value
 stores nothing, and a save runs in one transaction. Resetting the Settings page and switching the ruleset leave it as it
 is: it is the admin's own opt-in. After a ruleset switch, check the description.
 
@@ -503,6 +507,8 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
 | Turns it off | `POST <list>/unregister` to the list it was on (the file now answers `404`) |
 | Saves with it off and it was off | Nothing |
 | Presses **Register again** (`POST /admin/game-list/register`, admin only, with the form token) | `POST <list>/register`; refused with a note when the game is not listed |
+| Starts a round, ends one or renames one (by hand), or switches the ruleset | `POST <list>/register`, an update (see below), when the game is listed |
+| Nothing: the scheduler ends a round whose time is up, or starts the next one on its own | the same update, once for both |
 
 - **The address sent** is the `app.url` setting. With `app.url` empty, or not an `https://` address with no path, the
   game sends nothing and the page says to set it: the request's host is not guessed for this, since a wrong address
@@ -510,7 +516,7 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
 - **The request** is a form post with the body `url=<address>` and the headers `User-Agent: RealmForge/<version>
   (+<app.url>)`, `Accept: application/json` and `Content-Type: application/x-www-form-urlencoded`. It has no cookie, no
   token and no key. It goes to `https` only; `http` only when the list's address is a local one (see the table
-  above). It follows no redirect and gives up after 10 seconds, and it reads at most 16 KB of the answer.
+  above). It follows no redirect and gives up after 10 seconds (5 for an update after a change), and it reads at most 16 KB of the answer.
 - **The transport** is behind the small interface `Core\ListTransport`: `CurlListTransport` when the curl extension is
   loaded, `StreamListTransport` otherwise. Tests use a fake. The curl transport uses options libcurl 7.61 has, and the
   protocol limit in whichever form (`CURLOPT_PROTOCOLS_STR` or `CURLOPT_PROTOCOLS`) the server's libcurl knows.
@@ -529,6 +535,20 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
   | No answer, a timeout, an answer that is not the list's JSON or has an unknown status | "Could not reach the list: <reason> (...)" |
   | Nothing sent (no good `app.url`) | The reason |
 
+- **Updates after a change.** A listed game does not wait for the list's next visit when something in its listing
+  changes. A round that starts, ends or is renamed (`RoundService`, whether the admin did it or the scheduler's `rounds`
+  task, or a round that ends because a goal was reached) and a switch to another ruleset (`RulesetSwitch`) each send the same
+  `POST <list>/register`. It goes out through one hook point, `GameListRegistrar::changed()`, which the round service calls
+  through `RoundService::onChange()` and the ruleset switch calls itself. The update waits for the change to commit
+  (`Database::afterCommit()`): it is never sent inside the change's transaction, it is dropped when the change rolls back, and
+  several changes in one transaction send one update. The scheduler's `rounds` task holds its updates until it is done
+  (`Database::hold()`), so ending a round and starting the next sends one. Nothing is sent while the game is not listed or has
+  no good `app.url`. The wait for the list is 5 seconds (`GameListRegistrar::CHANGE_TIMEOUT`), shorter than the admin's own save
+  or button, since an admin or the scheduler is waiting on it. The result is kept exactly as for a save, so the Game list
+  page shows it. A list that is down or slow never undoes or fails the change. What moves **without** a change the game
+  can see, such as a tournament's sign-up window passing its start or the days left running out, is not sent: the list
+  reads the listing again on its own schedule. The game's language and its favicon change only with the ruleset or the
+  ruleset package, so a switch covers them.
 - **A failure never blocks saving.** The choices are saved first and in their own transaction; the registration
   comes after, never throws, and only leaves a result and a note under the page's heading. The admin retries with
   **Register again**, or uses the Join link by hand.
@@ -558,11 +578,11 @@ before the session starts, so it never sets a cookie, never waits on the admin's
 | `name` | The ruleset's name (at most 80 characters) |
 | `description` | The admin's description |
 | `language` | The language the pages are in (`Lang::locale()`, `en` today) |
-| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.5.0-dev` is `0.5.0`) |
+| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.6.0-dev` is `0.6.0`) |
 | `game` | The running ruleset's `key` and `name`, and its family (`empire`) as `family` |
 | `signup_open` | `true` while a round is running (or a tournament is taking sign-ups) and the ruleset has not closed joining (`FamilyGame::signupOpen()`); `false` with no round |
-| `players` | The empires in play in the running round (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the counts |
-| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` with `players`, never more than `players` |
+| `players` | The empires in play in the running round (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |
+| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` when the admin hides the active player count (it does not depend on `players`), never more than `players` when both are sent |
 | `round` | The running round's `name`, `starts_at` and `ends_at`; left out when no round is running |
 | `icon` | The game's address plus the ruleset's favicon (`images.favicon`, with its version in the query, so a new favicon is a new address for the list); left out when the ruleset has none |
 | `updated_at` | The later of the time the admin last saved the Game list settings and the start of the running round (once it has started); the time of the request when neither is known |

@@ -71,9 +71,15 @@ return [
         // Start the next round on its own, pause_hours after the last one ended (the first is always started by hand).
         'auto_start' => false,
         'pause_hours' => 24,
-        // Length in days and name of rounds started on their own; {n} is the round's number.
+        // Length in days of rounds started on their own.
         'days' => 42,
+        // How a round that starts on its own is named, from the first of these that has a name left: the name the admin set
+        // for the next round (on the admin dashboard), the names below, the ruleset's own names (its `round.names`), and
+        // this pattern, in which {n} is the round's number. A name an earlier round has takes the round's number.
         'name' => 'Round {n}',
+        // Names for those rounds, one per line, each used once; empty: none. Order: 'in_order' (as written) or 'random'.
+        'names' => '',
+        'name_order' => 'in_order',
         // Round modifiers of rounds started on their own: the keys of the ruleset's round_modifiers (or the engine's fast,
         // slow, peaceful, no_trade, no_alliances, no_aid, no_messages), split by commas, e.g. 'fast, no_trade'.
         // Empty: none. A round started by hand in the admin panel picks its own.
@@ -144,5 +150,53 @@ return [
     'reports' => [
         // Reports about other empires older than this (minutes) are greyed out, so old figures never look live.
         'stale_minutes' => 360,
+    ],
+
+    // Computer players (docs/CORE_SPEC.md#computer-players): players the game plays itself, so a small game has rivals. These are the
+    // defaults; the admin's Computer players page stores its own choices over them.
+    'computer' => [
+        // How many the engine keeps in a round (0: none). The admin may still add one by hand.
+        'target' => 0,
+        // Human players may attack them and cast ops on them. Off keeps them out of every target list.
+        'attackable' => true,
+        // They join and leave during a round and a fallen one is replaced. Off: the target is filled when a round starts, and that is all.
+        'churn' => false,
+        // Say on the front page and the Round page that the game has computer players (never which ones).
+        'disclosure' => true,
+        // Players one run of the timed task wakes, and the most moves one session plays.
+        'batch' => 5,
+        'max_actions' => 40,
+        // No two days alike: each local day a player's play window opens up to drift_hours earlier or later, is length_percent per cent
+        // shorter or longer and holds up to session_drift sessions more or fewer; day_off_percent per cent of the days are a day off, and
+        // on extra_percent per cent of the other days it plays once outside its window.
+        'drift_hours' => 2,
+        'length_percent' => 40,
+        'session_drift' => 2,
+        'day_off_percent' => 14,
+        'extra_percent' => 20,
+    ],
+
+    // The optional language-model driver of computer players (docs/CORE_SPEC.md#the-language-model-driver): off. A player plays with the model only
+    // when its own switch (on the Computer players page), this one, a key and a model are all set; otherwise the built-in strategy plays it.
+    // The calls are made by bin/computer_players.php (cron), never by a page. The admin's page stores its own choices over these.
+    // The API key is not here: type it on that page, or put `'computer_llm_key' => '...'` in config/local.php (the page's value wins).
+    'computer_llm' => [
+        'enabled' => false,
+        // An OpenAI-compatible chat-completions endpoint; the default is an aggregator that fronts many models.
+        'base_url' => 'https://openrouter.ai/api/v1',
+        // The model every player without a model of its own uses, as the provider names it (for example provider/model-name). Empty: none.
+        'model' => '',
+        // Computer players answer messages in character (a stock reply now and then without the model).
+        'chat' => true,
+        // Budgets: the most calls and dollars one session of one player may use, and the most dollars one player and the whole game
+        // may spend in a UTC day. 'price_in' and 'price_out' are dollars per million tokens, used when the provider reports no cost.
+        'steps' => 8,
+        // The most tokens one answer may use, a reasoning model's thinking included: too small and such a model is cut off before it answers.
+        'max_tokens' => 3000,
+        'wake_cost' => 0.25,
+        'player_day' => 1.0,
+        'global_day' => 10.0,
+        'price_in' => 3.0,
+        'price_out' => 15.0,
     ],
 ];

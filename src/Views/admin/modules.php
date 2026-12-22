@@ -39,7 +39,7 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
     </p>
 <?php endif; ?>
 <?php if ($table['rows'] !== []): ?>
-<div class="table-scroll" role="region" aria-label="Modules" tabindex="0">
+<div class="table-scroll" role="region" aria-label="Modules">
 <table class="modules-table">
     <thead>
         <tr>

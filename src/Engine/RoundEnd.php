@@ -90,6 +90,15 @@ final class RoundEnd
     }
 
     /**
+     * Forget what a change asked for that was rolled back: the rounds it closed (their ending must not run) and the fall it noted. The
+     * computer players' guard calls it after refusing a move that would have ended the round (Game::computerPlay()).
+     */
+    public function discard(int $roundId): void
+    {
+        unset($this->pending[$roundId], $this->fell[$roundId]);
+    }
+
+    /**
      * Inside the transaction of a change, once its empires are saved: close the round for an end they asked for, then,
      * if one of them fell, see whether too few remain.
      * @param list<Empire> $empires

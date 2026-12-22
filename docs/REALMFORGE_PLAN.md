@@ -5,12 +5,17 @@ relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops
 rounds and admin with the module system) and 8b, the engine release: RealmForge 0.1.0 was released on 2026-12-11 with
 game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's ruleset switch.
 The game rulesets follow as add-ons, `baronies` first; the engine features they need are planned in
-[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.5.0. 0.2.0, the hooks every ruleset needs, was released on
+[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.6.0. 0.2.0, the hooks every ruleset needs, was released on
 2026-12-12, and 0.3.0, economy, diplomacy and management, on 2026-12-14 (0.3.1, with doc fixes, the same day). 0.4.0,
 pace, round shapes and module reach, on 2026-12-16. 0.5.0, names, images and maps, on 2026-12-20: land and acre names
 (#171), images and maps (#70, four batches; see [ENGINE_PLAN.md](ENGINE_PLAN.md#050-names-images-and-maps)), the admin's
 player editor (#177), players as admins (#203), restoring a backup from the admin panel (#178), the public game list
-(#72, #199) and the engine's own branding (#204). Written 2026-12-09 from four game design docs (see the end); build
+(#72, #199) and the engine's own branding (#204). 0.6.0, computer players, nations and paths, on 2026-12-21: computer
+players (#73, #223, #225, #227, #232, #235), elected alliance leaders and relations between alliances (#228), group
+attacks (#229), names for rounds (#230), the paths a ruleset gives its pages (#206), the game list's player counts and
+instant updates (#282), and fixes (#231, #236). The filed milestones after it are 0.7.0 Orders, 0.8.0 Tabletop, 0.9.0
+Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and 1.0.0 (add-ons from GitHub, #83); see
+[ENGINE_PLAN.md](ENGINE_PLAN.md#later). Written 2026-12-09 from four game design docs (see the end); build
 order changed to engine-first on 2026-12-10 after reading the original games' manuals.
 
 RealmForge is one PHP engine that runs four browser empire games. Each game is a **ruleset** on top of the engine.
@@ -65,12 +70,14 @@ rulesets or realms on one server at once (designed for, built later as a feature
 ```
 public/            index.php (front controller), router.php, setup/ (installer), assets/, favicon.ico, site.webmanifest
 bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
+bin/computer_players.php  the computer players' worker, run by cron every minute (the only caller of the language model)
 scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password; make_demo_art and make_module_art
                    generate the demo ruleset's and the chronicle module's pictures
 src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
-                   NewsService, RoundService (with the Hall of Fame), modules, Navigation, Themes, Sections,
-                   PrivacyPolicy, Images, the map, backups and their restore, the admin's roles and player editor,
-                   the game list, the game family registry, ...
+                   NewsService, RoundService (with the Hall of Fame and RoundNames), modules, Navigation, Themes,
+                   Sections, PrivacyPolicy, Images, the map, backups and their restore, the admin's roles and player
+                   editor, the game list, GamePaths, the computer players' framework and language-model driver, the
+                   game family registry, ...
 src/Shared/        shared features (Pools, Bank, Titles, Offers, Events) and their contracts (see Shared features)
 src/Services/      Migrator
 src/Engine/        the empire family's services (ruleset-agnostic)
@@ -81,7 +88,11 @@ src/Engine/        the empire family's services (ruleset-agnostic)
   CombatService    attack resolution using the ruleset's attack types and unit matrix
   OpService        covert ops and spells from the ruleset's op list
   AllianceService  alliances
+  NationService    elected alliance leaders (0.6.0)
+  AllianceRelations wars and treaties between alliances (0.6.0)
   DiplomacyService treaties, war, aid
+  GroupAttackService allies pooling their armies in one attack (0.6.0)
+  Computer/        the built-in computer player strategy (0.6.0)
   MarketService    player and world market
   TradeService     trade deals between two empires
   OrderService     travelling orders
@@ -232,7 +243,8 @@ the limits of the ruleset's `modules` section) and changes an empire from `empir
 `round.daily` (`ModuleContext::change()` and `host()->forEmpire()`). `empire.defeated`, `offer.posted` and
 `offer.accepted` came in API 2 as well, so a module on API 1 that names one is not loaded. 0.5.0 added to API 2 the
 `choice` field type for settings and preferences, the `footer.links` filter hook, pictures under `images` in
-`module.json`, read-only access to the map, and the manifest's `needs_ruleset_entry`.
+`module.json`, read-only access to the map, and the manifest's `needs_ruleset_entry`. 0.6.0 added
+`ModuleContext::gameUrl()`, so a module links to a game page by the address the ruleset gives it.
 
 ### Shared features
 
@@ -368,7 +380,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `military_market`, `round_shared_tax` | The realm's daily supply of units, and a round's shared tax (0.3.0) |
 | `round_pools`, `bank_holdings`, `bank_interest_runs`, `title_holders`, `title_tally`, `title_runs`, `owner_offers`, `offer_runs`, `round_events` | The shared features' tables: round pools, the bank, daily titles, offers and round events (0.3.0; offers and events 0.4.0) |
 | `player_settings`, `api_idempotency` | A player's own page settings, and API actions kept for a repeat (0.3.0) |
-| `alliances`, `alliance_members`, `alliance_invites` | Alliance groups |
+| `alliances`, `alliance_members`, `alliance_invites` | Alliance groups, with the time the leader took the lead and a reserved home server (0.6.0) |
+| `alliance_elections`, `alliance_candidates`, `alliance_votes`, `alliance_motions`, `alliance_relations` | Nations (0.6.0): elections for alliance leader with their candidates and votes, motions of no confidence, and wars and treaties between alliances |
+| `group_attacks`, `group_attack_members` | Group attacks (0.6.0): the open or settled group, and each member's committed units; the attacks it fights carry a `group_id` |
 | `world_market` | The world market's stock per good and round |
 | `market_orders` | Player market listings |
 | `trade_deals` | Goods-for-goods offers between two empires |
@@ -380,6 +394,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `rate_limits` | Hits per bucket and window |
 | `settings`, `announcements`, `privacy_policy`, `backup_jobs` | Admin settings, announcements, the Privacy Policy texts, backups in progress |
 | `api_tokens` | Players' API tokens, stored as hashes |
+| `computer_players`, `computer_activity`, `computer_llm_calls`, `computer_chat` | Computer players (0.6.0): each player's personality, play hours and daily plan, what it did, every language-model call (kept 30 days) and its chat; the account is a `users` row with `computer` set |
 | `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
 | `module_state` | What a module on API 2 keeps for a player between moves, and the engine's count of its moves a day (0.4.0) |
 | `schema_migrations` | Applied migration files and their checksums (made by the Migrator) |
@@ -460,7 +475,10 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
 - **Diplomacy:** treaties between empires, not Promisance's clans. Treaty types come from the ruleset, each with a
   per-empire limit, an optional binding length, and effects (trade income, a share of an ally's army sent to defend,
   shared covert defence). A declaration of war can be required before attacking. Breaking a treaty posts news.
-  Optional alliance groups sit on top (a chat for them is planned).
+  Optional alliance groups sit on top (a chat for them is planned). Since 0.6.0 a ruleset may turn on **nations**
+  (`diplomacy.nations`): members elect their alliance's leader, and the leaders set wars and treaties between whole
+  alliances that bind every member; and **group attacks** (`combat.group`): allies pool their armies in one attack.
+  Both work on one server only; play between servers is later (see Inter-realm play below).
 - **As built in phase 7, part 1** (decided 2026-12-10): two empires hold at most one treaty, pending or active, at a
   time. Each treaty type sets `limit`, `binding_hours` (hours rather than turns, so it reads the same in every turn
   model), `peace` (no attacks or hostile ops between the two; the default), `modifiers` for both while it lasts,
@@ -469,7 +487,9 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   needs a war between the two; a war also lifts the score range, and signing a treaty ends it. Aid costs
   `diplomacy.aid_turns`, with a daily cap and a share of what the sender holds. Alliance groups (a name, a tag, a
   leader, invitations, `diplomacy.alliance_size`) rule out attacks and ops between members and are ranked by their
-  members' total score. An alliance chat is not built yet (planned). Player messages are a core service.
+  members' total score. An alliance chat is not built yet (planned). Player messages are a core service. (0.6.0's
+  `diplomacy.nations` lets the members elect the leader instead of the founder leading, and adds wars and treaties
+  between alliances.)
 - **Markets, as built in phase 7, part 2** (decided 2026-12-10): three ways to trade, costing no turns unless the
   ruleset's `management.trade` sets a cost (0.3.0). (0.3.0 also added a military market: a daily supply of units the
   round shares, `military.market`.)
@@ -483,7 +503,8 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
     (`deal_hours`).
 - **Rounds:** length from settings; end by time, or from play (0.4.0: an action, a goal, a set day of the month, or
   few empires left); Hall of Fame (top empire, top alliance, ruleset honours); reset. A round may start with round
-  modifiers, a goal or a season, and the public Round page lists its settings.
+  modifiers, a goal or a season, and the public Round page lists its settings. Since 0.6.0 every round has a name
+  (the admin's, or the next free one from the admin's list, the ruleset's `round.names` or a pattern) and a number.
 - **As built in phase 8, part 1** (decided 2026-12-10): ending a round stores every empire's final place
   (`round_results`) and the Hall of Fame (`hall_of_fame`: top empires, top alliances, and the ruleset's `honours`),
   then deletes the round's empires, alliances and markets. The next round starts by hand or on its own after a pause
@@ -492,7 +513,8 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   pages (0.4.0) and the ruleset switch. 0.5.0 adds the player editor (one form per player, every change in the admin
   log), three admin roles a player can hold (moderator, gamemaster, admin; the server password stays a full
   administrator), restoring a backup (a stepped job in maintenance mode), the game list's page, the map page and a
-  Modules table that hides what does not fit the running game.
+  Modules table that hides what does not fit the running game. 0.6.0 adds the Computer players page (and renaming
+  rounds on the dashboard) and a switch for each player count on the Game list page.
 - **API:** `/api/v1/...` for every action, token auth, rate limits.
 - **As built in phase 8, part 2** (decided 2026-12-10): the admin panel's settings page stores an allow-list of
   server settings in the database; bans carry a reason; announcements can expire. Backups are written in the
@@ -513,6 +535,13 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   `term.land`, `term.acre` and `term.acres`, and a ruleset may leave engine columns out of the rankings
   (`rankings.hide`). A game can list itself on the public game list at games.dragonsys.org (off until the admin turns
   it on; [GAME_LIST.md](GAME_LIST.md)).
+- **Computer players (0.6.0):** players the game plays itself, so a small game has rivals. The core runs them for any
+  family (accounts that cannot sign in, a schedule with a random daily rhythm, the admin's settings, and a worker
+  that is the only thing to call the optional language-model driver); the empire family supplies a built-in strategy
+  in four personalities and three difficulties, a ruleset tunes it with a `computer` section, and no computer move
+  can end a round. See [CORE_SPEC.md](CORE_SPEC.md#computer-players).
+- **Paths (0.6.0):** a ruleset's `paths` section moves the game's own pages (`/empire`, `/messages`) to addresses of its
+  own; the old addresses redirect.
 - **Inter-realm play (later):** realms exchange signed JSON messages over HTTPS through a queue table, replacing the
   doors' inter-BBS packets. Design the `attacks` and `news` tables so a remote empire can be a participant.
 
@@ -741,7 +770,10 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    admin panel; then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.5.0.** The engine features the game rulesets need, from the add-ons' list, in
    four themed releases: see [ENGINE_PLAN.md](ENGINE_PLAN.md). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
-   released, 0.4.0 followed on 2026-12-16 and 0.5.0 on 2026-12-20.
+   released, 0.4.0 followed on 2026-12-16 and 0.5.0 on 2026-12-20. 0.6.0 (computer players, nations, group attacks,
+   round names and paths, 2026-12-21) came from the engine's own issue list. The milestones filed after it are 0.7.0
+   Orders, 0.8.0 Tabletop, 0.9.0 Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and 1.0.0, so the first
+   Saga work starts with 0.9.0 and Traders with 0.10.0 (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
@@ -751,7 +783,8 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
 
 The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAGA_PLAN.md),
 [TRADERS_PLAN.md](TRADERS_PLAN.md)); each can start once phase 4b is done and runs alongside phases 5-13 or after
-them.
+them. On GitHub they are filed as milestones after 0.6.0: Saga base in 0.9.0, Traders in 0.10.0 and Saga parity in
+0.11.0.
 
 Phases 9-12 can run in any order now that the engine is released; `baronies` is being built first, and `glassfalcon`
 remains my top pick.

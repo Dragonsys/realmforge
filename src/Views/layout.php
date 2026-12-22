@@ -7,6 +7,7 @@
  * @var ?\RealmForge\Core\Navigation $navigation the top bar (the engine's own when not given)
  * @var list<array{0:string,1:string,2?:string}> $moduleLinks links modules add: path, label and the module's name
  * @var list<array{0:string,1:string,2?:string}> $footerLinks links modules add to the footer: path, label and the module's name
+ * @var \RealmForge\Core\GamePaths $paths the ruleset's web paths for the game's pages: url('/empire') is where the empire page is
  * @var ?callable $hasEmpire whether the signed-in player has an empire in the running round
  * @var bool $adminPage true for an admin template, which always gets the engine's own width and style
  * @var string $pageWidth the page width class (narrow, normal, wide, full) @var ?string $rulesetStyle URL of the ruleset's stylesheet
@@ -89,7 +90,7 @@ $title = isset($title) && $title !== '' ? $title . ' - ' . $gameName : $gameName
 </header>
 <main class="page w-<?= e($pageWidth) ?>">
 <?php foreach ($playerNotes ?? [] as $n): ?>
-    <p class="notice warn" role="status"><a href="/empire"><?= e($n) ?></a></p>
+    <p class="notice warn" role="status"><a href="<?= e($paths->url('/empire')) ?>"><?= e($n) ?></a></p>
 <?php endforeach; ?>
 <?php foreach ($announcements as $a): ?>
     <p class="notice announcement" role="note"><?= e($a['message']) ?></p>

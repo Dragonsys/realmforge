@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\AdminAuth;
+use RealmForge\Core\AdminLog;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
+use RealmForge\Core\RoundNames;
 use RealmForge\Core\RoundService;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\Rulesets;
@@ -18,8 +20,8 @@ use RealmForge\Services\Migrator;
 use RealmForge\Version;
 
 /**
- * The admin panel: sign-in, and a dashboard with the round (start one, end it early), the database migrations and
- * the scheduler. AdminToolsController has the other admin pages.
+ * The admin panel: sign-in, and a dashboard with the round (start one, name it or the next one, end it early), the
+ * database migrations and the scheduler. AdminToolsController has the other admin pages.
  */
 class AdminController extends AdminPage
 {
@@ -32,6 +34,7 @@ class AdminController extends AdminPage
         private Scheduler $scheduler,
         private array $config,
         private ?FamilyGame $game = null,
+        private ?AdminLog $log = null,
     ) {
         parent::__construct($view, $auth, $csrf, $session);
     }
@@ -104,8 +107,11 @@ class AdminController extends AdminPage
             'roundGoal' => $this->game !== null && $round !== null ? $this->game->roundGoalOf($round['round_id']) : null,
             'roundSeason' => $this->game !== null && $round !== null ? $this->game->roundSeasonOf($round['round_id']) : null,
             'now' => time(),
+            // the name a round started by hand is offered, and the one the admin set for the next round (null: none)
+            'suggestedName' => $this->game !== null && $round === null ? $this->game->rounds()->nextName() : '',
+            'nextName' => $this->game?->rounds()->nextNameSet(),
             'past' => array_map(static fn(array $r): array => $r + ['ruleset_name' => Rulesets::name($r['ruleset'])],
-                $this->game?->rounds()->past(5) ?? []),
+                $this->game?->rounds()->past(20) ?? []),
         ]);
     }
 
@@ -153,12 +159,63 @@ class AdminController extends AdminPage
         } catch (GameError $e) {
             $this->session->flash(match ($e->key) {
                 'round_active' => 'A round is already running.',
-                'bad_round_name' => 'A round name is 1 to 64 characters.',
+                'bad_round_name' => 'A round name is 1 to ' . RoundNames::MAX . ' characters.',
                 'bad_round_modifiers' => 'The round was not started: those round modifiers do not work here (' . (string)($e->params['detail'] ?? '') . ').',
                 'bad_round_goal' => 'The round was not started: that goal does not work here (' . (string)($e->params['detail'] ?? '') . ').',
                 'bad_round_season' => 'The round was not started: that season does not work here (' . (string)($e->params['detail'] ?? '') . ').',
                 default => 'A round lasts 1 to 365 days.',
             }, 'error');
+        }
+        return $this->redirect('/admin');
+    }
+
+    /**
+     * Rename a round, the running one or a past one (the form's `name`). A name another round has takes this round's number.
+     * The change goes in the admin log. Needs the admin role.
+     */
+    public function renameRound(string $id): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        try {
+            if ($this->game === null || preg_match('/^\d{1,9}$/', $id) !== 1) {
+                throw new GameError('no_such_round');
+            }
+            $change = $this->game->rounds()->rename((int)$id, (string)($_POST['name'] ?? ''),
+                fn(Database $db, int $roundId, string $from, string $to) => $this->log?->record(0, 'round.rename',
+                    ['round_id' => $roundId, 'name' => ['from' => $from, 'to' => $to]], '', self::clientAddress($this->config, $_SERVER), $this->auth->userId()));
+            $this->session->flash($change['from'] === $change['to'] ? 'The round keeps its name.' : 'The round is now called ' . $change['to'] . '.');
+        } catch (GameError $e) {
+            $this->session->flash($e->key === 'bad_round_name' ? 'A round name is 1 to ' . RoundNames::MAX . ' characters.' : 'There is no such round.', 'error');
+        }
+        return $this->redirect('/admin');
+    }
+
+    /**
+     * Name the round that starts next (the form's `name`; empty clears it). The next round, started by hand or on its own,
+     * takes the name and clears it. The change goes in the admin log. Needs the admin role.
+     */
+    public function nextRoundName(): string
+    {
+        if (($guard = $this->guardPost()) !== null) {
+            return $guard;
+        }
+        if ($this->game === null) {
+            $this->session->flash('This ruleset is not a whole game yet, so no round can start.', 'error');
+            return $this->redirect('/admin');
+        }
+        try {
+            $rounds = $this->game->rounds();
+            $before = $rounds->nextNameSet();
+            $after = $rounds->setNextName((string)($_POST['name'] ?? ''));
+            if ($before !== $after) {
+                $this->log?->record(0, 'round.next_name', ['name' => ['from' => $before, 'to' => $after]], '',
+                    self::clientAddress($this->config, $_SERVER), $this->auth->userId());
+            }
+            $this->session->flash($after === null ? 'The next round will be named from the lists, or by the pattern.' : 'The next round will be called ' . $after . '.');
+        } catch (GameError) {
+            $this->session->flash('A round name is 1 to ' . RoundNames::MAX . ' characters.', 'error');
         }
         return $this->redirect('/admin');
     }

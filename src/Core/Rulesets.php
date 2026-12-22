@@ -29,7 +29,7 @@ final class Rulesets
      * records), because a ruleset's tables are named <key>_... and the switch drops them all.
      */
     public const RESERVED = ['admin', 'aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup',
-        'bank', 'empire', 'empires', 'hall', 'land', 'map', 'maps', 'market', 'messages', 'military', 'mod', 'module',
+        'bank', 'computer', 'empire', 'empires', 'group', 'hall', 'land', 'map', 'maps', 'market', 'messages', 'military', 'mod', 'module',
         'modules', 'news', 'offer', 'owner', 'player', 'privacy', 'raider', 'rate', 'round', 'rounds', 'scheduler',
         'schema', 'settings', 'spy', 'title', 'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
 
@@ -302,7 +302,8 @@ final class Rulesets
         } elseif (isset($m['class']) && !is_file("$folder/src/{$m['class']}.php")) {
             $problems[] = "src/{$m['class']}.php is missing";
         }
-        $config = is_file("$folder/config.php") ? require "$folder/config.php" : null;
+        // in a closure of its own, so a variable the config file sets (a loop over $key, say) cannot change this one
+        $config = is_file("$folder/config.php") ? (static function (string $file): mixed { return require $file; })("$folder/config.php") : null;
         if (!is_array($config)) {
             $problems[] = 'config.php is missing or does not return an array';
         } else {

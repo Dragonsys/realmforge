@@ -72,9 +72,12 @@ final class PlayerPagesTest extends DbTestCase
         $this->assertSame(['max' => 100, 'warn_at' => 90, 'near' => false, 'full' => false, 'full_in' => 50 * 3600],
             $w->status(50));
         $this->assertSame([], $this->game->notes($ann->userId), 'no note below the mark');
-        $this->db()->execute("INSERT INTO scheduler_tasks (task_name, last_run, interval_minutes)
-            VALUES ('turns', UNIX_TIMESTAMP() - 1500, 60)");
-        $this->assertSame(2100 + 4 * 3600, $w->status(95)['full_in'] ?? null, 'the next run is 35 minutes away');
+        // the task ran 24.5 minutes ago by the game's own clock, so the next run is 35.5 minutes away: the times below still read
+        // "35 min" when the test takes a few seconds (it once read the database's clock and failed when a second ticked over)
+        $this->db()->execute("INSERT INTO scheduler_tasks (task_name, last_run, interval_minutes) VALUES ('turns', :t, 60)",
+            ['t' => time() - 1470]);
+        $fullIn = $w->status(95)['full_in'] ?? 0;
+        $this->assertTrue(abs($fullIn - (2130 + 4 * 3600)) <= 10, "the next run is about 35 minutes away ($fullIn)");
 
         $this->set($ann, turns: 95);
         $this->assertSame(['Your stored turns are nearly full: 95 of 100. Full in 4 h 35 min.'], $this->game->notes($ann->userId));

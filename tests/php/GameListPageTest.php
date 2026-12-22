@@ -165,10 +165,11 @@ final class GameListPageTest extends TestCase
             $body = $form['body'];
             $this->assertContains('<h1>Game list</h1>', $body);
             $this->assertContains('<a href="/admin/game-list" aria-current="page">Game list</a>', $body, 'it is in the admin menu');
-            $this->assertContains('The description and the player counts are public.', $body);
+            $this->assertContains('The description and the player counts you choose to show are public.', $body);
             $this->assertContains('name="csrf_token"', $body);
             $this->assertContains('name="enabled" type="checkbox" value="1">', $body, 'off by default');
             $this->assertContains('name="show_players" type="checkbox" value="1" checked>', $body, 'the count is shown by default');
+            $this->assertContains('name="show_active_players" type="checkbox" value="1" checked>', $body, 'so is the active count, with its own switch');
             $this->assertContains('placeholder="https://games.dragonsys.org"', $body);
             $this->assertContains('value="https://games.dragonsys.org"', $body);
             $this->assertNotContains('Join the game list', $body, 'nothing to join while it is off');
@@ -197,7 +198,7 @@ final class GameListPageTest extends TestCase
 
             // good values
             $page = $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1',
-                'description' => 'A <b>calm</b> round & "friends"', 'show_players' => '1', 'address' => '']);
+                'description' => 'A <b>calm</b> round & "friends"', 'show_players' => '1', 'show_active_players' => '1', 'address' => '']);
             $this->assertContains('The game list settings are saved.', $page['body']);
             $this->assertContains('name="enabled" type="checkbox" value="1" checked>', $page['body']);
             $this->assertContains('A &lt;b&gt;calm&lt;/b&gt; round &amp; &quot;friends&quot;</textarea>', $page['body'], 'the form escapes');
@@ -223,7 +224,7 @@ final class GameListPageTest extends TestCase
 
             // another list's address: used by the links and the footer, with no closing slash
             $page = $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => 'Test list',
-                'show_players' => '1', 'address' => 'https://test-list.example.org:8443/']);
+                'show_players' => '1', 'show_active_players' => '1', 'address' => 'https://test-list.example.org:8443/']);
             $this->assertContains('href="https://test-list.example.org:8443/join?url=http%3A%2F%2F127.0.0.1%3A', $page['body']);
             $this->assertContains('href="https://test-list.example.org:8443/leave?url=', $page['body']);
         } finally {
@@ -241,7 +242,7 @@ final class GameListPageTest extends TestCase
         try {
             $this->adminSignIn($admin);
             $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => 'A calm round. See https://example.org/a & "b" é',
-                'show_players' => '1', 'address' => '']);
+                'show_players' => '1', 'show_active_players' => '1', 'address' => '']);
 
             // no round yet: no `round`, nobody in the game, sign-up closed
             $r = $visitor->request('GET', GameListing::PATH, [], ['X-Forwarded-Proto' => 'https']);
@@ -308,13 +309,40 @@ final class GameListPageTest extends TestCase
             // with a plain-HTTP request the address says http (the list refuses it, the engine does not guess)
             $this->assertSame(1, preg_match('#^http://127\.0\.0\.1:\d+$#', $this->listing($visitor, [])['url']));
 
-            // hide the count: the field stays, with null
+            // each count has its own switch: a hidden count stays a field, with null, and the other is sent on its own
+            $combos = [[true, true, 1, 1], [true, false, 1, null], [false, true, null, 1], [false, false, null, null]];
+            foreach ($combos as [$players, $active, $expectPlayers, $expectActive]) {
+                $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => 'A calm round.', 'address' => '']
+                    + ($players ? ['show_players' => '1'] : []) + ($active ? ['show_active_players' => '1'] : []));
+                $data = $this->listing($visitor);
+                $label = ($players ? 'players' : '-') . ' / ' . ($active ? 'active' : '-');
+                $this->assertSame(self::FIELDS, array_keys($data), "the fields stay: $label");
+                $this->assertSame($expectPlayers, $data['players'], "the player count: $label");
+                $this->assertSame($expectActive, $data['active_players'], "the active player count: $label");
+                $this->assertSame('A calm round.', $data['description'], 'a change shows at once');
+            }
+            // the page keeps each switch as it was saved
+            $form = $admin->request('GET', '/admin/game-list')['body'];
+            $this->assertContains('name="show_players" type="checkbox" value="1">', $form);
+            $this->assertContains('name="show_active_players" type="checkbox" value="1">', $form);
+
+            // a setting saved before each count had a switch has one `show_players` for both: it carries over as it was
+            foreach ([['true', 1, 1], ['false', null, null]] as [$old, $expectPlayers, $expectActive]) {
+                self::$db->execute('DELETE FROM settings WHERE name = :n', ['n' => GameListSettings::NAME]);
+                self::$db->execute('INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t)', ['n' => GameListSettings::NAME,
+                    'v' => '{"enabled":true,"description":"Old","show_players":' . $old . ',"address":"https://games.dragonsys.org"}', 't' => time()]);
+                $data = $this->listing($visitor);
+                $this->assertSame($expectPlayers, $data['players'], "an old show_players of $old: the player count");
+                $this->assertSame($expectActive, $data['active_players'], "an old show_players of $old: the active player count");
+            }
+
+            // when both are sent, the active players are never more than the players
+            self::$db->execute('UPDATE empires SET last_turn_at = :t', ['t' => time()]);
+            $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => 'A calm round.', 'address' => '',
+                'show_players' => '1', 'show_active_players' => '1']);
+            $both = $this->listing($visitor);
+            $this->assertTrue($both['active_players'] <= $both['players'], 'active is at most the players');
             $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => 'A calm round.', 'address' => '']);
-            $data = $this->listing($visitor);
-            $this->assertSame(self::FIELDS, array_keys($data));
-            $this->assertSame(null, $data['players'], 'the count is hidden');
-            $this->assertSame(null, $data['active_players'], 'both counts are hidden together');
-            $this->assertSame('A calm round.', $data['description'], 'a change shows at once');
 
             // 500 characters of 3-byte text still fit in 16 KB
             $this->submit($admin, '/admin/game-list', '/admin/game-list', ['enabled' => '1', 'description' => str_repeat('€', 500), 'address' => '']);

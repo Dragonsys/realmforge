@@ -83,7 +83,7 @@ class HomeController
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no finished round with that number.']);
         }
         return $this->view->render('past_round', [
-            'title' => $round['name'],
+            'title' => (string)$round['name'],
             'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
             'fame' => $game->rounds()->hallOfFame($round['round_id']),
             'results' => $game->rounds()->results($round['round_id'], 500),

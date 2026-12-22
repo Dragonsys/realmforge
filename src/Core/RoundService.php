@@ -9,6 +9,8 @@ namespace RealmForge\Core;
  *
  * - **Start:** the admin panel starts a round, or startDue() starts the next one on its own (rounds.auto_start) once
  *   rounds.pause_hours have passed since the last one ended. The family sets up its own tables in its RoundHooks.
+ * - **Names:** a round has a name and a number; RoundNames words them and nextName() picks the name of a round that starts on
+ *   its own (the admin's next name, the admin's list, the ruleset's list, the pattern). rename() renames a round, past ones too.
  * - **End:** endDue() ends rounds whose time is up, and the admin can end one early. Ending stores the final
  *   standings (the archive) and the Hall of Fame from the family's hooks, clears the round's play data (its map
  *   too), and posts the news, all in one transaction. The round's row, results, Hall of Fame and news stay.
@@ -38,11 +40,28 @@ final class RoundService
     public const REASON_ADMIN = 'admin';
 
     /**
+     * The settings row that holds the name the admin gave the next round. It is not one of Settings::EDITABLE: the admin
+     * dashboard writes it, and starting a round (by hand or on its own) clears it.
+     */
+    public const NEXT_NAME = 'rounds.next_name';
+
+    /** SQL for a round's number (table alias `r`): its place among the rounds of its ruleset, counted by id. */
+    private const NUMBER = '(SELECT COUNT(*) FROM rounds n WHERE n.ruleset = r.ruleset AND n.round_id <= r.round_id)';
+
+    /** Who is told when a round starts, ends or is renamed (onChange()). */
+    private ?\Closure $changed = null;
+
+    /**
      * @param array<string,mixed> $settings the server's rounds section: auto_start, pause_hours, days, name ({n} is the
      *     round's number), modifiers (the round modifiers of rounds that start on their own: keys, in a list or split by
      *     commas), goal (the goal of those rounds: a key, or `key:target`), season (the key of the season they use, which
      *     replaces their length, modifiers and goal)
      * @param ?\Closure $endsAt the ruleset's set end day: a start time in, the end time out (null: the length is given)
+     * @param list<string> $rulesetNames the names the ruleset offers its rounds (`round.names`), used after the admin's own
+     * @param ?Random $random the dice for a list used at random (without them a list is used in order)
+     *
+     * The settings also hold `names` (the admin's list, one per line), `name_order` (`in_order` or `random`) and `name`
+     * (the pattern); the name set for the next round is kept in the database (NEXT_NAME), not here.
      */
     public function __construct(
         private Database $db,
@@ -53,36 +72,53 @@ final class RoundService
         private array $settings = [],
         private ?Hooks $moduleHooks = null,
         private ?\Closure $endsAt = null,
+        private array $rulesetNames = [],
+        private ?Random $random = null,
     ) {}
 
-    /** @return array{round_id:int, name:string, ruleset:string, starts_at:int, ends_at:int}|null the active round */
+    /**
+     * Who to tell when a round starts, ends or is renamed: $changed runs once the change has committed (never inside its transaction;
+     * Database::afterCommit(), so several changes of one transaction tell it once). The game list uses it to learn what its listing
+     * says now (GameListRegistrar::changed()). Null stops telling.
+     */
+    public function onChange(?\Closure $changed): void
+    {
+        $this->changed = $changed;
+    }
+
+    /**
+     * The active round. `number` is its place among the rounds of its ruleset (the first is 1); `name` is what pages call it
+     * (the number is not shown with it).
+     * @return array{round_id:int, name:string, number:int, ruleset:string, starts_at:int, ends_at:int}|null
+     */
     public function current(): ?array
     {
         $row = $this->db->fetchOne(
-            "SELECT round_id, name, ruleset, starts_at, ends_at FROM rounds
-             WHERE status = 'active' AND ruleset = :ruleset ORDER BY round_id DESC LIMIT 1",
+            'SELECT r.round_id, r.name, r.ruleset, r.starts_at, r.ends_at, ' . self::NUMBER . " AS number FROM rounds r
+             WHERE r.status = 'active' AND r.ruleset = :ruleset ORDER BY r.round_id DESC LIMIT 1",
             ['ruleset' => $this->ruleset]
         );
         if ($row === null) {
             return null;
         }
-        return ['round_id' => (int)$row['round_id'], 'name' => (string)$row['name'], 'ruleset' => (string)$row['ruleset'],
-            'starts_at' => (int)$row['starts_at'], 'ends_at' => (int)$row['ends_at']];
+        return ['round_id' => (int)$row['round_id'], 'name' => (string)$row['name'], 'number' => (int)$row['number'],
+            'ruleset' => (string)$row['ruleset'], 'starts_at' => (int)$row['starts_at'], 'ends_at' => (int)$row['ends_at']];
     }
 
     /**
      * One round's row, active or ended, or null when there is none: what the Round settings page shows of it.
      * `ended_at` is null while it is active, `end_reason` null until something ends it (the admin, the date, the game).
-     * @return array{round_id:int, name:string, ruleset:string, status:string, starts_at:int, ends_at:int, ended_at:?int,
+     * @return array{round_id:int, name:string, number:int, ruleset:string, status:string, starts_at:int, ends_at:int, ended_at:?int,
      *     end_reason:?string, winner_id:?int}|null
      */
     public function details(int $roundId): ?array
     {
         $r = $this->db->fetchOne(
-            'SELECT round_id, name, ruleset, status, starts_at, ends_at, ended_at, end_reason, winner_id FROM rounds WHERE round_id = :id',
+            'SELECT r.round_id, r.name, r.ruleset, r.status, r.starts_at, r.ends_at, r.ended_at, r.end_reason, r.winner_id, '
+            . self::NUMBER . ' AS number FROM rounds r WHERE r.round_id = :id',
             ['id' => $roundId]
         );
-        return $r === null ? null : ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'],
+        return $r === null ? null : ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'], 'number' => (int)$r['number'],
             'ruleset' => (string)$r['ruleset'], 'status' => (string)$r['status'], 'starts_at' => (int)$r['starts_at'],
             'ends_at' => (int)$r['ends_at'], 'ended_at' => $r['ended_at'] === null ? null : (int)$r['ended_at'],
             'end_reason' => $r['end_reason'] === null ? null : (string)$r['end_reason'],
@@ -266,13 +302,17 @@ final class RoundService
      * is labelled with its name and, when the name given is empty, takes it as its own. A tournament season creates the
      * round with its start `signup_hours` ahead and its end counted from that start: empires may be founded in the
      * sign-up window, and the family sets the round up for its start.
+     *
+     * The name is cleaned (white space made single) and, when an earlier round has it already, takes the round's number
+     * ("The Long Winter 4"); starting a round clears the name the admin set for the next one (setNextName()), whether
+     * or not it was used.
      * @param list<string> $modifiers
      * @param ?array{key:string, target?:mixed} $goal
      * @throws GameError round_active, bad_round_name, bad_round_length, bad_round_modifiers, bad_round_goal, bad_round_season
      */
     public function start(string $name, ?int $days = null, array $modifiers = [], ?array $goal = null, ?string $season = null): int
     {
-        $name = trim($name);
+        $name = RoundNames::clean($name);
         $plan = $season === null || $season === '' ? null : $this->checkSeason($season);
         if ($plan !== null) {
             $name = $name === '' ? $plan['name'] : $name;
@@ -280,7 +320,7 @@ final class RoundService
             $modifiers = $plan['modifiers'];
             $goal = $plan['goal'];
         }
-        if ($name === '' || mb_strlen($name) > 64) {
+        if (RoundNames::problem($name) !== null) {
             throw new GameError('bad_round_name');
         }
         if ($this->plannedEnd() === null && ($days === null || $days < 1 || $days > 365)) {
@@ -290,6 +330,7 @@ final class RoundService
             if ($db->fetchValue("SELECT round_id FROM rounds WHERE status = 'active' FOR UPDATE") !== null) {
                 throw new GameError('round_active');
             }
+            $name = RoundNames::unique($name, $this->countRounds($db) + 1, $this->takenNames($db));
             $modifiers = $this->checkModifiers($modifiers);
             $goal = $goal === null ? null : $this->checkGoal($goal['key'], $goal['target'] ?? null);
             $now = $this->clock->now();
@@ -304,9 +345,135 @@ final class RoundService
                     'ends' => $this->plannedEnd($begins) ?? $begins + (int)$days * 86400, 'settings' => self::json($settings)]
             );
             $id = $db->lastInsertId();
+            $db->execute('DELETE FROM settings WHERE name = :n', ['n' => self::NEXT_NAME]);
             $this->hooks?->roundStarted($db, $id, $begins);
+            $this->announce();
             return $id;
         });
+    }
+
+    // ------------------------------------------------------------------ names
+
+    /**
+     * The name the next round would get if it started now (the order is in RoundNames): the name set for it, else the next
+     * unused name of the admin's list, else of the ruleset's list, else the pattern; a name an earlier round has takes the
+     * round's number. The admin dashboard offers it when a round is started by hand, and startDue() uses it. A list used at
+     * random shows one of the names left, and a different one may come up at the start.
+     */
+    public function nextName(): string
+    {
+        $number = $this->countRounds($this->db) + 1;
+        $taken = $this->takenNames($this->db);
+        $set = $this->nextNameSet();
+        if ($set !== null) {
+            return RoundNames::unique($set, $number, $taken);
+        }
+        $order = RoundNames::order($this->settings['name_order'] ?? null);
+        foreach ([RoundNames::parseList($this->settings['names'] ?? ''), RoundNames::parseList($this->rulesetNames)] as $list) {
+            $name = RoundNames::pick($list, $taken, $order, $this->random);
+            if ($name !== null) {
+                return $name;
+            }
+        }
+        $pattern = RoundNames::clean((string)($this->settings['name'] ?? ''));
+        return RoundNames::unique(RoundNames::fromPattern($pattern === '' ? 'Round {n}' : $pattern, $number), $number, $taken);
+    }
+
+    /** The name the admin set for the next round, or null for none. */
+    public function nextNameSet(): ?string
+    {
+        $value = $this->db->fetchValue('SELECT value FROM settings WHERE name = :n', ['n' => self::NEXT_NAME]);
+        $name = is_string($value) || is_int($value) ? json_decode((string)$value, true) : null;
+        return is_string($name) && RoundNames::problem($name) === null ? RoundNames::clean($name) : null;
+    }
+
+    /**
+     * Set (or, with an empty name, clear) the name of the round that starts next. A round that starts, by hand or on its own,
+     * takes the place of this name in its own choice and clears it.
+     * @return ?string the name kept, null when cleared
+     * @throws GameError bad_round_name
+     */
+    public function setNextName(string $name): ?string
+    {
+        $name = RoundNames::clean($name);
+        if ($name === '') {
+            $this->db->execute('DELETE FROM settings WHERE name = :n', ['n' => self::NEXT_NAME]);
+            return null;
+        }
+        if (RoundNames::problem($name) !== null) {
+            throw new GameError('bad_round_name');
+        }
+        $now = $this->clock->now();
+        $this->db->execute(
+            'INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',
+            ['n' => self::NEXT_NAME, 'v' => json_encode($name, JSON_UNESCAPED_UNICODE), 't' => $now,
+                'v2' => json_encode($name, JSON_UNESCAPED_UNICODE), 't2' => $now]
+        );
+        return $name;
+    }
+
+    /**
+     * Give a round (running or past) a new name. A name another round has takes this round's number. Past news and
+     * notices that spelled the old name out stay as they were written; everything that reads the name from the round
+     * (every page, the Hall of Fame, the API) shows the new one. $audit runs inside the transaction with the round, the
+     * old name and the new one (the admin log).
+     * @param ?callable(Database,int,string,string):void $audit
+     * @return array{round_id:int, from:string, to:string} the change; `from` equals `to` when nothing changed
+     * @throws GameError bad_round_name, no_such_round
+     */
+    public function rename(int $roundId, string $name, ?callable $audit = null): array
+    {
+        $name = RoundNames::clean($name);
+        if (RoundNames::problem($name) !== null) {
+            throw new GameError('bad_round_name');
+        }
+        return $this->db->transaction(function (Database $db) use ($roundId, $name, $audit): array {
+            $row = $db->fetchOne('SELECT name, ruleset FROM rounds WHERE round_id = :id FOR UPDATE', ['id' => $roundId]);
+            if ($row === null) {
+                throw new GameError('no_such_round');
+            }
+            $number = (int)$db->fetchValue(
+                'SELECT COUNT(*) FROM rounds WHERE ruleset = :r AND round_id <= :id', ['r' => $row['ruleset'], 'id' => $roundId]
+            );
+            $to = RoundNames::unique($name, $number, $this->takenNames($db, $roundId));
+            $from = (string)$row['name'];
+            if ($to !== $from) {
+                $db->execute('UPDATE rounds SET name = :name WHERE round_id = :id', ['name' => $to, 'id' => $roundId]);
+                if ($audit !== null) {
+                    $audit($db, $roundId, $from, $to);
+                }
+                $this->announce();
+            }
+            return ['round_id' => $roundId, 'from' => $from, 'to' => $to];
+        });
+    }
+
+    /** Tell who asked to hear about a change (onChange()) that there is one; the call waits for the commit. */
+    private function announce(): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)();
+        }
+    }
+
+    /** How many rounds this ruleset has had, running and ended. */
+    private function countRounds(Database $db): int
+    {
+        return (int)$db->fetchValue('SELECT COUNT(*) FROM rounds WHERE ruleset = :r', ['r' => $this->ruleset]);
+    }
+
+    /**
+     * The names the rounds of this server carry, lower-cased: a name in a list is used once a round has it.
+     * @return array<string,true>
+     */
+    private function takenNames(Database $db, ?int $except = null): array
+    {
+        $taken = [];
+        foreach ($db->fetchAll('SELECT name FROM rounds' . ($except === null ? '' : ' WHERE round_id <> :id'),
+            $except === null ? [] : ['id' => $except]) as $row) {
+            $taken[mb_strtolower((string)$row['name'])] = true;
+        }
+        return $taken;
     }
 
     /**
@@ -327,6 +494,16 @@ final class RoundService
              WHERE round_id = :id AND status = 'active' AND end_reason IS NULL",
             ['now' => $this->clock->now(), 'reason' => $reason, 'winner' => $winnerId, 'id' => $roundId]
         ) > 0;
+    }
+
+    /**
+     * Why the round was closed (the reason close() stored), or null while nothing has closed it. A round whose time is simply up has
+     * no reason yet; this is what a computer player's move is checked against (ComputerHost::computerPlay()).
+     */
+    public function endReason(int $roundId): ?string
+    {
+        $reason = $this->db->fetchValue('SELECT end_reason FROM rounds WHERE round_id = :id', ['id' => $roundId]);
+        return $reason === null || $reason === false ? null : (string)$reason;
     }
 
     /** True once a round is over or has been closed (its time is up, or close() ended it). */
@@ -396,6 +573,7 @@ final class RoundService
                 ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],
                 'winner' => $standings[0]['name'] ?? null, 'reason' => $reason]);
+            $this->announce();
             return true;
         });
     }
@@ -426,15 +604,14 @@ final class RoundService
             return null;
         }
         $last = $this->db->fetchOne(
-            "SELECT ended_at, (SELECT COUNT(*) FROM rounds WHERE ruleset = :r2) AS played FROM rounds
-             WHERE ruleset = :ruleset AND status = 'ended' ORDER BY ended_at DESC LIMIT 1",
-            ['ruleset' => $this->ruleset, 'r2' => $this->ruleset]
+            "SELECT ended_at FROM rounds WHERE ruleset = :ruleset AND status = 'ended' ORDER BY ended_at DESC LIMIT 1",
+            ['ruleset' => $this->ruleset]
         );
         if ($last === null || $this->db->fetchValue("SELECT 1 FROM rounds WHERE status = 'active'") !== null
             || (int)$last['ended_at'] + (int)($this->settings['pause_hours'] ?? 24) * 3600 > $this->clock->now()) {
             return null;
         }
-        $name = str_replace('{n}', (string)((int)$last['played'] + 1), (string)($this->settings['name'] ?? 'Round {n}'));
+        $name = $this->nextName();
         $goal = self::parseGoal($this->settings['goal'] ?? '');
         $season = is_string($this->settings['season'] ?? null) && trim($this->settings['season']) !== '' ? trim($this->settings['season']) : null;
         return $this->start($name, (int)($this->settings['days'] ?? 42), self::keys($this->settings['modifiers'] ?? []), $goal, $season);
@@ -463,16 +640,17 @@ final class RoundService
     /**
      * The ended rounds, latest first, of this ruleset and of any the server ran before a switch (each names its own).
      * `end_reason` is why it ended: `time`, `admin`, or the key the game gave (null for a round that ended before 0.4.0).
-     * @return list<array{round_id:int, name:string, ruleset:string, starts_at:int, ended_at:int, end_reason:?string}>
+     * @return list<array{round_id:int, name:string, number:int, ruleset:string, starts_at:int, ended_at:int, end_reason:?string}>
      */
     public function past(int $limit = 50): array
     {
         return array_map(static fn(array $r): array => ['round_id' => (int)$r['round_id'], 'name' => (string)$r['name'],
-            'ruleset' => (string)$r['ruleset'], 'starts_at' => (int)$r['starts_at'], 'ended_at' => (int)$r['ended_at'],
-            'end_reason' => $r['end_reason'] === null ? null : (string)$r['end_reason']],
+            'number' => (int)$r['number'], 'ruleset' => (string)$r['ruleset'], 'starts_at' => (int)$r['starts_at'],
+            'ended_at' => (int)$r['ended_at'], 'end_reason' => $r['end_reason'] === null ? null : (string)$r['end_reason']],
             $this->db->fetchAll(
-                "SELECT round_id, name, ruleset, starts_at, ended_at, end_reason FROM rounds WHERE status = 'ended'
-                 ORDER BY ended_at DESC, round_id DESC LIMIT " . max(1, min(500, $limit))
+                'SELECT r.round_id, r.name, r.ruleset, r.starts_at, r.ended_at, r.end_reason, ' . self::NUMBER . " AS number
+                 FROM rounds r WHERE r.status = 'ended'
+                 ORDER BY r.ended_at DESC, r.round_id DESC LIMIT " . max(1, min(500, $limit))
             ));
     }
 

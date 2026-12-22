@@ -23,10 +23,13 @@
         <?php if ($player === null): ?>
             <p><a class="button" href="/signup">Sign up and found <?= e($lang->aTerm('empire')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>
         <?php else: ?>
-            <p><a class="button" href="/empire">Go to your <?= e($lang->term('empire')) ?></a></p>
+            <p><a class="button" href="<?= e($paths->url('/empire')) ?>">Go to your <?= e($lang->term('empire')) ?></a></p>
         <?php endif; ?>
     <?php endif; ?>
 <?php $ui->close(); ?>
+
+<?php $computerNote = isset($computerNote) ? $computerNote() : null; ?>
+<?php if ($computerNote !== null): ?><p class="muted computer-note"><?= e($computerNote) ?></p><?php endif; ?>
 
 <?php $sectionKey = 'home.titles'; include __DIR__ . '/partials/titles.php'; ?>
 

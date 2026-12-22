@@ -18,3 +18,4 @@ function asset(string $path): string
     $time = is_file($file) ? filemtime($file) : false;
     return $time === false ? $path : $path . '?v=' . $time;
 }
+

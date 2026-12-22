@@ -12,7 +12,7 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
 <h1><?= e($thread['notices'] ? 'Notices' : $thread['subject']) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
 <p class="muted"><?= $thread['notices'] ? 'What happened to your ' . e($lang->term('empire')) . ' that needs your eye.' : 'A conversation with ' . e($other) . '.' ?>
-    <a href="/messages">Back to messages</a></p>
+    <a href="<?= e($paths->url('/messages')) ?>">Back to messages</a></p>
 
 <?php $ui->open('messages.thread', 'thread'); ?>
     <?php foreach ($thread['messages'] as $m): ?>
@@ -25,9 +25,9 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
 
 <?php if (!$thread['notices'] && $canWrite): ?>
 <?php $ui->open('messages.reply'); ?>
-    <form method="post" action="/empire/act/reply_message" class="stack wide">
+    <form method="post" action="<?= e($paths->url('/empire/act/reply_message')) ?>" class="stack wide">
         <?= $csrf->field() ?>
-        <input type="hidden" name="back" value="/messages/<?= e($thread['thread_id']) ?>">
+        <input type="hidden" name="back" value="<?= e($paths->url('/messages/' . $thread['thread_id'])) ?>">
         <input type="hidden" name="thread" value="<?= e($thread['thread_id']) ?>">
         <label for="reply-body">Reply</label>
         <textarea id="reply-body" name="body" rows="8" maxlength="5000" required></textarea>
@@ -37,9 +37,9 @@ $other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thr
 <?php endif; ?>
 
 <?php $ui->open('messages.delete', ''); ?>
-<form method="post" action="/empire/act/delete_thread">
+<form method="post" action="<?= e($paths->url('/empire/act/delete_thread')) ?>">
     <?= $csrf->field() ?>
-    <input type="hidden" name="back" value="/messages">
+    <input type="hidden" name="back" value="<?= e($paths->url('/messages')) ?>">
     <input type="hidden" name="thread" value="<?= e($thread['thread_id']) ?>">
     <button type="submit" class="small secondary">Delete this conversation</button>
 </form>

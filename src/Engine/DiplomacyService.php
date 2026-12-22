@@ -36,6 +36,9 @@ use RealmForge\Rulesets\TurnModel;
  * - **Aid**: resources or units sent to a partner whose treaty has aid, for diplomacy.aid_turns, at most
  *   diplomacy.aid_daily times a day, each item at most diplomacy.aid_share of what the sender holds. With
  *   diplomacy.aid off, sending aid is refused with `aid_off`.
+ * - **Between alliances** (diplomacy.nations, AllianceRelations): treatyBetween() and atWar() also answer for the alliances the two
+ *   empires are in, so every member is at war with, or covered by a treaty with, the members of the other alliance. A treaty between
+ *   the two empires themselves goes first.
  */
 final class DiplomacyService
 {
@@ -50,6 +53,7 @@ final class DiplomacyService
         private Clock $clock,
         private ?Protection $protection = null,
         private ?Management $management = null,
+        private ?AllianceRelations $relations = null,
     ) {}
 
     public function enabled(): bool
@@ -268,11 +272,11 @@ final class DiplomacyService
                AND ((empire_a = :a AND empire_b = :b) OR (empire_a = :b2 AND empire_b = :a2))",
             ['a' => $a, 'b' => $b, 'a2' => $a, 'b2' => $b]
         );
-        return $type === null ? null : (string)$type;
+        return $type === null ? $this->relations?->treatyBetween($a, $b) : (string)$type;
     }
 
     /**
-     * Declare war on an empire.
+     * Declare war on an empire it is not at war with already (a war the other side declared counts).
      * @return int the war's id
      * @throws GameError self_target, no_target, treaty_in_force, allied, at_war, war_limit
      */
@@ -280,14 +284,13 @@ final class DiplomacyService
     {
         return $this->db->transaction(function (Database $db) use ($empireId, $targetId): int {
             [$a, $b] = $this->pair($empireId, $targetId);
-            if ($this->current($a->id, $b->id) === 'active') {
+            if ($this->current($a->id, $b->id) === 'active' || $this->relations?->treatyBetween($a->id, $b->id) !== null) {
                 throw new GameError('treaty_in_force', ['name' => $b->name]);
             }
             if ($this->alliances->together($a->id, $b->id)) {
                 throw new GameError('allied', ['name' => $b->name]);
             }
-            if ($db->fetchValue('SELECT 1 FROM wars WHERE declarer_id = :a AND target_id = :b AND ended_at IS NULL',
-                ['a' => $a->id, 'b' => $b->id]) !== null) {
+            if ($this->atWar($a->id, $b->id)) {   // a war either side declared
                 throw new GameError('at_war', ['name' => $b->name]);
             }
             $max = $this->ruleset->diplomacy()['max_wars'];
@@ -346,7 +349,7 @@ final class DiplomacyService
             'SELECT 1 FROM wars WHERE ended_at IS NULL
                AND ((declarer_id = :a AND target_id = :b) OR (declarer_id = :b2 AND target_id = :a2))',
             ['a' => $a, 'b' => $b, 'a2' => $a, 'b2' => $b]
-        ) !== null;
+        ) !== null || ($this->relations?->atWar($a, $b) ?? false);
     }
 
     /**

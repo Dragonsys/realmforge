@@ -5,6 +5,7 @@
 - [Web server setup](#web-server-setup)
 - [Timed tasks](#timed-tasks)
 - [Settings](#settings)
+- [Computer players](#computer-players)
 - [Admin roles](#admin-roles)
 - [Backups](#backups)
 - [JSON API](#json-api)
@@ -92,7 +93,7 @@ real visitor addresses. Leave it empty without a proxy: anyone can send that hea
 
 ## Timed tasks
 
-The game runs timed tasks (turn accrual or the daily clock, the daily and nightly runs, offers and events, battles,
+The game runs timed tasks (turn accrual or the daily clock, the daily and nightly runs, offers and events, battles, group attacks, alliance elections,
 ops and housekeeping). Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
@@ -113,6 +114,9 @@ visitors do not wait for them. Once cron is set up, turn that off: **Run due tas
 panel's Settings page, or `'scheduler' => ['run_on_page_load' => false]` in `config/local.php` (see
 [Settings](#settings) for which one wins).
 
+The `computer_players` task (every minute; it tops the round up about every ten) keeps the computer players the admin asked for and plays their turns with the built-in strategy, waking each at its own second so their activity does not cluster at the moments the task runs; it does nothing until a
+target is set. The optional language-model worker has its own cron line ([The language model](#the-language-model-optional)).
+
 A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
 dashboard shows each task's last run and the latest results.
 
@@ -120,7 +124,7 @@ dashboard shows each task's last run and the latest results.
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
-changes the round (including the modifiers, goal and season of rounds that start on their own), message, turns
+changes the round (including the names, modifiers, goal and season of rounds that start on their own), message, turns
 warning, report, target list, theme, scheduler, backup, tested-version (modules and rulesets) and API settings in the
 database. Saving that page stores all of them, and from then on they override both files: change those settings there,
 or use **Go back to the config files** to forget the stored values.
@@ -138,8 +142,9 @@ Environment variables override the files:
 The game's public address, for the game list, is worked out from each request. Behind a proxy or under a second name,
 set `'app' => ['url' => 'https://example.org']` in `config/local.php` (an `https://` address with no path). Set it on a game
 that is listed: the game registers itself with the list under that address, and sends nothing without it. The game then
-makes one small outgoing request to the list when the admin turns the listing on or off (curl, or PHP's http streams
-with `openssl`).
+makes one small outgoing request to the list when the admin turns the listing on or off or saves its settings, and again
+when a round starts, ends or is renamed or the ruleset is switched (curl, or PHP's http streams with `openssl`). A list that
+is down or slow never holds up or undoes the change.
 
 ### Sessions over plain HTTP
 
@@ -149,6 +154,53 @@ signed in, and the installer's forms expire. For such a site only, set
 `'security' => ['allow_http_sessions' => true]` in `config/local.php` (or `ALLOW_HTTP_SESSIONS=1`): the cookie then
 drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Never turn this on for a public server.
 
+## Computer players
+
+A small game can have rivals the game plays itself (see [Computer players](CORE_SPEC.md#computer-players)). Open **Computer players** in the admin
+menu (`/admin/computer-players`):
+
+- **Settings** (administrator): how many to keep in a round (0 is none), the mix of personalities (builder, raider, trader, turtle) and
+  difficulties (easy, normal, hard), whether human players may attack them and cast ops on them (off keeps them out of every target list),
+  whether they join and leave during a round, whether the front page and the Round page say the game has computer players (on by
+  default; the line never names them), how many are woken per run, the most moves in one session, and how much their days vary (the window opening up to so many hours earlier or later, running shorter or longer by up to a percentage, holding more or fewer sessions, days off and now and then an extra session outside the window, so a player cannot read a pattern in when they play). The defaults can also be set in the
+  `computer` section of `config/local.php`; what the admin stores overrides them.
+- **List and buttons** (gamemaster): each player's empire, personality, difficulty, last and next wake, the day's plan and moves today; **Wake now** plays a session at
+  once, **Remove** makes its empire give itself up, and **Add** founds one in the running round. Needs the timed tasks (above) to be running.
+- A computer account has a normal-looking name, an email ending in `.invalid` and a password nobody can use, so it cannot sign in, reset a password or
+  use an API token. The admin's Players list marks them.
+- A ruleset may tune how they play with a `computer` section, or supply its own strategy class ([RULESETS.md](RULESETS.md#computer-players)).
+
+### The language model (optional)
+
+By default computer players play with the engine's built-in strategy and nothing here is needed. A player can instead be played by a language
+model through any OpenAI-compatible chat endpoint (an aggregator such as OpenRouter by default). It is off until you do all of this:
+
+1. **Start the worker.** The model is called only by `bin/computer_players.php`, never by a page load, the web cron or the scheduler. Add a cron line next
+   to the scheduler's (every minute is right; it takes a lock, so runs never overlap):
+
+   ```
+   * * * * * php /path/to/realmforge/bin/computer_players.php
+   ```
+
+   It needs PHP's curl extension and a shell. While it is running the page shows "running"; if it has not run for 15 minutes the scheduler plays the
+   model's players with the built-in strategy until it comes back.
+2. **Give it a key and a model.** On the Computer players page, **Language model**, paste the API key, set the default model (as the provider
+   names it; there is no default, and a player with no model of its own plays built-in with a warning on the page) and tick the master switch. The
+   key is write-only: afterwards only its last four characters are shown, it is never written to a log, and **Clear the key** removes it. It is
+   stored in the database **as it is, not encrypted, so it is included in database backups**: keep backups private, and **set a spending limit on
+   the key at the provider** as well. Instead of typing it, you may put `'computer_llm_key' => '...'` in `config/local.php`; a key typed on the page wins.
+3. **Set the budgets** (US dollars; the defaults are 8 calls and $0.25 per session, $1 per player per day and $10 for the whole game per day) and, if the
+   provider reports no cost, the price estimate per million tokens (high by default). The **most tokens in one answer** (3000 by default) counts a
+   reasoning model's thinking too: set it too low and such a model is cut off before it answers, which the calls view shows as "cut off" (the built-in
+   strategy then plays that session). Through OpenRouter the model is also asked to reason briefly.
+4. **Switch players on.** Each row has a **model** box and an optional model of its own; only an administrator can change them.
+   **Wake now** queues a model player for the worker. **calls** shows a player's latest calls (kept 30 days).
+
+A player falls back to the built-in strategy when the master switch is off, there is no key or model, a budget is spent, three calls in a row failed or were cut off
+(it is tried again 30 minutes later) or the worker has gone quiet. Players' messages are answered in character (at most 5 an hour, 280 characters)
+when **chat** is on; without the model a computer player now and then sends a short stock line. Everything the model asks for is checked by the game
+like a person's move, and text from players reaches it only cleaned and marked as data.
+
 ## Admin roles
 
 The admin password you chose at install is the **server password**: it opens `/admin` as a full administrator, and it
@@ -157,8 +209,8 @@ give or take away, on that player's page (**Players**, then the player's name, t
 
 - **Moderator:** the dashboard, the Players list and a player's account part (name, ban, lock, sign out everywhere), and
   announcements.
-- **Gamemaster:** also the password reset, a player's game fields, rounds, the map and running a timed task.
-- **Administrator:** everything else (settings, modules, ruleset, navigation, privacy, game list, backups, migrations).
+- **Gamemaster:** also the password reset, a player's game fields, starting and ending rounds, the map, the computer players (list, add, wake, remove) and running a timed task.
+- **Administrator:** everything else (settings, naming and renaming rounds, the computer players' settings, key and budgets, modules, ruleset, navigation, privacy, game list, backups, migrations).
 
 A player with a role signs in to the game as usual, then opens `/admin/login` (the game header shows an **Admin**
 link) and types their own password again. Taking the role away, a ban, a lock or a password reset ends their admin

@@ -45,8 +45,14 @@ final class CombatService
 {
     private ?GameMap $map = null;
 
+    /** Whether people may attack computer players; set by Game. */
+    public ?ComputerTargets $computers = null;
+
     /** Most attacks one run resolves; the rest wait for the next run. */
     public const BATCH = 200;
+
+    /** What counts as one attack in the daily caps: the attack itself, or the group attack it was part of (all its rows are one). */
+    private const ONE_EACH = "COALESCE(CONCAT('g', group_id), CONCAT('a', attack_id))";
 
     public function __construct(
         private Database $db,
@@ -198,6 +204,7 @@ final class CombatService
         if (!$d->inPlay()) {
             throw new GameError('target_out', ['name' => $d->name]);
         }
+        $this->computers?->check($a, $d);
         if (!($def['in_protection'] ?? false) && $this->protection->shields($a, 'attack')) {
             throw new GameError('you_protected');
         }
@@ -226,7 +233,7 @@ final class CombatService
         $since = $this->clock->now() - $this->window();
         if ($def !== null && $def['daily'] !== null) {
             $used = (int)$this->db->fetchValue(
-                'SELECT COUNT(*) FROM attacks WHERE attacker_id = :id AND attack_type = :t AND sent_at > :since',
+                'SELECT COUNT(DISTINCT ' . self::ONE_EACH . ') FROM attacks WHERE attacker_id = :id AND attack_type = :t AND sent_at > :since',
                 ['id' => $a->id, 't' => $type, 'since' => $since]
             ) + (int)$this->db->fetchValue(
                 "SELECT COUNT(*) FROM raider_battles WHERE empire_id = :id AND kind = 'raid' AND attack_type = :t AND fought_at > :since",
@@ -463,9 +470,7 @@ final class CombatService
      */
     private function withDefenders(int $attackerId, int $defenderId, string $type, callable $change): void
     {
-        $def = $this->ruleset->attackTypes()[$type] ?? [];
-        $shares = ($def['allies'] ?? true) && ($def['battle'] ?? true)
-            ? $this->diplomacy?->helpers($defenderId, 'defend', $attackerId) ?? [] : [];
+        $shares = $this->helperShares($defenderId, $type, $attackerId);
         $this->empires->changeAll([$attackerId, $defenderId, ...array_keys($shares)],
             function (array $e) use ($attackerId, $defenderId, $shares, $change): void {
                 $helpers = [];
@@ -476,6 +481,17 @@ final class CombatService
                 }
                 $change($e[$attackerId], $e[$defenderId], $helpers);
             });
+    }
+
+    /**
+     * The partners whose treaties lend the defender part of their army against the attacker, by id with their share (one, or
+     * unit => share): none for an attack type with `allies: false` or no battle.
+     * @return array<int,float|array<string,float>>
+     */
+    public function helperShares(int $defenderId, string $type, int $attackerId): array
+    {
+        $def = $this->ruleset->attackTypes()[$type] ?? [];
+        return ($def['allies'] ?? true) && ($def['battle'] ?? true) ? $this->diplomacy?->helpers($defenderId, 'defend', $attackerId) ?? [] : [];
     }
 
     /**
@@ -498,22 +514,18 @@ final class CombatService
     }
 
     /**
-     * Inside a change of the empires: fight a recorded attack, bring the survivors home and apply the result.
-     * Helpers' lent units fight beside the defender's and share its losses in proportion.
+     * Inside a change of the empires: the defence's side of a battle. The defender's units, what the ruleset adds to them
+     * (extraDefenders) and the units its helpers lend fight the sent units (the ruleset's fight(), checked), or nothing is fought
+     * for an attack type without a battle. The defender and the helpers lose what they lost, the helpers are told, and the
+     * ruleset settles its extra defenders. The attacker's side (its units, what it takes) is left to the caller.
+     * @param array<string,int> $sent the units fighting for the attacker (all of a group's pooled)
      * @param array<int,array{Empire,float|array<string,float>}> $helpers
-     * @return array<string,mixed>|null the battle report (null when another run fought it already)
+     * @param string $attackerName who is named to the helpers (a group's members are named together)
+     * @return array{0:array<string,mixed>, 1:array<string,int>} the battle (with `battle` and `roll` for one without a battle) and
+     *     the units each helper lost by its name
      */
-    private function fight(Empire $a, Empire $d, int $attackId, array $helpers = []): ?array
+    public function defend(Empire $a, Empire $d, string $type, array $sent, array $helpers, ?string $attackerName = null): array
     {
-        $row = $this->db->fetchOne(
-            'SELECT attack_type, units, sent_at, resolved_at FROM attacks WHERE attack_id = :id FOR UPDATE', ['id' => $attackId]
-        );
-        if ($row === null || $row['resolved_at'] !== null) {
-            return null;
-        }
-        $type = (string)$row['attack_type'];
-        $sent = self::unitsOf((string)$row['units']);
-        $now = $this->clock->now();
         $lent = [];
         $defending = $d->state->units;
         $withBattle = $this->def($type)['battle'];
@@ -555,14 +567,8 @@ final class CombatService
             $helper->state = $helper->state->with(['units' => $hUnits]);
             $helped[$helper->name] = $lost;
             $this->news->post($helper->roundId, $helper->id, 'ally_defended',
-                ['ally' => $d->name, 'attacker' => $a->name, 'lost' => $lost], false, $helper->name);
+                ['ally' => $d->name, 'attacker' => $attackerName ?? $a->name, 'lost' => $lost], false, $helper->name);
         }
-
-        $home = $a->state->units;
-        foreach ($sent as $unit => $count) {
-            $home[$unit] = ($home[$unit] ?? 0) + $count - ($battle['attacker_losses'][$unit] ?? 0);
-        }
-        $a->state = $a->state->with(['units' => $home]);
         $defUnits = $d->state->units;
         foreach ($ownLosses as $unit => $dead) {
             $defUnits[$unit] = max(0, ($defUnits[$unit] ?? 0) - $dead);
@@ -571,6 +577,32 @@ final class CombatService
         if ($extra !== []) {
             $d->state = $this->ruleset->settleExtraDefenders($type, $d->state, $extra, $survivors);
         }
+        return [$battle, $helped];
+    }
+
+    /**
+     * Inside a change of the empires: fight a recorded attack, bring the survivors home and apply the result.
+     * Helpers' lent units fight beside the defender's and share its losses in proportion.
+     * @param array<int,array{Empire,float|array<string,float>}> $helpers
+     * @return array<string,mixed>|null the battle report (null when another run fought it already)
+     */
+    private function fight(Empire $a, Empire $d, int $attackId, array $helpers = []): ?array
+    {
+        $row = $this->db->fetchOne(
+            'SELECT attack_type, units, sent_at, resolved_at FROM attacks WHERE attack_id = :id FOR UPDATE', ['id' => $attackId]
+        );
+        if ($row === null || $row['resolved_at'] !== null) {
+            return null;
+        }
+        $type = (string)$row['attack_type'];
+        $sent = self::unitsOf((string)$row['units']);
+        $now = $this->clock->now();
+        [$battle, $helped] = $this->defend($a, $d, $type, $sent, $helpers);
+        $home = $a->state->units;
+        foreach ($sent as $unit => $count) {
+            $home[$unit] = ($home[$unit] ?? 0) + $count - ($battle['attacker_losses'][$unit] ?? 0);
+        }
+        $a->state = $a->state->with(['units' => $home]);
 
         $repeats = (int)$this->db->fetchValue(
             'SELECT COUNT(*) FROM attacks WHERE attacker_id = :a AND defender_id = :d AND resolved_at IS NOT NULL
@@ -627,28 +659,43 @@ final class CombatService
         }
         Defeat::mark($out['defeat'] ?? null, ['attacker' => $a, 'defender' => $d]);
         RoundEnd::mark($out['end_round'] ?? null, ['attacker' => $a, 'defender' => $d], $a);
+        $effects = $this->applyEffects($out['effects'], [$a], $d, $type, $now);
+        return [$out['gains'], $out['destroyed'], $effects];
+    }
+
+    /**
+     * Store the timed effects a battle's outcome sets (empire_effects, source "attack:<type>") and fold them into the states held:
+     * one on the attacker's side lands on every attacker (a group's members each), one on the defender's on the defender.
+     * @param list<array{side:string, modifier:string, value:float, minutes:int}> $list
+     * @param list<Empire> $attackers
+     * @return list<array{side:string, modifier:string, value:float, until:int}> the effects with their end times
+     */
+    public function applyEffects(array $list, array $attackers, Empire $d, string $type, int $now): array
+    {
         $effects = [];
-        foreach ($out['effects'] as $e) {
-            $target = match ($e['side']) {
-                'attacker' => $a,
-                'defender' => $d,
+        foreach ($list as $e) {
+            $targets = match ($e['side']) {
+                'attacker' => $attackers,
+                'defender' => [$d],
                 default => throw new \LogicException("A battle effect's side must be attacker or defender, not '{$e['side']}'"),
             };
             if ($e['minutes'] < 1) {
                 throw new \LogicException('A battle effect must last at least one minute');
             }
             $until = $now + $e['minutes'] * 60;
-            $this->db->execute(
-                'INSERT INTO empire_effects (empire_id, modifier, value, source, hostile, expires_at) VALUES (:e, :m, :v, :s, :h, :until)',
-                ['e' => $target->id, 'm' => $e['modifier'], 'v' => $e['value'], 's' => "attack:$type", 'h' => $target === $d ? 1 : 0,
-                    'until' => $until]
-            );
-            $live = $target->state->effects;
-            $live[$e['modifier']] = ($live[$e['modifier']] ?? 1.0) * $e['value'];
-            $target->state = $target->state->with(['effects' => $live]);
+            foreach ($targets as $target) {
+                $this->db->execute(
+                    'INSERT INTO empire_effects (empire_id, modifier, value, source, hostile, expires_at) VALUES (:e, :m, :v, :s, :h, :until)',
+                    ['e' => $target->id, 'm' => $e['modifier'], 'v' => $e['value'], 's' => "attack:$type", 'h' => $target === $d ? 1 : 0,
+                        'until' => $until]
+                );
+                $live = $target->state->effects;
+                $live[$e['modifier']] = ($live[$e['modifier']] ?? 1.0) * $e['value'];
+                $target->state = $target->state->with(['effects' => $live]);
+            }
             $effects[] = ['side' => $e['side'], 'modifier' => $e['modifier'], 'value' => $e['value'], 'until' => $until];
         }
-        return [$out['gains'], $out['destroyed'], $effects];
+        return $effects;
     }
 
     /**
@@ -702,6 +749,15 @@ final class CombatService
         return $this->store->load($id) ?? throw new GameError('no_target');
     }
 
+    /** How many attacks of the attacker on the defender are resolved within the rolling day: each one cuts what the next takes by repeat_gain. */
+    public function repeats(int $attackerId, int $defenderId): int
+    {
+        return (int)$this->db->fetchValue(
+            'SELECT COUNT(*) FROM attacks WHERE attacker_id = :a AND defender_id = :d AND resolved_at IS NOT NULL AND sent_at > :since',
+            ['a' => $attackerId, 'd' => $defenderId, 'since' => $this->clock->now() - $this->window()]
+        );
+    }
+
     /** The empire's own daily cap on attacks sent: combat.max_attacks plus its +attacks bonus (null: no cap). */
     public function maxAttacks(Empire $a): ?int
     {
@@ -716,8 +772,8 @@ final class CombatService
     private function count(string $side, int $empireId, int $since): int
     {
         $sql = $side === 'defender_id'
-            ? 'SELECT attack_type, COUNT(*) AS n FROM attacks WHERE defender_id = :id AND sent_at > :since GROUP BY attack_type'
-            : 'SELECT attack_type, COUNT(*) AS n FROM attacks WHERE attacker_id = :id AND sent_at > :since GROUP BY attack_type';
+            ? 'SELECT attack_type, COUNT(DISTINCT ' . self::ONE_EACH . ') AS n FROM attacks WHERE defender_id = :id AND sent_at > :since GROUP BY attack_type'
+            : 'SELECT attack_type, COUNT(DISTINCT ' . self::ONE_EACH . ') AS n FROM attacks WHERE attacker_id = :id AND sent_at > :since GROUP BY attack_type';
         $types = $this->ruleset->attackTypes();
         $n = 0;
         $rows = $this->db->fetchAll($sql, ['id' => $empireId, 'since' => $since]);

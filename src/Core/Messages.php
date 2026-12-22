@@ -54,9 +54,12 @@ final class Messages
         if ($subject === '' || mb_strlen($subject) > self::MAX_SUBJECT) {
             throw new GameError('bad_message', ['subject' => self::MAX_SUBJECT, 'body' => self::MAX_BODY]);
         }
-        $id = $this->insert($senderId, $recipientId, $subject, $body, null);
-        $this->db->execute('UPDATE messages SET thread_id = message_id WHERE message_id = :id', ['id' => $id]);
-        return $id;
+        // one transaction: until the thread id is set, no other request may see the message (it would list as thread 0)
+        return $this->db->transaction(function () use ($senderId, $recipientId, $subject, $body): int {
+            $id = $this->insert($senderId, $recipientId, $subject, $body, null);
+            $this->db->execute('UPDATE messages SET thread_id = message_id WHERE message_id = :id', ['id' => $id]);
+            return $id;
+        });
     }
 
     /**
@@ -82,18 +85,21 @@ final class Messages
         if ($text === '') {
             return;
         }
-        $thread = $this->db->fetchValue(
-            'SELECT MAX(thread_id) FROM messages WHERE sender_id IS NULL AND recipient_id = :u AND recipient_deleted = 0',
-            ['u' => $userId]
-        );
-        $this->db->execute(
-            "INSERT INTO messages (thread_id, sender_id, recipient_id, subject, body, sent_at, sender_deleted)
-             VALUES (:t, NULL, :r, '', :body, :now, 1)",
-            ['t' => $thread, 'r' => $userId, 'body' => $text, 'now' => $this->clock->now()]
-        );
-        if ($thread === null) {
-            $this->db->execute('UPDATE messages SET thread_id = message_id WHERE message_id = :id', ['id' => $this->db->lastInsertId()]);
-        }
+        // one transaction: a first notice has no thread id until the update below, and no other request may see it before then
+        $this->db->transaction(function () use ($userId, $text): void {
+            $thread = $this->db->fetchValue(
+                'SELECT MAX(thread_id) FROM messages WHERE sender_id IS NULL AND recipient_id = :u AND recipient_deleted = 0',
+                ['u' => $userId]
+            );
+            $this->db->execute(
+                "INSERT INTO messages (thread_id, sender_id, recipient_id, subject, body, sent_at, sender_deleted)
+                 VALUES (:t, NULL, :r, '', :body, :now, 1)",
+                ['t' => $thread, 'r' => $userId, 'body' => $text, 'now' => $this->clock->now()]
+            );
+            if ($thread === null) {
+                $this->db->execute('UPDATE messages SET thread_id = message_id WHERE message_id = :id', ['id' => $this->db->lastInsertId()]);
+            }
+        });
     }
 
     /**

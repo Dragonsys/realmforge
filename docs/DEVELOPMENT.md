@@ -21,6 +21,7 @@ realmforge/
 ├── .github/workflows/check.yml   # CI: syntax, static analysis, tests, SonarQube Cloud scan
 ├── .htaccess              # serves public/ when the project folder is the web root (Synology Web Station)
 ├── bin/scheduler.php      # runs the timed tasks from cron
+├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
@@ -31,24 +32,27 @@ realmforge/
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
-│   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles
+│   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles,
+│   │                      #   computer players and the language-model driver's calls, message thread ids
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
-│   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat)
+│   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat, nations, group attacks)
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
 ├── lang/
 │   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals, names, the Round page
+├── resources/
+│   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
 │                          #   make_demo_art.php and make_module_art.php (generate the demo ruleset's and the chronicle
-│                          #   module's pictures, drawing on art_canvas.php)
+│                          #   module's pictures, built on art_canvas.php)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
-│   ├── helpers.php        # e(), the HTML escape every view uses, and asset(), a public file's URL with its version
+│   ├── helpers.php        # e(), the HTML escape every view uses, asset(), a public file's URL with its version
 │   ├── Version.php        # the engine's version (-dev until released)
 │   ├── Core/              # shared by every family, and names none of them: App (request wiring), Config,
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
@@ -57,24 +61,27 @@ realmforge/
 │   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
-│   │                      #   Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
+│   │                      #   RoundNames (names for rounds), GamePaths (the web paths a ruleset renames), Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
 │   │                      #   AssetFiles and RulesetAssets (a package's files), Images (the ruleset's pictures,
 │   │                      #   `$img` in the views), ModuleImages (a module's, `$modImg`), Themes (colours and
 │   │                      #   themes), GameMap, MapSpec, MapGenerator, MapTopology, MapStore, MapHooks, MapReader
 │   │                      #   and MapDrawing (the map), BackupService, and the restore of a backup (RestoreService, RestoreJob,
 │   │                      #   DumpReader and BackupInspector, DumpError and RestoreError, SessionEpoch),
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
-│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get)
+│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), and the computer players'
+│   │                      #   framework (ComputerPlayers, ComputerSettings, ComputerSchedule, ComputerNames, ComputerStrategy,
+│   │                      #   ComputerContext, ComputerMove, ComputerHost) and its optional language-model driver (ComputerLlm, ComputerLlmSettings,
+│   │                      #   ComputerLlmLog, ComputerChat, LlmStrategy, LlmTools, LlmText, LlmPrompts, LlmTransport and CurlLlmTransport, LlmAnswer)
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
-│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, Setup, Theme, Token; AdminPage (the admin pages'
+│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, EmpireEditor and EditorContext (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
-│   │                      #   WorldService, EmpireMap (the map's empire side) and the rest in the table below
+│   │                      #   WorldService, EmpireMap (the map's empire side), EmpirePaths (the routes a ruleset may rename) and the rest in the table below
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,
@@ -179,10 +186,12 @@ are on and `rounds` (every minute) while the ruleset is a whole game, then asks 
 day / `turns_per_day`; ContinuousWithActions: an action turn every day / `action_turns_per_day`; it also sends the
 turns reminders), `clock` (a DailyTurns game with `pace.clock`, every minute, in place of `turns`: at the refill
 hour each empire's day of turns arrives at once, guarded by `empires.clock_day`; it plays the turns an empire would
-lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `ops`,
-`daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `bank_interest`, `daily_titles`, `offers` (the daily
+lose, and sends the reminders), `economy`, `world_day`, `orders`, `attacks`, `group_attacks` (settles the group attacks whose window is over),
+`ops`, `daily`, `actions`, `nightly`, `land_market`, `market`, `raiders`, `elections` (opens and closes an alliance's
+elections, only where the members vote), `computer_players` (every minute; tops the round up and wakes the computer players that are due),
+`bank_interest`, `daily_titles`, `offers` (the daily
 run), `offers_expire` and `events` (draws the game year's events and strikes the ones due), each only
-where the ruleset uses it (`daily` always), plus a ruleset's own
+where the ruleset uses it (`daily` and `computer_players` always), plus a ruleset's own
 tasks as `<key>_<name>` (`RulesetPages::tasks()`). The
 game tasks are only registered while the ruleset is a whole game.
 
@@ -208,6 +217,8 @@ every family shares:
 |---------|--------------|
 | `Players` | Accounts: sign-up checks, bcrypt passwords, sign-in by name or email, bans, timed locks, renames, generated passwords and the session version that ends sessions |
 | `PlayerAdmin`, `AdminLog`, `PlayerEditor` | The admin's player editor (see [CORE_SPEC.md](CORE_SPEC.md#admin-panel)): the editor's one form is saved in one transaction, as far as the admin's role allows (`AdminRoles::PLAYER_FIELDS`), with an `admin_log` row for each change (rename, a new password, ban and unban, a timed lock, sign out everywhere, an admin role, each with the acting admin), and the family's half through `FamilyGame::playerEditor()`; `EmpireEditor` is the empire family's |
+| `ComputerPlayers`, `ComputerSettings`, `ComputerSchedule`, `ComputerNames` | Computer players (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)): accounts nobody can sign in to, the admin's settings (a JSON row, not `Settings::EDITABLE`), the target count and its top-up, the play hours, and a session that asks a `ComputerStrategy` for moves and plays them through the family's own actions (`ComputerHost`); the empire family's strategy is `Engine\Computer\EmpireStrategy` and its leave-out rule `Engine\ComputerTargets`. Tests: `ComputerPlayersTest`, `ComputerRhythmTest` (the daily plan, as arithmetic), `ComputerRhythmPlayTest` (the stored plan, the spread of a run, last seen), `ComputerDemoTest`, `ComputerActionsTest` (what the strategy reads of actions, the `computer.actions` hints), `ComputerActionsPlayTest`, `ComputerPlayersPageTest` |
+| `ComputerLlm`, `ComputerLlmSettings`, `ComputerLlmLog`, `ComputerChat`, `LlmStrategy`, `LlmTools`, `LlmText`, `LlmPrompts`, `LlmTransport` | The optional language-model driver of computer players (see [CORE_SPEC.md](CORE_SPEC.md#the-language-model-driver)): the settings, the write-only key and the worker's heartbeat; the call to an OpenAI-compatible endpoint (`CurlLlmTransport`; tests use `FakeLlmTransport`) and the budgets and failure count around it; the strategy that turns a model's tool calls into moves played through the game's own actions; the cleaning, marking and leak check of text; the plain-text prompt files in `resources/prompts/computer/`; and the chat. It runs only from `bin/computer_players.php`. Tests: `ComputerLlmTest`, `ComputerLlmPageTest`, `LlmDriverUnitTest` |
 | `Settings`, `Announcements`, `PrivacyPolicy`, `NavigationSettings`, `BackupService`, `ApiTokens` | The admin panel's stored settings, announcements, Privacy Policy texts, top-bar choices, background backups, and players' API tokens |
 | `RestoreService`, `RestoreJob`, `DumpReader`, `BackupInspector`, `SessionEpoch` | Restoring a backup from the admin panel (see [CORE_SPEC.md](CORE_SPEC.md#restoring-a-backup)): the one strict reader of RealmForge's own backup format, the check of a whole file against this server, the stepped job that loads the backup into spare tables and swaps them in with one `RENAME TABLE` while the site is in maintenance, and the mark that ends every session. The tests (`DumpReaderTest`, `RestoreServiceTest`, `RestoreFlowTest`) restore into databases of their own |
 | `GameListSettings`, `GameListing`, `GameListRegistrar` | The admin's opt-in to the public game list (off by default), the listing file built from the live state at `/.well-known/game-listing.json`, and the game registering itself with the list (`ListTransport`: `CurlListTransport` or `StreamListTransport`; tests use `FakeList`, a local stand-in list) (see [GAME_LIST.md](GAME_LIST.md)) |
@@ -215,7 +226,7 @@ every family shares:
 | `Sections`, `RulesetAssets`, `AssetFiles` | The page sections with stable keys (`$ui->open()`, `close()`, `place()`; `Sections::KEYS` is the list) and the ruleset's `layout` (columns, order, width); the files a ruleset package serves from `assets/`: stylesheets and raster images, with their content-hash version and cache headers (`AssetFiles` holds the rules, `RulesetAssets` finds the package; see [RULESETS.md](RULESETS.md#layout-and-style)) |
 | `Images` | The ruleset's pictures: `$img->tag()` in the views writes an `<img>` for the logo, the banner or a thing's icon, `Images::headerLogo()` the header's logo (the ruleset's or the engine's), and `Images::warnings()` is the package check for the admin Ruleset page (see [RULESETS.md](RULESETS.md#images)) |
 | `Themes` | A ruleset's colours and themes: the generated `/theme.css` (`ThemeController`), which theme a visitor gets (their saved choice, the admin's `themes.offered` and `themes.default`, the ruleset's default) and the swatches (see [RULESETS.md](RULESETS.md#colours-and-themes)) |
-| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
+| `RoundService` | The round lifecycle: the active round, starting one (from Admin, or on its own with `rounds.auto_start`), ending one when its time is up, early or from play (`close()`, then `endDue()` after the commit), past rounds, final standings and the Hall of Fame. A round may start with modifiers, a goal (`parseGoal()` reads the `rounds.goal` setting) and a season, and a tournament starts in the future (`signingUp()`). It names rounds (`rename()`, `nextName()`, `setNextName()`; the rules are `RoundNames`'s, see CORE_SPEC.md, "Round names") and gives each its `number`. The family's `RoundHooks` set a round up, give its standings and honours, and clear its play data; for empires that is `Game` |
 | `EmpireStore` | Loads an `empires` row and its item rows into an `EmpireState`, and saves it back; the rankings |
 | `EmpireService` | Founding an empire (the ruleset's `newEmpireChoices()`, such as the race), building and the building queue, demolishing, hiring and firing workers, the tax rate, the empire settings, debt and auto-pay, and settling unsettled land |
 | `MilitaryService` | Training units, and releasing them for their `sell` share of the cost; the round's daily supply of `military.market` units |
@@ -230,6 +241,8 @@ every family shares:
 | `OpService` | Covert ops and spells: the caster's agents (units or workers) and costs, groups and tiers, the daily caps, the ruleset's chance against the target's agents and its preview in bands, the built-in effects and the ruleset's outcome, timed effects, learning op groups, and the batched task for delayed ops and ops planned in WorldCalendar |
 | `DiplomacyService` | Treaties (propose, accept, decline, withdraw, end), war, ally aid (refused with `aid_off` when `diplomacy.aid` is off), and the checks combat and ops ask: peace, alliances, required war, and the partners that help defend |
 | `AllianceService` | Alliance groups: founding, invitations, joining, leaving and removal, the lead passing on, and alliance rankings. With `diplomacy.alliances` off every action is refused (`alliances_off`) and the reads show none |
+| `NationService`, `AllianceRelations` | Nations (the ruleset's `diplomacy.nations`, off by default): an alliance's elected leader (candidates, votes, terms, vacancies, motions of no confidence, the timed `elections` task) and the wars and treaties between alliances, which `DiplomacyService` counts for every member |
+| `GroupAttackService` | Group attacks (the ruleset's `combat.group`, off by default): allies open a group against an empire (or an enemy alliance), commit units, join and launch; the timed `group_attacks` task settles each group once, as one battle through `CombatService`, and shares the losses and the gains |
 | `MarketService` | The world market (prices from stock and holdings, buying, selling, the hourly refill) and the player market (listings, buying parts of them, cancelling, expiry) |
 | `TradeService` | Trade deals: offering goods for goods, accepting, declining, withdrawing, expiry |
 | `NewsService` | The public feed and each subject's own news (a subject is an empire here), with the name it had when posted |

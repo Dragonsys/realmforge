@@ -13,20 +13,29 @@ use RealmForge\Services\Migrator;
  * with their results and Hall of Fame (each round names its ruleset). Deleted: every round's play data (the old game's
  * roundPurge()), the rounds' news, the admin's navigation choices (their keys belong to the old ruleset), and the old
  * ruleset's own tables and migration records. Then the new ruleset's migrations run, it is
- * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off.
+ * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off. A game that is
+ * listed on the game list then tells the list about the new game at once (GameListRegistrar::changed()).
  *
  * The switch is refused while a round is running, so no round is ever thrown away without its results.
  */
 final class RulesetSwitch
 {
-    /** @param array<string,mixed> $config the server settings (rulesets.verify, modules.*) */
+    private GameListRegistrar $gameList;
+
+    /**
+     * @param array<string,mixed> $config the server settings (rulesets.verify, modules.*)
+     * @param ?GameListRegistrar $gameList who tells the game list after a switch (the server's own, built from $config, when null)
+     */
     public function __construct(
         private Database $db,
         private Clock $clock,
         private array $config,
         private ?string $dir = null,
         private ?string $root = null,
-    ) {}
+        ?GameListRegistrar $gameList = null,
+    ) {
+        $this->gameList = $gameList ?? GameListRegistrar::forServer($db, $clock, $config);
+    }
 
     /**
      * Why the server cannot switch from $from to $to (none when it can).
@@ -64,6 +73,8 @@ final class RulesetSwitch
         if ($problems !== []) {
             throw new GameError('ruleset_switch', ['reason' => implode('; ', $problems)]);
         }
+        // the key used for the folders is the installed package's own, never the text the caller passed
+        $to = $this->installedKey($to) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
         $this->db->transaction(function (Database $db) use ($old): void {
             foreach ($db->fetchAll('SELECT round_id FROM rounds ORDER BY round_id') as $r) {
                 $old?->roundPurge($db, (int)$r['round_id']);
@@ -90,7 +101,19 @@ final class RulesetSwitch
                 $off[] = $name;
             }
         }
+        $this->gameList->changed();
         return ['applied' => $result['applied'], 'dropped' => $dropped, 'modules_off' => $off];
+    }
+
+    /** The installed package's own spelling of $key (a key from the package list, not the caller's text); null when none matches. */
+    public function installedKey(string $key): ?string
+    {
+        foreach (array_keys(Rulesets::all($this->dir)) as $installed) {
+            if ((string)$installed === $key) {
+                return (string)$installed;
+            }
+        }
+        return null;
     }
 
     /**

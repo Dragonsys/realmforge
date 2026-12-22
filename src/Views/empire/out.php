@@ -18,7 +18,7 @@ $wait = $restart['allowed'] && $restart['at'] > $now;
     <?php if ($restart['allowed'] && !$wait): ?>
         <h2>Start again</h2>
         <p><?= e($lang->t('out.restart_now', ['left' => $restart['left']])) ?></p>
-        <form method="post" action="/empire/restart">
+        <form method="post" action="<?= e($paths->url('/empire/restart')) ?>">
             <?= $csrf->field() ?>
             <?php foreach ($choices as $choice => $options): ?>
                 <fieldset>

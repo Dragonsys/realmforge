@@ -7,16 +7,27 @@ namespace RealmForge\Engine;
 use RealmForge\Controllers\EmpirePagesController;
 use RealmForge\Controllers\GameController;
 use RealmForge\Core\Clock;
+use RealmForge\Core\ComputerChat;
+use RealmForge\Core\ComputerHost;
+use RealmForge\Core\ComputerLlm;
+use RealmForge\Core\ComputerLlmLog;
+use RealmForge\Core\ComputerLlmSettings;
+use RealmForge\Core\ComputerNames;
+use RealmForge\Core\ComputerPlayers;
+use RealmForge\Core\ComputerSettings;
+use RealmForge\Core\ComputerStrategy;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameMap;
+use RealmForge\Core\GamePaths;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleHost;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\ModuleRoutes;
 use RealmForge\Core\Lang;
+use RealmForge\Core\LlmPrompts;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\PlayerEditor;
 use RealmForge\Core\PlayerSettings;
@@ -35,6 +46,7 @@ use RealmForge\Rulesets\RulesetPages;
 use RealmForge\Rulesets\RulesetTasks;
 use RealmForge\Rulesets\TurnModel;
 use RealmForge\Engine\Adapters\EmpireBoons;
+use RealmForge\Engine\Computer\EmpireStrategy;
 use RealmForge\Engine\Adapters\EmpirePurse;
 use RealmForge\Engine\Adapters\EmpireRanked;
 use RealmForge\Engine\Adapters\EmpireRoster;
@@ -62,7 +74,7 @@ use RealmForge\Shared\Titles\TitlesService;
  * The empire family's services for one ruleset, built once per request (or test) and shared by the pages, the timed
  * tasks and, later, the JSON API.
  */
-final class Game implements FamilyGame, RoundHooks
+final class Game implements ComputerHost, FamilyGame, RoundHooks
 {
     public readonly EmpireStore $store;
     public readonly NewsService $news;
@@ -76,9 +88,12 @@ final class Game implements FamilyGame, RoundHooks
     public readonly OrderService $orders;
     public readonly CalendarService $calendar;
     public readonly CombatService $combat;
+    public readonly GroupAttackService $groups;
     public readonly OpService $ops;
     public readonly RaiderService $raiders;
     public readonly AllianceService $alliances;
+    public readonly NationService $nations;
+    public readonly AllianceRelations $relations;
     public readonly DiplomacyService $diplomacy;
     public readonly Messages $messages;
     public readonly MarketService $market;
@@ -87,6 +102,8 @@ final class Game implements FamilyGame, RoundHooks
     public readonly ActionService $actions;
     public readonly NightlyService $nightly;
     public readonly Defeat $defeat;
+    /** The computer players: who they are, how they play and when (Core\ComputerPlayers). */
+    public readonly ComputerPlayers $computers;
     /** What ends a round from inside the game, and who may still join (the ruleset's `round` section). */
     public readonly RoundEnd $roundEnd;
     /** The round's map, or null when the ruleset has no `map` section. */
@@ -137,6 +154,9 @@ final class Game implements FamilyGame, RoundHooks
 
     private ?EmpireEditor $editor = null;
 
+    /** The web paths of the game's pages as the ruleset names them (its `paths` section). */
+    private GamePaths $paths;
+
     /** @param array<string,mixed> $config the server settings (security.password_min_length, ...) */
     public function __construct(
         public readonly Database $db,
@@ -146,6 +166,7 @@ final class Game implements FamilyGame, RoundHooks
         ?Random $random = null,
     ) {
         $this->settings = $config;
+        $this->paths = new GamePaths($ruleset->paths());
         $this->hooks = new Hooks();
         $this->hooks->declare(self::HOOKS);
         $this->store = new EmpireStore($db, $clock, $ruleset);
@@ -167,10 +188,15 @@ final class Game implements FamilyGame, RoundHooks
         $this->messages = new Messages($db, $clock, (int)($config['messages']['per_hour'] ?? 20));
         $this->messages->allowPlayers($ruleset->messages()['players']);
         $this->alliances = new AllianceService($db, $ruleset, $this->store, $this->news, $clock);
+        $this->nations = new NationService($db, $ruleset, $this->store, $this->news, $clock, $this->alliances);
+        $this->relations = new AllianceRelations($db, $ruleset, $this->alliances, $this->store, $this->news, $clock);
+        $this->alliances->useNations($this->nations, $this->relations);
         $this->diplomacy = new DiplomacyService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->alliances,
-            $this->news, $clock, $this->protection, $management);
+            $this->news, $clock, $this->protection, $management, $this->relations);
         $this->combat = new CombatService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy, $this->hooks);
+        $this->groups = new GroupAttackService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->combat, $this->alliances,
+            $this->diplomacy, $this->news, $clock, $this->hooks);
         $this->ops = new OpService($db, $ruleset, $this->store, $this->empires, $this->turns, $this->protection,
             $this->news, $clock, $random, $this->diplomacy);
         $this->market = new MarketService($db, $ruleset, $this->empires, $this->news, $clock, $this->protection, $management);
@@ -197,10 +223,14 @@ final class Game implements FamilyGame, RoundHooks
         $rules = $ruleset->roundRules();
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []),
             $this->hooks, $rules['ends_on_day'] === null ? null
-                : static fn(int $from): int => RoundEnd::endOfSetDay($from, $rules['ends_on_day'], $rules['min_days']));
+                : static fn(int $from): int => RoundEnd::endOfSetDay($from, $rules['ends_on_day'], $rules['min_days']),
+            $rules['names'], $random);
         $this->roundEnd = new RoundEnd($db, $ruleset, $this->rounds, $this, $this->store, $this->world, $random, $clock);
         $this->empires->useRoundEnd($this->roundEnd, $this->roster);
         $this->defeat->useRoundEnd($this->roundEnd);
+        $this->groups->useRoundEnd($this->roundEnd);
+        $this->groups->useRounds($this->rounds, $this->world);
+        $this->defeat->useGroups($this->groups);
         $this->info = new RoundInfo($db, $ruleset, $clock, $lang, $this->rounds, $this->roundEnd, $this->roster);
         $this->hallOfFameSize = max(1, (int)($config['rounds']['hall_of_fame'] ?? 10));
         $this->hooks->add('news.posted', new Notices($db, $this->messages, $lang), 10, 'engine');
@@ -211,6 +241,14 @@ final class Game implements FamilyGame, RoundHooks
         $this->targets = new Targets($this, max(1, (int)($config['targets']['idle_hours'] ?? 72)) * 3600);
         $this->afford = new Afford($this);
         $this->bonuses = new Bonuses($this);
+        $llm = new ComputerLlm($db, $clock, new ComputerLlmSettings($db, $clock, $config), new ComputerLlmLog($db, $clock));
+        $prompts = new LlmPrompts();
+        $this->computers = new ComputerPlayers($db, $clock, $this->players, new ComputerSettings($db, $clock, $config), $this, $this, $random,
+            $llm, new ComputerChat($db, $clock, $this->messages, $llm, $this, $prompts, $random, $lang), $prompts);
+        $shield = new ComputerTargets($this->computers);
+        $this->combat->computers = $shield;
+        $this->ops->computers = $shield;
+        $this->targets->computers = $shield;
         // shared features: the family's adapters, checked against what each switched-on feature needs
         $purse = new EmpirePurse($this->empires, $ruleset, $db);
         $ranked = new EmpireRanked($this->store, $ruleset);
@@ -896,6 +934,210 @@ final class Game implements FamilyGame, RoundHooks
         return (new EmpireApi($this))->actions();
     }
 
+    public function computers(): ComputerPlayers
+    {
+        return $this->computers;
+    }
+
+    // ------------------------------------------------------------------ computer players (Core\ComputerHost)
+
+    /** @var ?array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}> the actions, built once for the computer players */
+    private ?array $computerRunners = null;
+
+    /**
+     * The ruleset's own strategy class when its `computer.strategy` names one (a class in rulesets/<key>/src/, built with the
+     * ruleset), else the engine's. A class that is missing or is not a Core\ComputerStrategy is logged and the engine's plays.
+     */
+    public function computerStrategy(string $personality, string $difficulty): ComputerStrategy
+    {
+        $name = $this->ruleset->computer()['strategy'];
+        if ($name !== null) {
+            $class = 'RealmForge\\Rulesets\\' . ucfirst($this->ruleset->key()) . '\\' . $name;
+            if (class_exists($class) && is_subclass_of($class, ComputerStrategy::class)) {
+                return new $class($this->ruleset);
+            }
+            error_log("RealmForge: the {$this->ruleset->key()} ruleset's computer strategy $name is not a ComputerStrategy class; the engine's plays");
+        }
+        return new EmpireStrategy($this->ruleset);
+    }
+
+    public function computerPersonalities(): array
+    {
+        return array_fill_keys(EmpireStrategy::personalities(), 1.0);
+    }
+
+    public function computerView(int $userId): array
+    {
+        $view = $this->apiState($userId);
+        $e = $this->computerEmpire($userId);
+        if ($e !== null && is_array($view['empire'])) {
+            // what a person finds on the Diplomacy page and not in the state: the wars it is in and the alliances that asked it in
+            $view['wars'] = $this->diplomacy->enabled() ? $this->diplomacy->wars($e->id) : [];
+            $view['invitations'] = $this->alliances->invitations($e->id);
+            $mine = $this->nations->enabled() ? $this->alliances->of($e->id) : null;
+            if ($mine !== null) {
+                $view['members'] = $this->alliances->members($mine['alliance_id']);   // for a vote: who is strongest
+            }
+        }
+        return $view;
+    }
+
+    public function computerExtra(int $userId): array
+    {
+        return $this->computerEmpire($userId)?->state->extra ?? [];
+    }
+
+    public function computerTurns(array $view): int
+    {
+        return (int)($view['empire']['turns'] ?? 0);
+    }
+
+    public function computerTargets(int $userId): array
+    {
+        $e = $this->computerEmpire($userId);
+        return $e === null ? [] : $this->targets->list($e, Targets::filters([], 'rank'));
+    }
+
+    public function computerActions(): array
+    {
+        $this->computerRunners ??= $this->apiActions();
+        return array_map(static fn(array $a): array => $a['params'], $this->computerRunners);
+    }
+
+    public function computerPlay(int $userId, string $action, array $params): mixed
+    {
+        $this->computerRunners ??= $this->apiActions();
+        $runner = $this->computerRunners[$action] ?? throw new GameError('unknown', ['item' => $action]);
+        return $this->keepingTheRound(static fn(): mixed => ($runner['run'])($userId, $params));
+    }
+
+    /**
+     * Run what a computer player does inside one transaction and take it back when it closed the round: a round ends only by what
+     * people do (the ruleset's win condition, a goal, the last empires standing, a daily end), never by a computer player. The
+     * action runs in its own change as for a person; what closes a round (RoundService::close()) is written inside it, and the round's
+     * ending runs only after the outermost commit (RoundEnd::flush()), so the whole move is rolled back before anything has ended.
+     * @template T
+     * @param callable(): T $play
+     * @return T
+     * @throws GameError computer_ends_round
+     */
+    private function keepingTheRound(callable $play): mixed
+    {
+        $round = $this->rounds->current();
+        $roundId = $round === null ? null : (int)$round['round_id'];
+        if ($roundId === null || $this->db->inTransaction() || $this->rounds->endReason($roundId) !== null) {
+            return $play();
+        }
+        try {
+            return $this->db->transaction(function () use ($play, $roundId): mixed {
+                $out = $play();
+                if ($this->rounds->endReason($roundId) !== null) {
+                    throw new GameError('computer_ends_round');
+                }
+                return $out;
+            });
+        } catch (GameError $e) {
+            if ($e->key === 'computer_ends_round') {
+                $this->roundEnd->discard($roundId);
+                $this->world->forget();
+            }
+            throw $e;
+        }
+    }
+
+    public function computerInPlay(int $userId): bool
+    {
+        return $this->computerEmpire($userId)?->inPlay() ?? false;
+    }
+
+    public function computerInRound(int $userId): bool
+    {
+        return $this->computerEmpire($userId) !== null;
+    }
+
+    public function computerFound(int $userId, string $personality): string
+    {
+        $choices = [];
+        foreach ($this->ruleset->newEmpireChoices() as $key => $options) {
+            // a ruleset's options may be keyed by name, and one with none to offer asks nothing of the player
+            $options = array_values($options);
+            if ($options !== []) {
+                $choices[$key] = (string)$options[min(count($options) - 1, (int)floor($this->random->between(0, count($options) - 0.001)))];
+            }
+        }
+        $names = new ComputerNames($this->random, [], $this->ruleset->computer()['names']['empires']);
+        for ($try = 0; $try < 10; $try++) {
+            $name = $names->empire();
+            try {
+                $this->computerPlay($userId, 'found', ['name' => $name, 'choices' => $choices]);
+                return $name;
+            } catch (GameError $e) {
+                if ($e->key !== 'name_taken' && $e->key !== 'bad_empire_name') {
+                    throw $e;
+                }
+            }
+        }
+        throw new GameError('no_name');
+    }
+
+    /** The player's empire gives itself up, as an abdication does (the state the ruleset names for it, else out of the game). */
+    public function computerLeave(int $userId, bool $keepRound = false): bool
+    {
+        $e = $this->computerEmpire($userId);
+        if ($e === null || !$e->inPlay()) {
+            return false;
+        }
+        $state = $this->ruleset->defeat()['abdicate'] ?? Empire::OUT;
+        $leave = function () use ($e, $state): void {
+            $this->empires->change($e->id, static function (Empire $x) use ($state): void {
+                $x->fall = ['state' => $state, 'reason' => 'abdicated', 'by' => null];
+            });
+        };
+        if ($keepRound) {
+            $this->keepingTheRound($leave);
+        } else {
+            $leave();
+        }
+        return true;
+    }
+
+    public function computerSummary(array $userIds): array
+    {
+        $round = $this->rounds->current();
+        if ($round === null || $userIds === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->store->inRound($round['round_id'], true) as $e) {
+            if (in_array($e->userId, $userIds, true)) {
+                $out[$e->userId] = ['name' => $e->name, 'status' => $e->status, 'score' => $e->score];
+            }
+        }
+        return $out;
+    }
+
+    public function computerWords(): array
+    {
+        return $this->ruleset->computer()['names'];
+    }
+
+    public function computerLlmActions(): array
+    {
+        return EmpireStrategy::LLM_ACTIONS;
+    }
+
+    public function computerGameName(): string
+    {
+        return $this->ruleset->name();
+    }
+
+    /** The player's empire in the running round, in play or not. */
+    private function computerEmpire(int $userId): ?Empire
+    {
+        $round = $this->rounds->current();
+        return $round === null ? null : $this->store->forPlayer($round['round_id'], $userId);
+    }
+
     /**
      * The actions of parts of the game the ruleset has switched off (diplomacy.alliances, diplomacy.aid and
      * messages.players). The API still lists them and refuses them with the part's own error (`alliances_off`,
@@ -906,6 +1148,9 @@ final class Game implements FamilyGame, RoundHooks
     {
         return [
             ...($this->alliances->enabled() ? [] : EmpireApi::ALLIANCE_ACTIONS),
+            ...($this->nations->voting() ? [] : EmpireApi::NATION_ACTIONS),
+            ...($this->relations->enabled() ? [] : EmpireApi::RELATION_ACTIONS),
+            ...($this->groups->enabled() ? [] : EmpireApi::GROUP_ACTIONS),
             ...($this->diplomacy->aidOn() ? [] : EmpireApi::AID_ACTIONS),
             ...($this->messages->playersAllowed() ? [] : EmpireApi::WRITE_ACTIONS),
         ];
@@ -913,7 +1158,7 @@ final class Game implements FamilyGame, RoundHooks
 
     public function homePath(): string
     {
-        return '/empire';
+        return $this->paths->url('/empire');
     }
 
     /** The admin's editor of the player's empire in the running round (EmpireEditor). */
@@ -1018,6 +1263,8 @@ final class Game implements FamilyGame, RoundHooks
      * - world_day (WorldCalendar): applies finished in-game days; checked every minute, in batches.
      * - orders (rulesets with orders): resolves the orders that have arrived; every minute, in batches.
      * - attacks (rulesets with attack types): fights the attacks that have arrived; every minute, in batches.
+     * - group_attacks (rulesets with `combat.group` on): launches the group attacks whose join window has ended, or calls them off, and calls off
+     *   those whose target has fallen; every minute, each in its own transaction.
      * - ops (rulesets with ops): resolves planned ops that are due and drops expired effects; every minute.
      * - land_market (rulesets with a land market): the hourly refill.
      * - raiders (rulesets with raider camps that refill): each camp's refill when it is due; checked every hour.
@@ -1030,6 +1277,9 @@ final class Game implements FamilyGame, RoundHooks
      * - actions (rulesets with queued actions that wait minutes): performs the ones that are due; every minute.
      * - nightly (rulesets with a nightly hour): the nightly run for the empires that are due; every minute, in batches.
      * - market (rulesets with a world market or trade): the hourly refill, and closing expired listings and deals.
+     * - computer_players (every ruleset): keeps the admin's number of computer players (about every 10 minutes) and wakes the ones that are due, each at its own second; every minute, in batches.
+     * - elections (rulesets with `diplomacy.nations` on and `election` set to `vote`): closes the alliances' elections that are due and opens
+     *   the term elections; every minute, in its own transactions.
      */
     public function schedule(Scheduler $scheduler): void
     {
@@ -1061,6 +1311,9 @@ final class Game implements FamilyGame, RoundHooks
         if ($this->combat->enabled()) {
             $scheduler->register('attacks', fn(): string => 'fought ' . $this->combat->resolve() . ' attack(s)', 1, true);
         }
+        if ($this->groups->enabled()) {
+            $scheduler->register('group_attacks', fn(): string => 'settled ' . $this->groups->run() . ' group attack(s)', 1, true);
+        }
         if ($this->ops->enabled()) {
             $scheduler->register('ops', fn(): string => 'resolved ' . $this->ops->resolve() . ' op(s)', 1, true);
         }
@@ -1074,7 +1327,11 @@ final class Game implements FamilyGame, RoundHooks
                 return 'refilled ' . ($round === null ? 0 : $this->raiders->refill((int)$round['round_id'])) . ' raider camp(s)';
             }, 60, true);
         }
+        if ($this->nations->voting()) {
+            $scheduler->register('elections', fn(): string => 'ran ' . $this->nations->run() . ' election step(s)', 1, true);
+        }
         $scheduler->register('daily', fn(): string => 'posted ' . $this->daily() . ' daily item(s)', 1440, true);
+        $scheduler->register('computer_players', fn(): string => $this->computers->run(PHP_SAPI === 'cli' ? ComputerPlayers::sleeper() : null), 1, true);
         if ($this->bank !== null && $this->bank->interest() !== []) {
             $scheduler->register('bank_interest', function (): string {
                 $round = $this->runningRound();
@@ -1126,37 +1383,84 @@ final class Game implements FamilyGame, RoundHooks
         }
     }
 
+    public function paths(): GamePaths
+    {
+        return $this->paths;
+    }
+
     public function routes(Router $router, Web $web): void
     {
         $pages = new EmpirePagesController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
         $play = new GameController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang, $pages);
-        $router->get('/empire', [$play, 'show']);
-        $router->post('/empire/new', [$play, 'create']);
-        $router->post('/empire/restart', [$play, 'restart']);
-        $router->post('/empire/abdicate', [$play, 'abdicate']);
-        $router->post('/empire/turns', [$play, 'turns']);
-        $router->post('/empire/build', [$play, 'build']);
-        $router->post('/empire/train', [$play, 'train']);
-        $router->post('/empire/release', [$play, 'release']);
-        $router->post('/empire/land', [$play, 'buyLand']);
-        $router->post('/empire/tax', [$play, 'tax']);
-        $router->get('/empire/war', [$pages, 'war']);
-        $router->get('/empire/plans', [$pages, 'plans']);
-        $router->get('/empire/diplomacy', [$pages, 'diplomacy']);
-        $router->get('/empire/market', [$pages, 'market']);
-        $router->get('/empire/bank', [$pages, 'bank']);
-        $router->get('/empire/offers', [$pages, 'offers']);
-        $router->post('/empire/offers/{id}/accept', [$pages, 'acceptOffer']);
-        $router->post('/empire/offers/{id}/decline', [$pages, 'declineOffer']);
-        $router->get('/messages', [$pages, 'messages']);
-        $router->get('/messages/{id}', [$pages, 'message']);
-        $router->post('/empire/act/{action}', [$pages, 'act']);
+        $handlers = [
+            'GET /empire' => [$play, 'show'],
+            'POST /empire/new' => [$play, 'create'],
+            'POST /empire/restart' => [$play, 'restart'],
+            'POST /empire/abdicate' => [$play, 'abdicate'],
+            'POST /empire/turns' => [$play, 'turns'],
+            'POST /empire/build' => [$play, 'build'],
+            'POST /empire/train' => [$play, 'train'],
+            'POST /empire/release' => [$play, 'release'],
+            'POST /empire/land' => [$play, 'buyLand'],
+            'POST /empire/tax' => [$play, 'tax'],
+            'GET /empire/war' => [$pages, 'war'],
+            'GET /empire/plans' => [$pages, 'plans'],
+            'GET /empire/diplomacy' => [$pages, 'diplomacy'],
+            'GET /empire/market' => [$pages, 'market'],
+            'GET /empire/bank' => [$pages, 'bank'],
+            'GET /empire/offers' => [$pages, 'offers'],
+            'POST /empire/offers/{id}/accept' => [$pages, 'acceptOffer'],
+            'POST /empire/offers/{id}/decline' => [$pages, 'declineOffer'],
+            'GET /messages' => [$pages, 'messages'],
+            'GET /messages/{id}' => [$pages, 'message'],
+            'POST /empire/act/{action}' => [$pages, 'act'],
+        ];
         if ($this->actions->enabled()) {
-            $router->get('/empire/actions', [$pages, 'actions']);
-            $router->get('/empire/actions/{page}', [$pages, 'actions']);
+            $handlers['GET /empire/actions'] = [$pages, 'actions'];
+            $handlers['GET /empire/actions/{page}'] = [$pages, 'actions'];
+        }
+        // the pages go to the ruleset's paths (its `paths` section); each default path it renamed answers with a redirect
+        $served = [];
+        foreach (EmpirePaths::ROUTES as [$method, $path]) {
+            if (isset($handlers["$method $path"])) {
+                $router->add($method, $this->paths->url($path), $handlers["$method $path"]);
+                $served[] = $this->paths->url($path);
+            }
+        }
+        foreach (EmpirePaths::ROUTES as [$method, $path]) {
+            if (isset($handlers["$method $path"]) && $this->paths->url($path) !== $path && !self::meets($path, $served)) {
+                $router->add($method, $path, $this->movedTo($method === 'GET' ? 301 : 308));
+            }
         }
         if ($this->ruleset instanceof RulesetPages) {
             $this->ruleset->routes(new ModuleRoutes($router, $this->ruleset->key(), '/r/'), $web);
         }
+    }
+
+    /** Whether a path can answer the same request as one of $served. @param list<string> $served */
+    private static function meets(string $path, array $served): bool
+    {
+        foreach ($served as $other) {
+            if (GamePaths::collides($path, $other)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The handler of a default path the ruleset renamed: it sends the request on to the ruleset's path with the query string
+     * kept, 301 for a page (GET and HEAD) and 308 for a post, which keeps the method and the form.
+     * @return callable(string...):string
+     */
+    private function movedTo(int $status): callable
+    {
+        return function () use ($status): string {
+            $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+            if (!headers_sent()) {
+                header('Location: ' . $this->paths->url($uri), true, $status);
+            }
+            return '';
+        };
     }
 }

@@ -307,7 +307,7 @@ final class EngineTest extends DbTestCase
     {
         $e = $this->newEmpire();
         $scheduler = GameSchedule::build($this->db(), static::$config, $this->game);
-        $this->assertSame(['housekeeping', 'backup', 'rounds', 'turns', 'orders', 'attacks', 'ops', 'land_market', 'daily', 'market'], $scheduler->taskNames());
+        $this->assertSame(['housekeeping', 'backup', 'rounds', 'turns', 'orders', 'attacks', 'ops', 'land_market', 'daily', 'computer_players', 'market'], $scheduler->taskNames());
         $result = $scheduler->forceRun('turns');
         $this->assertSame('success', $result['status'], json_encode($result));
         $this->assertSame(51, $this->reload($e)->turns);
@@ -365,7 +365,7 @@ final class EngineTest extends DbTestCase
         $this->assertSame('Bareland', $bare->rankings($round, 10)[0]['name']);
         $this->assertSame('Bareland', $bare->news->feed($round)[0]['subject'], 'the news keeps the name');
         $this->refusal('unknown', fn() => $bare->turns->spend($e->id, 'explore', 1));
-        $this->assertSame(['backup', 'rounds', 'daily'], $this->scheduledTasks($bare), 'only what every game has; no land market to refill');
+        $this->assertSame(['backup', 'rounds', 'daily', 'computer_players'], $this->scheduledTasks($bare), 'only what every game has and the computer players task; no land market to refill');
     }
 
     /** @return list<string> the family's own timed tasks */

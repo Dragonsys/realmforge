@@ -107,7 +107,7 @@ final class RoundsTest extends DbTestCase
         }
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM empire_resources'), 'items go with their empire');
         $this->assertSame(['alliance_founded', 'round_ended'], $this->publicEvents($this->round));
-        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'ruleset' => 'test', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY, 'end_reason' => 'time']],
+        $this->assertSame([['round_id' => $this->round, 'name' => 'Round 1', 'number' => 1, 'ruleset' => 'test', 'starts_at' => self::T0, 'ended_at' => self::T0 + 30 * self::DAY, 'end_reason' => 'time']],
             $this->game->rounds->past());
     }
 
@@ -140,7 +140,7 @@ final class RoundsTest extends DbTestCase
         $this->assertNull($this->game->rounds->startDue(), 'still in the pause');
         $this->clock->set(self::T0 + 24 * 3600);
         $id = $this->game->rounds->startDue();
-        $this->assertSame(['round_id' => $id, 'name' => 'Season 2', 'ruleset' => 'test', 'starts_at' => self::T0 + 24 * 3600,
+        $this->assertSame(['round_id' => $id, 'name' => 'Season 2', 'number' => 2, 'ruleset' => 'test', 'starts_at' => self::T0 + 24 * 3600,
             'ends_at' => self::T0 + 24 * 3600 + 10 * self::DAY], $this->game->rounds->current());
         $this->assertNull($this->game->rounds->startDue());
     }
