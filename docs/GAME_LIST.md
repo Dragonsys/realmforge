@@ -77,7 +77,7 @@ The game publishes its listing at:
   "name": "Ashen Baronies at Dragonroost",
   "description": "A fast post-apocalyptic round: 30 days, new players welcome.",
   "language": "en",
-  "engine": { "key": "realmforge", "name": "RealmForge", "version": "0.5.0" },
+  "engine": { "key": "realmforge", "name": "RealmForge", "version": "0.6.0" },
   "game": { "key": "baronies", "name": "Ashen Baronies", "family": "empire" },
   "signup_open": true,
   "players": 42,
@@ -159,7 +159,7 @@ url=https%3A%2F%2Frf.dragonroost.org
 ```
 
 - The body is one form field, `url`: the game's address, as in its listing (no trailing slash).
-- No cookie, no token, no key. Send a clear user agent, such as `RealmForge/0.5.0 (+https://rf.dragonroost.org)`.
+- No cookie, no token, no key. Send a clear user agent, such as `RealmForge/0.6.0 (+https://rf.dragonroost.org)`.
 - Send it from the game's server, not from the admin's browser.
 - Send it when the admin turns the listing on, and again whenever the listing's details change while it is on: the
   admin saves the listing's settings, a round starts, ends or is renamed, or the game switches to another ruleset.
@@ -578,7 +578,7 @@ before the session starts, so it never sets a cookie, never waits on the admin's
 | `name` | The ruleset's name (at most 80 characters) |
 | `description` | The admin's description |
 | `language` | The language the pages are in (`Lang::locale()`, `en` today) |
-| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.5.0-dev` is `0.5.0`) |
+| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.6.0-dev` is `0.6.0`) |
 | `game` | The running ruleset's `key` and `name`, and its family (`empire`) as `family` |
 | `signup_open` | `true` while a round is running (or a tournament is taking sign-ups) and the ruleset has not closed joining (`FamilyGame::signupOpen()`); `false` with no round |
 | `players` | The empires in play in the running round (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |

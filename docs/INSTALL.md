@@ -5,6 +5,7 @@
 - [Web server setup](#web-server-setup)
 - [Timed tasks](#timed-tasks)
 - [Settings](#settings)
+- [Computer players](#computer-players)
 - [Admin roles](#admin-roles)
 - [Backups](#backups)
 - [JSON API](#json-api)
@@ -92,7 +93,7 @@ real visitor addresses. Leave it empty without a proxy: anyone can send that hea
 
 ## Timed tasks
 
-The game runs timed tasks (turn accrual or the daily clock, the daily and nightly runs, offers and events, battles,
+The game runs timed tasks (turn accrual or the daily clock, the daily and nightly runs, offers and events, battles, group attacks, alliance elections,
 ops and housekeeping). Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
@@ -123,7 +124,7 @@ dashboard shows each task's last run and the latest results.
 
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
-changes the round (including the modifiers, goal and season of rounds that start on their own), message, turns
+changes the round (including the names, modifiers, goal and season of rounds that start on their own), message, turns
 warning, report, target list, theme, scheduler, backup, tested-version (modules and rulesets) and API settings in the
 database. Saving that page stores all of them, and from then on they override both files: change those settings there,
 or use **Go back to the config files** to forget the stored values.
@@ -141,8 +142,9 @@ Environment variables override the files:
 The game's public address, for the game list, is worked out from each request. Behind a proxy or under a second name,
 set `'app' => ['url' => 'https://example.org']` in `config/local.php` (an `https://` address with no path). Set it on a game
 that is listed: the game registers itself with the list under that address, and sends nothing without it. The game then
-makes one small outgoing request to the list when the admin turns the listing on or off (curl, or PHP's http streams
-with `openssl`).
+makes one small outgoing request to the list when the admin turns the listing on or off or saves its settings, and again
+when a round starts, ends or is renamed or the ruleset is switched (curl, or PHP's http streams with `openssl`). A list that
+is down or slow never holds up or undoes the change.
 
 ### Sessions over plain HTTP
 
@@ -207,8 +209,8 @@ give or take away, on that player's page (**Players**, then the player's name, t
 
 - **Moderator:** the dashboard, the Players list and a player's account part (name, ban, lock, sign out everywhere), and
   announcements.
-- **Gamemaster:** also the password reset, a player's game fields, rounds, the map, the computer players (list, add, wake, remove) and running a timed task.
-- **Administrator:** everything else (settings, the computer players' settings, key and budgets, modules, ruleset, navigation, privacy, game list, backups, migrations).
+- **Gamemaster:** also the password reset, a player's game fields, starting and ending rounds, the map, the computer players (list, add, wake, remove) and running a timed task.
+- **Administrator:** everything else (settings, naming and renaming rounds, the computer players' settings, key and budgets, modules, ruleset, navigation, privacy, game list, backups, migrations).
 
 A player with a role signs in to the game as usual, then opens `/admin/login` (the game header shows an **Admin**
 link) and types their own password again. Taking the role away, a ban, a lock or a password reset ends their admin

@@ -2,7 +2,10 @@
 
 Status: planned. Written 2026-12-10. Saga is RealmForge's second engine family: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
-"Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time.
+"Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
+work is filed as two milestones after 0.6.0: 0.9.0 Saga base (#241, #256-#258) and 0.11.0 Saga parity (#243,
+#268-#273), and the milestones 0.7.0 Orders and 0.8.0 Tabletop come before them (see
+[ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
 
 - [Goals](#goals)
 - [The games](#the-games)
@@ -33,9 +36,14 @@ daily turn budget, built on the same core as the empire engine (see [REALMFORGE_
    for things (`term.*` and `page.*` language keys), the Privacy Policy page, and module API 2 (the `ModuleHost` and
    `Play` interfaces). Since 0.5.0 the core also gives them pictures (the `images` section, with `Images` and the `$img`
    helper in the views), the map (`GameMap`: grid, hex and graph kinds, a `/map` page and `GET /api/v1/map`, with
-   reach rules and fog of war), the admin's player editor and admin roles. Saga answers the family's side of each:
+   reach rules and fog of war), the admin's player editor and admin roles. Since 0.6.0 it gives them names for
+   rounds (`RoundNames`), the paths a ruleset gives its game pages (`GamePaths`, with `ModuleContext::gameUrl()` for
+   modules) and the computer players' framework and its optional language-model driver (`ComputerPlayers`,
+   `ComputerStrategy`, `ComputerContext`, `ComputerHost`, `LlmTools`; family-neutral, so a Saga family would write its
+   own strategy and host for characters, and a family with none answers null). Saga answers the family's side of each:
    `roundInfo()`, `roundModifiers()`, `roundGoals()`, `roundSeasons()`, `navigation()`, `layout()`, `theme()`,
-   `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()` and the rest of `FamilyGame`.
+   `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()`, `paths()`, `computers()` and the rest of
+   `FamilyGame`.
    Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools, daily titles, offers and
    round-wide random events come from `src/Shared` instead of being built again. Saga registers its family in
    `config/families.php` (a `GameFamily` whose game implements `FamilyGame`), adds itself to `config/features.php`
@@ -249,7 +257,8 @@ regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the
 
 ## Build phases
 
-Each phase ends with passing tests and, from phase 3 on, a playable state.
+Each phase ends with passing tests and, from phase 3 on, a playable state. The GitHub milestones split them: 0.9.0 Saga
+base first, and 0.11.0 Saga parity after Traders' 0.10.0.
 
 1. **Saga contract.** `SagaRulesetInterface`, config schema, and a `test` Saga ruleset with made-up numbers.
 2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.

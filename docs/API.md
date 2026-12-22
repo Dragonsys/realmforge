@@ -138,7 +138,7 @@ each time it is sent.
 | `plan`, `cancel_plan` | `day`, `slot`, and for `plan`: `action`, `units`, `target`, and for a build, training, deal or treaty plan `count`, `gives`, `wants`, `terms` | Plan or cancel a calendar day's action; `plan` answers the `day` it went to |
 | `propose_treaty` | `target`, `type`, `terms` (optional: term => value, within a type's `custom` bounds) | Propose a treaty |
 | `accept_treaty`, `decline_treaty`, `withdraw_treaty`, `end_treaty` | `treaty` | Answer, withdraw or end a treaty |
-| `declare_war`, `end_war` | `target` | Declare or end a war |
+| `declare_war`, `end_war` | `target` | Declare or end a war (a war on an empire you are already at war with, whichever side declared it, is refused with `at_war`) |
 | `send_aid` | `target`, `resources`, `units` | Send aid to a partner (refused with `aid_off` when the ruleset has `diplomacy.aid` off) |
 | `create_alliance` | `name`, `tag` | Found an alliance. All six alliance actions (this one, `invite`, `remove_member`, `join_alliance`, `decline_invite` and `leave_alliance`) are refused with `alliances_off` when the ruleset has `diplomacy.alliances` off |
 | `invite`, `remove_member` | `empire` | Invite or remove an empire (the leader) |

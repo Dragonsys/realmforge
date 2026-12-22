@@ -24,7 +24,7 @@ RealmForge is also the planned base for two more engine families on the same cor
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** version 0.5.0. The engine is complete for the empire family and playable on the demo ruleset: accounts,
+**Status:** version 0.6.0. The engine is complete for the empire family and playable on the demo ruleset: accounts,
 empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and alliances,
 messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API,
 and modules that add features without changing the engine. Version 0.2.0 added the hooks the game rulesets need:
@@ -43,7 +43,11 @@ show pictures (a logo, a banner, a favicon and an icon for each thing) and a map
 for reach, travel and fog, and modules can show pictures, add footer links and offer drop-down settings. The admin panel
 gains a player editor, admin roles that players can hold (moderator, gamemaster and admin), restoring a backup, and a
 Modules table that hides what does not fit the game; a game can list itself on the public game list; and the engine has a
-logo, favicon and app icons of its own. The game rulesets come next, one at a time, in the add-ons repository, following
+logo, favicon and app icons of its own. Version 0.6.0 adds computer players, nations and paths: players the game plays
+itself, so a small game has rivals (with an optional language-model driver), alliance leaders the members elect and wars
+and treaties between alliances, group attacks in which allies pool their armies, names for rounds, web paths that a
+ruleset can give to the game's own pages, and a game list that shows each player count on its own and learns of a new
+round at once. The game rulesets come next, one at a time, in the add-ons repository, following
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements
