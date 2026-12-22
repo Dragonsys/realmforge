@@ -3,6 +3,12 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.7.0-dev
+
+### Changed
+
+- The demo ruleset is version 1.23.1, which also runs on RealmForge 0.7 (`^0.6 || ^0.7`).
+
 ## [0.6.0] - 2026-12-21
 
 ### Added
