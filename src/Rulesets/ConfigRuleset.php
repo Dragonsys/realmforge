@@ -645,6 +645,12 @@ class ConfigRuleset implements RulesetInterface
         return $new->with(['resources' => $resources]);
     }
 
+    /** Always true: whether a fallen empire may start again is then left to the `defeat.restart` settings. */
+    public function mayRestart(EmpireState $old): bool
+    {
+        return true;
+    }
+
     public function unrestLevels(): array
     {
         return $this->config['unrest']['levels'] ?? [];

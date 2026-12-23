@@ -740,6 +740,15 @@ interface RulesetInterface
     public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState;
 
     /**
+     * Whether an empire that has fallen may start again at all, asked once it is out of play and before the
+     * `defeat.restart` settings (the allowed switch, the limit and the cooldown) are weighed: $old is the state it fell
+     * with. Answer false to close the door on this empire, say because a phase of the game is over; it is then refused
+     * with `restart_off`, and neither the empire's page nor the API offers a restart. Answer true to leave the decision
+     * to the settings. ConfigRuleset always answers true.
+     */
+    public function mayRestart(EmpireState $old): bool;
+
+    /**
      * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game
      * days with a WorldCalendar), after newEmpire() has built $state: a late joiner may start with less. ConfigRuleset
      * applies `round.join.late`. It runs for every new empire, not for a restart, which starts from restartState().
