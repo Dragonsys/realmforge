@@ -538,7 +538,7 @@ name is escaped with `e()`.
 ## The game list
 
 The game list is a public directory of running games (RealmForge's side: [GAME_LIST.md](GAME_LIST.md); the protocol: the
-[games-list repository](https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md)). The engine publishes a
+[games-list repository](https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md)). The engine publishes a
 file about itself and, when the admin turns the listing on or off, sends the list one small request with its own address
 (`GameListRegistrar`, see below); the list reads the file.
 

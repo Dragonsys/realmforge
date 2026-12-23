@@ -169,12 +169,12 @@ for RealmForge, right after the Privacy link. It belongs to the engine, not to a
 hide or move it: turning the listing off removes it.
 
 [games-list]: https://github.com/Dragonsys/games-list
-[protocol]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md
-[listing]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#a-games-listing
-[fields]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#fields
-[counts]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#the-player-counts
-[icon]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#the-icon
-[register]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#registering-post-register
-[unregister]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#leaving-post-unregister
-[by-hand]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#by-hand-join-and-leave-pages
-[serving]: https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md#serving-the-listing-file
+[protocol]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md
+[listing]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#a-games-listing
+[fields]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#fields
+[counts]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#the-player-counts
+[icon]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#the-icon
+[register]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#registering-post-register
+[unregister]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#leaving-post-unregister
+[by-hand]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#by-hand-join-and-leave-pages
+[serving]: https://github.com/Dragonsys/games-list/blob/main/docs/GAME_LIST.md#serving-the-listing-file
