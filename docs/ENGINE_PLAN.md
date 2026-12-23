@@ -1552,8 +1552,9 @@ MODULES.md the rules.
   (`Core\SessionEpoch`). No migration.
 - **The public game list** ([#72](https://github.com/Dragonsys/realmforge/issues/72),
   [#199](https://github.com/Dragonsys/realmforge/issues/199)). An opt-in listing at `GET /.well-known/game-listing.json`, the
-  admin's Game list page, and registering with the list server to server (`Core\GameListRegistrar`). The protocol is in
-  [GAME_LIST.md](GAME_LIST.md).
+  admin's Game list page, and registering with the list server to server (`Core\GameListRegistrar`). RealmForge's side is in
+  [GAME_LIST.md](GAME_LIST.md), and the protocol is in the
+  [games-list repository](https://github.com/Dragonsys/games-list/blob/dev/docs/GAME_LIST.md).
 - **Modules.** The admin Modules page is one sortable table ([#179](https://github.com/Dragonsys/realmforge/issues/179))
   that hides the modules that do not fit the running game ([#197](https://github.com/Dragonsys/realmforge/issues/197)).
   The new field type `choice` ([#189](https://github.com/Dragonsys/realmforge/issues/189)) and the filter hook
