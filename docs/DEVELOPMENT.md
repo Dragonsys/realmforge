@@ -289,7 +289,7 @@ its numbers. It rolls the transaction back, and the page shows it through `Core\
 
 After `rescore()` every change asks `Defeat::check()` whether the empire has fallen, in the same transaction; once its
 empires are saved, `RoundEnd::settle()` closes the round for an `end_round` the change asked for (an action's
-`endRound()`, a battle or op outcome) and, after a fall, checks `round.end.remaining`. Closing only moves the round's
+`endRound()`, a battle or op outcome) and, after a fall, checks `round.end.remaining` (and `round.end.days_left` in a round's last days). Closing only moves the round's
 end to now; `change()` and `changeAll()` then call `RoundEnd::flush()`, which ends the round with
 `RoundService::endDue()` once the transaction has committed (nothing runs while an outer transaction is open: the
 `rounds` task finishes it). An empire out of play is refused (`empire_out`; `target_out` for the other empires of a

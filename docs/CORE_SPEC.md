@@ -107,7 +107,10 @@ which the rest of the code calls.
 - A `rounds` task runs every minute and ends rounds whose time is up, and an admin can end one early. A round can also
   end from play: `RoundService::close()` moves its end to now in the transaction of what ended it (an action, a fall
   that leaves too few, a goal), with a reason key and an optional declared winner. The caller then runs `endDue()` after
-  the commit, since ending clears play data. The first close wins, and the task is the backstop.
+  the commit, since ending clears play data. The first close wins, and the task is the backstop. A ruleset may also ask
+  to be consulted in the last days of a round with an end date (`round.end.days_left`): from then on the engine asks the
+  ruleset's `fewRemain()` after a fall and in each daily run, however many subjects are in play, and a null answer
+  changes nothing, so the question can be asked again the next day.
 - With daily titles, `rounds.rank_by: points` ranks a round by title points instead of score (its final standings
   and the rankings by default), and `rounds.hide_points` keeps title days and points hidden until it ends (while they
   are hidden, the live rankings stay by score). Both are config-file settings, not admin-panel ones.

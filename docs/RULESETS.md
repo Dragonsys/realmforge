@@ -178,7 +178,7 @@ shows "being forged" and no game pages until the whole game is there. A whole ga
 | `management` | Optional turns a management step costs, each 0 (the default) to 10: `build` (a build order), `train` (a training order), `trade` (offering or accepting a trade deal, listing goods, buying a listing) and `treaty` (proposing or accepting). In WorldCalendar a build, training, deal or treaty proposal that costs turns is planned on the Plans page instead, filling that many day slots; accepting and listings cost nothing there. Aid costs `diplomacy.aid_turns` |
 | `protection` | Optional: `blocks`, what protection keeps an empire out of: any of `attack`, `ops`, `trade` (trade deals, either side), `aid` (sending or receiving) and `market` (the world market and the players' market); default `attack` and `ops` |
 | `defeat` | Optional: when an empire falls and what it may do after (see "Defeat and starting over" below): `when` (conditions), `rankings`, `restart`, `abdicate`, `idle_days` and `idle_action`. Without it nobody ever falls |
-| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`; and the names it offers (`names`, see "Round names" below). Without it a round ends only on its date, anyone may join at any time and rounds are named by the server's pattern |
+| `round` | Optional: how a round ends from inside the game and who may join (see "Rounds that end from play" below): `end` (`remaining`, `min_started`, `days_left`), `join` (`close_below`, `close_days_left`, `late`), `ends_on_day` and `min_days`; and the names it offers (`names`, see "Round names" below). Without it a round ends only on its date, anyone may join at any time and rounds are named by the server's pattern |
 | `round_modifiers` | Optional changes the admin may start a round with (see "Round modifiers" below): key => `name`, `description` and any of `set`, `scale`, `off` and `modifiers`; `false` for an engine modifier hides it. The engine adds `fast`, `slow`, `peaceful`, `no_trade`, `no_alliances`, `no_aid` and `no_messages` to every game |
 | `round_goals` | Optional goals the admin may start a round with (see "Round goals" below): key => `name`, `description`, `measure`, `kind` (`first_to` or `best`) and, for `first_to`, a default `target`; `false` for an engine goal hides it. The engine adds `first_land`, and with a `networth` section `first_networth` and `best_networth` |
 | `seasons` | Optional ready-made rounds (see "Seasons and tournaments" below): key => `name`, `description`, `days`, `modifiers`, `goal` (`key` and `target`), and for a tournament `tournament` => true with `signup_hours` |
@@ -306,6 +306,7 @@ any time, and every new empire starts the same. Every key is optional.
 |-----|---------|
 | `end.remaining` | The round ends when this many empires or fewer are in play (1 to 100000; default: never). After a fall and in the daily run the engine counts the empires in play (`RoundHooks::inPlay()`); at or below the number it asks the hook `fewRemain()` |
 | `end.min_started` | The round must have had this many empires (default 2) for `remaining` to apply, so a round that began with one empire does not end at once. It also needs at least one empire out of play: a round nobody has left never ends this way |
+| `end.days_left` | In the last days of a round that has an end date, the engine asks `fewRemain()` however many empires are in play (1 to 365; default: off). From the moment the round is this many days or fewer from its end it is asked after a fall and in every daily run, and `remaining` and `min_started` no longer hold it back; before that, `remaining` works as ever. See "Asking in the last days" below |
 | `join.close_below` | No new empire once the round has had this many empires and fewer than this many are in play (a round that never filled stays open, so the first joiners are never turned away). The player gets `join_closed` (`why` `few`, `n`), and the new-empire page says why |
 | `join.close_days_left` | No new empire in the last days: when this many days (1 to 365) or fewer are left. `join_closed` with `why` `days_left` |
 | `join.late` | An empire founded on day `d` of the round, after `after_day` (default 0, which is off), starts with `scale` (resource, unit or building => a factor from above 0 to 10) applied once for each day after `after_day`: `start x factor^(d - after_day)`, never below `floor` (a share of the start amount from 0 to 1; default 0). The round's day is 1 on the day it starts (in-game days in a WorldCalendar game). A restart (`defeat.restart`) is not a late join |
@@ -352,6 +353,16 @@ again in each daily run while they stay at or below the number, so it must give 
 `ConfigRuleset` ends the round at once with the best score among them as the winner (the older empire on a tie) and the
 reason `remaining`, or with no winner if none are left.
 
+**Asking in the last days.** With `end.days_left` set, a round that has an end date also asks `fewRemain()` once that many
+days or fewer are left, with any number of empires in play (even all of them, or none), and it keeps asking in each
+daily run until the round ends. A round without an end date, or a ruleset without the option, behaves exactly as before,
+and `remaining` may be left out when this is all a ruleset wants. Answering null (carry on) has no side effect, so a
+ruleset may be asked every day, but it must not do anything irreversible just by being asked. The default
+`ConfigRuleset::fewRemain()` ends the round at once, so this option is only useful with a class that answers for itself,
+such as one that plays a finale over several days and ends the round later with `end_round` from `daily()`. The daily run
+happens at midnight UTC, so the first question can come up to a day after the round crosses the line. A ruleset whose
+finale needs K days should therefore set `days_left` to K + 1, which leaves it K full days when it is first asked.
+
 **Late joiners.** `lateStart(EmpireState $state, int $day): EmpireState` runs after `newEmpire()` for every new empire
 (not for a restart, which uses `restartState()`), so a ruleset sees the round's day without `newEmpire()` changing its
 signature. `ConfigRuleset` applies `join.late`, and a class may start a late empire with more land, a smaller army or
@@ -366,7 +377,7 @@ ruleset writes nothing for them beyond wording. A section is shown only when the
 `pace` always, `season` for a round started with a season, `modifiers` for a round started with round modifiers,
 `limits` when it sets attack, op, alliance or war limits, `features` always (each part of the game as on or off),
 `events` with an `events` section, `join` with a `round.join` rule or in a tournament, `end` with `round.ends_on_day`,
-`round.end.remaining` or a round goal, and `defeat` with a way to fall. The sections come in that order, `season` first.
+`round.end.remaining`, `round.end.days_left` or a round goal, and `defeat` with a way to fall. The sections come in that order, `season` first.
 Every line is a language key a ruleset may override: a section's title `round.section.<key>`, an optional
 note under it `round.note.<key>` (none by default), a row's label `round.row.<key>`, a value's wording
 `round.fmt.<key>`, `round.on` and `round.off`, the parts of the game `round.feature.<key>` and what protection blocks

@@ -284,6 +284,12 @@ final class RoundInfoTest extends DbTestCase
         $this->assertSame(strtotime('2027-02-21 00:00:00 UTC'), $this->info()['round']['ends']['data'], 'the end is the set day');
         $this->play(self::config(['round' => ['end' => ['remaining' => 2]]]));
         $this->assertSame(['remaining'], array_keys($this->info()['end']));
+        $this->play(self::config(['round' => ['end' => ['days_left' => 3]]]));
+        $days = $this->info()['end']['days_left'];
+        $this->assertSame(['days_left'], array_keys($this->info()['end']), 'the last-days check alone shows its own row');
+        $this->assertSame('In the last 3 days of the round, the game checks whether it should end early, however many empires are still in play.', $days['value']);
+        $this->assertSame('Decided near the end', $days['label']);
+        $this->assertSame(3, $days['data']);
     }
 
     public function testWhatBringsAnEmpireDown(): void

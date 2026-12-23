@@ -601,7 +601,9 @@ modifiers, and goals, seasons and tournaments. All four batches are built.
   and in the daily run, the engine counts live empires through `RoundHooks::inPlay()`. At or below the number it calls
   a hook `fewRemain(array $live, World $world, Random $random): ?array`, which returns `['winner' => id|null,
   'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it here and ends the
-  round later from `daily()`). The default ends it with the best score among the live empires as the winner.
+  round later from `daily()`). The default ends it with the best score among the live empires as the winner. `round.end.days_left` (added in
+  0.7.0, [#299](https://github.com/Dragonsys/realmforge/issues/299)) asks the same hook in the last days of a round
+  that has an end date, however many empires are in play.
 - **Closing joining.** `round.join.close_below` (no new empire once the round has held that many empires and fewer
   than that many are in play, so a round that has not filled can still be joined) and `round.join.close_days_left`
   (none in the last days).
