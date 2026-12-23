@@ -8,8 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - docs/GAME_LIST.md now covers only RealmForge's side of the game list: its admin page, its settings, and how it builds
-  and sends its listing. The protocol is in the games-list repository, linked from it
-  ([#295](https://github.com/Dragonsys/realmforge/issues/295)).
+  and sends its listing. The protocol is in the games-list repository, and the links point at its main branch now that
+  games-list 0.5.0 is out ([#295](https://github.com/Dragonsys/realmforge/issues/295),
+  [#297](https://github.com/Dragonsys/realmforge/issues/297)).
 - The docs, READMEs and in-game text read more smoothly
   ([#293](https://github.com/Dragonsys/realmforge/issues/293)). The `chronicle` module is version 1.1.1, with only its
   README reworded. In the demo game, the alms and pillage hints now speak of silver and grain, as the game does.
