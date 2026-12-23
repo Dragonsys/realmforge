@@ -15,6 +15,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   day. Rounds without an end date, and rulesets without the option, behave as before. The daily run is at midnight UTC,
   so a ruleset whose finale needs K days should set `days_left` to K + 1. The Round page shows the option in its `end`
   section ([#299](https://github.com/Dragonsys/realmforge/issues/299)).
+- A ruleset can now close the door on a fallen empire's restart for reasons the `defeat.restart` settings cannot
+  express. `RulesetInterface::mayRestart(EmpireState $old)` is asked once the empire is out of play, before the allowed
+  switch, the limit and the cooldown, and a no refuses the restart with `restart_off`, so the empire's page, its notice
+  and the API stop offering it. `ConfigRuleset` answers yes, so existing rulesets behave as before
+  ([#300](https://github.com/Dragonsys/realmforge/issues/300)).
 
 ### Changed
 

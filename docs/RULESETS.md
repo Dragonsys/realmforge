@@ -255,7 +255,10 @@ standings do.
 
 **Starting again** is the Start again button on the fallen empire's page (`POST /empire/restart`, API action `restart`
 with `choices`). It is allowed by `restart.allowed` while the empire has fresh starts left (`max`) and the cooldown has
-passed. The empire begins again as a new one in the same row (id, name and player stay): `restartState()` builds its
+passed. A ruleset class may also close the door on a single empire by answering false from `mayRestart($old)`, which is
+asked first (with the state the empire fell with) once the empire is out of play: the empire is then refused with
+`restart_off`, as when `restart.allowed` is false, and its page and the API offer no restart. `ConfigRuleset` always
+says true, so the settings decide. The empire begins again as a new one in the same row (id, name and player stay): `restartState()` builds its
 state (by default `newEmpire($choices)` plus the `keeps` shares of what it held), `restarts` goes up, its turns, clocks
 and creation time start over, and it is protected again unless `protection` is false. Its alliances and treaties are not
 restored. The round hears `empire_returned`.
@@ -1432,6 +1435,8 @@ Battles, ops and settings that the config cannot describe use these hooks:
   or `['state' => 'dead'|'out', 'reason' => key]`. `ConfigRuleset` reads `defeat.when`; a class may judge by anything.
   `defeat()` gives the settings with their defaults filled in, and `restartState($old, $choices, $restarts)` builds the
   state of an empire that starts again (by default `newEmpire($choices)` plus `defeat.restart.keeps`).
+  `mayRestart($old)` says whether a fallen empire may start again at all, before the `defeat.restart` settings are
+  weighed; false refuses it with `restart_off`. `ConfigRuleset` returns true.
 - `roundRules()` gives the `round` section with its defaults filled in; `lateStart($state, $day)` and
   `fewRemain($live, $world, $random)` are the hooks of "Rounds that end from play".
 - `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):

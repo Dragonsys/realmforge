@@ -256,7 +256,8 @@ final class Defeat
     /**
      * Whether an empire out of play may start again, and from when: `allowed` (now, or once `at` has passed), `at` (the
      * time the cooldown ends), `left` (restarts still to come in this round) and, when it may not, the `reason` as the
-     * refusal's key: not_out, restart_off, restart_limit or restart_wait.
+     * refusal's key: not_out, restart_off, restart_limit or restart_wait. Once the empire is out, the ruleset's
+     * mayRestart() is asked first, and a no from it is restart_off like the settings' own.
      * @return array{allowed:bool, reason:?string, at:int, left:int}
      */
     public function restartInfo(Empire $e): array
@@ -266,6 +267,7 @@ final class Defeat
         $left = max(0, $r['max'] - $e->restarts);
         $reason = match (true) {
             $e->inPlay() => 'not_out',
+            !$this->ruleset->mayRestart($e->state) => 'restart_off', // the ruleset has closed the door on this empire
             !$r['allowed'] || !($this->roundEnd?->restartAllowed($e->roundId) ?? true) => 'restart_off', // no restart in a tournament
             $left < 1 => 'restart_limit',
             default => null,

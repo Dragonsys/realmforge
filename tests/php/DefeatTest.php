@@ -583,6 +583,57 @@ final class DefeatTest extends DbTestCase
         $this->assertSame(10, $this->game->defeat->restart($a->id, ['race' => 'human'])->state->population);
     }
 
+    public function testTheDefaultRulesetLeavesRestartsToTheSettings(): void
+    {
+        $plain = new ConfigRuleset(self::config());
+        $this->assertTrue($plain->mayRestart($plain->newEmpire(['race' => 'human'])));
+        $this->play(self::config());
+        $a = $this->strip($this->newEmpire('alice'));
+        $this->assertSame('restart_wait', $this->game->defeat->restartInfo($a)['reason'], 'only the cooldown holds it back');
+        $this->clock->advance(3 * self::HOUR);
+        $this->assertSame(['allowed' => true, 'reason' => null], array_intersect_key($this->game->defeat->restartInfo($a), ['allowed' => 1, 'reason' => 1]));
+        $this->assertSame('active', $this->game->defeat->restart($a->id, ['race' => 'human'])->status);
+    }
+
+    public function testARulesetMayCloseTheDoorOnARestart(): void
+    {
+        $ruleset = new class (self::config()) extends ConfigRuleset {
+            public bool $open = true;
+            public ?EmpireState $asked = null;
+
+            public function mayRestart(EmpireState $old): bool
+            {
+                $this->asked = $old;
+                return $this->open;
+            }
+        };
+        $this->play($ruleset);
+        $a = $this->newEmpire('alice');
+        $b = $this->newEmpire('bob');
+        $g = $this->game;
+
+        // an empire still in play is not out, whatever the ruleset says
+        $ruleset->open = false;
+        $this->assertSame('not_out', $g->defeat->restartInfo($b)['reason']);
+        $this->refusal('not_out', fn() => $g->defeat->restart($b->id, ['race' => 'human']));
+
+        // once it has fallen, the ruleset's no is the refusal, ahead of the cooldown
+        $a = $this->strip($a);
+        $info = $g->defeat->restartInfo($a);
+        $this->assertFalse($info['allowed']);
+        $this->assertSame('restart_off', $info['reason']);
+        $this->assertSame($a->state->race, $ruleset->asked?->race, 'it is asked with the empire\'s own state');
+        $this->clock->advance(3 * self::HOUR);
+        $this->refusal('restart_off', fn() => $g->defeat->restart($a->id, ['race' => 'human']));
+        $this->assertSame('dead', $this->reload($a)->status, 'nothing changed');
+        $api = (new EmpireApi($g))->state($a->userId)['empire'];
+        $this->assertFalse($api['restart']['allowed'], 'the page and the API offer no restart');
+
+        // and when it answers yes again, the settings decide
+        $ruleset->open = true;
+        $this->assertSame('active', $g->defeat->restart($a->id, ['race' => 'human'])->status);
+    }
+
     // ------------------------------------------------------------------ giving up
 
     public function testAPlayerMayAbdicateWhenTheRulesetAllows(): void
