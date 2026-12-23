@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.7.0-dev
 
+### Added
+
+- A ruleset can have the round ask its `fewRemain()` hook in the last days, however many empires are still in play
+  (`round.end.days_left`, 1 to 365, off by default). Until now the hook was asked only once the empires in play had
+  dropped to `round.end.remaining`, which left no way for a finale to start near the round's date. Once a round that has
+  an end date is that many days or fewer from it, the engine asks after every fall and in every daily run, ignoring
+  `remaining` and `min_started` from then on, and a ruleset that answers null (carry on) is simply asked again the next
+  day. Rounds without an end date, and rulesets without the option, behave as before. The daily run is at midnight UTC,
+  so a ruleset whose finale needs K days should set `days_left` to K + 1. The Round page shows the option in its `end`
+  section ([#299](https://github.com/Dragonsys/realmforge/issues/299)).
+
 ### Changed
 
 - docs/GAME_LIST.md now covers only RealmForge's side of the game list: its admin page, its settings, and how it builds

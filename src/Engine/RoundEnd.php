@@ -20,7 +20,8 @@ use RealmForge\Rulesets\RulesetInterface;
  *   change has been saved, in the same transaction (RoundService::close(): the round's end moves to now, so it is
  *   closed at once and the first end wins).
  * - **N or fewer remain:** a fall tells noteFall(); settle() then, and the daily run, call checkRemaining(), which asks
- *   the ruleset's fewRemain() once the empires in play (RoundHooks::inPlay()) are down to `round.end.remaining`.
+ *   the ruleset's fewRemain() once the empires in play (RoundHooks::inPlay()) are down to `round.end.remaining`, and,
+ *   with `round.end.days_left`, in the last days of the round whatever the number in play.
  * - **After the commit:** ending clears the round's play data, so it cannot run inside an action's transaction.
  *   flush() runs RoundService::endDue() once no transaction is open; the scheduler's `rounds` task is the backstop.
  * - **A goal:** a round played for a first-to goal (`rounds.settings.goal`, docs/RULESETS.md#round-goals) is closed by
@@ -174,22 +175,29 @@ final class RoundEnd
     /**
      * Close the round when `round.end.remaining` or fewer empires are in play: the ruleset's fewRemain() answers with
      * the winner and the reason, or null to go on. A round that began with fewer than `round.end.min_started` empires,
-     * or in which nobody has left play yet, does not end this way. Inside a transaction, or in its own.
+     * or in which nobody has left play yet, does not end this way. With `round.end.days_left`, the ruleset is asked in
+     * the last days of a round that has an end date whatever the number in play (and whatever `min_started` says), and
+     * the daily run asks again each day while it goes on. Inside a transaction, or in its own.
      */
     public function checkRemaining(int $roundId): void
     {
         $rules = $this->ruleset->roundRules()['end'];
-        if ($rules['remaining'] === null) {
+        if ($rules['remaining'] === null && $rules['days_left'] === null) {
             return;
         }
         $this->db->transaction(function () use ($roundId, $rules): void {
             if ($this->rounds->closed($roundId)) {
                 return;
             }
-            $founded = (int)$this->db->fetchValue('SELECT COUNT(*) FROM empires WHERE round_id = :r', ['r' => $roundId]);
-            $inPlay = $this->hooks->inPlay($this->db, $roundId);
-            if ($founded < $rules['min_started'] || $founded <= $inPlay || $inPlay > $rules['remaining']) {
-                return;
+            if (!$this->inLastDays($roundId, $rules['days_left'])) {
+                if ($rules['remaining'] === null) {
+                    return;
+                }
+                $founded = (int)$this->db->fetchValue('SELECT COUNT(*) FROM empires WHERE round_id = :r', ['r' => $roundId]);
+                $inPlay = $this->hooks->inPlay($this->db, $roundId);
+                if ($founded < $rules['min_started'] || $founded <= $inPlay || $inPlay > $rules['remaining']) {
+                    return;
+                }
             }
             $live = [];
             foreach ($this->store->inRound($roundId) as $e) {
@@ -206,6 +214,16 @@ final class RoundEnd
             }
         });
         $this->flush();
+    }
+
+    /** Whether `round.end.days_left` is set and the round, which has an end date, is that many days or fewer from it. */
+    private function inLastDays(int $roundId, ?int $daysLeft): bool
+    {
+        if ($daysLeft === null) {
+            return false;
+        }
+        $ends = $this->db->fetchValue('SELECT ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+        return $ends !== null && (int)$ends - $this->clock->now() <= $daysLeft * 86400;
     }
 
     /**

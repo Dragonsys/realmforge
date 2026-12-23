@@ -383,6 +383,130 @@ final class RoundEndTest extends DbTestCase
         $this->assertSame($b->id, $this->game->rounds->results($this->round)[0]['subject_id']);
     }
 
+    // ------------------------------------------------------------------ asking in the last days
+
+    /**
+     * A test ruleset that counts how often fewRemain() is asked, and answers null until told to finish.
+     * @param array<string,mixed> $end the `round.end` section
+     */
+    private static function counting(array $end): ConfigRuleset
+    {
+        return new class (self::config(['end' => $end])) extends ConfigRuleset {
+            public int $asked = 0;
+            public int $seen = 0;
+            public bool $finish = false;
+
+            public function fewRemain(array $live, World $world, Random $random): ?array
+            {
+                $this->asked++;
+                $this->seen = count($live);
+                return $this->finish ? ['winner' => array_key_first($live), 'reason' => 'finale'] : null;
+            }
+        };
+    }
+
+    public function testWithoutDaysLeftTheLastDaysAskNothingWhileManyRemain(): void
+    {
+        $ruleset = self::counting(['remaining' => 1]);
+        $this->play($ruleset);
+        foreach (['alice', 'bob', 'carol'] as $name) {
+            $this->newEmpire($name);
+        }
+        $this->clock->set(self::T0 + 29 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(0, $ruleset->asked, 'the option is off: three in play, so nobody is asked');
+        $this->assertSame(['remaining' => 1, 'min_started' => 2, 'days_left' => null], $ruleset->roundRules()['end']);
+    }
+
+    public function testDaysLeftAsksOnlyOnceTheRoundIsCloseToItsEnd(): void
+    {
+        $ruleset = self::counting(['days_left' => 3]);
+        $this->play($ruleset);
+        foreach (['alice', 'bob', 'carol', 'dave'] as $name) {
+            $this->newEmpire($name);
+        }
+        $this->clock->set(self::T0 + 10 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(0, $ruleset->asked, '20 days left: too early');
+        $this->clock->set(self::T0 + 26 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(0, $ruleset->asked, '4 days left: still too early');
+        $this->clock->set(self::T0 + 27 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(1, $ruleset->asked, 'exactly 3 days left: asked, with all four in play');
+        $this->assertSame(4, $ruleset->seen);
+        $this->assertTrue($this->game->rounds->current() !== null, 'null: the round goes on');
+    }
+
+    public function testARulesetThatGoesOnIsAskedAgainEachDayWithoutSideEffects(): void
+    {
+        $ruleset = self::counting(['days_left' => 4]);
+        $this->play($ruleset);
+        $a = $this->newEmpire('alice');
+        $this->newEmpire('bob');
+        $this->newEmpire('carol');
+        $score = $this->count('SELECT score FROM empires WHERE empire_id = :e', ['e' => $a->id]);
+        foreach ([26, 27, 28] as $day) {
+            $this->clock->set(self::T0 + $day * self::DAY);
+            $this->game->daily();
+        }
+        $this->assertSame(3, $ruleset->asked, 'once for each daily run');
+        $this->assertTrue($this->game->rounds->current() !== null);
+        $this->assertSame($score, $this->count('SELECT score FROM empires WHERE empire_id = :e', ['e' => $a->id]));
+        $this->assertSame(['active', null], [$this->db()->fetchValue('SELECT status FROM rounds WHERE round_id = :r', ['r' => $this->round]),
+            $this->db()->fetchValue('SELECT end_reason FROM rounds WHERE round_id = :r', ['r' => $this->round])]);
+        $this->assertSame(0, $this->count("SELECT COUNT(*) FROM news WHERE event = 'round_ended'"), 'asking posted no round-ending news');
+        $ruleset->finish = true;
+        $this->clock->set(self::T0 + 29 * self::DAY);
+        $this->game->daily();
+        $this->assertNull($this->game->rounds->current());
+        $this->assertSame('finale', $this->game->rounds->past()[0]['end_reason']);
+    }
+
+    public function testDaysLeftIgnoresMinStartedAndHowManyHaveFallen(): void
+    {
+        $ruleset = self::counting(['days_left' => 2, 'remaining' => 1, 'min_started' => 5]);
+        $this->play($ruleset);
+        $this->newEmpire('alice');
+        $this->newEmpire('bob');
+        $this->clock->set(self::T0 + 20 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(0, $ruleset->asked, 'early: min_started 5 keeps the ordinary check quiet');
+        $this->clock->set(self::T0 + 29 * self::DAY);
+        $this->game->daily();
+        $this->assertSame(1, $ruleset->asked, 'late: asked although only two began and nobody fell');
+    }
+
+    public function testAFallInTheLastDaysAsksWithManyStillInPlay(): void
+    {
+        $ruleset = self::counting(['days_left' => 3, 'remaining' => 1]);
+        $this->play($ruleset);
+        $a = $this->newEmpire('alice');
+        $b = $this->newEmpire('bob');
+        $this->newEmpire('carol');
+        $this->newEmpire('dave');
+        $this->strip($a);
+        $this->assertSame(0, $ruleset->asked, 'early in the round three are in play: not asked');
+        $this->clock->set(self::T0 + 28 * self::DAY);
+        $this->strip($b);
+        $this->assertSame(1, $ruleset->asked, 'in the last days a fall asks although two remain');
+        $this->assertSame(2, $ruleset->seen);
+    }
+
+    public function testDaysLeftNeedsARoundThatIsStillOpenAndHasAnEnd(): void
+    {
+        $ruleset = self::counting(['days_left' => 5]);
+        $this->play($ruleset);
+        $this->newEmpire('alice');
+        $this->newEmpire('bob');
+        $inLastDays = new \ReflectionMethod($this->game->roundEnd, 'inLastDays');
+        $this->assertFalse($inLastDays->invoke($this->game->roundEnd, 999_999, 5), 'a round with no end date is never in its last days');
+        $this->assertFalse($inLastDays->invoke($this->game->roundEnd, $this->round, null), 'off');
+        $this->clock->set(self::T0 + 40 * self::DAY);
+        $this->game->roundEnd->checkRemaining($this->round);
+        $this->assertSame(0, $ruleset->asked, 'a round past its date is closed, and nobody is asked');
+    }
+
     // ------------------------------------------------------------------ closing joining
 
     public function testJoiningClosesBelowANumberOnceTheRoundHadThatMany(): void
@@ -454,7 +578,7 @@ final class RoundEndTest extends DbTestCase
         $this->play(self::config());
         $this->clock->set(self::T0 + 29 * self::DAY);
         $this->assertNull($this->game->roundEnd->joinClosed($this->round));
-        $this->assertSame(['end' => ['remaining' => null, 'min_started' => 2],
+        $this->assertSame(['end' => ['remaining' => null, 'min_started' => 2, 'days_left' => null],
             'join' => ['close_below' => null, 'close_days_left' => null, 'late' => ['after_day' => 0, 'scale' => [], 'floor' => 0.0]],
             'ends_on_day' => null, 'min_days' => 14, 'names' => []], $this->game->ruleset->roundRules());
         $e = $this->newEmpire('alice');
@@ -588,7 +712,7 @@ final class RoundEndTest extends DbTestCase
     public function testTheSchemaChecksTheRoundSection(): void
     {
         $schema = new RulesetSchema();
-        $ok = ['end' => ['remaining' => 2, 'min_started' => 4],
+        $ok = ['end' => ['remaining' => 2, 'min_started' => 4, 'days_left' => 7],
             'join' => ['close_below' => 5, 'close_days_left' => 3,
                 'late' => ['after_day' => 7, 'scale' => ['gold' => 0.97, 'soldier' => 1.5, 'house' => 0.5], 'floor' => 0.25]],
             'ends_on_day' => 28, 'min_days' => 20];
@@ -603,6 +727,9 @@ final class RoundEndTest extends DbTestCase
             'round.end' => ['end' => 3],
             'round.end.remaining' => ['end' => ['remaining' => 0]],
             'round.end.min_started' => ['end' => ['min_started' => 'two']],
+            'round.end.days_left' => ['end' => ['days_left' => 'soon']],
+            'round.end.days_left ' => ['end' => ['days_left' => 0]],
+            'round.end.days_left  ' => ['end' => ['days_left' => 366]],
             'round.end.bogus' => ['end' => ['bogus' => 1]],
             'round.join.close_below' => ['join' => ['close_below' => -1]],
             'round.join.close_days_left' => ['join' => ['close_days_left' => 'soon']],

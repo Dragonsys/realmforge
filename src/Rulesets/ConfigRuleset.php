@@ -577,7 +577,8 @@ class ConfigRuleset implements RulesetInterface
         $late = $join['late'] ?? [];
         return [
             'end' => ['remaining' => isset($end['remaining']) ? (int)$end['remaining'] : null,
-                'min_started' => (int)($end['min_started'] ?? 2)],
+                'min_started' => (int)($end['min_started'] ?? 2),
+                'days_left' => isset($end['days_left']) ? (int)$end['days_left'] : null],
             'join' => ['close_below' => isset($join['close_below']) ? (int)$join['close_below'] : null,
                 'close_days_left' => isset($join['close_days_left']) ? (int)$join['close_days_left'] : null,
                 'late' => ['after_day' => (int)($late['after_day'] ?? 0), 'scale' => array_map('floatval', $late['scale'] ?? []),
