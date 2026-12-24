@@ -35,7 +35,7 @@ $order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance
             <?php foreach ($fame[$category] as $f): ?>
                 <tr>
                     <td><?= e($f['rank']) ?></td>
-                    <td><?= e($f['name']) ?><?= $f['player'] !== null ? ' <span class="muted">(' . e($f['player']) . ')</span>' : '' ?></td>
+                    <td><?= e($f['name']) ?><?= isset($f['details']['note']) ? ' <span class="title-badge">' . e($lang->t((string)$f['details']['note'])) . '</span>' : '' ?><?= $f['player'] !== null ? ' <span class="muted">(' . e($f['player']) . ')</span>' : '' ?></td>
                     <td class="num"><?= e($lang->number($f['value'])) ?></td>
                 </tr>
             <?php endforeach; ?>

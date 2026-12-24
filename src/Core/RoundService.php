@@ -551,7 +551,8 @@ final class RoundService
             if ($declared) {
                 array_unshift($honours, ['category' => 'winner', 'name' => $standings[0]['name'], 'player' => $standings[0]['player'],
                     'value' => $standings[0]['score'], 'details' => ['reason' => $reason]
-                        + (isset($standings[0]['details']['goal']) ? ['goal' => $standings[0]['details']['goal']] : [])]);
+                        + (isset($standings[0]['details']['goal']) ? ['goal' => $standings[0]['details']['goal']] : [])
+                        + (isset($standings[0]['details']['note']) ? ['note' => $standings[0]['details']['note']] : [])]);
             }
             $ranks = [];
             foreach ($honours as $h) {

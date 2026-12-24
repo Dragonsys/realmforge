@@ -651,6 +651,12 @@ class ConfigRuleset implements RulesetInterface
         return true;
     }
 
+    /** Always null: no empire gets a note beside its place in the final results. */
+    public function resultNote(EmpireState $s): ?string
+    {
+        return null;
+    }
+
     public function unrestLevels(): array
     {
         return $this->config['unrest']['levels'] ?? [];

@@ -120,6 +120,9 @@ which the rest of the code calls.
   has a Hall of Fame entry in the category `winner`. The news says why the round ended and who won (`round_ended`, and
   the family notifies every player), the family clears the round's play data, and the round is marked ended with its
   `end_reason` (`time`, `admin` or the reason that closed it). The round's row, results, Hall of Fame and news stay.
+  A ruleset may give an empire a short note for its place (`resultNote()`, a lang key; none by default), kept as `note`
+  in its result's details and on its Hall of Fame entry, and printed beside its name on the past round's page and the
+  Hall of Fame.
 
 ## Scheduler
 
