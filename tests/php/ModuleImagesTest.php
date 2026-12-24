@@ -348,13 +348,13 @@ final class ModuleImagesTest extends DbTestCase
         $m->install('chronicle');
         $m->enable('chronicle');
         $this->assertSame(2, $m->manifest('chronicle')[0]['api'] ?? null);
-        $this->assertSame(['banner' => 'banner.png'], $m->manifest('chronicle')[0]['images'] ?? null);
+        $this->assertSame(['banner' => 'banner.webp'], $m->manifest('chronicle')[0]['images'] ?? null);
         $data = ['title' => 'War chronicle', 'round' => null, 'battles' => [], 'mineOnly' => false];
         $view = (new View([]))->withDir("$this->dir/chronicle/views");
 
         $page = $view->withModuleImages($m->images('chronicle'))->render('chronicle', $data, null);
-        $this->assertSame(1, preg_match('#^<img class="img-banner" src="/module/assets/chronicle/banner\.png\?v=[0-9a-f]{12}" width="960" '
-            . 'height="120" alt="War chronicle" loading="lazy">\s*<h1>War chronicle</h1>#', $page), 'the banner comes first');
+        $this->assertSame(1, preg_match('#^<img class="img-banner" src="/module/assets/chronicle/banner\.webp\?v=[0-9a-f]{12}" width="2172" '
+            . 'height="434" alt="War chronicle" loading="lazy">\s*<h1>War chronicle</h1>#', $page), 'the banner comes first');
         $this->assertNotContains('style=', $page);
 
         $m->disable('chronicle');
@@ -366,25 +366,25 @@ final class ModuleImagesTest extends DbTestCase
     public function testTheTestedListCoversTheChroniclesBanner(): void
     {
         $verified = require __DIR__ . '/../../config/modules.php';
-        $list = $verified['chronicle']['1.1.1'] ?? [];
-        $this->assertTrue(isset($list['assets/banner.png']), 'the banner is in the list');
-        $this->assertSame(hash_file('sha256', self::SHIPPED . '/chronicle/assets/banner.png'), $list['assets/banner.png'] ?? null);
+        $list = $verified['chronicle']['1.2.0'] ?? [];
+        $this->assertTrue(isset($list['assets/banner.webp']), 'the banner is in the list');
+        $this->assertSame(hash_file('sha256', self::SHIPPED . '/chronicle/assets/banner.webp'), $list['assets/banner.webp'] ?? null);
 
         $m = $this->modules(true);
-        $this->assertSame([], $m->fileProblems('chronicle', '1.1.1'));
-        file_put_contents("$this->dir/chronicle/assets/banner.png", ImagesTest::png(10, 10));
-        $this->assertSame(['assets/banner.png has been changed'], $m->fileProblems('chronicle', '1.1.1'));
+        $this->assertSame([], $m->fileProblems('chronicle', '1.2.0'));
+        file_put_contents("$this->dir/chronicle/assets/banner.webp", ImagesTest::png(10, 10));
+        $this->assertSame(['assets/banner.webp has been changed'], $m->fileProblems('chronicle', '1.2.0'));
         $e = $this->assertThrows(ModuleError::class, fn() => $m->install('chronicle'));
-        $this->assertContains('assets/banner.png has been changed', $e->getMessage());
-        unlink("$this->dir/chronicle/assets/banner.png");
-        $this->assertSame(['assets/banner.png is missing'], $m->fileProblems('chronicle', '1.1.1'));
+        $this->assertContains('assets/banner.webp has been changed', $e->getMessage());
+        unlink("$this->dir/chronicle/assets/banner.webp");
+        $this->assertSame(['assets/banner.webp is missing'], $m->fileProblems('chronicle', '1.2.0'));
         file_put_contents("$this->dir/chronicle/assets/extra.png", ImagesTest::png(10, 10));
-        $this->assertContains('assets/extra.png is not part of the tested version', implode("\n", $m->fileProblems('chronicle', '1.1.1')));
+        $this->assertContains('assets/extra.png is not part of the tested version', implode("\n", $m->fileProblems('chronicle', '1.2.0')));
 
         // the banner is a real picture within the limits
-        $size = getimagesize(self::SHIPPED . '/chronicle/assets/banner.png');
-        $this->assertSame([960, 120], [$size[0] ?? 0, $size[1] ?? 0]);
-        $this->assertTrue(filesize(self::SHIPPED . '/chronicle/assets/banner.png') < 512 * 1024, 'under 512 KB');
+        $size = getimagesize(self::SHIPPED . '/chronicle/assets/banner.webp');
+        $this->assertSame([2172, 434], [$size[0] ?? 0, $size[1] ?? 0]);
+        $this->assertTrue(filesize(self::SHIPPED . '/chronicle/assets/banner.webp') < 512 * 1024, 'under 512 KB');
     }
 
     // ------------------------------------------------------------------ files

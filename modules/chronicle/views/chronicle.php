@@ -2,7 +2,7 @@
 /**
  * The war chronicle's page.
  * @var string $title @var ?array $round @var list<array<string,mixed>> $battles @var bool $mineOnly
- * @var \RealmForge\Core\ModuleImages $modImg the module's own pictures (its banner, assets/banner.png)
+ * @var \RealmForge\Core\ModuleImages $modImg the module's own pictures (its banner, assets/banner.webp)
  */
 ?>
 <?= $modImg->tag('banner', 'banner') ?>

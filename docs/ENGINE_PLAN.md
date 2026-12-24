@@ -1400,9 +1400,9 @@ and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served,
   limits of batch 1, and `Modules::available()` gives them as `warnings` for the admin Modules page.
 - *The menu.* A module's icon beside its menu link is not offered: a `nav.links` entry is a `[path, label]` pair, and
   widening it touches the navigation, its admin page and every filter. It can come with a later change.
-- *Art.* The chronicle's banner (960 by 120, 5 KB) is drawn by the new `scripts/make_module_art.php`, on the drawing class in
-  `scripts/art_canvas.php`. The chronicle is version 1.1.0 on module
-  API 2, with its page showing the banner first and its entry in `config/modules.php` replaced.
+- *Art.* The chronicle shows a banner at the top of its page: a small 960 by 120 shape banner in version 1.1.0, and from
+  version 1.2.0 a painted campaign table under lamplight (2172 by 434, `assets/banner.webp`). It is on module API 2, with
+  its page showing the banner first and its entry in `config/modules.php` replaced.
 - *Add-on modules.* Nothing has to change. A module that wants pictures says `"api": 2`, adds `images` and an `assets/`
   folder, shows them with `$modImg` or `image()`, and adds its new tested-version entry (`scripts/module_hashes.php`).
 
