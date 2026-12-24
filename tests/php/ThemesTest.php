@@ -424,7 +424,7 @@ final class ThemesTest extends TestCase
         $this->assertContains('--font: ' . Themes::FONTS['humanist'], (string)$themes->css('hearth'), 'the base font');
         $this->assertContains('--font: ' . Themes::FONTS['serif'], (string)$themes->css('parchment'), 'Parchment\'s own');
         $this->assertContains('color-scheme: light;', (string)$themes->css('parchment'));
-        $this->assertContains('/ruleset/assets/moonlit.png?v=', (string)$themes->css('moonlit'));
+        $this->assertContains('/ruleset/assets/moonlit.webp?v=', (string)$themes->css('moonlit'));
         $this->assertNull($themes->links('hearth')['sheet']);
         $this->assertContains('/ruleset/assets/parchment.css?v=', (string)$themes->links('parchment')['sheet']);
         $lang = new \RealmForge\Core\Lang('demo');

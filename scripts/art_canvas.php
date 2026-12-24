@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The canvas the picture scripts draw on (make_demo_art.php, make_module_art.php): shapes in grid units, drawn four times
+ * The canvas the picture scripts draw on (make_module_art.php): shapes in grid units, drawn four times
  * larger and scaled down on save, so the edges are smooth. Needs PHP's gd extension.
  */
 

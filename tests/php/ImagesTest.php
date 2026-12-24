@@ -461,9 +461,9 @@ final class ImagesTest extends TestCase
         $this->assertSame([], (new RulesetSchema())->validate($demo));
         $this->assertSame([], Images::warnings('demo', $demo['images']), 'every file is there, readable and small');
         $images = (new ConfigRuleset($demo))->images();
-        $this->assertSame('logo.png', $images['logo']);
-        $this->assertSame('banner.png', $images['banner']);
-        foreach (['races' => 3, 'land_types' => 3, 'buildings' => 7, 'units' => 4, 'ops' => 3, 'attack_types' => 2, 'resources' => 4] as $kind => $n) {
+        $this->assertSame('logo.webp', $images['logo']);
+        $this->assertSame('banner.webp', $images['banner']);
+        foreach (['races' => 3, 'land_types' => 3, 'buildings' => 7, 'units' => 4, 'ops' => 10, 'attack_types' => 5, 'terrain' => 5, 'resources' => 4] as $kind => $n) {
             $this->assertCount($n, $images[$kind], $kind);
         }
         // each race, land type and unit has a picture, so the demo shows every part
@@ -472,9 +472,12 @@ final class ImagesTest extends TestCase
         $this->assertSame(array_keys($rules->landTypes()), array_keys($images['land_types']));
         $this->assertSame(array_keys($rules->units()), array_keys($images['units']));
         $this->assertSame(array_keys($rules->buildings()), array_keys($images['buildings']));
-        foreach (glob(__DIR__ . '/../../rulesets/demo/assets/*.png') ?: [] as $file) {
-            $this->assertTrue(filesize($file) < 40 * 1024, basename($file) . ' is small');
+        foreach (array_merge(glob(__DIR__ . '/../../rulesets/demo/assets/*.webp') ?: [], glob(__DIR__ . '/../../rulesets/demo/assets/*.png') ?: []) as $file) {
+            $this->assertTrue(filesize($file) < Images::MAX_BYTES, basename($file) . ' is inside the size limit');
         }
+        // every op and every attack type of the demo has a picture of its own
+        $this->assertSame(array_keys($demo['ops']), array_keys($images['ops']));
+        $this->assertSame(array_keys($demo['attack_types']), array_keys($images['attack_types']));
     }
 
     public function testARoundModifierThatTakesAwayOpsAndAttackTypesTakesTheirPicturesToo(): void
@@ -484,7 +487,7 @@ final class ImagesTest extends TestCase
         $this->assertSame([], (new RulesetSchema())->validate($peaceful), 'the schema still passes');
         $this->assertFalse(isset($peaceful['images']['ops']) || isset($peaceful['images']['attack_types']));
         $this->assertSame($demo['images']['units'], $peaceful['images']['units'], 'the other pictures stay');
-        $this->assertSame('logo.png', $peaceful['images']['logo']);
+        $this->assertSame('logo.webp', $peaceful['images']['logo']);
     }
 
     public function testTheDemoHashListCoversTheImagesAndAChangedImageFailsVerification(): void
@@ -513,10 +516,10 @@ final class ImagesTest extends TestCase
             $tested = ['demo' => [$version => $listed]];
             Rulesets::forget();
             $this->assertSame([], Rulesets::fileProblems('demo', true, $tested, $dir), 'the copy matches');
-            file_put_contents("$dir/demo/assets/logo.png", self::png(2, 2));
+            file_put_contents("$dir/demo/assets/logo.webp", self::png(2, 2));
             Rulesets::forget();
             $problems = implode('|', Rulesets::fileProblems('demo', true, $tested, $dir));
-            $this->assertContains('assets/logo.png', $problems, 'a changed image fails verification');
+            $this->assertContains('assets/logo.webp', $problems, 'a changed image fails verification');
             $this->assertSame([], Rulesets::fileProblems('demo', false, $tested, $dir), 'unless the check is off');
         } finally {
             RulesetPackagesTest::remove($dir);

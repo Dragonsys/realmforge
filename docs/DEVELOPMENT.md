@@ -48,8 +48,7 @@ realmforge/
 │                          #   demo ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php,
-│                          #   make_demo_art.php and make_module_art.php (generate the demo ruleset's and the chronicle
-│                          #   module's pictures, built on art_canvas.php)
+│                          #   make_module_art.php (draws the chronicle module's banner, built on art_canvas.php)
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, asset(), a public file's URL with its version
