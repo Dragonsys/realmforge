@@ -20,7 +20,7 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
         <?php foreach ($results as $r): ?>
             <tr>
                 <td><?= e($r['rank']) ?></td>
-                <td><?= e($r['name']) ?></td>
+                <td><?= e($r['name']) ?><?= isset($r['details']['note']) ? ' <span class="title-badge">' . e($lang->t((string)$r['details']['note'])) . '</span>' : '' ?></td>
                 <td><?= e($r['player'] ?? '') ?></td>
                 <?php if ($allied): ?><td><?= e($r['details']['alliance'] ?? '') ?></td><?php endif; ?>
                 <td class="num"><?= isset($r['details']['land']) ? e($lang->number((int)$r['details']['land'])) : '' ?></td>

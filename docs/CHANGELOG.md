@@ -20,6 +20,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   switch, the limit and the cooldown, and a no refuses the restart with `restart_off`, so the empire's page, its notice
   and the API stop offering it. `ConfigRuleset` answers yes, so existing rulesets behave as before
   ([#300](https://github.com/Dragonsys/realmforge/issues/300)).
+- A ruleset can put a short note beside an empire in a finished round's results, such as "Finalist" for the two empires
+  of a final battle. `RulesetInterface::resultNote(EmpireState $s)` returns the lang key of the note, or null, and is asked
+  for every empire as the final standings are built, before the round's empires are purged. The key is kept as `note` in
+  the empire's `round_results` details (so no migration), and in the Hall of Fame details of the top empires and the
+  winner; the past round's page and the Hall of Fame print it as a small tag after the name, worded by the ruleset's
+  lang, and the API's `results` and `hall_of_fame` carry the key. `ConfigRuleset` answers null, so no empire gets a note
+  and existing rulesets look the same ([#303](https://github.com/Dragonsys/realmforge/issues/303)).
 
 ### Changed
 

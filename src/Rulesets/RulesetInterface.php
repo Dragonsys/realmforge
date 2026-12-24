@@ -749,6 +749,16 @@ interface RulesetInterface
     public function mayRestart(EmpireState $old): bool;
 
     /**
+     * A short note to print beside an empire in its round's final results, such as "Finalist": the lang key of the
+     * wording, or null for no note. It is asked for every empire while the final standings are built, when the
+     * round ends and before its empires are purged (more than once, so answer from the state alone), with the state the
+     * empire ended with. The key is stored with the empire's result (`details.note`), so the past round's page and
+     * the Hall of Fame word it in the ruleset's language, and the API carries the key. ConfigRuleset always answers
+     * null, so no empire gets a note.
+     */
+    public function resultNote(EmpireState $s): ?string;
+
+    /**
      * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game
      * days with a WorldCalendar), after newEmpire() has built $state: a late joiner may start with less. ConfigRuleset
      * applies `round.join.late`. It runs for every new empire, not for a restart, which starts from restartState().

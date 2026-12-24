@@ -348,6 +348,12 @@ in the API's `rounds` list is `time`, `admin`, `remaining`, `goal` (a first-to g
 key. The words are `news.round_ended`, `placed.*` and `reason.<key>` (the engine words `time`, `admin`, `remaining` and
 `goal`).
 
+A ruleset class may put a short note beside an empire in those results by answering a lang key from `resultNote($state)`,
+which is asked for every empire as the standings are built, before the empires are purged (`ConfigRuleset` answers null:
+no notes). The key is kept as `note` in the empire's result details, and in the Hall of Fame entries of the top empires and
+of the winner. The past round's page and the Hall of Fame print it, worded by the ruleset's lang, as a small
+tag after the empire's name, and the API's `results` and `hall_of_fame` carry the key. A game with a final battle,
+for instance, can mark the two empires that fought it "Finalist".
 **N or fewer remain.** `fewRemain(array $live, World $world, Random $random): ?array` returns `['winner' => id|null,
 'reason' => key]` to end the round, or null to go on (a ruleset that plays a final battle starts it there and ends the
 round later with `end_round` from `daily()`). The engine asks it after every fall that leaves `remaining` or fewer, and
@@ -1437,6 +1443,9 @@ Battles, ops and settings that the config cannot describe use these hooks:
   state of an empire that starts again (by default `newEmpire($choices)` plus `defeat.restart.keeps`).
   `mayRestart($old)` says whether a fallen empire may start again at all, before the `defeat.restart` settings are
   weighed; false refuses it with `restart_off`. `ConfigRuleset` returns true.
+- `resultNote($state)` gives the lang key of a short note to print beside an empire in its round's final results (a
+  finalist, say), or null for none; it is asked while the final standings are built, so it sees the state the empire
+  ended with. `ConfigRuleset` returns null. See "Rounds that end from play".
 - `roundRules()` gives the `round` section with its defaults filled in; `lateStart($state, $day)` and
   `fewRemain($live, $world, $random)` are the hooks of "Rounds that end from play".
 - `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):
