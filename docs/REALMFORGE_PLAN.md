@@ -79,8 +79,8 @@ rulesets or realms on one server at once (designed for, built later as a feature
 public/            index.php (front controller), router.php, setup/ (installer), assets/, favicon.ico, site.webmanifest
 bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
 bin/computer_players.php  the computer players' worker, run by cron every minute (the only caller of the language model)
-scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password; make_demo_art and make_module_art
-                   generate the demo ruleset's and the chronicle module's pictures
+scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password; make_module_art draws the chronicle module's
+                   banner
 src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
                    NewsService, RoundService (with the Hall of Fame and RoundNames), modules, Navigation, Themes,
                    Sections, PrivacyPolicy, Images, the map, backups and their restore, the admin's roles and player

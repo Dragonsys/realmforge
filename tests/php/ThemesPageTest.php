@@ -150,7 +150,7 @@ final class ThemesPageTest extends TestCase
             $moon = $visitor->request('GET', '/theme.css?t=moonlit');
             $this->assertSame(200, $moon['status']);
             $this->assertContains('--bg: #0d1424;', $moon['body']);
-            $this->assertContains('background-image: url("/ruleset/assets/moonlit.png?v=', $moon['body'], 'a background image comes through the asset route');
+            $this->assertContains('background-image: url("/ruleset/assets/moonlit.webp?v=', $moon['body'], 'a background image comes through the asset route');
             $parch = $visitor->request('GET', '/theme.css?t=parchment');
             $this->assertContains('color-scheme: light;', $parch['body']);
             $this->assertContains('--font: Georgia', $parch['body']);
@@ -165,12 +165,12 @@ final class ThemesPageTest extends TestCase
             }
 
             // the image the Moonlit theme names is served by the asset route with its own type
-            $image = $visitor->request('GET', '/ruleset/assets/moonlit.png');
+            $image = $visitor->request('GET', '/ruleset/assets/moonlit.webp');
             $this->assertSame(200, $image['status']);
-            $this->assertSame('image/png', $image['headers']['content-type'] ?? '');
-            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/moonlit.png'), $image['body']);
+            $this->assertSame('image/webp', $image['headers']['content-type'] ?? '');
+            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/moonlit.webp'), $image['body']);
             $this->assertSame('nosniff', $image['headers']['x-content-type-options'] ?? '');
-            foreach (['moonlit.svg', 'moonlit.png.php', 'moonlit.txt', 'sub/moonlit.png', '..%2Fassets%2Fmoonlit.png%00.php'] as $bad) {
+            foreach (['moonlit.svg', 'moonlit.webp.php', 'moonlit.txt', 'sub/moonlit.webp', '..%2Fassets%2Fmoonlit.webp%00.php'] as $bad) {
                 $this->assertSame(404, $visitor->request('GET', '/ruleset/assets/' . $bad)['status'], "$bad is refused");
             }
             $sheet = $visitor->request('GET', '/ruleset/assets/parchment.css');

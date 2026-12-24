@@ -107,7 +107,7 @@ final class MapPageTest extends TestCase
         $this->assertSame($places, preg_match_all('/<polygon class="map-shape" fill="#[0-9a-f]{6}" points="[0-9.,\- ]+"\/>/', $html), "$where: a hexagon for each place");
         $this->assertSame($places, preg_match_all('/<title>[^<]+\([^<]+\)[^<]*<\/title>/', $html), "$where: a title for each place");
         $this->assertSame($places, preg_match_all('#<td><a href="/map\?place=[a-z0-9_]+">[^<]+</a></td>#', $html), "$where: a row of the plain list for each place");
-        $this->assertSame($pictures ? $places : 0, preg_match_all('/<image href="\/ruleset\/assets\/terrain-[a-z]+\.png\?v=[0-9a-f]{12}" x="[0-9.]+" y="[0-9.]+" width="[0-9.]+" height="[0-9.]+"/', $html), $pictures ? "$where: a terrain picture on each place" : "$where: admin pages show no pictures");
+        $this->assertSame($pictures ? $places : 0, preg_match_all('/<image href="\/ruleset\/assets\/terrain-[a-z]+\.webp\?v=[0-9a-f]{12}" x="[0-9.]+" y="[0-9.]+" width="[0-9.]+" height="[0-9.]+"/', $html), $pictures ? "$where: a terrain picture on each place" : "$where: admin pages show no pictures");
         return $places;
     }
 

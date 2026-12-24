@@ -105,8 +105,8 @@ final class ImagesPageTest extends TestCase
         $this->assertNotContains('<style', $html, "$where has no style element");
         preg_match_all('/<img [^>]*>/', $html, $tags);
         foreach ($tags[0] as $tag) {
-            $this->assertSame(1, preg_match('/^<img class="img-(icon|card|banner)" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.png\?v=[0-9a-f]{12}" '
-                . 'width="\d+" height="\d+" alt="[^"]*" loading="lazy">$/', $tag) | preg_match('/^<img class="img-logo" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.png\?v=[0-9a-f]{12}" '
+            $this->assertSame(1, preg_match('/^<img class="img-(icon|card|banner)" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.webp\?v=[0-9a-f]{12}" '
+                . 'width="\d+" height="\d+" alt="[^"]*" loading="lazy">$/', $tag) | preg_match('/^<img class="img-logo" src="\/ruleset\/assets\/[A-Za-z0-9._-]+\.webp\?v=[0-9a-f]{12}" '
                 . 'width="\d+" height="\d+" alt="[^"]*">$/', $tag), "$where: $tag is a well-formed tag");
         }
     }
@@ -123,9 +123,9 @@ final class ImagesPageTest extends TestCase
             // the front page and the Round page, for a visitor: the logo in the header and the banner, whose alt text is the game's name
             foreach (['/' => 'the front page', '/round' => 'the Round page'] as $url => $where) {
                 $html = $visitor->request('GET', $url)['body'];
-                $this->assertContains('<a class="brand" href="/"><img class="img-logo" src="' . self::url('logo.png') . '"', $html, "$where: the logo");
+                $this->assertContains('<a class="brand" href="/"><img class="img-logo" src="' . self::url('logo.webp') . '"', $html, "$where: the logo");
                 $this->assertContains('alt="">Hearthvale</a>', $html, "$where: the name stays beside the logo");
-                $this->assertContains('<img class="img-banner" src="' . self::url('banner.png') . '"', $html, "$where: the banner");
+                $this->assertContains('<img class="img-banner" src="' . self::url('banner.webp') . '"', $html, "$where: the banner");
                 $this->assertContains('alt="Hearthvale" loading="lazy">', $html, "$where: the banner's alt text is the game's name");
                 $this->assertTidy($html, $where);
             }
@@ -136,7 +136,7 @@ final class ImagesPageTest extends TestCase
                 'password_confirm' => 'password-123']);
             $form = $ann->request('GET', '/empire')['body'];
             foreach (['human' => 'Valefolk', 'elf' => 'Woodkin', 'dwarf' => 'Hillkin'] as $race => $named) {
-                $this->assertShows($form, "race-$race.png", 'the founding form');
+                $this->assertShows($form, "race-$race.webp", 'the founding form');
                 $this->assertContains($named, $form, "$race is still named");
             }
             $this->assertTidy($form, 'the founding form');
@@ -144,33 +144,33 @@ final class ImagesPageTest extends TestCase
 
             // the empire page: race, land, buildings, forces, stores
             $empire = $ann->request('GET', '/empire')['body'];
-            $this->assertContains('<dt>Race</dt><dd><img class="img-icon" src="' . self::url('race-elf.png') . '"', $empire);
-            foreach (['land-plains.png', 'land-hills.png', 'land-marsh.png', 'building-house.png', 'building-farm.png', 'building-watchtower.png',
-                'unit-soldier.png', 'unit-archer.png', 'resource-gold.png', 'resource-food.png', 'resource-ore.png', 'resource-deposits.png'] as $file) {
+            $this->assertContains('<dt>Race</dt><dd><img class="img-icon" src="' . self::url('race-elf.webp') . '"', $empire);
+            foreach (['land-plains.webp', 'land-hills.webp', 'land-marsh.webp', 'building-house.webp', 'building-farm.webp', 'building-watchtower.webp',
+                'unit-soldier.webp', 'unit-archer.webp', 'resource-gold.webp', 'resource-food.webp', 'resource-ore.webp', 'resource-deposits.webp'] as $file) {
                 $this->assertShows($empire, $file, 'the empire page');
             }
             $this->assertContains('Spearman', $empire, 'the text stays beside the picture');
-            $this->assertSame(1, preg_match('/<td><img [^>]*land-plains\.png[^>]*>[A-Za-z ]+<\/td>/', $empire), 'a land type is its picture and its name');
+            $this->assertSame(1, preg_match('/<td><img [^>]*land-plains\.webp[^>]*>[A-Za-z ]+<\/td>/', $empire), 'a land type is its picture and its name');
             $this->assertTidy($empire, 'the empire page');
 
             // the pictures sit inside the sections: the stores hold the resources', the forces the units'
             preg_match('#<section[^>]*data-section="empire\.stores".*?</section>#s', $empire, $stores);
-            $this->assertShows($stores[0] ?? '', 'resource-gold.png', 'the stores');
+            $this->assertShows($stores[0] ?? '', 'resource-gold.webp', 'the stores');
             preg_match('#<section[^>]*data-section="empire\.forces".*?</section>#s', $empire, $forces);
-            $this->assertShows($forces[0] ?? '', 'unit-soldier.png', 'the forces');
-            $this->assertNotContains('resource-gold.png', $forces[0] ?? '', 'and only theirs');
+            $this->assertShows($forces[0] ?? '', 'unit-soldier.webp', 'the forces');
+            $this->assertNotContains('resource-gold.webp', $forces[0] ?? '', 'and only theirs');
             preg_match('#<section[^>]*data-section="empire\.pools".*?</section>#s', $empire, $pools);
-            $this->assertShows($pools[0] ?? '', 'resource-gold.png', 'the round pools');
+            $this->assertShows($pools[0] ?? '', 'resource-gold.webp', 'the round pools');
 
             // the War page: the unit picker, the ops' books, and the market's goods
             $war = $ann->request('GET', '/empire/war')['body'];
-            $this->assertShows($war, 'unit-soldier.png', 'the War page\'s unit picker');
-            $this->assertShows($war, 'op-bless.png', 'the books');
-            $this->assertShows($war, 'op-blight.png', 'the books');
+            $this->assertShows($war, 'unit-soldier.webp', 'the War page\'s unit picker');
+            $this->assertShows($war, 'op-bless.webp', 'the books');
+            $this->assertShows($war, 'op-blight.webp', 'the books');
             $this->assertContains('Forces to send', $war);
             $this->assertTidy($war, 'the War page');
             $market = $ann->request('GET', '/empire/market')['body'];
-            $this->assertShows($market, 'resource-food.png', 'the market');
+            $this->assertShows($market, 'resource-food.webp', 'the market');
             $this->assertTidy($market, 'the market');
             foreach (['/empire/diplomacy', '/empire/bank', '/empire/offers', '/messages', '/rankings', '/news', '/hall-of-fame', '/account/preferences'] as $url) {
                 $this->assertTidy($ann->request('GET', $url)['body'], $url);
@@ -194,7 +194,7 @@ final class ImagesPageTest extends TestCase
                 $page = $admin->request('GET', $url);
                 $this->assertSame(200, $page['status'], $url);
                 $this->assertNotContains('<img', str_replace(\RealmForge\Core\Images::engineLogo(), '', $page['body']), "$url shows no picture of the ruleset (the engine's logo is there)");
-                $this->assertNotContains('/ruleset/assets/logo.png', $page['body'], "$url has no logo");
+                $this->assertNotContains('/ruleset/assets/logo.webp', $page['body'], "$url has no logo");
                 $this->assertNotContains('style=', $page['body']);
             }
             $ruleset = $admin->request('GET', '/admin/ruleset')['body'];
@@ -255,25 +255,25 @@ final class ImagesPageTest extends TestCase
             $home = $visitor->request('GET', '/');
             $this->assertSame(self::POLICY, $home['headers']['content-security-policy'] ?? '', 'the policy is as it was');
             $this->assertNotContains('unsafe-inline', $home['headers']['content-security-policy'] ?? '');
-            $file = __DIR__ . '/../../rulesets/demo/assets/race-elf.png';
-            $image = $visitor->request('GET', self::url('race-elf.png'));
+            $file = __DIR__ . '/../../rulesets/demo/assets/race-elf.webp';
+            $image = $visitor->request('GET', self::url('race-elf.webp'));
             $this->assertSame(200, $image['status']);
-            $this->assertSame('image/png', $image['headers']['content-type'] ?? '');
+            $this->assertSame('image/webp', $image['headers']['content-type'] ?? '');
             $this->assertSame('public, max-age=31536000, immutable', $image['headers']['cache-control'] ?? '');
             $this->assertSame((string)filesize($file), $image['headers']['content-length'] ?? '');
             $this->assertSame((string)file_get_contents($file), $image['body'], 'the file as it is');
             $this->assertSame('nosniff', $image['headers']['x-content-type-options'] ?? '');
-            $this->assertSame(200, $visitor->request('GET', '/ruleset/assets/race-elf.png')['status'], 'with no version too');
-            $banner = $visitor->request('GET', '/ruleset/assets/banner.png');
+            $this->assertSame(200, $visitor->request('GET', '/ruleset/assets/race-elf.webp')['status'], 'with no version too');
+            $banner = $visitor->request('GET', '/ruleset/assets/banner.webp');
             $this->assertSame('public, max-age=31536000, immutable', $banner['headers']['cache-control'] ?? '');
             // a stylesheet keeps its day, and a theme's background image is an image like the others
             $css = $visitor->request('GET', '/ruleset/assets/style.css');
             $this->assertSame('public, max-age=86400', $css['headers']['cache-control'] ?? '');
             $this->assertContains('text/css', $css['headers']['content-type'] ?? '');
-            $this->assertSame('public, max-age=31536000, immutable', $visitor->request('GET', '/ruleset/assets/moonlit.png')['headers']['cache-control'] ?? '');
+            $this->assertSame('public, max-age=31536000, immutable', $visitor->request('GET', '/ruleset/assets/moonlit.webp')['headers']['cache-control'] ?? '');
             // what is not a served file of the package
-            foreach (['nothing.png', 'race-elf.png/x', 'race-elf.PNG.php', 'logo.svg', 'logo.svg%00.png', 'config.php', 'ruleset.json', '..%2Fconfig.php',
-                '%2e%2e%2fruleset.json', '..%2F..%2Fconfig%2Flocal.php', 'sub%2Frace-elf.png', 'race-elf', '.png', 'race-elf.png%00.php'] as $name) {
+            foreach (['nothing.png', 'race-elf.webp/x', 'race-elf.PNG.php', 'logo.svg', 'logo.svg%00.png', 'config.php', 'ruleset.json', '..%2Fconfig.php',
+                '%2e%2e%2fruleset.json', '..%2F..%2Fconfig%2Flocal.php', 'sub%2Frace-elf.webp', 'race-elf', '.png', 'race-elf.webp%00.php'] as $name) {
                 $r = $visitor->request('GET', '/ruleset/assets/' . $name);
                 $this->assertSame(404, $r['status'], "/ruleset/assets/$name is refused");
                 $this->assertNotContains('<?php', $r['body']);

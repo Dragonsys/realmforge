@@ -38,7 +38,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([#293](https://github.com/Dragonsys/realmforge/issues/293)). The `chronicle` module is version 1.1.1, with only its
   README reworded. In the demo game, the alms and pillage hints now speak of silver and grain, as the game does.
 - The backup restore (#178) is now listed only under 0.5.0, where it shipped, instead of in five releases.
-- The demo ruleset is version 1.23.1, which also runs on RealmForge 0.7 (`^0.6 || ^0.7`).
+- The demo ruleset is version 1.24.0, which also runs on RealmForge 0.7 (`^0.6 || ^0.7`). Hearthvale has new painted art in
+  the style of the add-on games: the logo, the banner, the Moonlit background and the icons are all new, and every op and
+  every attack type now has a picture of its own, where only three ops and two attacks had one before. The pictures are
+  WebP files on transparent backgrounds (only the favicon stays a PNG), and `scripts/make_demo_art.php` is gone, since the
+  art no longer comes from it ([#304](https://github.com/Dragonsys/realmforge/issues/304)).
+  `scripts/art_canvas.php` stays for `make_module_art.php`.
 
 ## [0.6.0] - 2026-12-21
 

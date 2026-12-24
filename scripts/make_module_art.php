@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 /**
  * Generates the pictures of the modules shipped with RealmForge (docs/MODULES.md#images): today the war chronicle's banner,
- * modules/chronicle/assets/banner.png, a 960 by 120 pixel field at dusk with two standards and crossed swords. Like the
- * demo ruleset's art (make_demo_art.php) it is generated from shapes in code with PHP's GD, with no source art, so anyone
- * can generate it again. The output is the same every run.
+ * modules/chronicle/assets/banner.png, a 960 by 120 pixel field at dusk with two standards and crossed swords. It is drawn
+ * from shapes in code with PHP's GD, with no source art, so anyone can generate it again. The output is the same every run.
  *
  *   php scripts/make_module_art.php            writes modules/chronicle/assets/
  *   php scripts/make_module_art.php some/dir   writes to another folder
