@@ -43,7 +43,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every attack type now has a picture of its own, where only three ops and two attacks had one before. The pictures are
   WebP files on transparent backgrounds (only the favicon stays a PNG), and `scripts/make_demo_art.php` is gone, since the
   art no longer comes from it ([#304](https://github.com/Dragonsys/realmforge/issues/304)).
-  `scripts/art_canvas.php` stays for `make_module_art.php`.
+- The War Chronicle, the engine's example module, has a new painted banner of a campaign table under lamplight, in the
+  style and slim 5:1 shape of the add-on modules' banners. It replaces the small shape banner, and the module is version
+  1.2.0, with its tested-version entry added beside the older ones. `scripts/make_module_art.php` and
+  `scripts/art_canvas.php` are gone, since no art comes from them any more
+  ([#307](https://github.com/Dragonsys/realmforge/issues/307)).
 
 ## [0.6.0] - 2026-12-21
 

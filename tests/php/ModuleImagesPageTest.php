@@ -121,21 +121,21 @@ final class ModuleImagesPageTest extends TestCase
         self::config(true);
         $http = $this->server();
         try {
-            $url = self::url('chronicle', 'banner.png');
+            $url = self::url('chronicle', 'banner.webp');
             $r = $http->request('GET', $url);
             $this->assertSame(200, $r['status']);
-            $this->assertSame('image/png', $r['headers']['content-type'] ?? '');
+            $this->assertSame('image/webp', $r['headers']['content-type'] ?? '');
             $this->assertSame('public, max-age=31536000, immutable', $r['headers']['cache-control'] ?? '');
             $this->assertSame('nosniff', $r['headers']['x-content-type-options'] ?? '');
             $this->assertSame(self::POLICY, $r['headers']['content-security-policy'] ?? '', 'the policy is unchanged');
-            $file = (string)file_get_contents(self::$dir . '/chronicle/assets/banner.png');
+            $file = (string)file_get_contents(self::$dir . '/chronicle/assets/banner.webp');
             $this->assertSame((string)strlen($file), $r['headers']['content-length'] ?? '');
             $this->assertTrue($r['body'] === $file, 'the file itself');
-            $this->assertSame(200, $http->request('GET', Modules::ASSET_ROUTE . 'chronicle/banner.png')['status'], 'the version is only for caches');
+            $this->assertSame(200, $http->request('GET', Modules::ASSET_ROUTE . 'chronicle/banner.webp')['status'], 'the version is only for caches');
 
             $page = $http->request('GET', '/m/chronicle');
             $this->assertSame(200, $page['status']);
-            $this->assertContains('<img class="img-banner" src="' . $url . '" width="960" height="120" alt="War chronicle" loading="lazy">',
+            $this->assertContains('<img class="img-banner" src="' . $url . '" width="2172" height="434" alt="War chronicle" loading="lazy">',
                 $page['body']);
             $this->assertSame(1, preg_match('#<img [^>]*>\s*<h1>#', $page['body']), 'above the heading');
             $this->assertNotContains('style=', $page['body']);
@@ -161,19 +161,19 @@ final class ModuleImagesPageTest extends TestCase
                 'a view' => $root . 'chronicle/views/chronicle.php',
                 'svg' => $root . 'chronicle/banner.svg',
                 'a stylesheet name' => $root . 'chronicle/banner.css',
-                'a name with a dot dot' => $root . 'chronicle/..banner.png',
+                'a name with a dot dot' => $root . 'chronicle/..banner.webp',
                 'a parent, encoded' => $root . 'chronicle/..%2Fmodule.json',
                 'a parent, encoded dots' => $root . 'chronicle/%2e%2e%2Fmodule.json',
                 'a parent' => $root . 'chronicle/../module.json',
-                'a parent module' => $root . '..%2Fchronicle/banner.png',
-                'a module with a slash' => $root . 'chronicle%2Fassets/banner.png',
-                'a deeper path' => $root . 'chronicle/assets/banner.png',
+                'a parent module' => $root . '..%2Fchronicle/banner.webp',
+                'a module with a slash' => $root . 'chronicle%2Fassets/banner.webp',
+                'a deeper path' => $root . 'chronicle/assets/banner.webp',
                 'upper case' => $root . 'Chronicle/banner.png',
                 'a space' => $root . 'chronicle/ban%20ner.png',
-                'a null byte' => $root . 'chronicle/banner.png%00.php',
+                'a null byte' => $root . 'chronicle/banner.webp%00.php',
                 'no file' => $root . 'chronicle/',
                 'no module' => $root,
-                'the wrong prefix' => '/m/chronicle/assets/banner.png',
+                'the wrong prefix' => '/m/chronicle/assets/banner.webp',
                 'a module not on the tested list' => $root . 'gallery/banner.png',
             ] as $what => $path) {
                 $r = $http->request('GET', $path);
@@ -184,7 +184,7 @@ final class ModuleImagesPageTest extends TestCase
             $this->assertSame("Not found.\n", $r['body'], 'it says nothing about why');
             $this->assertSame('text/plain; charset=utf-8', $r['headers']['content-type'] ?? '');
             $this->assertSame('nosniff', $r['headers']['x-content-type-options'] ?? '');
-            $this->assertSame(200, $http->request('GET', self::url('chronicle', 'banner.png'))['status'], 'while its own picture is served');
+            $this->assertSame(200, $http->request('GET', self::url('chronicle', 'banner.webp'))['status'], 'while its own picture is served');
         } finally {
             $http->stop();
         }
@@ -194,8 +194,8 @@ final class ModuleImagesPageTest extends TestCase
     {
         self::config(true);
         $http = $this->server();
-        $url = self::url('chronicle', 'banner.png');
-        $file = self::$dir . '/chronicle/assets/banner.png';
+        $url = self::url('chronicle', 'banner.webp');
+        $file = self::$dir . '/chronicle/assets/banner.webp';
         $original = (string)file_get_contents($file);
         $m = $this->modules();
         try {

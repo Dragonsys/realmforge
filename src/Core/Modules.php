@@ -447,7 +447,7 @@ final class Modules
         return $path;
     }
 
-    /** The URL of a picture with its content version (/module/assets/chronicle/banner.png?v=...), or null when assetPath() has none. */
+    /** The URL of a picture with its content version (/module/assets/chronicle/banner.webp?v=...), or null when assetPath() has none. */
     public function assetUrl(string $name, string $file): ?string
     {
         return $this->assetPath($name, $file) === null ? null : AssetFiles::url(self::ASSET_ROUTE . $name . '/', "$this->dir/$name", $file);
