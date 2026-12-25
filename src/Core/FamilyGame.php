@@ -195,8 +195,11 @@ interface FamilyGame
 
     /**
      * The player as the map knows them in the running round, for the viewer of a map: `kind` (`empire`) and `ref` (its id), or
-     * null for a player with nothing on the map.
-     * @return ?array{kind:string, ref:int}
+     * null for a player with nothing on the map. A player who is many things at once (the Orders family: a side and all its
+     * units) answers with `things` as well, a list of `{kind, ref}`: the viewer then sees what any of them sees, and every one of
+     * them is `mine` on the map; its own `kind` and `ref` (`side` and the side's id) name where the explored places are
+     * remembered (GameMap::sight()).
+     * @return ?array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>}
      */
     public function mapSubject(int $userId): ?array;
 

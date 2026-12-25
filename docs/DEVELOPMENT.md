@@ -24,7 +24,7 @@ realmforge/
 ├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
-│   ├── families.php       # the engine families this checkout ships (empire; later saga, traders)
+│   ├── families.php       # the engine families this checkout ships (empire, orders; later saga, traders)
 │   ├── features.php       # the shared features and the families that may use them
 │   ├── modules.php        # the tested module versions: every file's SHA-256
 │   ├── local.php          # this server's settings, written by the installer; not in git
@@ -126,7 +126,7 @@ which:
 10. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
 The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the
-default). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
+default). `config/families.php` maps each family to a `Core\GameFamily` class (`empire` and, since 0.7.0, `orders`). The family builds the running game
 (`Core\FamilyGame`), which adds its own timed tasks and pages; the core pages (front page, rankings, news, round
 settings, accounts, admin) reach the game only through that interface. `src/Core` never names a family's code, and
 `tests/php/CoreSeparationTest.php` fails if it does.

@@ -23,8 +23,8 @@ final class MapHooks
      *     link weights) between them, null when no route joins them
      * @param ?\Closure $travel (action, type, from, to, distance, minutes): the minutes the trip takes (`minutes` is what the
      *     `rules` say), or null for the `rules`
-     * @param ?\Closure $sight (viewer, distances): the keys of the places the viewer sees (`viewer` is `kind`, `ref` and its
-     *     `place`; `distances` is place key => distance from it), or null for the `rules`
+     * @param ?\Closure $sight (viewer, distances): the keys of the places the viewer sees (`viewer` is one thing: `kind`, `ref` and its
+     *     `place` (asked once for each of a viewer's things when it is made of several); `distances` is place key => distance from it), or null for the `rules`
      */
     public function __construct(
         public readonly ?\Closure $generate = null,

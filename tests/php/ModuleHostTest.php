@@ -154,7 +154,7 @@ final class ModuleHostTest extends DbTestCase
         $this->assertSame(1, Hooks::since('empire.attack_resolved'));
         $this->assertSame(1, Hooks::since('nav.links'));
         $this->assertSame(2, Hooks::since('footer.links'));
-        $points = Hooks::CORE + Game::HOOKS;
+        $points = Hooks::CORE + Game::HOOKS + \RealmForge\Orders\Game::HOOKS;
         foreach (array_keys(Hooks::SINCE) as $point) {
             $this->assertTrue(isset($points[$point]), "$point is a real hook point");
         }

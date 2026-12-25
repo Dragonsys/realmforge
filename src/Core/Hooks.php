@@ -40,6 +40,8 @@ final class Hooks
         'offer.posted' => 2,
         'offer.accepted' => 2,
         'footer.links' => 2,
+        'orders.set' => 2,
+        'orders.resolved' => 2,
     ];
 
     /** @var array<string,list<array{0:int,1:int,2:callable,3:string}>> */

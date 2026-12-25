@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Tests;
+
+use RealmForge\Core\GameFamilies;
+use RealmForge\Core\Rulesets;
+use RealmForge\Orders\OrdersFamily;
+use RealmForge\Orders\OrdersPaths;
+use RealmForge\Orders\Rulesets\ConfigOrdersRuleset;
+use RealmForge\Orders\Rulesets\OrdersRulesetSchema;
+use RealmForge\Orders\SideSeat;
+use RealmForge\Rulesets\InvalidRulesetException;
+
+/**
+ * An Orders ruleset's config (docs/ORDERS_PLAN.md#the-family-contract): the test ruleset is good, the schema names what is wrong
+ * with a bad file, the defaults fill in, and the family is found through config/families.php like the empire family.
+ */
+final class OrdersRulesetTest extends TestCase
+{
+    /** @return array<string,mixed> the test ruleset with some settings replaced */
+    private static function config(array $changes = []): array
+    {
+        return array_replace(require __DIR__ . '/../rulesets/orders.php', $changes);
+    }
+
+    /** @return list<string> */
+    private static function problems(array $config): array
+    {
+        return (new OrdersRulesetSchema())->validate($config);
+    }
+
+    private function assertProblem(string $needle, array $config): void
+    {
+        $this->assertContains($needle, implode("\n", self::problems($config)), "the schema names $needle");
+    }
+
+    // ------------------------------------------------------------------ the family
+
+    public function testTheFamilyIsRegisteredAndReachedThroughTheTestRuleset(): void
+    {
+        $this->assertTrue(GameFamilies::get('orders') instanceof OrdersFamily);
+        $this->assertSame('orders', Rulesets::family('orderstest'));
+        $this->assertTrue(GameFamilies::forRuleset(Rulesets::load('orderstest')) instanceof OrdersFamily);
+        $this->assertFalse(isset(Rulesets::all()['orderstest']), 'the test ruleset is no package, so the installer and the Ruleset page never list it');
+        $this->assertFalse(Rulesets::exists('orderstest'));
+    }
+
+    public function testAnIdentityOnlyConfigIsNotPlayableYet(): void
+    {
+        $this->assertNull(OrdersFamily::playable(['key' => 'later', 'name' => 'Later', 'tagline' => 'Not yet.', 'family' => 'orders']));
+        $this->assertTrue(OrdersFamily::playable(self::config()) instanceof ConfigOrdersRuleset);
+    }
+
+    public function testABadGameConfigIsThrownAndNotHiddenAsNotReady(): void
+    {
+        $e = $this->assertThrows(InvalidRulesetException::class, fn() => OrdersFamily::playable(self::config(['turns' => ['hour' => 25]])));
+        $this->assertContains('turns.hour', $e->getMessage());
+    }
+
+    public function testTheFamilyHasOneEnginePath(): void
+    {
+        $this->assertSame(['/orders'], OrdersPaths::paths());
+    }
+
+    // ------------------------------------------------------------------ a good file
+
+    public function testTheTestRulesetIsGood(): void
+    {
+        $this->assertSame([], self::problems(self::config()));
+        $this->assertSame([], (new OrdersRulesetSchema())->identity(self::config()));
+    }
+
+    public function testTheDefaultsAreFilledIn(): void
+    {
+        $config = self::config(['turns' => ['hour' => 6], 'idle' => null, 'resolution' => null, 'reports' => null, 'score' => null,
+            'orders' => null]);
+        $config = array_filter($config, static fn(mixed $v): bool => $v !== null);
+        $ruleset = new ConfigOrdersRuleset($config);
+        $this->assertSame(['hour' => 6, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 0], $ruleset->turns());
+        $this->assertSame(['dislodged' => 'destroy', 'retreat_choices' => 3], $ruleset->resolution());
+        $this->assertSame(['dormant_after' => null, 'out_after' => null], $ruleset->idle());
+        $this->assertSame(['reveal' => 'seen', 'keep' => 'round'], $ruleset->reports());
+        $this->assertSame(['unit' => 1], $ruleset->scoring());
+        $this->assertSame(['types' => ['hold', 'move', 'support'], 'support' => ['enabled' => true, 'foreign' => true], 'extra' => []], $ruleset->orderTypes());
+    }
+
+    public function testTheAccessorsReadTheConfig(): void
+    {
+        $ruleset = new ConfigOrdersRuleset(self::config());
+        $this->assertSame('orderstest', $ruleset->key());
+        $this->assertSame('orders', $ruleset->family());
+        $this->assertSame(['hour' => 20, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 300], $ruleset->turns());
+        $this->assertSame(['footman', 'ship', 'tower'], array_keys($ruleset->unitTypes()));
+        $this->assertSame(['plain', 'hills'], $ruleset->unitTypes()['footman']['terrain']);
+        $this->assertSame(2, $ruleset->unitTypes()['ship']['limit']);
+        $this->assertFalse($ruleset->unitTypes()['tower']['moves']);
+        $this->assertSame(['north', 'south'], array_keys($ruleset->sides()['seats']));
+        $this->assertSame(['0_0' => 'footman', '2_0' => 'tower'], $ruleset->sides()['seats']['north']['start']);
+        $this->assertSame('retreat', $ruleset->resolution()['dislodged']);
+        $this->assertSame(['dormant_after' => 3, 'out_after' => 6], $ruleset->idle());
+        $this->assertSame('grid', $ruleset->map()['kind']);
+        $this->assertSame(['plain', 'hills', 'lake'], array_keys($ruleset->map()['terrain']));
+    }
+
+    public function testAUnitWithNoTerrainMayEnterAllOfIt(): void
+    {
+        $config = self::config();
+        $config['units']['scout'] = ['power' => 1];
+        $this->assertSame(['plain', 'hills', 'lake'], (new ConfigOrdersRuleset($config))->unitTypes()['scout']['terrain']);
+    }
+
+    public function testASpawnGameIsGood(): void
+    {
+        $config = self::config(['sides' => ['mode' => 'spawn', 'spawn' => ['footman', 'footman', 'tower'], 'max' => 3]]);
+        $this->assertSame([], self::problems($config));
+        $ruleset = new ConfigOrdersRuleset($config);
+        $this->assertSame(['footman', 'footman', 'tower'], $ruleset->sides()['spawn']);
+        $start = $ruleset->startSide(new SideSeat(null, 'Newcomer', 1, []), []);
+        $this->assertSame([['type' => 'footman', 'place' => null], ['type' => 'footman', 'place' => null], ['type' => 'tower', 'place' => null]], $start->units);
+    }
+
+    public function testASeatStartsWithItsUnitsAndTheDefaultHooksAreThePlainGame(): void
+    {
+        $ruleset = new ConfigOrdersRuleset(self::config());
+        $start = $ruleset->startSide(new SideSeat('south', 'Southern', 1, []), []);
+        $this->assertSame([['type' => 'footman', 'place' => '3_2'], ['type' => 'tower', 'place' => '1_2']], $start->units);
+        $this->assertSame([], $ruleset->rankingsHide());
+    }
+
+    // ------------------------------------------------------------------ a bad file
+
+    public function testTheIdentityIsChecked(): void
+    {
+        $this->assertProblem('key must be a short lowercase word', self::config(['key' => 'Bad Key']));
+        $this->assertProblem('name must be text', self::config(['name' => '']));
+        $this->assertProblem('tagline must be text', self::config(['tagline' => null]));
+        $this->assertProblem('family must be orders', self::config(['family' => 'empire']));
+        $this->assertProblem('colour is not a setting of an Orders ruleset', self::config(['colour' => 'red']));
+    }
+
+    public function testTheTurnsAreChecked(): void
+    {
+        $this->assertProblem('turns.hour is missing', self::config(['turns' => []]));
+        $this->assertProblem('turns is missing', array_diff_key(self::config(), ['turns' => 1]));
+        $this->assertProblem('turns.hour must be a whole number from 0 to 23', self::config(['turns' => ['hour' => 24]]));
+        $this->assertProblem('turns.hour must be a whole number from 0 to 23', self::config(['turns' => ['hour' => '20']]));
+        $this->assertProblem('turns.length_hours must be one of 1, 2, 3, 4, 6, 8, 12, 24', self::config(['turns' => ['hour' => 20, 'length_hours' => 5]]));
+        $this->assertProblem('turns.first_window_hours must be a whole number from 0 to 24', self::config(['turns' => ['hour' => 20, 'first_window_hours' => 25]]));
+        $this->assertProblem('turns.lock_seconds must be a whole number from 0 to 86399', self::config(['turns' => ['hour' => 20, 'lock_seconds' => 86400]]));
+        $this->assertProblem('turns.lock_seconds must be a whole number from 0 to 3599', self::config(['turns' => ['hour' => 20, 'length_hours' => 1, 'lock_seconds' => 3600]]));
+        $this->assertProblem('turns.minutes is not a setting here', self::config(['turns' => ['hour' => 20, 'minutes' => 5]]));
+        $this->assertSame([], self::problems(self::config(['turns' => ['hour' => 0, 'length_hours' => 1, 'first_window_hours' => 0, 'lock_seconds' => 3599]])));
+    }
+
+    public function testTheMapIsRequiredAndChecked(): void
+    {
+        $this->assertProblem('map is missing', array_diff_key(self::config(), ['map' => 1]));
+        $this->assertProblem('map.kind must be one of', self::config(['map' => ['kind' => 'sphere']]));
+    }
+
+    public function testTheUnitsAreChecked(): void
+    {
+        $this->assertProblem('units is missing', array_diff_key(self::config(), ['units' => 1]));
+        $this->assertProblem('units must be a list', self::config(['units' => ['footman']]));
+        $this->assertProblem('units.Foot is not a short lowercase key', self::config(['units' => ['Foot' => ['power' => 1]]]));
+        $this->assertProblem('units.footman.power must be a whole number from 1 to 99', self::config(['units' => ['footman' => ['power' => 0]]]));
+        $this->assertProblem('units.footman.moves must be true or false', self::config(['units' => ['footman' => ['moves' => 'yes']]]));
+        $this->assertProblem('units.footman.limit must be a whole number', self::config(['units' => ['footman' => ['limit' => 0]]]));
+        $this->assertProblem("units.footman.terrain names 'sand', which is not terrain of the map", self::config(['units' => ['footman' => ['terrain' => ['sand']]]]));
+        $this->assertProblem('units.footman.terrain names a terrain twice', self::config(['units' => ['footman' => ['terrain' => ['plain', 'plain']]]]));
+        $this->assertProblem('units.footman.terrain must be a list', self::config(['units' => ['footman' => ['terrain' => []]]]));
+        $this->assertProblem('units.footman.speed is not a setting here', self::config(['units' => ['footman' => ['speed' => 2]]]));
+    }
+
+    public function testTheSidesAreChecked(): void
+    {
+        $seats = static fn(array $s): array => self::config(['sides' => ['mode' => 'seats', 'seats' => $s]]);
+        $this->assertProblem('sides is missing', array_diff_key(self::config(), ['sides' => 1]));
+        $this->assertProblem('sides.mode must be one of seats, spawn', self::config(['sides' => ['mode' => 'open']]));
+        $this->assertProblem('sides.seats is needed with the mode seats', self::config(['sides' => ['mode' => 'seats']]));
+        $this->assertProblem('sides.max is for the mode spawn', self::config(['sides' => ['mode' => 'seats', 'seats' => ['a' => ['start' => ['0_0' => 'footman']]], 'max' => 3]]));
+        $this->assertProblem("names '9_9', which is not a place of the map", $seats(['a' => ['start' => ['9_9' => 'footman']]]));
+        $this->assertProblem("names 'dragon', which is not a unit type", $seats(['a' => ['start' => ['0_0' => 'dragon']]]));
+        $this->assertProblem('puts a unit on \'0_0\', where seat a starts too', $seats(['a' => ['start' => ['0_0' => 'footman']], 'b' => ['start' => ['0_0' => 'footman']]]));
+        $this->assertProblem('puts ship on plain, which that unit type may not enter', $seats(['a' => ['start' => ['0_0' => 'ship']]]));
+        $this->assertProblem('gives the seat 3 of ship, and its limit is 2', $seats(['a' => ['start' => ['1_1' => 'ship', '0_0' => 'ship', '3_0' => 'ship']]]));
+        $this->assertProblem('sides.seats.a.start must be a list of place => unit type', $seats(['a' => ['start' => ['footman']]]));
+        $this->assertProblem('sides.seats.A is not a short lowercase key', $seats(['A' => ['start' => ['0_0' => 'footman']]]));
+        $this->assertProblem('sides.spawn is needed with the mode spawn', self::config(['sides' => ['mode' => 'spawn']]));
+        $this->assertProblem("sides.spawn names 'dragon'", self::config(['sides' => ['mode' => 'spawn', 'spawn' => ['dragon']]]));
+        $this->assertProblem('sides.spawn gives a side 3 of tower, and its limit is 2', self::config(['sides' => ['mode' => 'spawn', 'spawn' => ['tower', 'tower', 'tower']]]));
+        $this->assertProblem('sides.seats is for the mode seats', self::config(['sides' => ['mode' => 'spawn', 'spawn' => ['footman'], 'seats' => []]]));
+        $this->assertProblem('would not fit on the 12 places of the map', self::config(['sides' => ['mode' => 'spawn', 'spawn' => ['footman', 'footman', 'footman'], 'max' => 5]]));
+    }
+
+    public function testTheOrdersResolutionIdleReportsAndScoreAreChecked(): void
+    {
+        $this->assertProblem('orders.support.enabled must be true or false', self::config(['orders' => ['support' => ['enabled' => 1]]]));
+        $this->assertProblem("orders.extra names 'hold', which every Orders game has already", self::config(['orders' => ['extra' => ['hold']]]));
+        $this->assertProblem('orders.extra names an order type twice', self::config(['orders' => ['extra' => ['build', 'build']]]));
+        $this->assertProblem('orders.extra must be a list', self::config(['orders' => ['extra' => 'build']]));
+        $this->assertProblem('resolution.dislodged must be one of destroy, retreat', self::config(['resolution' => ['dislodged' => 'flee']]));
+        $this->assertProblem('resolution.retreat.max_choices must be a whole number from 1 to 8', self::config(['resolution' => ['retreat' => ['max_choices' => 9]]]));
+        $this->assertProblem('idle.dormant_after must be a whole number', self::config(['idle' => ['dormant_after' => 0]]));
+        $this->assertProblem('idle.out_after needs dormant_after', self::config(['idle' => ['out_after' => 4]]));
+        $this->assertProblem('reports.reveal must be one of all, seen, none', self::config(['reports' => ['reveal' => 'some']]));
+        $this->assertProblem('reports.keep must be one of round', self::config(['reports' => ['keep' => 'forever']]));
+        $this->assertProblem('score.unit must be a whole number from 0 to 1000', self::config(['score' => ['unit' => -1]]));
+    }
+
+    public function testTheCoreSectionsAndPathsAreChecked(): void
+    {
+        $this->assertProblem('messages must be a list of settings', self::config(['messages' => 'on']));
+        $this->assertProblem('messages.players must be true or false', self::config(['messages' => ['players' => 'yes']]));
+        $this->assertProblem('paths.reports is not the start of a game page', self::config(['paths' => ['reports' => 'dossier']]));
+        $this->assertProblem("paths.orders starts with 'news', which the engine uses", self::config(['paths' => ['orders' => 'news']]));
+        $this->assertProblem('paths.orders must be one or more words', self::config(['paths' => ['orders' => 'Council Room']]));
+        $this->assertSame([], self::problems(self::config(['paths' => ['orders' => 'council']])));
+        $this->assertSame(['orders' => 'council'], (new ConfigOrdersRuleset(self::config(['paths' => ['orders' => 'council']])))->paths());
+    }
+
+    public function testEveryProblemIsListedAtOnce(): void
+    {
+        $e = $this->assertThrows(InvalidRulesetException::class, fn() => new ConfigOrdersRuleset(
+            self::config(['turns' => ['hour' => 30], 'idle' => ['dormant_after' => 0], 'score' => ['unit' => 'x']])));
+        $this->assertContains('turns.hour', $e->getMessage());
+        $this->assertContains('idle.dormant_after', $e->getMessage());
+        $this->assertContains('score.unit', $e->getMessage());
+    }
+
+    public function testThePlacesOfAFixedAndAGeneratedMap(): void
+    {
+        $fixed = (new ConfigOrdersRuleset(self::config()))->map();
+        $where = OrdersRulesetSchema::places($fixed);
+        $this->assertSame(12, count($where['keys']));
+        $this->assertSame('lake', $where['terrain']['1_1']);
+        $this->assertSame('hills', $where['terrain']['2_0']);
+        $generated = OrdersRulesetSchema::places(\RealmForge\Core\MapSpec::normalize(['kind' => 'graph', 'count' => 4]) ?? []);
+        $this->assertSame(['p1', 'p2', 'p3', 'p4'], $generated['keys']);
+        $this->assertNull($generated['terrain']);
+    }
+}

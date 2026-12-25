@@ -526,7 +526,7 @@ shows every reader the whole map.
 | `view()` | The map as the page reads it: `round_id`, `kind`, `width`, `height`, `neighbours`, `terrain`, `places` (each with `visible`), `links`, `you`, `fog` and `counts`; null when no round is running or it has no map yet |
 | `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name`, `visible` and `occupants` |
 | `place($key)` | One place with the places next to it (each with its step cost), or null |
-| `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp` or `item`), `ref` (its id), `place` (the key) and `name` |
+| `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp`, `item` or, in an Orders game, `unit`), `ref` (its id), `place` (the key) and `name` |
 | `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null: also when fog hides it |
 | `as($userId)` | The same reader, for what that player sees (their fog); with no fog it changes nothing |
 

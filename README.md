@@ -20,8 +20,9 @@ small realm that uses every feature. The game rulesets are released on their own
 | `cornerkings` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
-RealmForge is also the planned base for three more engine families on the same core: **Orders** (sealed orders settled
-together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)), **Saga** (character RPGs,
+RealmForge is also the base for three more engine families on the same core: **Orders** (sealed orders settled
+together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); its contract, turns and a test ruleset are in, and the
+orders themselves are next), **Saga** (character RPGs,
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 

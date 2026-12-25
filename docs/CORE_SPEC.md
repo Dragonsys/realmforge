@@ -273,6 +273,26 @@ The server password counts as `admin`, and only it may give or take away a role 
 may look at the page of a player whose role is above theirs but cannot change them (`role_outranked`), so a gamemaster
 cannot reset an administrator's password and sign in as them.
 
+### Game family switch
+
+The dashboard's **Game family** card lists every family in `config/families.php` by its name (`family.<key>` in
+`lang/engine/en.php`, with `family.<key>.about` for a sentence on what its games are like; a family without a line is shown
+under its key), marks the one the server runs (`ruleset.family`) and offers the other families, not their games. A switch to
+a family starts its first game, which `Rulesets::starting()` works out: the family's demo from `Rulesets::FAMILY_DEMOS`
+(`demo` for Empire) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
+names for it (`orderstest` for Orders), which `Rulesets::switchable()` gives only to a family with no offered package and
+marks `test => true` so the card can say it is not a real game, else nothing: such a family is listed with a note and is
+not offered. The form posts `family=<key>` to `POST /admin/ruleset` (administrator role, form token, the confirmation box)
+with `from=dashboard`, which sends the answer, a refusal or the success note, back to the dashboard. The controller resolves
+the family to its starting game itself (`RulesetSwitch::startingKey()`) and runs the usual `RulesetSwitch::run()`, so a round
+that is running, a package that is not a tested version and a family that is unknown or already running are all refused. The
+card shows no form while migrations are waiting, while a round runs, or to a role below administrator.
+
+The Ruleset page (`RulesetController`) works within the running family: `Rulesets::switchable()` for that family minus the
+running ruleset is what it lists, and a posted `ruleset` of another family is refused (`RulesetSwitch::otherFamily()` tells the
+two apart) with a message that points to the Game family card. `RulesetSwitch::targets()` and `targetKey()` still accept any
+offered ruleset, so the one class serves both forms; the family check is the controller's.
+
 ## Round names
 
 A round has a **name** and a **number**. The name is what pages call it; the number is its place among the rounds of its
@@ -688,7 +708,9 @@ file about itself and, when the admin turns the listing on or off, sends the lis
 The map is core and family-neutral (docs/ENGINE_PLAN.md 0.5.0, batch 3). A game family has a map when its ruleset has a `map`
 section (`RulesetInterface::map()`, the section with its defaults from `MapSpec::normalize()`; the schema's `checkMap()`
 uses `MapSpec::problems()`). The core stores places and what stands on them and never an empire: an occupant is a kind
-(`empire`, `camp` or `item`), an id the family knows, a place, and for an item an owner (kind and id).
+(`empire`, `camp`, `item` or `unit`), an id the family knows, a place, and for an item or a unit an owner (kind and id). A `unit`
+is one of the many pieces a side moves about the map, as in the Orders family; a place holds one of them, as it holds one
+camp.
 
 - **Tables** (`database/migrations/core/0013_maps.sql` and `0014_map_seen.sql`, all InnoDB, utf8mb4, one map per round): `maps` (`round_id`, `kind`,
   `width`, `height`, `neighbours`, `created_at`), `map_places` (`round_id`, `place_key`, `seq`, `x`, `y`, `terrain`),
@@ -707,7 +729,9 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
   transaction of the action, so a refused placement undoes it; a fallen empire is taken off (`vacate()`). The family
   adds raider camps when the map is made (`EmpireMap`).
 - **Reading.** `GameMap::view($round, $viewer)` is the one view the Map page, `GET /api/v1/map` and `MapReader` read, with
-  `you` the viewer's place (`FamilyGame::mapSubject()`); `read()` adds one place's `detail()`. A place's name is its
+  `you` the viewer's place (`FamilyGame::mapSubject()`); `read()` adds one place's `detail()`. A viewer is `{kind, ref}`, one
+  thing, or also carries `things`, a list of `{kind, ref}`: a viewer made of several things, such as an Orders side and all its
+  units. For that viewer every occupant that is one of its things is `mine` and `you` is null, since it stands in many places. A place's name is its
   `place.<key>` lang line, a fixed graph's key made readable, or the `name` template.
 - **Routes.** `GET /map` (`MapController`) and `GET /api/v1/map` (`ApiController`) exist only when the family has a map;
   so do the admin's `GET /admin/map` and `POST /admin/map/regenerate` (`AdminMapController`, admin session and form
@@ -730,15 +754,20 @@ uses `MapSpec::problems()`). The core stores places and what stands on them and 
 - **Fog.** `GameMap::sight($round, $viewer)` says what a viewer sees: null for everything, else the `visible` places (in sight:
   terrain and occupants) and the `known` ones (`explored` adds those seen before: terrain only). `view()` leaves out the places
   that are not known, and the links to them, and the occupants of places that are not visible; each place has `visible` and the
-  view `fog` (`mode`, `radius`). A viewer with no place sees nothing. `view($round, $viewer, true)` and `read(..., true)` skip the
+  view `fog` (`mode`, `radius`). A viewer with no place sees nothing. A viewer made of several things sees the union of what each
+  of them sees, each thing's own place always included; a thing that is not on the map adds nothing, and a viewer none of whose
+  things is on the map sees nothing but what it remembers. With no fog at all, a thing the ruleset's sight hook has no opinion
+  about sees everything, and so does the viewer. `view($round, $viewer, true)` and `read(..., true)` skip the
   fog (the admin). `MapReader::as($userId)` reads as a player does. The viewer's own place is always seen.
 - **Seen places** (`database/migrations/core/0014_map_seen.sql`): `map_seen` (`round_id`, `viewer_kind`, `viewer_ref`,
-  `place_key`, `seen_at`; the key is all four first columns), written by `sight()` for the mode `explored` only, with
+  `place_key`, `seen_at`; the key is all four first columns), written by `sight()` for the mode `explored` only, under the
+  viewer's own `kind` and `ref` (a side, not its units, so the memory outlives any unit), with
   `ON DELETE CASCADE` from `map_places` so the round's end clears it. `place()` and `vacate()` forget a viewer's rows, so an
   empire that falls or starts over begins with nothing explored.
 - **Hooks.** `MapHooks` has three more closures, `reach`, `travel` and `sight`, which the empire family builds from the
   ruleset's `mayReach()`, `travelMinutes()` and `sight()` only when the class overrides them (`EmpireMap::own()`), so a
-  game with no class pays nothing for them.
+  game with no class pays nothing for them. The sight closure is asked once for each thing a viewer is made of, with that
+  thing's own `kind`, `ref` and `place`.
 - **Refusals.** The map's refusals are `map_full`, `map_locked`, `no_such_place` and `out_of_reach`. `out_of_reach` is a normal
   refusal: it is thrown inside the action's own checks, before the cost is paid, and so nothing is spent.
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's

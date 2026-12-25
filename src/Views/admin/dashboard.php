@@ -3,6 +3,7 @@
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
  * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
+ * @var array<string,?array<string,mixed>> $families family key => the config of the game a switch to it starts with (`test` marks a test ruleset), or null
  * @var list<array{key:string, name:string, description:string}> $modifiers the round modifiers to pick from
  * @var list<array{key:string, name:string, description:string}> $roundModifiers the running round's
  * @var list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}> $goals the goals to pick from
@@ -29,6 +30,61 @@ include __DIR__ . '/nav.php';
         <dt>Cron</dt><dd><?= $cronAge === null ? 'has never called /webcron.php or bin/scheduler.php' : 'last ran ' . e(round($cronAge / 60, 1)) . ' minutes ago' ?>;
             page loads <?= ($config['scheduler']['run_on_page_load'] ?? true) ? 'also run due tasks' : 'do not run tasks' ?></dd>
     </dl>
+</section>
+
+<?php
+$runningFamily = (string)($ruleset['family'] ?? \RealmForge\Core\Rulesets::DEFAULT_FAMILY);
+$familyName = static fn(string $f): string => isset($lang) && $lang->has("family.$f") ? $lang->t("family.$f") : $f;
+// the families a switch could go to: every other one that has a game to start with
+$targets = array_filter($families, static fn(?array $start, string|int $f): bool => (string)$f !== $runningFamily && $start !== null, ARRAY_FILTER_USE_BOTH);
+?>
+<section class="card" id="game-family">
+    <h2>Game family</h2>
+    <p>Every game belongs to a family, which decides how a round is played. The server runs one game at a time, and it
+        runs a <strong><?= e($familyName($runningFamily)) ?></strong> game now. Pick another game of this family on the
+        <?php if ($adminCan('/admin/ruleset')): ?><a href="/admin/ruleset">Ruleset page</a><?php else: ?>Ruleset page<?php endif; ?>.</p>
+    <ul>
+        <?php foreach ($families as $family => $start): ?>
+            <li><strong><?= e($familyName((string)$family)) ?></strong><?= (string)$family === $runningFamily ? ' (running)' : '' ?><?php
+                if (isset($lang) && $lang->has("family.$family.about")): ?>: <?= e($lang->t("family.$family.about")) ?><?php endif; ?>
+                <?php if ((string)$family === $runningFamily): ?>
+                <?php elseif ($start === null): ?>
+                    <span class="muted">It has no game to start with yet, so the server cannot switch to it.</span>
+                <?php elseif (!empty($start['test'])): ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>, a made-up test game, not a real one.</span>
+                <?php else: ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>.</span>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php if (!empty($migrating)): ?>
+        <p class="muted">The switch is back once the waiting migrations are applied.</p>
+    <?php elseif (!$adminCan('/admin/ruleset')): ?>
+        <p class="muted">An administrator can switch the server to another family.</p>
+    <?php elseif ($targets === []): ?>
+        <p>There is no other family to switch to.</p>
+    <?php elseif ($round !== null): ?>
+        <p>A round is running. End it first, so its results and Hall of Fame are kept; then you can switch to another family.</p>
+    <?php else: ?>
+        <form method="post" action="/admin/ruleset">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="from" value="dashboard">
+            <label for="family-switch">Switch to the family</label>
+            <select id="family-switch" name="family" required>
+                <option value="">Choose a family</option>
+                <?php foreach ($targets as $family => $start): ?>
+                    <option value="<?= e($family) ?>"><?= e($familyName((string)$family)) ?> (starts with <?= e($start['name']) ?><?= !empty($start['test']) ? ', a made-up test game' : '' ?>)</option>
+                <?php endforeach; ?>
+            </select>
+            <p class="muted">Switching recreates the game world: accounts, messages, settings, announcements, API tokens and every
+                past round's results are kept, while the empires, alliances, markets and news that are left go. Make
+                <a href="/admin/backups">a backup</a> first. Add-ons that do not support the new game are switched off.</p>
+            <label class="choice"><input type="checkbox" name="confirm" value="1" required> I understand that the game
+                world is recreated and the deleted data cannot be recovered except from a backup</label>
+            <button type="submit">Switch family</button>
+        </form>
+    <?php endif; ?>
 </section>
 
 <section class="card">

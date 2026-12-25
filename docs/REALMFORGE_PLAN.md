@@ -186,7 +186,7 @@ ruleset, and each ruleset belongs to one family.
 | Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
 | Shared features | `src/Shared` (from 0.3.0) | Features written once and allowed per family in `config/features.php`: see [Shared features](#shared-features) |
 | Empire | `src/Engine` today | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
-| Orders | `src/Orders` (planned) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
+| Orders | `src/Orders` (phase 1 built; the rest planned) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 
@@ -199,7 +199,7 @@ it made these changes:
 2. The family-neutral classes moved from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
    `NewsService`. `RoundService` was split into a core round lifecycle (open, close, archive, Hall of Fame) and the
    empire's hooks (`RoundHooks`: new empire, score).
-3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire`, later `saga`). Each ruleset reports
+3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire` and `orders`, later `saga`). Each ruleset reports
    its family; `Rulesets::load()` builds the right ruleset type and `App` wires that family's game, controllers and
    views. `RulesetInterface` stays the empire contract; Saga gets its own interface.
 4. Migrations are split by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages)
@@ -375,7 +375,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 |-------|-------|
 | `users` | Login name, email, bcrypt password, ban flag with reason and time, a timed lock (0.5.0), a session version that ends sessions (0.5.0) and an admin role, empty for a player, or moderator, gamemaster or admin (0.5.0) |
 | `admin_log` | One row for every change an admin makes to a player (0.5.0): when, the player, the action key, what changed (JSON), the reason, the admin's address and the admin's account (empty for the server password) |
-| `maps`, `map_places`, `map_links`, `map_occupants`, `map_seen` | A round's map (0.5.0): its kind and size, the places, a graph's links, what stands on each place (empires, raider camps), and the places an empire has seen, for fog that is explored; all cleared with the round |
+| `maps`, `map_places`, `map_links`, `map_occupants`, `map_seen` | A round's map (0.5.0): its kind and size, the places, a graph's links, what stands on each place (empires, raider camps, Orders units), and the places an empire has seen, for fog that is explored; all cleared with the round |
 | `rounds` | Ruleset, settings JSON (modifiers, goal, season), start/end, why it ended and who won (0.4.0), status (at most one active) |
 | `empires` | Per user per round: name, race, population, unrest level, tax rate, turns and turns spent, score, net worth and ranking columns, the building queue, land-market counters, the daily clock's last day (0.4.0), whether it is in play, fallen or out and how often it started again (0.4.0), ruleset-specific JSON column `extra` |
 | `empire_resources`, `empire_land`, `empire_buildings`, `empire_units`, `empire_workers` | (empire, item key, amount): one row per item owned, keyed by the ruleset's own keys |

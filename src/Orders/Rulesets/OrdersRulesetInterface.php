@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Orders\Rulesets;
+
+use RealmForge\Core\Random;
+use RealmForge\Orders\Board;
+use RealmForge\Orders\BoardView;
+use RealmForge\Orders\OrderDraft;
+use RealmForge\Orders\RoundOutcome;
+use RealmForge\Orders\SettleResult;
+use RealmForge\Orders\SideSeat;
+use RealmForge\Orders\SideStart;
+use RealmForge\Orders\SideState;
+use RealmForge\Orders\TurnOutcome;
+
+/**
+ * What the Orders engine asks of a ruleset (docs/ORDERS_PLAN.md#the-family-contract). A ruleset is mostly data: the sections
+ * below are read from its config.php, with their defaults filled in, and ConfigOrdersRuleset implements all of it. A game with
+ * rules of its own extends that class and overrides only the hooks it needs.
+ *
+ * The hooks are pure calculations on plain values, and they run inside the engine's transaction: they return what should
+ * change and never write.
+ */
+interface OrdersRulesetInterface
+{
+    public function key(): string;
+
+    public function name(): string;
+
+    /** The family this ruleset belongs to: always `orders`. */
+    public function family(): string;
+
+    // ------------------------------------------------------------------ data
+
+    /**
+     * When turns end: `hour` (UTC, 0 to 23), `length_hours` (a divisor of 24), `first_window_hours` (how far away the first
+     * deadline is at least) and `lock_seconds` (how long before a deadline order changes stop).
+     * @return array{hour:int, length_hours:int, first_window_hours:int, lock_seconds:int}
+     */
+    public function turns(): array;
+
+    /**
+     * How a player gets a side: `mode` (`seats`: the config names each seat and what it starts with; `spawn`: the core's
+     * placement picks the places), the `seats` (key => the seat's `start`, place key => unit type), the units a spawned side
+     * `spawn`s with, and the most sides a round takes (`max`, null for any number).
+     * @return array{mode:string, seats:array<string,array{start:array<string,string>}>, spawn:list<string>, max:?int}
+     */
+    public function sides(): array;
+
+    /**
+     * The unit types: each with its `power`, whether it `moves`, the `terrain` it may enter (terrain keys of the map) and the
+     * most one side may have of it (`limit`, null for no limit).
+     * @return array<string,array{power:int, moves:bool, terrain:list<string>, limit:?int}>
+     */
+    public function unitTypes(): array;
+
+    /**
+     * The order types: `types` (hold, move, support when it is enabled, then the ruleset's extra ones), the `support` options
+     * (`enabled`, and `foreign`: may a unit support another side's) and the `extra` types the ruleset declares.
+     * @return array{types:list<string>, support:array{enabled:bool, foreign:bool}, extra:list<string>}
+     */
+    public function orderTypes(): array;
+
+    /**
+     * What happens to a unit that is pushed out: `dislodged` is `destroy` or `retreat`, and `retreat_choices` is how many places a
+     * retreating unit may list.
+     * @return array{dislodged:string, retreat_choices:int}
+     */
+    public function resolution(): array;
+
+    /**
+     * What a silent side costs itself: it is marked dormant after `dormant_after` turns with no order at all, and is out of play
+     * `out_after` turns after that (either may be null, which turns the step off).
+     * @return array{dormant_after:?int, out_after:?int}
+     */
+    public function idle(): array;
+
+    /**
+     * What a turn report shows: `reveal` (`all`: the orders that caused every event a side sees; `seen`: the orders of units it
+     * saw; `none`: outcomes only) and how long reports are `keep`t (`round`).
+     * @return array{reveal:string, keep:string}
+     */
+    public function reports(): array;
+
+    /** How a side scores: points for each unit it still has. @return array{unit:int} */
+    public function scoring(): array;
+
+    /** The core's `map` section with its defaults filled in (MapSpec::normalize()); an Orders ruleset always has one. @return array<string,mixed> */
+    public function map(): array;
+
+    // ------------------------------------------------------------------ the core's sections
+
+    /** @return array{hide:list<string>, order:list<string>, links:list<array{key:string, label:string, path:string, audience:string}>} */
+    public function navigation(): array;
+
+    /** The ruleset's own addresses for the game's pages: engine path (no leading slash) => its path. @return array<string,string> */
+    public function paths(): array;
+
+    /** @return list<string> the engine columns of the rankings table the ruleset leaves out */
+    public function rankingsHide(): array;
+
+    /** @return array{width:?string, pages:array<string,array{columns:int, proportion:?string, place:array<string,list<string>>}>} */
+    public function layout(): array;
+
+    /** @return array{base:array<string,mixed>, themes:array<string,array<string,mixed>>, default:?string} */
+    public function theme(): array;
+
+    /** @return array<string,mixed> the `images` section as Images::normalize() gives it */
+    public function images(): array;
+
+    /** Whether players may write to each other (the `messages` section). @return array{players:bool} */
+    public function messages(): array;
+
+    /** The names the ruleset offers its rounds (the `round.names` list). @return list<string> */
+    public function roundNames(): array;
+
+    /** What the ruleset lets modules do: its `modules` section as given (ModuleLimits::of() reads it). */
+    public function modules(): mixed;
+
+    // ------------------------------------------------------------------ hooks
+
+    /** The units and the places a new side begins with. @param array<string,mixed> $choices what the player chose when joining */
+    public function startSide(SideSeat $seat, array $choices): SideStart;
+
+    /**
+     * A refusal key for an order of an extra type the ruleset declared, or null when it is allowed. The engine checks the shape of
+     * every order and the core types completely and asks only about types it does not know; the check may use only what the
+     * writer could know.
+     */
+    public function checkOrder(OrderDraft $order, BoardView $board): ?string;
+
+    /** Runs after movement is decided, in the settlement's transaction. $random is seeded from the round and the turn number. */
+    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult;
+
+    /** A side's score. */
+    public function score(SideState $side): int;
+
+    /**
+     * Whether the round ends now: a winner or a reason, or null to go on.
+     * @param list<SideState> $sides
+     */
+    public function roundEnd(array $sides, Board $board): ?RoundOutcome;
+}

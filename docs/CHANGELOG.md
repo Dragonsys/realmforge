@@ -7,6 +7,33 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The Orders family's contract, its first pages and a test ruleset (phase 1 of [docs/ORDERS_PLAN.md](ORDERS_PLAN.md)). A
+  ruleset that names `"family": "orders"` now loads: `OrdersRulesetInterface` is the contract, `ConfigOrdersRuleset` runs a
+  whole game from its config file, and `OrdersRulesetSchema` checks that file and names every problem it finds, the turn
+  settings, the units, the seats and what each starts with, and the rest. `OrdersFamily` is registered in
+  `config/families.php`, and its `Game` answers the core's pages: the round starts with its map and its first turn open, the
+  rankings, news, Hall of Fame and the Map page work, and a player's page at `/orders` shows the open turn and its deadline
+  (the core's own links to `/empire` land there). Turns are stored rows that a scheduler task, `turns`, settles once the
+  deadline of the ruleset's fixed hour has passed: two runners settle a turn only once, a server that was down settles one
+  turn and does not catch up in a burst, and in this phase everything simply holds, so the turn number advances and
+  nothing moves. The family's tables (`ord_sides`, `ord_units`, `ord_turns`, `ord_orders`, `ord_results`, `ord_events`,
+  `ord_reports`, `ord_control`) come in `database/migrations/orders/0001_orders.sql`, and the round's end clears them.
+  The core's map gains a `unit` occupant, one to a place, and a viewer made of several things: a viewer may carry `things`
+  (a side and all its units), sees what any of them sees, has every one of them marked `mine`, and keeps its explored
+  places as one, so they outlive any unit. A viewer of a single thing reads exactly as before. The hook points
+  `orders.set` and `orders.resolved` are declared (module API 2), and `orderstest`, a small made-up game under
+  `tests/rulesets/`, is never an installable package: the installer and the Ruleset page do not list it ([#246](https://github.com/Dragonsys/realmforge/issues/246), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
+  the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
+  (`Rulesets::FAMILY_DEMOS`, `demo` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
+  `orderstest` for Orders), labelled as a test game and used only while the family has no package of its own; a family with
+  neither is listed but not offered. The Ruleset page now lists only the games of the family the server runs, so Orders shows
+  just itself and Empire never shows `test`, and it refuses a ruleset of another family with a note that points to the card.
+  Both forms post to the same switch, with the same form token, role, confirmation and refusals, and the server works the
+  starting game out from the family again. `RulesetSwitch` takes the offered test ruleset as well as installed packages, and
+  the new family's migrations run on the switch, so the `ord_` tables exist after a switch to Orders, and switching back lands
+  on Hearthvale ([#312](https://github.com/Dragonsys/realmforge/issues/312)).
 - The rows a computer player's strategy gets from `ComputerContext::targets()` now carry `uid`, the id of the player who
   owns the empire. Rulesets keep named enemies and allies as player ids in an empire's own state, but a row held only the
   empire id, so a strategy had no way to tell which row was the one it meant. The id is the one the message directory

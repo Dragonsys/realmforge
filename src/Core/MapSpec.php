@@ -19,8 +19,11 @@ final class MapSpec
     public const KINDS = ['grid', 'hex', 'graph'];
     /** How a new empire is placed: far from the others, anywhere, in the order `start.places` lists, or by the ruleset's class. */
     public const MODES = ['spread', 'random', 'fixed', 'class'];
-    /** What can stand on a place: an empire (or character, ship), a raider camp, an item that may have an owner. */
-    public const OCCUPANTS = ['empire', 'camp', 'item'];
+    /**
+     * What can stand on a place: an empire (or character, ship), a raider camp, an item that may have an owner, or a unit (one
+     * of the many pieces a side moves about the map, as in the Orders family; one to a place).
+     */
+    public const OCCUPANTS = ['empire', 'camp', 'item', 'unit'];
     public const MAX_CELLS = 2500;
     public const MAX_PLACES = 500;
     public const MAX_OCCUPANTS = 5000;
