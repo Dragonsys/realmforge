@@ -33,9 +33,9 @@ and rounds, played on a turn budget. They differ in setting and in a few systems
 `cornerkings` (Corner Kings), remakes a smaller door game of the same era on the same engine, and an optional sixth,
 `seventh` (Seventh Day), remakes a god game.
 
-RealmForge is also the base for two more engine families on the same core, **Saga** (character RPGs) and
-**Traders** (space trading); see [Game families](#game-families), [SAGA_PLAN.md](SAGA_PLAN.md) and
-[TRADERS_PLAN.md](TRADERS_PLAN.md).
+RealmForge is also the base for three more engine families on the same core, **Orders** (sealed orders settled together),
+**Saga** (character RPGs) and **Traders** (space trading); see [Game families](#game-families),
+[ORDERS_PLAN.md](ORDERS_PLAN.md), [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md).
 
 Decided 2026-12-11: RealmForge is released as an **engine**, and every game ruleset is an **add-on** released on its
 own, so new rulesets never need engine changes; see [Engine releases and add-ons](#engine-releases-and-add-ons).
@@ -178,7 +178,7 @@ returns an `EmpireState` (plain numbers) and reports events as language keys, ne
 
 ## Game families
 
-Decided 2026-12-10: RealmForge is the shared base for three engine families. A server still runs one
+Decided 2026-12-10: RealmForge is the shared base for several engine families (three then; Orders joined them on 2026-12-21, #239). A server still runs one
 ruleset, and each ruleset belongs to one family.
 
 | Layer | Code | Games |
@@ -186,6 +186,7 @@ ruleset, and each ruleset belongs to one family.
 | Core | `src/Core` | Every game: router, database, migrations, sessions, CSRF, rate limits, scheduler, installer, admin login, accounts, rounds, news, messages, Hall of Fame, language files |
 | Shared features | `src/Shared` (from 0.3.0) | Features written once and allowed per family in `config/features.php`: see [Shared features](#shared-features) |
 | Empire | `src/Engine` today | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
+| Orders | `src/Orders` (planned) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 
@@ -796,10 +797,10 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
 12. **`shires` ruleset.** Calendar config, actions, auto-play rules.
 13. **Inter-realm play and several realms on one server.** A feature upgrade of the engine.
 
-The Saga and Traders engines have their own plans and phases ([SAGA_PLAN.md](SAGA_PLAN.md),
-[TRADERS_PLAN.md](TRADERS_PLAN.md)). Each can start once phase 4b is done, and runs alongside phases 5-13 or after
-them. On GitHub they are filed as milestones after 0.6.0, with Saga base in 0.9.0, Traders in 0.10.0 and Saga parity in
-0.11.0.
+The Orders, Saga and Traders engines have their own plans and phases ([ORDERS_PLAN.md](ORDERS_PLAN.md),
+[SAGA_PLAN.md](SAGA_PLAN.md), [TRADERS_PLAN.md](TRADERS_PLAN.md)). Each can start once phase 4b is done, and runs alongside
+phases 5-13 or after them. On GitHub they are filed as milestones after 0.6.0, with Orders in 0.7.0, Saga base in 0.9.0,
+Traders in 0.10.0 and Saga parity in 0.11.0.
 
 Phases 9-12 can run in any order now that the engine is released; `baronies` is being built first, and `glassfalcon`
 remains my top pick.

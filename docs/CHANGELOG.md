@@ -40,6 +40,13 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   winner; the past round's page and the Hall of Fame print it as a small tag after the name, worded by the ruleset's
   lang, and the API's `results` and `hall_of_fame` carry the key. `ConfigRuleset` answers null, so no empire gets a note
   and existing rulesets look the same ([#303](https://github.com/Dragonsys/realmforge/issues/303)).
+- The plan for the Orders family, the first new family after the empire one: games where every player writes sealed orders
+  for their units during the day and the server settles them all together at a fixed hour, so nobody gains by logging in
+  first. [docs/ORDERS_PLAN.md](ORDERS_PLAN.md) sets out the family's contract, what an order is, turns and deadlines, the
+  rules for moves, clashes, bounces and support, the turn report, the API, the tables and the build phases (the other
+  family plans are [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md)). It is a plan only; the family is
+  built in the rest of 0.7.0 ([#245](https://github.com/Dragonsys/realmforge/issues/245), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 
 ### Changed
 

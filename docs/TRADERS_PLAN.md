@@ -1,6 +1,6 @@
 # RealmForge Traders: Design and Build Plan
 
-Status: planned. Written 2026-12-10. Traders is RealmForge's third engine family: browser **space trading and combat**
+Status: planned. Written 2026-12-10. Traders is one of RealmForge's engine families beyond the empire games: browser **space trading and combat**
 games in the style of Trade Wars 2002 and BlackNova Traders, built on the same core as the Empire and Saga families
 ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
 it replaces my bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly mine, under

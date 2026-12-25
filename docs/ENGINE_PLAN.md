@@ -1660,8 +1660,8 @@ scope of its own.
 - **The filed order after 0.6.0.** The milestones on GitHub are, in order: 0.7.0 Orders (#239, #245-#249), 0.8.0
   Tabletop (#240, #250-#255), 0.9.0 Saga base (#241, #256-#258), 0.10.0 Traders (#242, #259-#267), 0.11.0 Saga parity
   (#243, #268-#273), 0.12.0 Manager (#244, #274-#279) and 1.0.0 (#83, add-ons installed from GitHub). Each gets its own
-  plan when its turn comes; [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and
-  0.10.0.
+  plan when its turn comes; [ORDERS_PLAN.md](ORDERS_PLAN.md) covers 0.7.0, and [SAGA_PLAN.md](SAGA_PLAN.md) and
+  [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and 0.10.0.
 - **Bigger engine features** from the engine's own issues: add-ons from GitHub
   ([#83](https://github.com/Dragonsys/realmforge/issues/83), 1.0.0). Computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) were built in 0.6.0 (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)

@@ -361,7 +361,7 @@ Only versions still maintained upstream are supported; https://endoflife.date tr
 life, raise the minimum in the same change in all of these places: `src/autoload.php` (PHP),
 `Database::MIN_MARIADB` and `Database::MIN_MYSQL`, the test matrix and header comment in `check.yml`,
 `tests/php/CoreUnitTest.php`, README, `docs/INSTALL.md`, `docs/CORE_SPEC.md`, and the stack lines in REALMFORGE_PLAN,
-SAGA_PLAN and TRADERS_PLAN.
+ORDERS_PLAN, SAGA_PLAN and TRADERS_PLAN.
 
 ## Branches and versions
 
