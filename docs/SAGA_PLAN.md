@@ -1,6 +1,6 @@
 # RealmForge Saga: Design and Build Plan
 
-Status: planned. Written 2026-12-10. Saga is RealmForge's second engine family: browser **character RPGs** played on a
+Status: planned. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
 work is filed as two milestones after 0.6.0, 0.9.0 Saga base (#241, #256-#258) and 0.11.0 Saga parity (#243,

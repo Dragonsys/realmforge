@@ -1,0 +1,658 @@
+# RealmForge Orders: Design and Build Plan
+
+Status: planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
+[#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
+games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
+a fixed hour the server settles all of them at the same moment. Logging in first gains nothing and logging in last
+loses nothing. The idea is old (play-by-mail games ran on it long before browsers), and the family is a clean-room
+design from our own understanding of how simultaneous orders can be settled fairly ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
+
+It is the smallest of the new families because it reuses so much of the core. It is filed as the 0.7.0 milestone, before
+Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)); the other family plans are
+[SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md), and the families are introduced in
+[REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#game-families).
+
+- [Goals](#goals)
+- [What the family owns and what the core gives it](#what-the-family-owns-and-what-the-core-gives-it)
+- [Architecture](#architecture)
+- [The family contract](#the-family-contract)
+- [Units and orders](#units-and-orders)
+- [Turns and the deadline](#turns-and-the-deadline)
+- [Resolution](#resolution)
+- [The turn report](#the-turn-report)
+- [Data model](#data-model)
+- [API](#api)
+- [Rulesets](#rulesets)
+- [Build phases](#build-phases)
+- [Testing](#testing)
+- [Open questions](#open-questions)
+
+## Goals
+
+1. **Fair timing.** Every order of a turn is settled together, from the same starting board, so the result cannot depend
+   on who acted first. That also means it cannot depend on the order in which orders were given, on unit ids, or on the
+   speed of the server.
+2. **A rule set small enough to explain in a paragraph.** A unit holds, moves one step, or supports another unit. Strength
+   decides clashes. The rules for ties, cuts and chains are written down precisely enough to test every case, so players
+   can trust the result and work it out for themselves before the deadline.
+3. **Sealed means sealed.** An order is visible only to the side that wrote it until the turn is settled. That holds for
+   pages, the API, modules and the admin panel.
+4. **Rules are data.** Turn hour and length, unit types, which terrain they may enter, what happens to a dislodged unit,
+   what a report reveals and how a side scores live in the ruleset's `config.php`, never in a service. A ruleset adds its
+   own rules through a few hooks, as in the other families.
+5. **Shared core.** Accounts, rounds, news, messages, rankings, the scheduler, the map with its fog of war, the admin
+   panel, the API and modules come from `src/Core`, unchanged where possible. Two small additions to the map are probably
+   needed, and are named under [Architecture](#architecture).
+6. **Same stack and rules as the rest of RealmForge.** PHP 8.4+ with `declare(strict_types=1)`, MariaDB 10.11+ / MySQL
+   8.4+ (InnoDB, utf8mb4), no framework, no third-party runtime dependencies, the project's license
+   (CC BY-NC-SA 4.0 or later), one transaction around every action and every settlement, and tests for every rule.
+
+Not goals for version 1: real-time play, transport across water or between places that are not neighbours (see
+[Transport](#transport-later)), and negotiation tools beyond the core's messages.
+
+## What the family owns and what the core gives it
+
+| The core gives it | Orders adds |
+|-------------------|-------------|
+| Accounts, sign-in, admin panel, settings, announcements | Sides (a player's part in a round) and their units |
+| Rounds: start, end, names, goals, seasons, Hall of Fame, `RoundService::close()` | The turn: its number, deadline and state |
+| The map: grid, hex and graph kinds, terrain, fog of war, the Map page and `GET /api/v1/map` | Orders: written, sealed, changed, settled |
+| News (public feed and a subject's own items) and the messages inbox | The resolver: the rules that settle a turn |
+| The scheduler, with tasks that manage their own transactions | The task that closes a turn at the fixed hour |
+| Rankings page, game list, API tokens, rate limits, `Idempotency-Key` | The turn report per side, built under fog |
+| Modules, language files, themes, images, navigation, paths | Pages and API calls for orders and reports |
+| `Random`, `Clock` and `GameError` | A `Random` seeded for each turn, for a ruleset that wants chance; the resolver itself uses none (see [Resolution](#resolution)) |
+
+Orders does not use the empire family's `OrderService`. That service sends units on trips that take a number of minutes
+(`orders` in an empire ruleset's config), which is a different thing. To keep the two apart, this plan says **orders**
+for sealed orders and **travelling orders** for the empire feature, and the new family's tables start with `ord_` and
+its order class is called `OrderBook`.
+
+## Architecture
+
+```
+src/Core/                   shared with every family
+src/Orders/                 the Orders engine (planned, ruleset-agnostic)
+  OrdersFamily              GameFamily: key 'orders', builds the game from a ruleset
+  Game                      FamilyGame: pages, API, rankings, the scheduled task
+  SideService               join a round, a side's state and idle counting
+  UnitService               create, list and destroy units; where they stand is on the core's map
+  OrderBook                 write, change, clear and read orders; sealing; deadline checks
+  TurnClock                 turn numbers and deadlines from the ruleset's fixed hour
+  TurnService               open the next turn, close the due one in one transaction
+  Resolver                  settles a turn: a pure class with no database, clock or dice
+  Board, Order, Outcome     the plain values the resolver reads and returns
+  ReportService             builds each side's report from the outcome, under fog
+  RoundRules                RoundHooks for this family (start, final standings, in play, purge)
+src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
+database/migrations/orders/ the family's tables
+rulesets/<key>/             each Orders ruleset is a package (docs/RULESETS.md): ruleset.json with "family": "orders",
+                            config.php, lang/en.php, assets/, and src/ for its own class
+```
+
+The family registers itself in `config/families.php` next to `empire` (a `GameFamily`, with `start()` returning a
+`FamilyGame`), and a ruleset names it with `"family": "orders"` in its manifest. The migration folder takes the family's
+key, as `database/migrations/empire/` does. The shared features of `config/features.php` (bank, pools, daily titles,
+offers, events) are not planned for Orders; each lists the families allowed to use it, so a later ruleset that wants one
+needs the adapters written first.
+
+**Where units live.** A unit's place is kept on the core's map, not in a table of the family's own. The map's occupant
+kinds are a closed list, `MapSpec::OCCUPANTS` (`empire`, `camp` and `item`), and `map_occupants` is keyed by
+`(round_id, kind, ref_id)`, so each thing stands in exactly one place. Phase 1 adds a fourth kind, `unit`, with a
+capacity of one per place (the same mechanism as `GameMap::capacity()` gives `empire` and `camp`). The resolver reads the
+board through `MapStore::occupants()` and writes final positions through `GameMap::put()` and `GameMap::vacate()`, so the
+Map page, the API's map and the fog all see the same positions without a second copy to keep in step.
+
+**The two changes the core needs.** Both are small, additive and settled in #246, because Orders cannot be built on the
+map as it stands:
+
+1. The `unit` occupant kind above.
+2. A viewer made of several things. `GameMap::sight()` takes one viewer (a kind and a ref) and a viewer that stands
+   nowhere sees nothing, and `FamilyGame::mapSubject()` answers with one subject. A side is many units and has no single
+   place, so the family needs to ask for the joined sight of a list of units, and the `explored` fog mode (which keeps
+   what a viewer has seen in `map_seen`) must remember per side, not per unit, since units come and go. I lean toward
+   giving the map a way to take a list of viewers and a key to remember them under, and keeping `mapSubject()` for
+   the families that need one.
+
+Movement uses the map's adjacency only: `MapTopology::adjacency()` gives each place's neighbours (4 or 8 on a grid, 6 on
+a hex map, the links of a graph), and the resolver reads that and ignores link weights. Terrain passability is not on the
+map (terrain has only `weight`, `color` and `start`), so it lives in the family's `units` config, per unit type.
+
+## The family contract
+
+Drafted here; the `test` ruleset in phase 1 settles it, as the Saga and Traders plans say of theirs. A ruleset
+implements `OrdersRulesetInterface`; `ConfigOrdersRuleset` implements all of it from the config file, checked by
+`OrdersRulesetSchema`, and a game with rules of its own extends it and overrides only the hooks it needs.
+
+```php
+interface OrdersRulesetInterface
+{
+    public function key(): string;
+    public function name(): string;
+    public function family(): string;                    // 'orders'
+
+    // data: the config sections, with defaults filled in
+    public function turns(): array;                      // hour, length_hours, first_window_hours, lock_seconds
+    public function sides(): array;                      // mode: seats or spawn; the seats and what each starts with
+    public function unitTypes(): array;                  // power, whether it moves, the terrain it may enter, a limit
+    public function orderTypes(): array;                 // the four core types, plus the ruleset's extra ones
+    public function resolution(): array;                 // dislodged: destroy or retreat; support options
+    public function idle(): array;                       // when a silent side goes dormant, and when it drops out
+    public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
+    public function map(): array;                        // the core's map section (kind, terrain, fog)
+
+    // hooks: pure calculations on plain values, run inside the engine's transaction
+    public function startSide(SideSeat $seat, array $choices): SideStart;     // the units and places a new side begins with
+    public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
+    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult; // after movement
+    public function score(SideState $side): int;
+    public function roundEnd(array $sides, Board $board): ?RoundOutcome;      // a winner, or null to go on
+}
+```
+
+- **Data first.** Everything above the hooks is read from `config.php`. A ruleset with no class of its own is a whole
+  game if its config says so.
+- **`startSide`** is asked when a player joins (or when a seat is filled): it answers with the units to create and the
+  places to put them on. With `sides.mode` `seats` the config names the places; with `spawn` the core's placement
+  (`GameMap::place()` and the map's `start` rules) picks them.
+- **`checkOrder`** exists for the extra order types a ruleset declares (raising or disbanding a unit, say). The engine
+  checks the shape of every order and the four core types completely; it asks the ruleset only about types it does not
+  know. The check may use only what the writer could know, as under [Orders are checked in two steps](#orders-are-checked-in-two-steps).
+- **`settle`** runs after movement is decided, in the same transaction. It gets the outcome (who moved, who was dislodged,
+  who was destroyed, which places had standoffs) and may change what the ruleset owns: who holds a place, units raised or
+  removed, scores. It returns news items and report notes as language keys with parameters, never finished English, as in
+  the other families. It receives a `Random` only so that a ruleset that wants chance can have it. The engine seeds that
+  source from the round and the turn number, so settling the same turn again gives the same answer.
+- **`roundEnd`** is asked after `settle`. A non-null answer ends the round through `RoundService::close()` with a reason
+  and an optional winner; the task then calls `RoundService::endDue()` after its transaction commits, because ending a
+  round clears play data (the core spec's note on `close()`).
+- **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
+  `orders.set` (a side wrote or changed an order) and `orders.resolved` (a turn was settled, with its number). The
+  core's `round.daily` also fires after each settled turn when the turn is a day long, so modules written for it keep
+  working.
+
+**Config sections**, normalised and checked by the schema: `turns`, `sides`, `units`, `orders`, `resolution`, `idle`,
+`reports`, `map`, `score`, and the core's own `round`, `rounds`, `messages`, `navigation`, `paths`, `layout`, `theme` and
+`images`. A trimmed sketch of the family's own sections (the values show the shape, not a game):
+
+```php
+'turns' => ['hour' => 20, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 0],
+'sides' => ['mode' => 'seats', 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
+'units' => ['footsoldier' => ['power' => 1, 'moves' => true, 'terrain' => ['plain', 'forest', 'hill']]],
+'orders' => ['support' => ['enabled' => true, 'foreign' => true], 'extra' => []],
+'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
+'idle' => ['dormant_after' => 3, 'out_after' => null],
+'reports' => ['reveal' => 'seen', 'keep' => 'round'],
+```
+
+## Units and orders
+
+A **side** is one player's part in one round (a ruleset may call it a dynasty, a clan or a banner through the usual
+`term.*` language keys). A side owns **units**, and each unit stands on exactly one place of the map; a place holds at most
+one unit. Every unit has a type from the ruleset, and the type gives it a base **power** (1 unless the ruleset says
+otherwise), whether it can move at all, and the terrain it may enter.
+
+**The four orders.** Each unit has at most one order per turn.
+
+| Order | Meaning |
+|-------|---------|
+| `hold` | Stay where you are and defend the place. This is also what a unit does with no order. |
+| `move` to a neighbouring place | Try to enter it. One step per turn. |
+| `support` a hold at a neighbouring place | Add one to the strength of the unit that holds there. |
+| `support` a move, from one place into another | Add one to the strength of the unit moving from the first place into the second. The supporter must neighbour the place being entered. |
+
+In an order the players name **places**, never other players' units, and that matters for two reasons. A supporter can
+help any side's unit, including a rival's, since the order is about a place and the support only counts if what happens
+there matches (a ruleset may switch that off with `orders.support.foreign`). And fog of war leaks nothing: naming a place
+tells the server nothing about who stands on it.
+
+Orders look like this in the API (the unit is the one writing the order):
+
+```json
+{"unit": 12, "type": "hold"}
+{"unit": 12, "type": "move", "to": "3_4", "retreat": ["2_4", "3_5"]}
+{"unit": 13, "type": "support", "at": "3_3"}
+{"unit": 14, "type": "support", "from": "2_2", "to": "3_4"}
+```
+
+`retreat` is optional and applies only when the ruleset's `resolution.dislodged` is `retreat`: a short list of places the
+unit would fall back to if it is pushed out, in order of preference (see [Dislodged units](#dislodged-units)). Place keys
+are the core map's (`MapTopology::key()` gives `column_row` for a grid or hex cell; a graph's keys are the ruleset's).
+
+**Sealed and changeable.** An order is private to its side from the moment it is written until the turn is settled, and
+the side may replace or clear it any number of times before the deadline. Only the latest order of each unit is kept. No
+page, API call, module call or admin view shows another side's orders for the open turn, and the privacy tests check each.
+The engine keeps no history of changes, only a revision count and the time of the last one.
+
+**No order means hold.** A unit with no order holds, and so do all the units of a side that wrote nothing. A held unit still
+defends and can still be supported by others.
+
+**Standing orders are not a thing in version 1.** An order lasts one turn. Repeating last turn's order for an absent player
+would let a player who vanished keep attacking, which is not "idle players hold".
+
+### Orders are checked in two steps
+
+When an order is written, the engine checks only what the writer could know: that the unit is theirs and alive, that the
+turn is open, that the order's shape is right, that a move or support names places next to the unit (and that a support does not name the supporter's own place), and
+that the unit's type may enter the terrain of the target. A place the writer cannot see is not refused for being empty or occupied, since
+the answer would reveal what stands there.
+
+When the turn is settled, orders are checked again against the real board, and an order that cannot be carried out is
+**normalised** to a hold, with a reason kept for the report (`not_adjacent`, `blocked_terrain`, `cannot_move`, and so on).
+A support that names a place where nothing matching happens is not an error: it is valid but **void**, and the report says
+so. Normalising never refuses the whole turn and never changes another side's order.
+
+### Transport (later)
+
+Moving a unit across a gap it could not walk, with another unit carrying it, is a well-known extension of this kind of game.
+It is not in version 1, and not planned for the engine at all until a ruleset needs it. It would be an optional order type
+behind a ruleset switch, and it needs its own section here first: it makes the result of a move depend on whether a
+carrying unit survives, which can loop back on itself, and the plan would have to say how those loops are broken. The
+resolver below is written so that such a rule can be added as one more thing a move waits on, but nothing in it assumes it.
+
+## Turns and the deadline
+
+**One turn is one day** unless the ruleset says otherwise. Turn *n* opens when turn *n − 1* is settled and closes at its
+deadline, which falls on the ruleset's fixed hour (`turns.hour`, in UTC, 0 to 23). `turns.length_hours` may be any divisor
+of 24 (for a faster game, 12 or 6); the deadlines are then every `length_hours` counted from the fixed hour. The hour
+works as the empire family's daily clock does (`DayClock::day()` counts days from `refill_hour`, as
+`floor((now - refillHour*3600) / 86400)`), but turns are stored rows rather than numbers derived from the clock, because a
+turn is settled exactly once and the next one must wait for it.
+
+**The first turn.** It opens when the round starts. Its deadline is the first fixed hour at least
+`turns.first_window_hours` away (a ruleset sets it; the engine's default is half a turn), so a round started at 19:55 does
+not give a first deadline five minutes away. In a tournament season (a round that is created with `starts_at` in the future
+and takes sign-ups until then, per the core's round rules) the first turn opens at `starts_at`.
+
+**The task.** `Game::schedule()` registers one task with `Scheduler::register()`, the same way the empire family registers
+`clock`, `nightly` and `orders`: every minute, with `$ownTransactions` true, so the task claims its clock in a short
+transaction and then runs outside it. Each run looks for turns of this ruleset's running rounds that are `open` and past
+their deadline, and settles each in its own transaction (see [Resolution](#resolution) and
+[Data model](#data-model)). Since the task checks a stored deadline and not a count of elapsed intervals, running more often
+or less often, or twice at once, changes nothing: the first runner to lock the turn's row settles it, and a second one finds
+it already settled.
+
+**Late and missed turns.** If the server was down at the deadline, the overdue turn is settled once when the task next runs,
+with the orders that stand. The next turn's deadline is the previous deadline plus one turn length, unless that has passed
+too, in which case it is the first fixed hour after now. Turns are never settled in a rushed burst to catch up, so a
+player who was away for two days of downtime does not lose two turns. An admin can also move the open turn's deadline
+(earlier to settle now, later to give players more time), from the admin panel, with an entry in the admin log.
+
+**The last moment.** An order is accepted while the Clock says the deadline has not been reached. `turns.lock_seconds`
+(default 0) closes order changes that many seconds early, if a ruleset wants the settlement to start from a quiet
+database. A write that arrives after the settlement has begun waits for the turn's row lock, then sees the turn is no
+longer open and is refused with `turn_closed`; nothing is half-saved.
+
+**Idle players.** An idle player's units hold. The engine counts, per side, the turns in a row in which the side wrote no
+order at all. With `idle.dormant_after` set, a side that reaches the count is marked `dormant` (shown so in the rankings and
+the report); the first order it writes makes it active again. With
+`idle.out_after` set, a dormant side that stays silent that much longer is out of play and its units are removed or left as
+the ruleset's `settle` decides. Both are off by default, in which case an idle side simply holds for ever.
+
+**Early settlement.** Not in version 1. The tempting rule is "settle as soon as every side has said it is done", and it has
+real costs: one forgotten side holds everyone up unless dormant sides are skipped, an early settlement leaks that everyone
+was ready, and the next deadline has to be chosen (settling at 15:00 and keeping the fixed 20:00 gives a second, very short
+turn, while pushing the next deadline a day out turns the game into a two-day turn). See [Open questions](#open-questions).
+
+## Resolution
+
+Settling a turn is one pure function, `Resolver::resolve(Board $board, array $orders): Outcome`. It reads a snapshot (places
+and their neighbours, units and where they stand, each unit's side and power, the normalised orders) and returns what
+happened to every unit, with no database, no clock and no dice. That is what makes it testable to the last case and what
+guarantees that the same turn always settles the same way. Everything below is the contract for it.
+
+### What a unit does and what stops it
+
+Each unit has a **power** (1 by default). The **strength** of a unit's order is its power plus one for every *effective
+support* it has. The rest of the section is about telling which supports are effective and how strengths are compared.
+
+**Step 1: normalise.** Orders that cannot be carried out become holds (see above). Every unit now has exactly one valid
+order.
+
+**Step 2: find the supports that count.** A support order is *matching* when what it names is really going on:
+
+- a support for a hold at place *p* matches when the unit standing on *p* did not give a move order;
+- a support for a move from *a* into *b* matches when the unit standing on *a* gave exactly that move.
+
+A matching support is **cut** when a unit of another side has a valid move order into the supporter's place. A support of a
+move has one exception: it is not cut by a move that comes from the place the supported move is going into, since
+otherwise the unit under attack could cancel the support against itself just by striking back at the supporter. A side never
+cuts its own supports. It does not
+matter whether the cutting move succeeds: an attack that bounces still cuts, since cutting depends only on the orders, and
+that is what keeps the supports free of any loop.
+
+An *effective* support is matching and not cut. A support of a hold counts for the holder; a support of a move counts for
+the mover.
+
+**Step 3: strengths.** Four numbers, all worked out from the effective supports before any move is decided:
+
+- `hold(u)`: for a unit that did not give a move order, its power plus the effective supports of its hold. A unit that gave
+  a move and fails to move has only its power (no support of a hold matches it, since it did not hold).
+- `full(m)`: for a move *m*, the mover's power plus the effective supports of that move.
+- `push(m)`: how hard *m* hits whatever stands in the place it enters. If that place is empty, or its unit is leaving, it is
+  `full(m)`. If the unit there is staying, or is moving the other way (a head-to-head, below), it is `0` when that unit is on
+  the mover's own side (a side never dislodges its own unit), and otherwise the mover's power plus the effective supports
+  that come from sides other than the occupant's. So a side's supports never help to dislodge its own unit, whoever is
+  attacking it.
+- `block(m)`: how hard *m* keeps other units out of the place it aims at, whether or not it gets in itself: `full(m)`, or
+  `0` for a move that loses a head-to-head (below). A move that bounces still blocks, which is what makes two equal units
+  that aim at the same empty place leave it empty.
+
+**Step 4: when does a move succeed?** Take a move *m* from *a* into *b*. Call the unit standing on *b* its occupant. Then *m*
+succeeds if and only if all of these hold:
+
+1. `push(m)` is **strictly greater** than `block(m')` for every other move *m'* into *b*;
+2. and, depending on the occupant:
+   - there is none, or it moves away successfully: nothing more;
+   - it stays (a hold, a support, or a move that fails): `push(m)` is strictly greater than `hold(occupant)`;
+   - it is trying to move into *a* (a **head-to-head**): `push(m)` is strictly greater than `full` of that opposing move.
+
+A tie always favours nobody. Equal strength means both bounce: the places stay as they were and units stay where they are.
+Two units that tie at an empty place leave it empty (a **standoff**), and a unit that ties with an occupant leaves the
+occupant in place.
+
+**Head-to-head** is the case of two units moving into each other's places. Because one of them must win outright for either
+to move, a swap never happens: the stronger side's unit takes the weaker one's place and the weaker one is dislodged; on a
+tie, neither moves. The loser of a head-to-head has `block` 0, so it cannot hold a third unit out of the place it was trying
+to reach. (Two units that want to trade places without a winner simply stay put. A ruleset that wants swaps would need its
+own rule, and none is planned.)
+
+**Step 5: deciding the moves, in any order.** Whether *m* succeeds can depend on whether its occupant gets away, which can
+depend on another move, and so on down a chain. The resolver decides this by repeated passes over the undecided moves,
+always in the same fixed order (by unit id), and the result never depends on that order, because a decision is only made
+once it is certain. In each pass, for every undecided move *m*:
+
+- Work out the outcome *as if the occupant leaves*, the best case for *m*, and *as if the occupant stays*, the worst.
+  (Moves into an empty place, or against a unit that does not move, have only one case. Head-to-heads depend on strengths
+  alone and are decided in the first pass.)
+- If *m* fails even in the best case, it **fails** now. If it succeeds even in the worst case, it **succeeds** now.
+  Otherwise it is left for a later pass, after its occupant's move is known.
+
+When a pass decides nothing, every move that is still undecided waits on another undecided move, so they form one or more
+rings of three or more units, each moving into the place the next one leaves (a head-to-head is a ring of two and was
+already settled). None of them failed even in the best case, so each would go through if the unit ahead of it does. All the
+moves in each such ring **succeed together**, a rotation; the other waiting moves are then decided normally. The loop
+repeats until nothing is undecided, which takes at most as many passes as there are moves.
+
+The rotation rule is a decision, not a law of nature: a ring where nobody is blocked from outside could also be read as
+"everyone waits for everyone, so nobody moves". We choose that it moves, since players who wrote a tidy three-way rotation
+expect it to work, and it costs nothing to the others. If any one of the ring is blocked, say by a stronger outsider, that
+move fails in the best case, and the others are then decided against a unit that stays: unsupported ones bounce one after
+another, and a supported one may even dislodge the unit ahead of it.
+
+### Dislodged units
+
+A unit that stays (holds, supports, or failed to move) is **dislodged** when some move succeeded into its place. Exactly one
+can have, because success needs a strictly greater strength than every competitor.
+
+`resolution.dislodged` chooses what happens next:
+
+- **`destroy`** (the first version, and the simplest): the dislodged unit is removed. The report says it was dislodged and by
+  whom, as far as the side may know.
+- **`retreat`**: each order may carry a `retreat` list of up to `retreat.max_choices` places, written in advance as the
+  rest of the order is, so the turn still has one deadline. After movement, each dislodged unit tries its list in order. A
+  place is usable if it neighbours the unit, the unit's type may enter it, it is empty at the end of the movement, it is
+  not the place the dislodging unit came from, and it was not the scene of a standoff this turn (a place that ended empty
+  although two or more valid moves aimed at it with the same highest strength). When two or more dislodged
+  units pick the same place, none of them takes it and each moves on to its next choice; this repeats until no choice
+  clashes. A unit that runs out of choices is destroyed, as is one with no list at all.
+
+A dislodged unit never takes part in the movement it was dislodged in (its own move failed or it did not move), and its
+supports have already been counted or cut at step 2.
+
+### Determinism
+
+- No randomness anywhere in `Resolver`. A ruleset that wants chance in its own rules gets a `Random` in `settle()`, seeded
+  from the round and the turn number, so a settlement can be replayed exactly.
+- The result is a function of the board and the set of orders. Shuffling the orders, or renumbering the units, gives the
+  same outcome (apart from the ids), and a test shuffles them to prove it.
+- Where the algorithm must visit things in some order (the passes of step 5, the report), it uses unit id or place key, so
+  two runs write the same rows in the same order.
+- Every unit ends the turn in exactly one place, or destroyed. No place ends with two units. The tests assert both, for every
+  case below and for generated boards.
+
+### The cases the tests must cover
+
+The resolver has no database, so each of these is a short unit test on a hand-made board, and several are repeated with
+every order shuffled and on all three map kinds.
+
+1. A lone move into an empty place succeeds; a move into a place that is not next to the unit, or into forbidden terrain,
+   becomes a hold with its reason.
+2. Two units of different sides move into the same empty place, equal strength: both bounce and the place stays empty; a
+   third unit may not retreat into it.
+3. The same, with one of the two supported: the supported one enters, the other bounces.
+4. A move into a holding unit, equal strength: bounce. With one support: the holder is dislodged. With a supported hold
+   against a supported move, equal: bounce.
+5. A move into a holding unit of the **same** side bounces, however many supports it has, and still blocks a third unit
+   aiming at that place. Supports that come from the occupant's side do not add to a move that would dislodge it.
+6. A support is cut by a valid move from another side into the supporter's place, **even if that move bounces**; it is not
+   cut by a move of the supporter's own side; and a support for a move into *b* is not cut by a move that comes from *b*.
+7. A support whose named place has no matching action is void and changes nothing: for a hold, when the unit there moves;
+   for a move, when the unit there holds or moves somewhere else.
+8. A support that names a place the supporter does not neighbour is normalised to a hold, with the reason.
+9. A move whose own order was normalised to a hold gives its supporters nothing to match, and does not cut anything.
+10. Head-to-head with equal strength: both stay (no swap); with one side stronger: it wins and dislodges the loser; the
+    loser's block is zero, so a third unit aiming at the place the loser was heading for is not held out by it.
+11. A head-to-head winner who meets a third unit aiming at the same place: if the third is as strong, all three bounce and
+    nobody is dislodged; if it is stronger, it takes the place and dislodges the head-to-head loser, and the winner fails.
+12. A chain (A moves into B's place, B into C's, C into an empty place) all succeed; if the head of the chain is blocked,
+    everything behind it fails in turn.
+13. A rotation of three, with nobody else involved, all succeed; the same with a stronger outsider aimed at one of the
+    places, where the blocked move fails and the other two then bounce against units that stay; and the same again with
+    one rotating move supported, where that move dislodges the unit ahead of it.
+14. A rotation of four, and two separate rotations in one turn, each decided on its own.
+15. A support of a hold at a place whose unit gave a move order is void even if that move then fails; and a unit that
+    moves away successfully leaves nothing for a hold support to match.
+16. A dislodged unit's own support still counts if it was not cut: being dislodged is not being cut, and the unit whose
+    move it supported gets the full strength.
+17. Dislodgement with `destroy`: the unit is gone and its place is the attacker's. With `retreat`: a usable first choice; a
+    first choice that is the attacker's origin and a second that works; a choice at a standoff place; a choice already
+    taken by a unit that did not move; two units choosing the same place (both move on); no choice left (destroyed).
+18. Idle sides: no orders at all gives holds; their units still defend, are dislodged like any other, and can be supported
+    by other sides.
+19. A unit of a type with `moves: false` ordered to move holds, with the reason.
+20. Each of the above again with the units given in another order, and on a grid, a hex map and a graph.
+21. Property tests over generated boards: no place with two units, no unit in two places, the same result for every
+    permutation of the orders, and every move that succeeded has strictly greater strength than each rival.
+
+## The turn report
+
+Every side gets a report for every settled turn. It is built once, at settlement, by `ReportService` from the outcome, and
+stored (see [Data model](#data-model)), so it is read the same way next week as today and a later change to fog rules
+does not rewrite history.
+
+**What a side always learns about its own units:** the order it gave (or "none", so it held), whether the engine changed
+it and why, and what came of it: held, moved, bounced (and whether against a unit it can see, a standoff, or a unit of
+its own side), was dislodged and what became of it, retreated, or was destroyed; for a support, whether it was effective,
+void or cut, and from which place the cut came when that place is visible.
+
+**What it learns about the rest of the board** depends on fog and on `reports.reveal`:
+
+- An event (a move, a bounce, a dislodgement, a support cut) *touches* every place it involves: where it started and
+  where it was aimed. A side sees the event if any touched place was visible to it **at the start or at the end** of the
+  turn, taking the map's own fog rules (`GameMap::sight()`, modes `none`, `radius`, `explored` and `custom`) for each of
+  its units and joining them. With no fog, that is everything.
+- With `reveal: all`, a side also sees the order that caused each event it can see. With `seen` (the default), it sees
+  the order only when it saw the unit's start place or the place it aimed at. With `none`, it sees outcomes but never
+  orders.
+- A unit that moves in from a place the side cannot see is seen arriving, but not where it came from. Something that
+  stopped the side's unit but that it cannot see is reported as "something you could not see".
+
+**The report** also has the board as the side now sees it (positions of its own units and the visible others), the
+settle hook's notes for this side (as language keys, such as holdings changed, units raised, income), the side's score and
+rank, and the next deadline. It is stored as one JSON body per side per turn, and rendered by the family's views from keys.
+
+**News.** The public feed gets one item per turn (that the turn was settled and what the ruleset's `settle` hook chose to
+announce: places that changed hands, units destroyed). A side's own news items point to its report. Everything goes through
+`NewsService::post()`, whose parameters are language keys and values.
+
+**How long reports stay.** All reports of a round stay readable while it runs (`reports.keep: round`). At the round's
+end the core's purge clears the family's play data, as for every family, and the news and the archived results stay. Whether
+past reports should also be archived for a replay is an open question.
+
+## Data model
+
+All tables are InnoDB, utf8mb4, in `database/migrations/orders/`, with foreign keys to the round and `ON DELETE CASCADE`, so
+the round's purge clears them with the rest of its play data (`RoundHooks::roundPurge()`).
+
+| Table | Holds |
+|-------|-------|
+| `ord_sides` | `side_id`, `round_id`, `user_id`, `seat` (the ruleset's key, or null for spawned sides), `name`, `status` (`active`, `dormant`, `out`), `idle_turns`, `joined_at`, `score`, `state` (JSON for the ruleset's own values). Unique on `(round_id, user_id)` and on `(round_id, seat)`. |
+| `ord_units` | `unit_id`, `round_id`, `side_id`, `type`, `name` (optional), `status` (`active` or `destroyed`), `created_turn`, `ended_turn`, `state` (JSON). The unit's position is **not** here: it is the core's `map_occupants` row of kind `unit`. |
+| `ord_turns` | `round_id`, `turn_no`, `status` (`open`, `resolving`, `resolved`), `opens_at`, `deadline`, `resolved_at`. Primary key `(round_id, turn_no)`. This row is the lock that serialises a settlement against order writes. |
+| `ord_orders` | `round_id`, `turn_no`, `unit_id`, `side_id`, `type` (`hold`, `move`, `support`, or a ruleset's extra type), `place` (a move's target, or the place a support holds or moves into), `from_place` (only for a support of a move: where the supported unit starts), `retreat` (JSON list or null), `extra` (JSON), `revision`, `updated_at`. Primary key `(round_id, turn_no, unit_id)`: one order per unit per turn, replaced in place. |
+| `ord_results` | `round_id`, `turn_no`, `unit_id`, `start_place`, `end_place` (null if destroyed), `order` (JSON, as applied after normalising), `outcome`, `detail` (JSON). What happened to each unit, and the source for reports and replays. |
+| `ord_events` | `event_id`, `round_id`, `turn_no`, `kind` (`move`, `bounce`, `standoff`, `dislodge`, `retreat`, `destroy`, `cut`, `void`), `place_a`, `place_b`, `actors` (JSON side ids), `detail` (JSON). The record of what happened, from which each side's report is cut. |
+| `ord_reports` | `side_id`, `turn_no`, `round_id`, `body` (JSON), `created_at`. Primary key `(side_id, turn_no)`. |
+| `ord_control` | `round_id`, `place_key`, `side_id` (nullable), `since_turn`. Optional, used when a ruleset gives places an owner; maintained by its `settle` hook. |
+
+The core's tables are used as they are: `rounds`, `news`, `messages`, `users`, and the map's `maps`, `map_places`,
+`map_links`, `map_occupants` and `map_seen`. Positions are the only family data that lives in a core table, and only
+because the core's map is meant to be the one place that knows where things stand.
+
+**One transaction per settlement.** The task settles one turn like this, and a failure anywhere rolls back the whole turn,
+so a turn is never half-applied (the project's rule for every turn or action):
+
+1. `SELECT ... FOR UPDATE` on the turn's `ord_turns` row; stop if it is not `open` or not yet due.
+2. Read the board (`MapStore::places()`, `links()`, `occupants()` of kind `unit`), the units and the turn's orders.
+3. Run the `Resolver`.
+4. Write `ord_results` and `ord_events`; move units with `GameMap::put()`, remove destroyed ones with
+   `GameMap::vacate()` and mark them in `ord_units`.
+5. Update each side's idle count and status.
+6. Run the ruleset's `settle` and apply its changes; ask its `roundEnd`.
+7. Build and store the reports; post the news.
+8. Mark the turn `resolved`, open the next with its deadline (unless the round is closing), and fire `orders.resolved` and
+   `round.daily` for modules, whose listeners run inside the transaction, as the core's hooks always do.
+
+Order writes take the same row with `SELECT ... FOR SHARE` (many writers may go at once, the settlement waits for them),
+check that the turn is `open` and the deadline has not passed, then upsert one row per order. A request that writes several
+orders (`set_orders`) does so in one transaction, so a bad order refuses the lot and the old orders stay.
+
+## API
+
+The family answers through the core's API ([API.md](API.md)): its state through `FamilyGame::apiState()` (shown in
+`GET /api/v1/me`), its lists through `apiLists()` (`GET /api/v1/{name}`) and its actions through `apiActions()`
+(`POST /api/v1/actions/{name}`, with the same tokens, limits and `Idempotency-Key` support as the empire family's). The
+map is the core's `GET /api/v1/map`, with the units as occupants, under the fog the family gives it.
+
+**Reading**
+
+| Call | Answers |
+|------|---------|
+| `GET /api/v1/me` | As in the core, with the player's `side` in the running round (null before joining): `side_id`, `name`, `seat`, `status` (`active`, `dormant` or `out`), `score`, `rank`, `units` (each `unit_id`, `type`, `place`, `power`, `moves`: the places it may move to), the open `turn` (`turn_no`, `deadline`, `seconds_left`, `status`) and the side's own `orders` for it |
+| `GET /api/v1/turn` | The open turn, or null: its `turn_no`, `opens_at`, `deadline`, `seconds_left`, how many of the side's units have an order (`ordered`) and how many it has (`units`) |
+| `GET /api/v1/orders` | The side's own orders for the open turn, one per unit that has one; never another side's |
+| `GET /api/v1/reports` | The side's reports, newest first: `turn_no`, `resolved_at` and a summary (counts of moved, bounced, dislodged, destroyed) |
+| `GET /api/v1/reports/{turn}` | One full report as described under [The turn report](#the-turn-report): `orders` (with outcomes), `seen` (events), `board`, `notes`, `score`, `rank` and `next_deadline`. An unknown turn is `no_such_turn` |
+| `GET /api/v1/rankings` | As the core's, with the side's `status` among the columns |
+| `GET /api/v1/map` | The core's map. A side sees its own units and what its fog shows; there is no `you` place, since a side stands in many |
+
+**Actions**
+
+| Action | Parameters | Does |
+|--------|------------|------|
+| `join` | `name`, `seat` (when the ruleset has seats) or `choices` | Join the running round as a new side; the ruleset's `startSide()` makes its units. Refused with `join_closed`, `seat_taken`, `no_such_seat` or `already_joined`. |
+| `set_order` | `unit`, `type`, and as the type reads them: `to`, `at`, `from`, `retreat` | Write or replace one order. Answers the order as stored. |
+| `set_orders` | `orders` (a list of the objects above) | Write or replace several in one transaction: all of them or none. Units not named keep their current orders. |
+| `clear_order` | `unit` | Take a unit's order back, so it holds |
+| `clear_orders` | none | Clear every order of the open turn |
+| `rename_unit` | `unit`, `name` | Give a unit a name, if the ruleset allows it |
+
+Refusals use the core's shape (a key and a message). The keys: `no_side`, `side_out`, `turn_closed`, `not_your_unit`,
+`unit_gone`, `bad_order`, `bad_place`, `not_adjacent`, `blocked_terrain`, `cannot_move`, `support_off`, `too_many_choices`
+and `no_such_turn`. Orders for a turn that is closed or settling are always refused; there is no way to write an order for a
+future turn.
+
+**Pages.** `/orders` lists the side's units, each with a plain form (order type, then a place chosen from the places it
+may reach) that works without scripts, and the Map page offers the same through its places; `/reports` and `/reports/{turn}`
+show the reports. The ruleset's `paths` section may rename them, as for the other families. For the admin, the turn page shows the
+open turn and its deadline, lets an admin move the deadline, and shows how many sides have written orders (a count and the
+names of sides that have not, never their orders).
+
+## Rulesets
+
+The first add-on for the family is **Once A Day Dynasty**, a sealed-order game of rival dynasties on a map of domains.
+It is a working first game for the engine rather than a faithful copy of anything: each dynasty starts with a few units
+on its home places; once a day every dynasty writes a hold, move or support for each unit; the map's places are worth
+something to whoever stands on them last, which gives the sides a reason to fight over them; and a dynasty that ends the
+round holding the most wins. Beyond the engine's four orders it needs only two ideas from the ruleset side: that holding
+a place gives a side the right to raise a unit next turn, and that losing places costs units. Both are `settle` rules
+and a small extra order type, so the game is mostly a `config.php` (the map, the terrain, the unit type and its power,
+the turn hour) plus a short class. All its names, places and text are written new, and the numbers are chosen when the
+game is balanced, not here.
+
+It lives in the add-ons repository, [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules), as
+`rulesets/orders/<key>`, with its own README and a version that names the engine it needs (`^0.7`). It is built after phase
+4, once the family exists, and it is the family's first bot round: computer players (the core's framework, `ComputerPlayers`
+and `ComputerStrategy`) can fill empty seats and play a simulated month before a real round, but the family answers `null`
+from `computers()` in version 1 and a strategy for sealed orders is later work.
+
+The `test` ruleset of phase 1 is for tests, with made-up numbers: a few places, one unit type, a couple of seats. It lives
+under `tests/rulesets/` so the installer never offers it. (`Rulesets::load('test')` answers with the empire family's test
+config, so the Orders tests hand their own config straight to `OrdersFamily::start()`.)
+
+## Build phases
+
+Each phase ends with passing tests (`php tests/run.php`, in WSL as the project's notes say) and a clean `dev`. The GitHub
+issues are the milestone's feature issues, each marked "Part of #239".
+
+1. **The family contract and a test ruleset** ([#246](https://github.com/Dragonsys/realmforge/issues/246)).
+   `OrdersRulesetInterface`, `ConfigOrdersRuleset`, `OrdersRulesetSchema`; `OrdersFamily` in `config/families.php` and a
+   `Game` that answers `FamilyGame` for the core's pages; migration `0001` with the tables above; the core's two
+   additions (the `unit` occupant kind, and a viewer made of several things); the adapters to the core (rounds through
+   `RoundHooks`, the map, news, rankings and the scheduler task that opens and closes turns at the fixed hour, which in
+   this phase settles every turn as "everything holds"); the clock arithmetic with its tests; the `test` ruleset.
+2. **Sealed orders per unit until the deadline** ([#247](https://github.com/Dragonsys/realmforge/issues/247)).
+   Joining, units, `OrderBook`, the two-step checking, sealing under every route that could leak (pages, API, modules, admin),
+   the deadline and lock, idle counting and the dormant status, the order page and the API's reading and writing calls. Every
+   order change is one transaction.
+3. **Resolve all orders at once** ([#248](https://github.com/Dragonsys/realmforge/issues/248)).
+   `Resolver`, `Board`, `Order` and `Outcome`, with a test for every rule and every case in the list above; the wiring of the
+   task to run the settlement in one transaction with the `settle` and `roundEnd` hooks; the retreat rule as the last step
+   of the phase (dislodged units are simply destroyed until then). This phase is where most of the effort is.
+4. **A turn report per player** ([#249](https://github.com/Dragonsys/realmforge/issues/249)).
+   `ReportService`, events, fog filtering, the report pages and API calls, the news items, the admin's turn tools, and the
+   reports kept for the round.
+5. **After 0.7.0.** The Once A Day Dynasty add-on (its own issue, in rf-modules), a bot round, and then the open questions
+   that need a game to answer them.
+
+The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
+it.
+
+## Testing
+
+The rules are the same as for the other families: PHPUnit-style tests in `tests/php/`, every rule tested, every action tested
+inside a transaction, a repeatable `Random` for the one place dice may appear. In particular:
+
+- **The resolver is tested without a database**, from boards built in the test, with the cases listed above. Most of the
+  family's testing effort belongs here.
+- **Privacy tests** try to read another side's open orders through every route: pages, each API call, a module's host, the
+  admin panel, the news and the reports of a turn that has not yet been settled.
+- **Time tests** with a fixed `Clock`: a deadline passing, a late task, a missed turn that must not be caught up in a burst,
+  an order refused at the deadline, two runners at once that settle a turn only once, and a settlement that fails and is
+  retried with nothing applied twice.
+- **Fog tests** for the reports: a unit seen arriving, an event outside any sight, `explored` memory kept by side.
+- **A bot round** per ruleset (when computer players exist for the family) to catch runaway rules before a real round.
+
+## Open questions
+
+- **Early settlement.** Version 1 has none. If it comes, does a side say "done" explicitly, how do dormant sides count, and
+  where does the next deadline fall? The simplest consistent rule is that early settlement moves the next deadline to
+  `now + turn length`, but that breaks the "fixed hour".
+- **Retreats.** The `retreat` list is specified here; is it worth building in phase 3, or should the first game ship with
+  `destroy` and see whether players want more?
+- **The map additions.** The `unit` occupant kind is easy. A viewer that is a set of things is the real design question;
+  the choice is between extending `GameMap::sight()` and `FamilyGame::mapSubject()` and giving the family a `custom` sight
+  hook. It is decided in #246.
+- **Link weights on a graph.** The resolver ignores them. Should a weight above one mean a move takes several turns?
+- **Unit power.** Does a unit's power count when it gives support, so a strong unit adds more than one? In version 1 every
+  support adds one, whatever the supporter.
+- **Alliances.** The empire family's alliances are not used. Do sides need teams, shared victory, or shared sight? None of
+  this is in version 1, and messages are enough for the first game.
+- **Fixed seats or spawning.** `sides.mode` allows both, but the first game uses seats. How are unfilled seats handled
+  (units that hold, computer players, or a round that waits for its sign-ups as a tournament does)?
+- **Reports after the round.** Archive them for a replay page, or drop them with the rest of the play data?
+- **Faster turns.** `length_hours` allows turns of 12 or 6 hours. Is the idle count then in turns or in days?
+- **Transport.** Whether and when to build it (see above), and what rule breaks the loops it creates.
+- **Admin visibility.** Should an admin ever see sealed orders, for support requests? The plan says no; a ruleset could ask
+  for a "view as" tool that logs its use.
