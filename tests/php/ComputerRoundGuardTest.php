@@ -143,10 +143,15 @@ final class ComputerRoundGuardTest extends DbTestCase
         $this->assertSame([], $view['invitations']);
         $targets = $this->game->computerTargets($a);
         $this->assertTrue($targets !== [], 'a rival is listed');
-        foreach (['empire_id', 'name', 'score', 'land', 'war', 'race', 'columns', 'population'] as $key) {
+        foreach (['empire_id', 'uid', 'name', 'score', 'land', 'war', 'race', 'columns', 'population'] as $key) {
             $this->assertTrue(array_key_exists($key, $targets[0]), "a target row has $key");
         }
         $this->assertSame($eB->id, $targets[0]['empire_id']);
+        $this->assertSame($b, $targets[0]['uid'], 'a row names the player who owns the empire');
+        $this->assertSame($eB->userId, $targets[0]['uid']);
+        $this->assertTrue(!in_array($a, array_column($targets, 'uid'), true), 'and the player\'s own empire is not listed');
+        $war = $this->game->targets->list($eA, \RealmForge\Engine\Targets::filters([], 'rank'));
+        $this->assertSame(array_column($targets, 'uid'), array_column($war, 'uid'), 'the War page list carries it too');
         $this->assertFalse($targets[0]['war']);
     }
     public function testEveryKindPlaysADayUnderAGoalItCouldReachWithoutEndingTheRound(): void

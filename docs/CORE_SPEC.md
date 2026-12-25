@@ -853,7 +853,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   removals it starts itself (churn, a lowered target) the same way; an admin's removal is the admin's own move.
 - **What it sees.** The player's view (the `/me` state) plus `wars` (the diplomacy page's list) and `invitations` (alliance invitations
   to it); `ComputerContext::$extra`, the ruleset's private state of its own empire (never another player's), which the model also gets as
-  `own_extra`; and a target list whose rows carry what the rankings page shows (`rank`, `score`, `networth`, `population`, `land`, `race`,
+  `own_extra`; and a target list whose rows carry the empire's `empire_id` and its owner's player id `uid` (so a strategy can match the player ids a ruleset keeps in an empire's `extra`) and what the rankings page shows (`rank`, `score`, `networth`, `population`, `land`, `race`,
   `titles`, `title_points`, the ruleset's ranking `columns`, with whatever `rankings.hide` hides left out) and `war` (at war with it).
 - **What it plays.** At every step it works through these in order: it housekeeps (auto-pay, the owed), collects (cashes
   in due holdings, draws on savings when short), settles unsettled acres, handles diplomacy and wars (treaties,
