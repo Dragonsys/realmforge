@@ -14,7 +14,7 @@
  * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
  * @var list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array}> $reports the
  *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
- * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
+ * @var list<array{empire_id:int, uid:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
  *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes) @var bool $hasMap whether the ruleset has a map
  * @var ?array $groups the group attacks (Engine\GroupAttackService::view()), null when the ruleset has none @var list<array{alliance_id:int, name:string, tag:string, members:int, score:int}> $groupAlliances

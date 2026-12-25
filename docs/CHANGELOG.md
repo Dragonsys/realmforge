@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The rows a computer player's strategy gets from `ComputerContext::targets()` now carry `uid`, the id of the player who
+  owns the empire. Rulesets keep named enemies and allies as player ids in an empire's own state, but a row held only the
+  empire id, so a strategy had no way to tell which row was the one it meant. The id is the one the message directory
+  already lists; the rows are built in `Targets::list()`, so the War page's list and `GET /api/v1/targets` show it too
+  ([#290](https://github.com/Dragonsys/realmforge/issues/290)).
 - A ruleset can have the round ask its `fewRemain()` hook in the last days, however many empires are still in play
   (`round.end.days_left`, 1 to 365, off by default). Until now the hook was asked only once the empires in play had
   dropped to `round.end.remaining`, which left no way for a finale to start near the round's date. Once a round that has

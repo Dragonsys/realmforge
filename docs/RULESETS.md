@@ -1286,6 +1286,13 @@ does not know:
   session: it may reuse `RealmForge\Engine\Computer\EmpireStrategy` or replace it. The engine plays the moves through the game's actions;
   one the game refuses is not tried again that session. A missing or wrong class is logged and the built-in strategy plays. The class is
   loaded whether or not the ruleset has a `class` of its own.
+- **The target rows.** `$c->targets()` lists the other players the computer player may act on, in the order of the rankings.
+  A row names the empire (`empire_id`, `name`) and its owner (`uid`, the player id, which is the same id the message
+  directory shows), and carries what the rankings page shows of it (`rank`, `score`, `land`, `networth`, `population`,
+  `race`, `titles`, the ruleset's ranking `columns`), plus `protected`, `range`, `friend` and `war`. The `uid` is there so
+  a strategy can match the player ids a ruleset keeps in its own state: a named enemy or ally in the empire's `extra`
+  (`$c->extra`) is stored as a player id, and the row with that `uid` is the empire it means. Rows hold only what a person
+  could already see.
 - **What the built-in strategy reads of the actions.** For a **focus action** (`actions`, spent with `turns`) it adds up
   what the engine itself reads of it, per turn it costs, and compares that with a plain turn (0.2). It counts `boost`
   (each modifier at what it makes or saves: income and production at the resource's worth, upkeep, decay, wages and
