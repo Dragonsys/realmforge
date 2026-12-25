@@ -34,7 +34,7 @@ final class CoreSeparationTest extends TestCase
 
     public function testFamiliesComeFromConfig(): void
     {
-        $this->assertSame(['empire' => EmpireFamily::class], GameFamilies::all());
+        $this->assertSame(['empire' => EmpireFamily::class, 'orders' => \RealmForge\Orders\OrdersFamily::class], GameFamilies::all());
         $family = GameFamilies::get('empire');
         $this->assertTrue($family instanceof EmpireFamily);
         $this->assertSame('empire', $family->key());

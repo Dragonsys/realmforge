@@ -43,7 +43,7 @@ its manifest is sound, its family is one this engine has, its engine range takes
 file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
 wrong with each, for example `it needs engine ^0.7, and this engine is 0.6.0`.
 
-After the install, the admin panel's **Ruleset** page shows the running ruleset and the others the server could
+After the install, the admin panel's **Ruleset** page shows the running ruleset and the other games of its family the server could
 switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
 version** in the admin panel's Settings, or set `rulesets.verify` to `false` in `config/local.php`. Turn it back on
 afterwards.
@@ -67,6 +67,23 @@ shows when the latest backup was made: make one first.
 Then the new ruleset's migrations run, and the server runs it from the next page load. The choice is stored in the
 `settings` table, where it wins over `game.ruleset` in `config/local.php`. Only `REALMFORGE_RULESET` wins over it.
 Start a round on the Admin page when you are ready.
+
+The **Ruleset** page lists only the games of the family the server runs, and refuses a ruleset of another family with a
+note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
+lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
+not their games: choosing one starts that family's own first game. That is the family's demo, named in
+`Rulesets::FAMILY_DEMOS` (`demo`, Hearthvale, for Empire), when it is offered. A family without one starts with its
+made-up test ruleset, named in `Rulesets::TEST_RULESETS` (`orderstest` for Orders, until its demo exists), labelled as a test
+game, and only while the family has no package of its own. A family with neither is not offered. Once the server runs the
+family, the Ruleset page lists its games, so Orders shows only itself while Empire shows the installed Empire packages and
+never `test`.
+
+Both forms post to the same address (`/admin/ruleset`), with the same form token, the same administrator role, the same
+confirmation box and the same refusals (a round is running, a file is not a tested version). The family form posts a family
+key, and the server works out the starting game again from it, so what the form says about the game is never used; an
+unknown family, the family that already runs, and a ruleset posted for another family are all refused. The switch runs the
+new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders, and switching back to
+Empire lands on Hearthvale.
 
 ## A ruleset's package
 
@@ -113,7 +130,7 @@ stylesheet and an image for its themes, and its pictures) and a README.
 | `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
-| `family` | The engine family it runs on (`empire`; the default) |
+| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |

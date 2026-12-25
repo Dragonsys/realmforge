@@ -9,6 +9,7 @@ use RealmForge\Core\AdminLog;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
+use RealmForge\Core\GameFamilies;
 use RealmForge\Core\GameError;
 use RealmForge\Core\RoundNames;
 use RealmForge\Core\RoundService;
@@ -96,6 +97,8 @@ class AdminController extends AdminPage
             'dbVersion' => $dbVersion,
             'dbUnsupported' => Database::unsupportedServer($dbVersion),
             'playable' => $this->game !== null,
+            // every engine family with the game a switch to it starts with (null: none, so it cannot be switched to)
+            'families' => $this->familyStarts(),
             'round' => $round,
             'plannedEnd' => $this->game?->rounds()->plannedEnd(),
             // the round modifiers to pick from while no round runs, and the ones the running round was started with
@@ -113,6 +116,17 @@ class AdminController extends AdminPage
             'past' => array_map(static fn(array $r): array => $r + ['ruleset_name' => Rulesets::name($r['ruleset'])],
                 $this->game?->rounds()->past(20) ?? []),
         ]);
+    }
+
+    /** @return array<string,?array<string,mixed>> each engine family's key => the config of the game a switch to it starts with, or null */
+    private function familyStarts(): array
+    {
+        $verify = (bool)($this->config['rulesets']['verify'] ?? true);
+        $out = [];
+        foreach (array_keys(GameFamilies::all()) as $family) {
+            $out[(string)$family] = Rulesets::starting((string)$family, $verify);
+        }
+        return $out;
     }
 
     public function migrate(): string

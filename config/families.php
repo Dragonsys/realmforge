@@ -8,4 +8,5 @@ declare(strict_types=1);
  */
 return [
     'empire' => \RealmForge\Engine\EmpireFamily::class,
+    'orders' => \RealmForge\Orders\OrdersFamily::class,
 ];

@@ -598,6 +598,28 @@ return [
     'done.reply_message' => 'Your reply is sent.',
     'done.delete_thread' => 'The conversation is deleted.',
 
+    // ---------------------------------------------------------------- the game families (the admin dashboard's family switch)
+    // family.<key> names an engine family, and family.<key>.about says in a sentence what its games are like. A family this
+    // checkout ships without a line here is shown under its key.
+    'family.empire' => 'Empire',
+    'family.empire.about' => 'Build up an empire turn by turn, trade and fight with the other players, and see who stands highest when the round ends.',
+    'family.orders' => 'Orders',
+    'family.orders.about' => 'Every side writes its orders for the turn in secret, and all of them are carried out together when the turn is settled.',
+
+    // ---------------------------------------------------------------- the Orders family (docs/ORDERS_PLAN.md)
+    // A ruleset renames the nouns with term.* and words its own sides, units and places in its lang file. The page is named
+    // page.orders, which the engine leaves to the language's own fallback ("Orders") so a ruleset can set it.
+    'orders.none' => 'No round is running right now. Check back soon.',
+    'orders.over' => 'This round is over.',
+    'orders.turn' => 'Turn {turn} is open.',
+    'orders.deadline' => 'It is settled on {until}, and every order is carried out at the same moment.',
+    'orders.side' => 'You lead {name}. Units on the map: {units}.',
+    'orders.no_side' => 'You do not have a side in this round.',
+    'news.orders_turn_settled' => 'Turn {turn} has been settled. Turn {next} is open.',
+    'round.row.turn_hour' => 'Turns are settled at',
+    'round.row.turn_length' => 'A turn lasts',
+    'round.row.turn_hour_value' => '{hour}:00 UTC',
+
     // ---------------------------------------------------------------- the map (/map, GET /api/v1/map), for a ruleset with a `map` section
     // The places are named by the ruleset: place.<key> for a fixed map, the map's `name` template for a generated one, and the
     // terrain by terrain.<key> (or name.<key>). A ruleset words any of these.
@@ -609,6 +631,7 @@ return [
     'map.occupant.empire' => '{Term.empire}',
     'map.occupant.camp' => 'Raider camp',
     'map.occupant.item' => 'Item',
+    'map.occupant.unit' => 'Unit',
     'map.mine' => '(yours)',
     'map.places' => 'Places',
     'map.place' => 'Place',

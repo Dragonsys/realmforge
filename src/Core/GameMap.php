@@ -174,12 +174,12 @@ final class GameMap
         }
     }
 
-    /** How many of a kind one place holds: empires as many as `start.per_place`, one camp, any number of items (0). */
+    /** How many of a kind one place holds: empires as many as `start.per_place`, one camp, one unit, any number of items (0). */
     private function capacity(string $kind): int
     {
         return match ($kind) {
             'empire' => $this->spec['start']['per_place'],
-            'camp' => 1,
+            'camp', 'unit' => 1,
             default => 0,
         };
     }
@@ -267,12 +267,14 @@ final class GameMap
      * The map as a viewer reads it: `kind`, `width`, `height`, `neighbours`, the `terrain` (name and colour), the `places` the
      * viewer may see (key, name, x, y, terrain, terrain name, `visible` and what stands on it), the graph's `links` between
      * them (each pair once), `you` (the key of the place the viewer stands on), the `fog` (`mode`, and its `radius`) and the
-     * `counts`. Null when the round has no map. $viewer is the one looking, as {kind, ref} (`empire` and its id), or null for
-     * anyone. What the viewer sees is decided here, once, for every reader (docs/RULESETS.md#map-rules): with no fog all of it;
+     * `counts`. Null when the round has no map. $viewer is the one looking (sight() has its two shapes), or null for anyone: as
+     * {kind, ref} (`empire` and its id) it is one thing, and an occupant is `mine` when it is that thing; with `things` (a side
+     * and its units) every occupant that is one of the things is `mine`, and `you` is null, since the viewer stands in many
+     * places. What the viewer sees is decided here, once, for every reader (docs/RULESETS.md#map-rules): with no fog all of it;
      * with fog only the places in sight (`visible`, with what stands on them) and, for `explored`, the places seen before (not
      * `visible`: the terrain only, no occupants). A place the viewer may not see is not in the list at all, nor are its links; a
      * viewer with no place sees none. $all skips the fog: the admin's page shows everything.
-     * @param ?array{kind:string, ref:int} $viewer
+     * @param ?array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer
      * @return ?array{round_id:int, kind:string, width:int, height:int, neighbours:int,
      *   terrain:array<string,array{name:string, color:string}>, places:list<array<string,mixed>>,
      *   links:list<array{a:string, b:string, weight:int}>, you:?string, fog:array{mode:string, radius:?int},
@@ -286,11 +288,13 @@ final class GameMap
         }
         $sight = $all ? null : $this->sight($roundId, $viewer);
         $shows = static fn(string $place): bool => $sight === null || isset($sight['visible'][$place]);
+        $own = $viewer === null ? [] : array_fill_keys(array_map(static fn(array $t): string => $t['kind'] . ':' . $t['ref'], self::parts($viewer)), true);
         $you = null;
         $seen = [];
         foreach ($this->store->occupants($roundId) as $o) {
-            $mine = $viewer !== null && $viewer['kind'] === $o['kind'] && $viewer['ref'] === $o['ref'];
-            $you = $mine ? $o['place'] : $you;
+            if (isset($own[$o['kind'] . ':' . $o['ref']]) && !isset($viewer['things'])) {
+                $you = $o['place'];
+            }
             if ($shows($o['place'])) {
                 $seen[] = $o;
             }
@@ -299,9 +303,8 @@ final class GameMap
             : ($this->hooks->describe)($roundId, array_map(static fn(array $o): array => ['kind' => $o['kind'], 'ref' => $o['ref']], $seen));
         $on = [];
         foreach ($seen as $o) {
-            $mine = $viewer !== null && $viewer['kind'] === $o['kind'] && $viewer['ref'] === $o['ref'];
             $on[$o['place']][] = ['kind' => $o['kind'], 'ref' => $o['ref'], 'name' => (string)($names[$o['kind'] . ':' . $o['ref']] ?? ''),
-                'mine' => $mine, 'owner' => $o['owner_kind'] === null ? null : ['kind' => $o['owner_kind'], 'ref' => (int)$o['owner_ref']]];
+                'mine' => isset($own[$o['kind'] . ':' . $o['ref']]), 'owner' => $o['owner_kind'] === null ? null : ['kind' => $o['owner_kind'], 'ref' => (int)$o['owner_ref']]];
         }
         $places = [];
         foreach ($this->store->places($roundId) as $p) {
@@ -474,7 +477,14 @@ final class GameMap
      * `known` those and, for `explored`, the places seen before. A viewer with no place has no sight. For `explored` the places in
      * sight are kept (map_seen) as a side effect, which is how a place becomes known. The `mode` is `custom` when the ruleset's class
      * gave a sight to a game whose data has no fog.
-     * @param ?array{kind:string, ref:int} $viewer
+     *
+     * A viewer is one thing, `{kind, ref}` (an empire and its id), or a viewer made of several, `{kind, ref, things}` where `things`
+     * is a list of `{kind, ref}` (the Orders family: a side, and every unit it owns). The sight of a viewer made of several is the
+     * union of what each of its things sees, each thing's own place always included, and a thing that is not on the map adds
+     * nothing. In a game with no fog, a thing the ruleset class has no opinion about sees everything, so the viewer does too. The
+     * `kind` and `ref` of such a viewer name what the explored places are kept under (`map_seen`), so the memory belongs to the side
+     * and survives the loss of any one unit. A viewer with no things sees nothing but what it remembers.
+     * @param ?array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer
      * @return ?array{mode:string, radius:?int, visible:array<string,true>, known:array<string,true>}
      */
     public function sight(int $roundId, ?array $viewer): ?array
@@ -484,18 +494,18 @@ final class GameMap
             return null;
         }
         $layout = $this->layout($roundId);
-        $at = $layout === null || $viewer === null ? null : $this->store->standing($roundId, $viewer['kind'], $viewer['ref']);
+        $stands = $layout === null || $viewer === null ? [] : $this->stands($roundId, $viewer);
         $visible = [];
         $mode = $fog['mode'];
-        if ($at !== null) {
-            $dist = $this->distancesFrom($roundId, $at['key']);
-            $keys = $this->hooks->sight === null ? null : ($this->hooks->sight)($viewer + ['place' => $at['key']], $dist);
-            if ($keys === null && $mode === 'none') {
-                return null;   // the class has no opinion about this viewer, and the data has no fog
+        foreach ($stands as [$thing, $place]) {
+            $dist = $this->distancesFrom($roundId, $place);
+            $keys = $this->hooks->sight === null ? null : ($this->hooks->sight)($thing + ['place' => $place], $dist);
+            if ($keys === null && $fog['mode'] === 'none') {
+                return null;   // the class has no opinion about this thing, and the data has no fog
             }
-            $mode = $keys !== null && $mode === 'none' ? 'custom' : $mode;
+            $mode = $keys !== null && $fog['mode'] === 'none' ? 'custom' : $mode;
             $keys ??= array_keys(array_filter($dist, static fn(int $d): bool => $d <= $fog['radius']));
-            foreach ([...$keys, $at['key']] as $key) {
+            foreach ([...$keys, $place] as $key) {
                 if (isset($layout['by'][$key])) {
                     $visible[$key] = true;
                 }
@@ -511,6 +521,38 @@ final class GameMap
             $known += $before;
         }
         return ['mode' => $mode, 'radius' => $fog['radius'], 'visible' => $visible, 'known' => $known];
+    }
+
+    /**
+     * The things a viewer is made of: itself, or its `things`.
+     * @param array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer
+     * @return list<array{kind:string, ref:int}>
+     */
+    private static function parts(array $viewer): array
+    {
+        return isset($viewer['things']) ? $viewer['things'] : [['kind' => $viewer['kind'], 'ref' => $viewer['ref']]];
+    }
+
+    /**
+     * Each of a viewer's things that is on the map, with the key of its place. A single thing costs one query, a viewer made of
+     * several one query for all of them.
+     * @param array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer
+     * @return list<array{0:array{kind:string, ref:int}, 1:string}>
+     */
+    private function stands(int $roundId, array $viewer): array
+    {
+        if (!isset($viewer['things'])) {
+            $at = $this->store->standing($roundId, $viewer['kind'], $viewer['ref']);
+            return $at === null ? [] : [[['kind' => $viewer['kind'], 'ref' => $viewer['ref']], $at['key']]];
+        }
+        $want = array_fill_keys(array_map(static fn(array $t): string => $t['kind'] . ':' . $t['ref'], $viewer['things']), true);
+        $out = [];
+        foreach ($this->store->occupants($roundId) as $o) {
+            if (isset($want[$o['kind'] . ':' . $o['ref']])) {
+                $out[] = [['kind' => $o['kind'], 'ref' => $o['ref']], $o['place']];
+            }
+        }
+        return $out;
     }
 
     /** Whether the data rules and the hooks leave reach alone: no limit is set and the class has no say. */

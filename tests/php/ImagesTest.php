@@ -397,7 +397,7 @@ final class ImagesTest extends TestCase
     public function testTheAdminRulesetPageShowsTheWarningsAsAWarningNotARefusal(): void
     {
         $view = new View([], null);
-        $data = ['title' => 'Ruleset', 'flash' => null, 'current' => 'demo', 'running' => ['name' => 'Hearthvale', 'version' => '1.20.0'],
+        $data = ['title' => 'Ruleset', 'flash' => null, 'current' => 'demo', 'familyName' => 'Empire', 'running' => ['name' => 'Hearthvale', 'version' => '1.20.0'],
             'others' => [], 'problems' => [], 'ownProblems' => [], 'roundRunning' => false, 'lastBackup' => null, 'config' => [],
             'csrf' => new \RealmForge\Core\Csrf(new \RealmForge\Core\Session()), 'adminPage' => true, 'adminLinks' => []];
         $clean = $view->render('admin/ruleset', $data + ['imageWarnings' => []], null);
