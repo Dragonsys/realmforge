@@ -15,6 +15,7 @@ namespace RealmForge\Engine;
  * (`rankings.hide`), and whether you are at `war` with it; the computer players read their rivals from it.
  * Each row also names the player who owns the empire (`uid`, the same player id the message directory lists), so a strategy
  * can match the player ids a ruleset keeps in an empire's own state, such as a named enemy.
+ * A ruleset may add public fields of its own to each row (`RulesetInterface::targetFields()`); the engine's keys (RESERVED) win.
  */
 final class Targets
 {
@@ -24,6 +25,9 @@ final class Targets
     public const SORTS = ['rank', 'score', 'land', 'distance'];
     /** The player setting that keeps the filters. */
     public const SETTING = 'war.targets';
+    /** The keys of a row that belong to the engine: a ruleset's targetFields() never replaces one of them, hidden or not. */
+    public const RESERVED = ['empire_id', 'uid', 'name', 'rank', 'score', 'land', 'protected', 'range', 'friend',
+        'distance', 'reach', 'war', 'race', 'columns', 'population', 'networth', 'titles', 'title_points'];
 
     /** Whether people may attack computer players; set by Game: with it off they are not listed. */
     public ?ComputerTargets $computers = null;
@@ -53,6 +57,23 @@ final class Targets
     public function save(int $userId, array $filters): void
     {
         $this->game->playerSettings->set($userId, self::SETTING, self::filters($filters['hide'], $filters['sort']));
+    }
+
+    /**
+     * What a ruleset's targetFields() may add to a row: its string keys with a scalar or null value, less the engine's own
+     * keys (RESERVED), which it can never replace.
+     * @param array<array-key,mixed> $fields
+     * @return array<string,string|int|float|bool|null>
+     */
+    private static function extraFields(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $key => $value) {
+            if (is_string($key) && $key !== '' && !in_array($key, self::RESERVED, true) && ($value === null || is_scalar($value))) {
+                $out[$key] = $value;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -118,6 +139,7 @@ final class Targets
                 || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle'])) || ($t['reach'] !== true && isset($hide['reach']))) {
                 continue;
             }
+            $t += self::extraFields($g->ruleset->targetFields($other->state));
             $out[] = $t;
         }
         if ($filters['sort'] === 'distance') {

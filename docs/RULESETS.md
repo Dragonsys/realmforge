@@ -1293,6 +1293,15 @@ does not know:
   a strategy can match the player ids a ruleset keeps in its own state: a named enemy or ally in the empire's `extra`
   (`$c->extra`) is stored as a player id, and the row with that `uid` is the empire it means. Rows hold only what a person
   could already see.
+- **Fields of its own on the target rows.** `$c->targets()` lists the other players the computer player may act on, and a
+  row holds only what the rankings page shows of that empire plus the engine's `protected`, `range`, `friend` and `war`. A
+  strategy that needs more about a rival, say how many of a ranked-by-cooks rival's cooks a permit covers, gets it when the
+  ruleset class answers `targetFields(EmpireState $s)`, a map of extra key to a string, number, bool or null for the rival
+  whose state it is given. The fields are merged into that rival's row, in the target list on the War page and in
+  `GET /api/v1/targets` too, so they must be things a person could already see on the public pages, never private state.
+  The engine's own keys (`empire_id`, `uid`, `name`, `rank`, `score`, `land`, `protected`, `range`, `friend`, `distance`,
+  `reach`, `war`, `race`, `columns`, `population`, `networth`, `titles` and `title_points`) are never overwritten: a
+  field with one of those names is dropped, as is a value that is an array or an object. The default is no fields.
 - **What the built-in strategy reads of the actions.** For a **focus action** (`actions`, spent with `turns`) it adds up
   what the engine itself reads of it, per turn it costs, and compares that with a plain turn (0.2). It counts `boost`
   (each modifier at what it makes or saves: income and production at the resource's worth, upkeep, decay, wages and
@@ -1454,6 +1463,10 @@ Battles, ops and settings that the config cannot describe use these hooks:
 - `resultNote($state)` gives the lang key of a short note to print beside an empire in its round's final results (a
   finalist, say), or null for none; it is asked while the final standings are built, so it sees the state the empire
   ended with. `ConfigRuleset` returns null. See "Rounds that end from play".
+- `targetFields($state)` adds public fields of the ruleset's own to a rival's row in the target list (what a computer player's
+  strategy reads, and what the War page and `GET /api/v1/targets` show): a map of key to a string, number, bool or null.
+  Return only what a person could already see on the public pages, since every player can read it. The engine's own
+  keys are never overwritten (see "Computer players"). `ConfigRuleset` returns an empty list.
 - `roundRules()` gives the `round` section with its defaults filled in; `lateStart($state, $day)` and
   `fewRemain($live, $world, $random)` are the hooks of "Rounds that end from play".
 - `battleOutcome()` and `opOutcome()` may also return `defeat`, a fall the numbers do not show (a killed leader):
