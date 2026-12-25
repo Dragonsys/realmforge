@@ -12,6 +12,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   empire id, so a strategy had no way to tell which row was the one it meant. The id is the one the message directory
   already lists; the rows are built in `Targets::list()`, so the War page's list and `GET /api/v1/targets` show it too
   ([#290](https://github.com/Dragonsys/realmforge/issues/290)).
+- A ruleset can add public fields of its own to the rows of the target list. A computer player's strategy used to see
+  only a rival's ranking columns, so a game ranked by cooks could not tell which of a rival's cooks were covered by
+  permits. `RulesetInterface::targetFields(EmpireState $s)` returns extra key => value pairs (strings, numbers, bools or
+  null) for the rival whose state it is given, and the engine merges them into that rival's row, so strategies read them
+  from `ComputerContext::targets()`; the War page's list and `GET /api/v1/targets` carry them as well, which is why
+  they must be things a person could already see on public pages. The engine's own keys are never overwritten, and a
+  value that is an array or an object is dropped. `ConfigRuleset` returns an empty list, so existing rulesets look the
+  same ([#291](https://github.com/Dragonsys/realmforge/issues/291)).
 - A ruleset can have the round ask its `fewRemain()` hook in the last days, however many empires are still in play
   (`round.end.days_left`, 1 to 365, off by default). Until now the hook was asked only once the empires in play had
   dropped to `round.end.remaining`, which left no way for a finale to start near the round's date. Once a round that has

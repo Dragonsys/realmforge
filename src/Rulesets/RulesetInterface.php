@@ -759,6 +759,21 @@ interface RulesetInterface
     public function resultNote(EmpireState $s): ?string;
 
     /**
+     * Public fields of a rival's own to add to its row in the target list that the computer players' strategies read (and
+     * that the War page and `GET /api/v1/targets` show): extra key => value, each a string, number, bool or null (anything
+     * else is dropped). A strategy sees only a rival's ranking columns otherwise, so this is how a ruleset lets it weigh
+     * something of its own, such as how many of a rival's cooks a permit covers. $s is the rival's state. Only put in what a
+     * person could already see on the public pages (the rankings, the empire's public page, the ruleset's own public
+     * sections), never private state, since every player can read these fields. The engine's own keys (`empire_id`, `uid`,
+     * `name`, `rank`, `score`, `land`, `protected`, `range`, `friend`, `distance`, `reach`, `war`, `race`, `columns`,
+     * `population`, `networth`, `titles`, `title_points`) are never overwritten: an extra field with one of those names is
+     * ignored. It is asked for every rival the list shows, so answer from the state alone. ConfigRuleset answers an empty
+     * list.
+     * @return array<string,string|int|float|bool|null>
+     */
+    public function targetFields(EmpireState $s): array;
+
+    /**
      * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game
      * days with a WorldCalendar), after newEmpire() has built $state: a late joiner may start with less. ConfigRuleset
      * applies `round.join.late`. It runs for every new empire, not for a restart, which starts from restartState().

@@ -657,6 +657,12 @@ class ConfigRuleset implements RulesetInterface
         return null;
     }
 
+    /** Always empty: a rival's row in the target list gets no fields of the ruleset's own. */
+    public function targetFields(EmpireState $s): array
+    {
+        return [];
+    }
+
     public function unrestLevels(): array
     {
         return $this->config['unrest']['levels'] ?? [];
