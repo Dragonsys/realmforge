@@ -40,7 +40,7 @@ final class RulesetSchemaTest extends TestCase
     public function testTheShippedRulesetsAreWholeGames(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['demo'], array_keys($all));
+        $this->assertSame(['hearthvale'], array_keys($all));
         foreach ($all as $key => $config) {
             $this->assertSame([], (new RulesetSchema())->validate($config), $key);
             $this->assertSame($key, EmpireFamily::ruleset($key)->key());

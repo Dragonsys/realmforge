@@ -11,7 +11,7 @@ use RealmForge\Core\RulesetAssets;
 use RealmForge\Services\Migrator;
 
 /**
- * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batches 3 and 4, #70), on a server running the `demo` ruleset, whose map is a
+ * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batches 3 and 4, #70), on a server running the `hearthvale` ruleset, whose map is a
  * generated hex map of nine by seven places with terrain pictures and fog within four steps (a visitor sees none of it, a player
  * what is near their empire, the admin all): the Map page (an inline SVG with every position an
  * attribute, a link and a title for every place, the plain list under it, `?place=` with no script), the nav link, the API's
@@ -41,14 +41,14 @@ final class MapPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_mappage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));

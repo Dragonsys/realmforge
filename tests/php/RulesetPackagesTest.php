@@ -197,11 +197,11 @@ final class RulesetPackagesTest extends TestCase
 
     public function testAPackageBringsItsWordingAndItsClass(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $this->assertSame('Silver', $lang->name('gold', 'resource'));
         $this->assertSame('Work the fields', $lang->name('farm', 'action'));
         $this->assertSame('Farmstead', $lang->name('farm', 'building'));
-        $this->assertSame('Hearthvale', Rulesets::load('demo')['name']);
+        $this->assertSame('Hearthvale', Rulesets::load('hearthvale')['name']);
 
         $class = 'Glade' . bin2hex(random_bytes(3));
         $dir = self::package('glade', ['class' => $class], array_diff_key(require dirname(__DIR__) . '/rulesets/test.php',
@@ -219,9 +219,9 @@ final class RulesetPackagesTest extends TestCase
 
     public function testTheDemoRulesetIsATestedWholeGame(): void
     {
-        $this->assertSame([], Rulesets::fileProblems('demo'), 'config/rulesets.php lists the demo files as they are');
-        $this->assertSame(['demo'], array_keys(Rulesets::offered()[0]));
-        $demo = EmpireFamily::ruleset('demo');
+        $this->assertSame([], Rulesets::fileProblems('hearthvale'), 'config/rulesets.php lists the demo files as they are');
+        $this->assertSame(['hearthvale'], array_keys(Rulesets::offered()[0]));
+        $demo = EmpireFamily::ruleset('hearthvale');
         $this->assertSame('Hearthvale', $demo->name());
         $this->assertTrue($demo->units() !== [] && $demo->ops() !== [] && $demo->treaties() !== []);
         $this->assertNull(Rulesets::path('test'), 'the test ruleset is no package');

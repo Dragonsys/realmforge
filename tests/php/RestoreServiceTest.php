@@ -57,7 +57,7 @@ final class RestoreServiceTest extends DbTestCase
         $this->assertTrue(is_string($name));
         $this->databases[] = (string)$name;
         $db = new Database(['database' => DbTestCase::serverSettings() + ['database' => $name]]);
-        $result = (new Migrator($db, 'demo', $root, 'empire'))->migrate();
+        $result = (new Migrator($db, 'hearthvale', $root, 'empire'))->migrate();
         $this->assertTrue($result['success'], (string)($result['error'] ?? ''));
         return $db;
     }
@@ -65,14 +65,14 @@ final class RestoreServiceTest extends DbTestCase
     /** @param array<string,mixed> $settings */
     private function backups(Database $db, array $settings = []): BackupService
     {
-        return new BackupService($db, $this->clock, ['dir' => $this->dir, 'rows_per_run' => 100000, 'keep' => 20] + $settings, 'demo');
+        return new BackupService($db, $this->clock, ['dir' => $this->dir, 'rows_per_run' => 100000, 'keep' => 20] + $settings, 'hearthvale');
     }
 
     /** @param array<string,mixed> $settings */
     private function service(Database $db, array $settings = []): RestoreService
     {
         $settings = ['dir' => $this->dir, 'rows_per_run' => 100000, 'keep' => 20] + $settings;
-        return new RestoreService($db, $this->clock, new BackupService($db, $this->clock, $settings, 'demo'), $settings, 'demo');
+        return new RestoreService($db, $this->clock, new BackupService($db, $this->clock, $settings, 'hearthvale'), $settings, 'hearthvale');
     }
 
     /** Make a finished backup now, and move the clock on so the next has another name. */
@@ -354,7 +354,7 @@ final class RestoreServiceTest extends DbTestCase
             $name = $this->backup($db, $this->backups($db));
             $db->execute("DELETE FROM users WHERE username = 'player0'");
             // the code is newer than the data: bring the database up to it and edit the data; the old backup must be put right
-            $this->assertTrue((new Migrator($db, 'demo', null, 'empire'))->migrate()['success']);
+            $this->assertTrue((new Migrator($db, 'hearthvale', null, 'empire'))->migrate()['success']);
             $this->assertTrue((int)$db->fetchValue("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
                 AND table_name = 'users' AND column_name = 'admin_role'") === 1);
 
@@ -404,9 +404,9 @@ final class RestoreServiceTest extends DbTestCase
         $name = $this->backup($db, $this->backups($db));
         $restore = $this->service($db);
 
-        $other = $this->edited($name, static fn(string $sql): string => str_replace('-- ruleset: demo', '-- ruleset: baronies', $sql));
+        $other = $this->edited($name, static fn(string $sql): string => str_replace('-- ruleset: hearthvale', '-- ruleset: baronies', $sql));
         $why = $this->refusal(fn() => $restore->start('listed', $other, self::admin(), 'x', true, 'token'));
-        $this->assertContains('of the ruleset "baronies", but the server runs "demo"', $why);
+        $this->assertContains('of the ruleset "baronies", but the server runs "hearthvale"', $why);
         $this->assertContains('Switch the server to that ruleset first', $why);
 
         $newer = $this->edited($name, static fn(string $sql): string => str_replace('-- engine: ' . Version::VERSION, '-- engine: 9.0.0', $sql),
@@ -433,11 +433,11 @@ final class RestoreServiceTest extends DbTestCase
         $old = $this->edited($name, $strip);
         $this->assertContains('cannot be told', $this->refusal(fn() => $restore->start('listed', $old, self::admin(), 'x', true, 'token')));
 
-        $db->execute("INSERT INTO settings (name, value, updated_at) VALUES ('game.ruleset', '\"demo\"', 1)");
+        $db->execute("INSERT INTO settings (name, value, updated_at) VALUES ('game.ruleset', '\"hearthvale\"', 1)");
         $withSetting = $this->edited($this->backup($db, $this->backups($db)), $strip, 'realmforge-20200101-000002.sql.gz');
         $checked = $restore->inspect('listed', $withSetting);
         $this->assertSame([], $checked['problems']);
-        $this->assertSame(['demo', 'settings'], [$checked['info']['ruleset'], $checked['info']['ruleset_from']]);
+        $this->assertSame(['hearthvale', 'settings'], [$checked['info']['ruleset'], $checked['info']['ruleset_from']]);
         $this->assertNull($checked['info']['engine'], 'an older backup does not say its version');
     }
 
@@ -536,7 +536,7 @@ final class RestoreServiceTest extends DbTestCase
         $this->assertSame([], $this->backups($db)->list(), 'it is not on the Backups page');
         $this->assertNull($this->backups($db)->path("restore-upload-$id.sql.gz"));
         $checked = $restore->inspect('upload', $id);
-        $this->assertSame([[], 'demo'], [$checked['problems'], $checked['info']['ruleset']]);
+        $this->assertSame([[], 'hearthvale'], [$checked['problems'], $checked['info']['ruleset']]);
 
         $restore->start('upload', $id, self::admin(null, null), 'From my laptop', true, 'token');
         $this->assertSame('done', $this->finish($restore)['state']);
@@ -577,7 +577,7 @@ final class RestoreServiceTest extends DbTestCase
         $this->assertContains('does not belong to RealmForge', $this->refusal(fn() => $this->accept($restore, (string)gzencode(
             str_replace('`admin_log`', '`mysql_user`', $sql)))));
         $this->assertContains('is of the ruleset "sovereign"', $this->refusal(fn() => $this->accept($restore, (string)gzencode(
-            str_replace('-- ruleset: demo', '-- ruleset: sovereign', $sql)))));
+            str_replace('-- ruleset: hearthvale', '-- ruleset: sovereign', $sql)))));
         $this->assertContains('ends before the backup is complete', $this->refusal(fn() => $this->accept($restore, (string)gzencode(
             str_replace("\nSET FOREIGN_KEY_CHECKS = 1;\n", "\n", $sql)))));
         $this->assertSame([], $this->uploads(), 'every refused file was deleted again');

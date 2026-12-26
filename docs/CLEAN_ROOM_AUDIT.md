@@ -82,7 +82,7 @@ No quirk from section 18 is reproduced. The migrations share only plain words wi
 | `public/index.php`, `public/router.php`, `public/setup/index.php`, `public/.htaccess`, `.htaccess`, `public/assets/css/site.css` | Standard front-controller wiring and a stylesheet written for RealmForge |
 | `config/config.php`, `config/families.php` | RealmForge's own settings |
 | `tests/rulesets/*.php` | Made-up numbers and an identity in original wording; no names, text or data tables from the originals. The five identity-only game rulesets audited here moved to the add-ons repository in phase 8b |
-| `rulesets/demo/**`, `config/rulesets.php` | Added in phase 8b: RealmForge's own example ruleset, its numbers from `tests/rulesets/test.php` and its wording written new; the tested-version list |
+| `rulesets/hearthvale/**` (called `rulesets/demo` until 0.7.0), `config/rulesets.php` | Added in phase 8b: RealmForge's own example ruleset, its numbers from `tests/rulesets/test.php` and its wording written new; the tested-version list |
 | `lang/engine/en.php` | RealmForge's own wording |
 | `database/migrations/**` | RealmForge's own schema; see the engine section for the comparison with Promisance's tables |
 | `tests/**` | Tests and the test runner were written for RealmForge's own behaviour |

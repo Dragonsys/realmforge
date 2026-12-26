@@ -7,7 +7,7 @@ games, where you build up an empire of land, people and armies on a daily budget
 alliances, and fight your way to the top of the Hall of Fame before the round ends.
 
 It ships as an engine, and each game is a **ruleset**, an add-on package that runs on it. A server runs one ruleset at a
-time, and the admin can switch to another between rounds. The engine comes with the `demo` ruleset, Hearthvale, a
+time, and the admin can switch to another between rounds. The engine comes with the `hearthvale` ruleset, Hearthvale, a
 small realm that uses every feature. The game rulesets are released on their own in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
@@ -26,7 +26,7 @@ orders themselves are next), **Saga** (character RPGs,
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 
-**Status:** version 0.6.0. The engine is complete for the empire family and playable on the demo ruleset. It has
+**Status:** version 0.6.0. The engine is complete for the empire family and playable on the Hearthvale ruleset. It has
 accounts, empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and
 alliances, messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a
 JSON API, and modules that add features without changing the engine.

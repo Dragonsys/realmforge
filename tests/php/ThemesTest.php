@@ -243,7 +243,7 @@ final class ThemesTest extends TestCase
         $hostile = ['base' => [], 'themes' => ['evil' => ['colors' => ['bg' => '#fff;}body{display:none}', 'text' => "#000\n}", 'x' => '#123456',
             'accent' => 'url(http://example.test/x)', 'ok' => '#abc'], 'font' => 'x;}a{color:red', 'stylesheet' => '../../config/local.php',
             'background' => 'x.svg'], 'fine' => []], 'default' => 'evil;}'];
-        $themes = new Themes($hostile, 'demo');
+        $themes = new Themes($hostile, 'hearthvale');
         $css = (string)$themes->css('evil');
         $this->assertContains('--ok: #abc;', $css, 'the good colour is kept');
         foreach (['display', 'http', 'body', '}a{', 'url(', 'local.php', '#123456', '--x', 'svg'] as $bad) {
@@ -415,9 +415,9 @@ final class ThemesTest extends TestCase
 
     public function testTheDemoOffersThreeThemesFromItsPackage(): void
     {
-        $demo = Rulesets::load('demo');
+        $demo = Rulesets::load('hearthvale');
         $this->assertSame([], (new RulesetSchema())->validate($demo));
-        $themes = new Themes((new ConfigRuleset($demo))->theme(), 'demo');
+        $themes = new Themes((new ConfigRuleset($demo))->theme(), 'hearthvale');
         $this->assertSame(['hearth', 'moonlit', 'parchment'], $themes->keys());
         $this->assertSame('hearth', $themes->defaultKey());
         $this->assertTrue($themes->hasChoice());
@@ -427,14 +427,14 @@ final class ThemesTest extends TestCase
         $this->assertContains('/ruleset/assets/moonlit.webp?v=', (string)$themes->css('moonlit'));
         $this->assertNull($themes->links('hearth')['sheet']);
         $this->assertContains('/ruleset/assets/parchment.css?v=', (string)$themes->links('parchment')['sheet']);
-        $lang = new \RealmForge\Core\Lang('demo');
+        $lang = new \RealmForge\Core\Lang('hearthvale');
         foreach ($themes->keys() as $key) {
             $this->assertTrue($lang->has("theme.$key"), "the demo words theme $key");
         }
         foreach (Themes::files($demo) as $file) {
-            $this->assertTrue(RulesetAssets::path('demo', $file) !== null, "$file is served");
+            $this->assertTrue(RulesetAssets::path('hearthvale', $file) !== null, "$file is served");
         }
-        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/demo')),
-            array_keys(Rulesets::tested()['demo'][(string)$demo['version']]), 'config/rulesets.php hashes every file, the image included');
+        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/hearthvale')),
+            array_keys(Rulesets::tested()['hearthvale'][(string)$demo['version']]), 'config/rulesets.php hashes every file, the image included');
     }
 }

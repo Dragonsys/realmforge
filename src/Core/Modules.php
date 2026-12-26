@@ -118,6 +118,7 @@ final class Modules
             $out[] = 'Needs engine module API ' . $m['api'];
         }
         $rulesets = $list($m['rulesets'] ?? null);
+        $rulesets = $rulesets === null ? null : array_map(Rulesets::canonical(...), $rulesets);
         if ($rulesets !== null && !in_array('*', $rulesets, true) && !in_array($this->ruleset, $rulesets, true)) {
             $out[] = ModuleList::OFF_LABEL . ': works with ' . implode(', ', $rulesets);
         } elseif ($rulesets !== null && ($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null
@@ -274,7 +275,7 @@ final class Modules
             $list = $m[$k] ?? null;
             if (!is_array($list) || $list === [] || !array_is_list($list) || array_filter($list, 'is_string') !== $list) {
                 $problems[] = "$k must be a list of names, or [\"*\"] for all";
-            } elseif (!in_array('*', $list, true) && !in_array($here, $list, true)) {
+            } elseif (!in_array('*', $list, true) && !in_array($here, $k === 'rulesets' ? array_map(Rulesets::canonical(...), $list) : $list, true)) {
                 $of = $k === 'families' ? "family ($here)" : "ruleset ($here)";
                 $problems[] = $support[] = "it does not support this server's $of";
                 $unsupported[] = "it does not support this $of";

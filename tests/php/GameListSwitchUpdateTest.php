@@ -33,10 +33,10 @@ final class GameListSwitchUpdateTest extends DbTestCase
         $this->assertThrows(GameError::class, fn() => $switch->run('test', 'nosuchgame', null), 'a switch the game refuses');
         $this->assertSame(0, $probe->calls, 'nothing changed, nothing sent');
 
-        $switch->run('test', 'demo', null);
+        $switch->run('test', 'hearthvale', null);
         $this->assertSame(1, $probe->calls, 'one update');
         $this->assertSame([false], $probe->inTransaction, 'sent when the switch was done');
-        $this->assertSame('demo', (new \RealmForge\Core\Settings($db, $clock))->ruleset(), 'the game runs the new ruleset');
+        $this->assertSame('hearthvale', (new \RealmForge\Core\Settings($db, $clock))->ruleset(), 'the game runs the new ruleset');
         $last = (new GameListRegistrar($db, $clock, $probe, $settings, 'https://rf.dragonroost.org'))->last();
         $this->assertTrue($last !== null && $last['ok'] && $last['action'] === 'register', 'the result is kept for the Game list page');
     }

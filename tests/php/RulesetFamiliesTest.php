@@ -16,8 +16,8 @@ final class RulesetFamiliesTest extends TestCase
     {
         $families = Rulesets::switchable();
         $this->assertSame(['empire', 'orders'], array_keys($families), 'every family the engine ships, in the order of config/families.php');
-        $this->assertTrue(isset($families['empire']['demo']), 'the demo ships with the engine');
-        $this->assertSame('Hearthvale', $families['empire']['demo']['name']);
+        $this->assertTrue(isset($families['empire']['hearthvale']), 'the demo ships with the engine');
+        $this->assertSame('Hearthvale', $families['empire']['hearthvale']['name']);
     }
 
     public function testAFamilyWithoutAPackageOffersItsTestRulesetAndSaysSo(): void
@@ -62,7 +62,7 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testEveryFamilyHasAName(): void
     {
-        $lang = new \RealmForge\Core\Lang('demo');
+        $lang = new \RealmForge\Core\Lang('hearthvale');
         foreach (array_keys(Rulesets::switchable()) as $family) {
             $this->assertTrue($lang->has("family.$family"), "lang/engine/en.php names the $family family");
             $this->assertTrue($lang->has("family.$family.about"), "and says what its games are like");
@@ -71,8 +71,8 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testAFamilyStartsWithItsDemoOrElseItsTestRuleset(): void
     {
-        $this->assertSame('demo', Rulesets::FAMILY_DEMOS['empire']);
-        $this->assertSame('demo', Rulesets::starting('empire')['key'], 'Empire starts with the demo, Hearthvale');
+        $this->assertSame('hearthvale', Rulesets::FAMILY_DEMOS['empire']);
+        $this->assertSame('hearthvale', Rulesets::starting('empire')['key'], 'Empire starts with the demo, Hearthvale');
         $this->assertFalse(isset(Rulesets::starting('empire')['test']));
         $orders = Rulesets::starting('orders');
         $this->assertSame('orderstest', $orders['key'], 'Orders has no demo yet, so it starts with its test ruleset');
@@ -93,12 +93,60 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testADemoPackageIsWhatItsFamilyStartsWith(): void
     {
-        $dir = RulesetPackagesTest::package('demo', ['family' => 'empire']);
+        $dir = RulesetPackagesTest::package('hearthvale', ['family' => 'empire']);
         try {
-            $this->assertSame('demo', Rulesets::starting('empire', false, null, $dir)['key']);
+            $this->assertSame('hearthvale', Rulesets::starting('empire', false, null, $dir)['key']);
             $this->assertFalse(isset(Rulesets::starting('empire', false, null, $dir)['test']));
         } finally {
             RulesetPackagesTest::remove($dir);
         }
+    }
+
+    // ------------------------------------------------------------------ the old key `demo` (#318)
+
+    public function testTheOldDemoKeyIsAnAliasOfHearthvale(): void
+    {
+        $this->assertSame(['demo' => 'hearthvale'], Rulesets::LEGACY_KEYS);
+        $this->assertSame('hearthvale', Rulesets::canonical('demo'));
+        foreach (['hearthvale', 'test', 'orderstest', 'baronies', 'Demo', 'demo ', ''] as $key) {
+            $this->assertSame($key, Rulesets::canonical($key), "'$key' is left as it is");
+        }
+        $this->assertTrue(Rulesets::exists('demo'));
+        $this->assertSame('hearthvale', Rulesets::load('demo')['key'], 'the package that answers is Hearthvale itself');
+        $this->assertSame('Hearthvale', Rulesets::name('demo'));
+        $this->assertSame('empire', Rulesets::family('demo'));
+        $this->assertSame(Rulesets::path('hearthvale'), Rulesets::path('demo'));
+        $this->assertTrue(str_ends_with((string)Rulesets::path('demo'), '/rulesets/hearthvale'), 'the folder is hearthvale');
+        $this->assertSame([], Rulesets::fileProblems('demo'), 'the old key checks the same tested files');
+        $this->assertFalse(isset(Rulesets::all()['demo']), 'but it is never listed as a ruleset of its own');
+    }
+
+    public function testNoPackageCanTakeTheOldKey(): void
+    {
+        $dir = RulesetPackagesTest::package('demo');
+        try {
+            $this->assertSame([], Rulesets::all($dir), 'a folder called demo is not a usable package');
+            $why = implode(' ', Rulesets::problems($dir)['demo'] ?? []);
+            $this->assertContains('old key of hearthvale', $why);
+            $this->assertFalse(isset(Rulesets::switchable(false, null, $dir)['empire']['demo']), 'and it is not offered');
+        } finally {
+            RulesetPackagesTest::remove($dir);
+        }
+    }
+
+    public function testAMigratorTakenWithTheOldKeyUsesHearthvale(): void
+    {
+        $db = new \RealmForge\Core\Database(['database' => []]);
+        $old = new \RealmForge\Services\Migrator($db, 'demo');
+        $this->assertSame(array_keys((new \RealmForge\Services\Migrator($db, 'hearthvale'))->files()), array_keys($old->files()));
+        $this->assertTrue(isset($old->files()['core/0021_hearthvale_key']), 'it finds the engine\'s migrations as before');
+    }
+
+    public function testAModuleThatNamesTheOldKeyStillFits(): void
+    {
+        $modules = new \RealmForge\Core\Modules(new \RealmForge\Core\Database(['database' => []]), new \RealmForge\Core\Clock(),
+            ['modules' => ['verify' => false]], 'empire', 'hearthvale');
+        $this->assertSame([], $modules->misfits('x', ['rulesets' => ['demo']]), 'a module made for `demo` works on Hearthvale');
+        $this->assertCount(1, $modules->misfits('x', ['rulesets' => ['baronies']]));
     }
 }

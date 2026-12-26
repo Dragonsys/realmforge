@@ -182,7 +182,7 @@ final class BackupInspector
     {
         foreach (['header' => $header, 'settings' => $setting, 'rounds' => $round] as $from => $key) {
             if ($key !== null && preg_match(Rulesets::KEY_PATTERN, $key) === 1) {
-                return [$key, $from];
+                return [Rulesets::canonical($key), $from];
             }
         }
         $own = [];

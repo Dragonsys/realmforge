@@ -15,7 +15,7 @@ use RealmForge\Services\Migrator;
 require_once __DIR__ . '/ModuleImagesTest.php'; // the gallery fixture
 
 /**
- * Images for modules over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 2, #70), on a server running the `demo` ruleset
+ * Images for modules over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 2, #70), on a server running the `hearthvale` ruleset
  * with the shipped chronicle (on the tested list) and a test module `gallery` (not on it): `/module/assets/{module}/{file}`
  * serves an image with its type, length and immutable cache header under the unchanged Content-Security-Policy, and answers
  * a plain 404 for a module that is not installed, off, off for the ruleset or unverified, a file that has changed, a name
@@ -50,7 +50,7 @@ final class ModuleImagesPageTest extends TestCase
         self::$settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = self::$settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
@@ -60,7 +60,7 @@ final class ModuleImagesPageTest extends TestCase
         self::$localConfig = sys_get_temp_dir() . '/rf_modimgpage_' . bin2hex(random_bytes(4)) . '.php';
         self::config(false);
         // both modules are installed and switched on while the tested-version check is off; the tests turn it on
-        $modules = new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'demo');
+        $modules = new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'hearthvale');
         foreach (['chronicle', 'gallery'] as $module) {
             $modules->install($module);
             $modules->enable($module);
@@ -82,7 +82,7 @@ final class ModuleImagesPageTest extends TestCase
     {
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => self::$settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
             'modules' => ['dir' => self::$dir, 'verify' => $verify],
@@ -100,7 +100,7 @@ final class ModuleImagesPageTest extends TestCase
     {
         $config = Config::load();
         $config['database'] = self::$settings + ['configured' => true];
-        return new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'demo');
+        return new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'hearthvale');
     }
 
     /** The URL of a module's picture as a page links it. */

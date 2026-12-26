@@ -104,7 +104,7 @@ final class RulesetSwitchTest extends TestCase
             $this->assertSame(200, $page['status']);
             $this->assertContains('Test Realm', $page['body']);
             $this->assertContains('A round is running', $page['body'], 'no switch while a round runs');
-            $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'demo', 'confirm' => '1']);
+            $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'hearthvale', 'confirm' => '1']);
             $this->assertContains('is still running: end it first', $refused['body']);
 
             $round = (int)self::$db->fetchValue("SELECT round_id FROM rounds WHERE status = 'active'");
@@ -119,12 +119,12 @@ final class RulesetSwitchTest extends TestCase
             $page = $http->request('GET', '/admin/ruleset');
             $this->assertContains('Hearthvale', $page['body']);
             $this->assertContains('Make a backup first', $page['body']);
-            $unconfirmed = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'demo']);
+            $unconfirmed = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'hearthvale']);
             $this->assertContains('Tick the box', $unconfirmed['body']);
             $this->assertSame(1, $this->count('empires'), 'nothing happened yet');
 
             // a key that is not an installed package is refused before any folder is touched
-            foreach (['../..', 'demo/../x', '', 'nosuchgame', 'Demo'] as $bad) {
+            foreach (['../..', 'hearthvale/../x', '', 'nosuchgame', 'Hearthvale'] as $bad) {
                 $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => $bad, 'confirm' => '1']);
                 $this->assertContains('there is no ruleset package with that key', $refused['body'], "key '$bad' is refused");
                 $this->assertSame(1, $this->count('empires'), "key '$bad' changed nothing");
@@ -140,10 +140,10 @@ final class RulesetSwitchTest extends TestCase
             $this->assertSame(['hide' => ['news', 'oldlink'], 'order' => ['oldlink', 'round'], 'footer_hide' => ['module:old'],
                 'footer_order' => ['module:old']], $nav->get());
 
-            $done = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'demo', 'confirm' => '1']);
+            $done = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'hearthvale', 'confirm' => '1']);
             $this->assertNull($nav->get(), 'the navigation choices went with the old ruleset');
             $this->assertContains('The server now runs Hearthvale', $done['body']);
-            $this->assertSame('demo', (new Settings(self::$db, new \RealmForge\Core\Clock()))->ruleset());
+            $this->assertSame('hearthvale', (new Settings(self::$db, new \RealmForge\Core\Clock()))->ruleset());
             $this->assertSame(0, $this->count('empires'));
             $this->assertSame(0, $this->count('news'));
             $this->assertNull(self::$db->fetchValue("SHOW TABLES LIKE 'test_probe'"), 'the old ruleset\'s tables are dropped');

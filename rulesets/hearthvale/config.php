@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Ruleset "demo": Hearthvale, the example ruleset that ships with the engine (docs/RULESETS.md). Its identity (key,
+ * Ruleset "hearthvale": Hearthvale, the example ruleset that ships with the engine (docs/RULESETS.md). Its identity (key,
  * name, family, version) is in ruleset.json; this file holds every game number, one config section each
  * (src/Rulesets/RulesetSchema.php checks them). Its wording is in lang/en.php.
  */

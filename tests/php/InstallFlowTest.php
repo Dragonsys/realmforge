@@ -70,7 +70,7 @@ final class InstallFlowTest extends TestCase
             $csrf = HttpServer::csrf($form['body']);
 
             $fields = ['csrf_token' => $csrf, 'db_host' => $db['host'], 'db_port' => (string)$db['port'], 'db_name' => self::$dbName,
-                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'demo',
+                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'hearthvale',
                 'password' => 'admin-pass-123', 'password_confirm' => 'admin-pass-123'];
 
             $bad = $http->request('POST', '/setup/', ['csrf_token' => 'nope'] + $fields);
@@ -85,7 +85,7 @@ final class InstallFlowTest extends TestCase
             $this->assertContains('Hearthvale', $done['body']);
 
             $saved = require self::$localConfig;
-            $this->assertSame('demo', $saved['game']['ruleset']);
+            $this->assertSame('hearthvale', $saved['game']['ruleset']);
             $this->assertSame(self::$dbName, $saved['database']['database']);
             $this->assertTrue(password_verify('admin-pass-123', $saved['security']['admin_password']));
             $this->assertSame(32, strlen($saved['scheduler']['cron_key']));

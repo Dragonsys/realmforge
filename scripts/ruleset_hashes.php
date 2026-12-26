@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Prints the config/rulesets.php entry for a ruleset package, to add once its version has been tested:
- *   php scripts/ruleset_hashes.php rulesets/demo
+ *   php scripts/ruleset_hashes.php rulesets/hearthvale
  * (docs/RULESETS.md#tested-versions).
  */
 

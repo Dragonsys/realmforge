@@ -78,7 +78,7 @@ final class DatabaseTest extends DbTestCase
 
     public function testMigrationsAppliedAndRecorded(): void
     {
-        $m = new Migrator($this->db(), 'demo');
+        $m = new Migrator($this->db(), 'hearthvale');
         $this->assertTrue($m->schemaInstalled());
         $this->assertSame([], $m->pending());
         $status = $m->status();

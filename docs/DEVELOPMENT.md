@@ -45,7 +45,7 @@ realmforge/
 │   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
-│                          #   demo ships with the engine, the game rulesets come from the add-ons repository
+│                          #   hearthvale ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php
 ├── src/
@@ -306,11 +306,15 @@ hard-codes what the engine calls an empire, an alliance, a treaty, the land, an 
 takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The installer never offers it. A server
 whose ruleset is not a whole game yet shows "being forged", with no game pages.
 
+**The old key `demo`:** the Empire demo, Hearthvale, had the key `demo` until 0.7.0. A caller that still passes it (an add-on's
+test, say, or a `REALMFORGE_RULESET=demo`) is read as `hearthvale`. Keep `Rulesets::LEGACY_KEYS` as the one place the old name
+lives in code, and use `hearthvale` everywhere else.
+
 ## Writing a ruleset
 
 A ruleset is an add-on package in `rulesets/<key>/`: a manifest, a config file with every game number, and
 optionally its wording, templates, a stylesheet, classes and tables. [RULESETS.md](RULESETS.md) is the guide, with
-every config section; `rulesets/demo` is the working example.
+every config section; `rulesets/hearthvale` is the working example.
 
 ## Tests
 
