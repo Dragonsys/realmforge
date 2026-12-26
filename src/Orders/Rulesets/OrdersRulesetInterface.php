@@ -44,8 +44,9 @@ interface OrdersRulesetInterface
     /**
      * How a player gets a side: `mode` (`seats`: the config names each seat and what it starts with; `spawn`: the core's
      * placement picks the places), the `seats` (key => the seat's `start`, place key => unit type), the units a spawned side
-     * `spawn`s with, and the most sides a round takes (`max`, null for any number).
-     * @return array{mode:string, seats:array<string,array{start:array<string,string>}>, spawn:list<string>, max:?int}
+     * `spawn`s with, and the most sides a round takes (`max`, null for any number)
+     * and whether a player may give their units names (`rename_units`, off by default).
+     * @return array{mode:string, seats:array<string,array{start:array<string,string>}>, spawn:list<string>, max:?int, rename_units:bool}
      */
     public function sides(): array;
 

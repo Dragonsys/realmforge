@@ -1,6 +1,6 @@
 # RealmForge Orders: Design and Build Plan
 
-Status: phase 1 is built ([#246](https://github.com/Dragonsys/realmforge/issues/246)); phases 2 to 4 are planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
+Status: phases 1 and 2 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247)); phases 3 and 4 are planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
 a fixed hour the server settles all of them at the same moment. Logging in first gains nothing and logging in last
@@ -72,12 +72,14 @@ its order class is called `OrderBook`.
 
 ```
 src/Core/                   shared with every family
-src/Orders/                 the Orders engine (ruleset-agnostic; phase 1 is built, the rest is planned)
+src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 and 2 are built, the rest is planned)
   OrdersFamily              GameFamily: key 'orders', builds the game from a ruleset
   Game                      FamilyGame: pages, API, rankings, the scheduled task
-  SideService               join a round, a side's state and idle counting
-  UnitService               create, list and destroy units; where they stand is on the core's map
-  OrderBook                 write, change, clear and read orders; sealing; deadline checks
+  SideService               join a round (built in phase 2); SideStore holds a side's state and idle counting
+  UnitService               create, list and rename units; where they stand is on the core's map (phase 2)
+  OrderBook                 write, change, clear and read orders; sealing; deadline checks (phase 2)
+  RoundMap                  a round's places, their terrain and who is next to whom, for checking orders (phase 2)
+  OrdersApi                 what the API shows and does for this family (phase 2)
   TurnClock                 turn numbers and deadlines from the ruleset's fixed hour
   TurnService               open the next turn, close the due one in one transaction
   Resolver                  settles a turn: a pure class with no database, clock or dice
@@ -85,7 +87,7 @@ src/Orders/                 the Orders engine (ruleset-agnostic; phase 1 is buil
   ReportService             builds each side's report from the outcome, under fog
   RoundRules                RoundHooks for this family (start, final standings, in play, purge)
 src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
-database/migrations/orders/ the family's tables (0001_orders.sql, built)
+database/migrations/orders/ the family's tables (0001_orders.sql and 0002_side_names.sql, built)
 rulesets/<key>/             each Orders ruleset is a package (docs/RULESETS.md): ruleset.json with "family": "orders",
                             config.php, lang/en.php, assets/, and src/ for its own class
 ```
@@ -94,8 +96,9 @@ Phase 1 built `OrdersFamily`, `Game` (which is also the family's `RoundHooks`, d
 `TurnRandom`, `SideStore` (the reads of `ord_sides` and the round purge), `OrdersPaths`, `OrdersModuleHost` (it refuses with
 `module_off`, since there is nothing yet a module may play), the plain values the contract passes around (`SideSeat`,
 `SideStart`, `OrderDraft`, `BoardView`, `Board`, `TurnOutcome`, `SettleResult`, `SideState`, `RoundOutcome`, all `final
-readonly`) and the three ruleset classes. `SideService`, `UnitService`, `OrderBook`, `Resolver` and `ReportService` are
-still ahead, in the phases that name them.
+readonly`) and the three ruleset classes. Phase 2 added `SideService`, `UnitService`, `OrderBook`, `RoundMap` and `OrdersApi`,
+and turned `SideStore` into the one place that writes `ord_sides`. `Resolver` and `ReportService` are still ahead, in the
+phases that name them.
 
 The family registers itself in `config/families.php` next to `empire` (a `GameFamily`, with `start()` returning a
 `FamilyGame`), and a ruleset names it with `"family": "orders"` in its manifest. The migration folder takes the family's
@@ -186,8 +189,10 @@ interface OrdersRulesetInterface
   round clears play data (the core spec's note on `close()`).
 - **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
   `orders.set` (a side wrote or changed an order) and `orders.resolved` (a turn was settled, with its round and number).
-  Both are declared and came in module API 2; `orders.resolved` fires from phase 1 and `orders.set` from phase 2, when there
-  are orders. The core's `round.daily` also fires after each settled turn when the turn is a day long (`day` is the turn
+  Both are declared and came in module API 2; `orders.resolved` fires from phase 1 and `orders.set` from phase 2. `orders.set`
+  tells a module that a side's orders changed and never what they say, so the payload is `round_id`, `turn_no`, `side_id`,
+  `units` (the ids whose order was written, changed or taken back) and `cleared` (true for a take-back), and a rewrite that
+  changes nothing fires nothing; orders stay sealed from modules too. The core's `round.daily` also fires after each settled turn when the turn is a day long (`day` is the turn
   number and `empires` lists the ids of the sides in play), so modules written for it keep working.
 
 **Config sections**, normalised and checked by the schema: `turns`, `sides`, `units`, `orders`, `resolution`, `idle`,
@@ -196,7 +201,7 @@ interface OrdersRulesetInterface
 
 ```php
 'turns' => ['hour' => 20, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 0],
-'sides' => ['mode' => 'seats', 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
+'sides' => ['mode' => 'seats', 'rename_units' => false, 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
 'units' => ['footsoldier' => ['power' => 1, 'moves' => true, 'terrain' => ['plain', 'forest', 'hill']]],
 'orders' => ['support' => ['enabled' => true, 'foreign' => true], 'extra' => []],
 'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
@@ -517,7 +522,7 @@ the round's purge clears them with the rest of its play data (`RoundHooks::round
 
 | Table | Holds |
 |-------|-------|
-| `ord_sides` | `side_id`, `round_id`, `user_id`, `seat` (the ruleset's key, or null for spawned sides), `name`, `status` (`active`, `dormant`, `out`), `idle_turns`, `joined_at`, `score`, `state` (JSON for the ruleset's own values). Unique on `(round_id, user_id)` and on `(round_id, seat)`. |
+| `ord_sides` | `side_id`, `round_id`, `user_id`, `seat` (the ruleset's key, or null for spawned sides), `name`, `status` (`active`, `dormant`, `out`), `idle_turns`, `joined_at`, `score`, `state` (JSON for the ruleset's own values). Unique on `(round_id, user_id)`, on `(round_id, seat)` and (migration `0002`) on `(round_id, name)`. |
 | `ord_units` | `unit_id`, `round_id`, `side_id`, `type`, `name` (optional), `status` (`active` or `destroyed`), `created_turn`, `ended_turn`, `state` (JSON). The unit's position is **not** here: it is the core's `map_occupants` row of kind `unit`. |
 | `ord_turns` | `round_id`, `turn_no`, `status` (`open`, `resolving`, `resolved`), `opens_at`, `deadline`, `resolved_at`. Primary key `(round_id, turn_no)`. This row is the lock that serialises a settlement against order writes. |
 | `ord_orders` | `round_id`, `turn_no`, `unit_id`, `side_id`, `type` (`hold`, `move`, `support`, or a ruleset's extra type), `place` (a move's target, or the place a support holds or moves into), `from_place` (only for a support of a move: where the supported unit starts), `retreat` (JSON list or null), `extra` (JSON), `revision`, `updated_at`. Primary key `(round_id, turn_no, unit_id)`: one order per unit per turn, replaced in place. |
@@ -544,8 +549,10 @@ so a turn is never half-applied (the project's rule for every turn or action):
 8. Mark the turn `resolved`, open the next with its deadline (unless the round is closing), and fire `orders.resolved` and
    `round.daily` for modules, whose listeners run inside the transaction, as the core's hooks always do.
 
-Order writes take the same row with `SELECT ... FOR SHARE` (many writers may go at once, the settlement waits for them),
-check that the turn is `open` and the deadline has not passed, then upsert one row per order. A request that writes several
+Order writes take the same row with `SELECT ... FOR UPDATE`, so a write and a settlement never overlap and the settlement waits
+for a writer that is already in (two writers of different sides queue behind each other for the few milliseconds one write
+takes; this was `FOR SHARE` in the sketch, and `FOR UPDATE` was chosen so the turn's status and deadline cannot change
+under a writer on any engine setting), check that the turn is `open` and the deadline has not passed, then upsert one row per order. A request that writes several
 orders (`set_orders`) does so in one transaction, so a bad order refuses the lot and the old orders stay.
 
 ## API
@@ -635,6 +642,27 @@ issues are the milestone's feature issues, each marked "Part of #239".
    Joining, units, `OrderBook`, the two-step checking, sealing under every route that could leak (pages, API, modules, admin),
    the deadline and lock, idle counting and the dormant status, the order page and the API's reading and writing calls. Every
    order change is one transaction.
+   *Built.* Differences from the sketch:
+   - The write path locks the turn row `FOR UPDATE` (see the data model), not `FOR SHARE`.
+   - A support's place is checked against the terrain the *supporter's* type may enter, so a tower on hills that is allowed to
+     support can name only places it could stand on; a support move's `from` must be next to `to` and differ from the
+     supporter's own place. Naming the unit's own place is `bad_place`. A place that is empty or occupied is never a reason to refuse.
+   - A `retreat` list on a ruleset whose dislodged units are destroyed is `bad_order`; more choices than `max_choices` is
+     `too_many_choices`; a repeated place or two orders for one unit in a request is `bad_order`. Writing the same order again
+     changes nothing (the revision and time stay).
+   - Idle counting runs at settlement. `idle_turns` counts turns with no order row; a side is `dormant` at `idle.dormant_after`
+     and `out` `idle.out_after` turns after that (both off by default). A side that joined after the turn opened is not counted
+     for it. Any written order makes a dormant side active at once and resets the count; an out side is refused with
+     `side_out` and keeps its units on the map. Orders are kept per turn and never carry over.
+   - New ruleset key `sides.rename_units` (default false) allows `rename_unit`; the action is refused with `not_allowed` otherwise.
+   - Migration `0002_side_names.sql` makes a side's name unique within a round (compared without case), since the names show on
+     the rankings and the news. Joining checks the name first and answers `side_name_taken` or `bad_side_name`.
+   - `join` refuses in this order: `already_joined`, `no_such_seat`, `bad_side_name`, `join_closed` (the round is over or
+     has no open turn, or `why: full` at `sides.max`), `seat_taken`, `side_name_taken`. A late joiner's units are created for the open turn.
+   - The page form offers hold, move, support hold and support move; an extra order type of a ruleset is API-only until it brings its own form.
+   - The core's `GameMap` gained `placeNames()`, so the order page can name places without opening the whole map view.
+   - For the admin, this phase gives the numbers only (`Game::turnProgress()`: sides, how many have written, and the names of those
+     who have not); the admin's turn page itself is phase 4.
 3. **Resolve all orders at once** ([#248](https://github.com/Dragonsys/realmforge/issues/248)).
    `Resolver`, `Board`, `Order` and `Outcome`, with a test for every rule and every case in the list above; the wiring of the
    task to run the settlement in one transaction with the `settle` and `roundEnd` hooks; the retreat rule as the last step

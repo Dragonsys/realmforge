@@ -30,15 +30,18 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 /**
  * The Orders family's services for one ruleset, built once per request (or test): what the core's pages, the scheduler and the JSON
- * API reach through FamilyGame (docs/ORDERS_PLAN.md#architecture). Phase 1 gives the family its place in the core: rounds with their
- * map and their turns, the rankings, news and the map, and the task that settles each turn at the fixed hour. Joining, orders and
- * reports come in the phases after it.
+ * API reach through FamilyGame (docs/ORDERS_PLAN.md#architecture). Phase 1 gave the family its place in the core: rounds with their
+ * map and their turns, the rankings, news and the map, and the task that settles each turn at the fixed hour. Phase 2 adds the
+ * sides and their units (joining), the sealed orders of the open turn (OrderBook), the order page and the API calls for them. The
+ * resolver and the reports come in the phases after it.
  */
 final class Game implements FamilyGame, RoundHooks
 {
     /** The family's hook points, besides the core's (Hooks::CORE). Both listen, and both came in module API 2. */
     public const HOOKS = [
-        'orders.set' => 'listen',        // {round_id, turn_no, side_id, unit_id, order}: a side wrote or changed an order
+        // {round_id, turn_no, side_id, units, cleared}: a side wrote or changed (cleared false) or took back (cleared true) the orders of
+        // these units. It carries no order: a module that listens learns that a side acted, never what it ordered (orders are sealed).
+        'orders.set' => 'listen',
         'orders.resolved' => 'listen',   // {round_id, turn_no}: a turn was settled
     ];
 
@@ -48,10 +51,15 @@ final class Game implements FamilyGame, RoundHooks
     public readonly RoundService $rounds;
     public readonly SideStore $sides;
     public readonly TurnService $turns;
+    public readonly RoundMap $facts;
+    public readonly UnitService $units;
+    public readonly OrderBook $book;
+    public readonly SideService $joiner;
     public readonly GameMap $map;
     private readonly RoundRules $rules;
     private readonly GamePaths $paths;
     private readonly Lang $lang;
+    private readonly OrdersApi $api;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, rounds, ...) */
     public function __construct(
@@ -70,8 +78,14 @@ final class Game implements FamilyGame, RoundHooks
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->sides = new SideStore($db);
-        $this->turns = new TurnService($db, $clock, TurnClock::fromTurns($ruleset->turns()), $this->news, $this->hooks, $ruleset->key(), $this->sides);
+        $this->turns = new TurnService($db, $clock, TurnClock::fromTurns($ruleset->turns()), $this->news, $this->hooks, $ruleset->key(), $this->sides,
+            $ruleset->idle());
         $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang, new MapHooks(describe: $this->describeUnits(...)));
+        $this->facts = new RoundMap($db);
+        $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
+        $this->book = new OrderBook($db, $clock, $this->turns->clock(), $ruleset, $this->facts, $this->units, $this->sides, $this->hooks);
+        $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
+        $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
             null, $ruleset->roundNames(), $this->random);
@@ -181,7 +195,7 @@ final class Game implements FamilyGame, RoundHooks
         return [['key' => 'pace', 'title' => $this->lang->t('round.section.pace'), 'note' => null, 'rows' => [
             ['key' => 'turn_hour', 'label' => $this->lang->t('round.row.turn_hour'),
                 'value' => $this->lang->t('round.row.turn_hour_value', ['hour' => sprintf('%02d', $turns['hour'])]), 'data' => $turns['hour']],
-            ['key' => 'turn_length', 'label' => $this->lang->t('round.row.turn_length'),
+            ['key' => 'turn_length', 'label' => $this->lang->t('round.row.orders_turn_length'),
                 'value' => $this->lang->duration($turns['length_hours'] * 3600), 'data' => $turns['length_hours']],
         ]]];
     }
@@ -369,32 +383,78 @@ final class Game implements FamilyGame, RoundHooks
 
     public function apiState(int $userId): array
     {
-        $round = $this->rounds->current();
-        $side = $round === null ? null : $this->sides->forPlayer($round['round_id'], $userId);
-        return ['side' => $side === null ? null : $side + ['units' => count($this->sides->unitIds($side['side_id']))],
-            'turn' => $round === null ? null : $this->turns->open($round['round_id'])];
+        return $this->api->state($userId);
     }
 
+    /** join, set_order, set_orders, clear_order, clear_orders and rename_unit (OrdersApi). */
     public function apiActions(): array
     {
-        return [];
+        return $this->api->actions();
     }
 
-    /** GET /api/v1/turn: the open turn, or null. */
+    /** GET /api/v1/turn (the open turn, or null) and GET /api/v1/orders (the caller's own orders for it). */
     public function apiLists(): array
     {
-        return ['turn' => function (int $userId, array $query): array {
-            $round = $this->rounds->current();
-            return ['turn' => $round === null ? null : $this->turns->open($round['round_id'])];
-        }];
+        return $this->api->lists();
+    }
+
+    /**
+     * What the player sees of the running round, for the API and the order page: the `round` (null with none), the open `turn` (null
+     * when none is open) with, for a player who has a side, how many of its units have an order (`ordered`) of how many it has
+     * (`units`), and the player's own `side` (null before joining) with its `rank`, its `units` (see UnitService::forSide()) and its
+     * own `orders` for the open turn. Nothing here is about another side.
+     * @return array{round:?array<string,mixed>, turn:?array<string,mixed>, side:?array<string,mixed>}
+     */
+    public function overview(int $userId): array
+    {
+        $round = $this->rounds->current();
+        if ($round === null) {
+            return ['round' => null, 'turn' => null, 'side' => null];
+        }
+        $roundId = $round['round_id'];
+        $side = $this->sides->forPlayer($roundId, $userId);
+        $turn = $this->turns->open($roundId);
+        if ($side === null) {
+            return ['round' => $round, 'turn' => $turn === null ? null : $turn + ['ordered' => null, 'units' => null], 'side' => null];
+        }
+        $units = $side['status'] === 'out' ? [] : $this->units->forSide($roundId, $side['side_id']);
+        $orders = $turn === null ? [] : $this->book->ofSide($roundId, $turn['turn_no'], $side['side_id']);
+        return ['round' => $round,
+            'turn' => $turn === null ? null : $turn + ['ordered' => count($orders), 'units' => count($units)],
+            'side' => $side + ['rank' => $this->sides->rank($roundId, $side['side_id']), 'units' => $units, 'orders' => $orders]];
+    }
+
+    /**
+     * The running round and the player's side in it, for an action.
+     * @return array{0:int, 1:int} the round's id and the side's
+     * @throws GameError no_round, no_side
+     */
+    public function sideOf(int $userId): array
+    {
+        $round = $this->rounds->current() ?? throw new GameError('no_round');
+        $side = $this->sides->forPlayer($round['round_id'], $userId) ?? throw new GameError('no_side');
+        return [$round['round_id'], $side['side_id']];
+    }
+
+    /**
+     * How far the sides are with a turn, for the admin: how many are in play, how many have written an order and the names of those
+     * that have not (OrderBook::progress()). It is all an admin is shown of the open turn's orders.
+     * @return array{sides:int, written:int, waiting:list<string>}
+     */
+    public function turnProgress(int $roundId, int $turnNo): array
+    {
+        return $this->book->progress($roundId, $turnNo);
     }
 
     // ------------------------------------------------------------------ pages
 
     public function routes(Router $router, Web $web): void
     {
-        $pages = new OrdersPagesController($web->view, $this, $web->players, $web->lang);
+        $pages = new OrdersPagesController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
         $router->get($this->paths->url('/orders'), [$pages, 'show']);
+        $router->post($this->paths->url('/orders/join'), [$pages, 'join']);
+        $router->post($this->paths->url('/orders/order'), [$pages, 'order']);
+        $router->post($this->paths->url('/orders/rename'), [$pages, 'rename']);
         if ($this->paths->url('/orders') !== '/orders') {
             $router->get('/orders', $this->redirect(...));
         }

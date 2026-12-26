@@ -1,0 +1,409 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RealmForge\Orders;
+
+use RealmForge\Core\Clock;
+use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
+use RealmForge\Core\Hooks;
+use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
+
+/**
+ * The sealed orders of the open turn (docs/ORDERS_PLAN.md#units-and-orders): writing, changing, clearing and reading them.
+ *
+ * A unit has at most one order for a turn, and only the latest is kept, with a revision count and the time of the last change.
+ * Every change runs in one transaction that first locks the turn's row `FOR UPDATE`, the row a settlement locks as well. A write
+ * that arrives once the deadline (less the ruleset's `lock_seconds`) has passed, or after a settlement began, is refused with
+ * `turn_closed` and saves nothing, and a request with several orders is all or none.
+ *
+ * An order is checked here only against what its writer could know: that the unit is theirs and alive, that its shape is right,
+ * that it names places next to the unit that the unit's type may enter. Whether a place is empty or occupied is never asked, since
+ * refusing on it would tell the writer what stands there; the settlement checks the orders again against the real board.
+ *
+ * Sealing: every read here is for one side, named by the caller, and nothing reads another side's orders of an open turn. The only
+ * summary that spans sides, progress(), holds counts and the names of sides with no order.
+ */
+final class OrderBook
+{
+    /** The core order types. Anything else must be one the ruleset declared as extra. */
+    private const SHAPES = ['hold', 'move', 'support'];
+
+    public function __construct(
+        private Database $db,
+        private Clock $clock,
+        private TurnClock $turnClock,
+        private OrdersRulesetInterface $ruleset,
+        private RoundMap $facts,
+        private UnitService $units,
+        private SideStore $sides,
+        private Hooks $hooks,
+    ) {}
+
+    // ------------------------------------------------------------------ writing
+
+    /**
+     * Write or replace the orders of some of a side's units for the open turn, all of them or none. The units not named keep their
+     * orders. An order that is the same as the unit's current one changes nothing (not its revision, not its time).
+     * @param list<OrderDraft> $drafts
+     * @return list<array<string,mixed>> the orders as stored, one for each draft, in the order given
+     * @throws GameError no_side, side_out, turn_closed, not_your_unit, unit_gone, bad_order, bad_place, not_adjacent, blocked_terrain,
+     *     cannot_move, support_off, too_many_choices, or the key the ruleset's checkOrder() gives
+     */
+    public function set(int $roundId, int $sideId, array $drafts): array
+    {
+        return $this->db->transaction(function () use ($roundId, $sideId, $drafts): array {
+            $turnNo = $this->lockOpenTurn($roundId, $sideId);
+            $own = $this->units->owned($roundId, $sideId);
+            $seen = [];
+            $rows = [];
+            foreach ($drafts as $draft) {
+                if (isset($seen[$draft->unit])) {
+                    throw new GameError('bad_order');   // two orders for one unit in one request
+                }
+                $seen[$draft->unit] = true;
+                $rows[] = ['unit' => $draft->unit] + $this->check($roundId, $draft, $own);
+            }
+            $current = $this->rows($roundId, $turnNo, $sideId);
+            $changed = [];
+            foreach ($rows as $row) {
+                $now = $this->clock->now();
+                $before = $current[$row['unit']] ?? null;
+                if ($before !== null && self::same($before, $row)) {
+                    continue;
+                }
+                $values = ['r' => $roundId, 'n' => $turnNo, 'u' => $row['unit'], 't' => $row['type'], 'p' => $row['place'], 'f' => $row['from'],
+                    're' => $row['retreat'] === [] ? null : json_encode($row['retreat'], JSON_THROW_ON_ERROR),
+                    'x' => $row['extra'] === [] ? null : json_encode($row['extra'], JSON_THROW_ON_ERROR), 'now' => $now];
+                if ($before === null) {
+                    $this->db->execute('INSERT INTO ord_orders (round_id, turn_no, unit_id, side_id, type, place, from_place, retreat, extra, revision, updated_at)
+                        VALUES (:r, :n, :u, :s, :t, :p, :f, :re, :x, 1, :now)', $values + ['s' => $sideId]);
+                } else {
+                    $this->db->execute('UPDATE ord_orders SET type = :t, place = :p, from_place = :f, retreat = :re, extra = :x, revision = revision + 1,
+                        updated_at = :now WHERE round_id = :r AND turn_no = :n AND unit_id = :u', $values);
+                }
+                $changed[] = $row['unit'];
+            }
+            if ($changed !== []) {
+                $this->sides->wake($sideId);
+                $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => $changed,
+                    'cleared' => false]);
+            }
+            $stored = $this->rows($roundId, $turnNo, $sideId);
+            return array_map(static fn(OrderDraft $d): array => self::shown($d->unit, $stored[$d->unit]), $drafts);
+        });
+    }
+
+    /**
+     * Take back the orders of some of a side's units for the open turn, so they hold. A unit with no order is left as it is.
+     * @param list<int> $unitIds
+     * @return int how many orders there were to take back
+     * @throws GameError no_side, side_out, turn_closed, not_your_unit, unit_gone
+     */
+    public function clear(int $roundId, int $sideId, array $unitIds): int
+    {
+        return $this->db->transaction(function () use ($roundId, $sideId, $unitIds): int {
+            $turnNo = $this->lockOpenTurn($roundId, $sideId);
+            $own = $this->units->owned($roundId, $sideId);
+            foreach ($unitIds as $id) {
+                if (!isset($own[$id])) {
+                    throw new GameError('not_your_unit');
+                }
+                if ($own[$id]['status'] !== 'active') {
+                    throw new GameError('unit_gone');
+                }
+            }
+            return $this->drop($roundId, $turnNo, $sideId, array_values(array_unique($unitIds)));
+        });
+    }
+
+    /**
+     * Take back every order of the side for the open turn.
+     * @return int how many orders there were to take back
+     * @throws GameError no_side, side_out, turn_closed
+     */
+    public function clearAll(int $roundId, int $sideId): int
+    {
+        return $this->db->transaction(function () use ($roundId, $sideId): int {
+            $turnNo = $this->lockOpenTurn($roundId, $sideId);
+            return $this->drop($roundId, $turnNo, $sideId, null);
+        });
+    }
+
+    /** @param ?list<int> $unitIds null for all of the side's */
+    private function drop(int $roundId, int $turnNo, int $sideId, ?array $unitIds): int
+    {
+        $gone = [];
+        foreach ($this->rows($roundId, $turnNo, $sideId) as $unit => $row) {
+            if ($unitIds === null || in_array($unit, $unitIds, true)) {
+                $gone[] = $unit;
+            }
+        }
+        foreach ($gone as $unit) {
+            $this->db->execute('DELETE FROM ord_orders WHERE round_id = :r AND turn_no = :n AND unit_id = :u', ['r' => $roundId, 'n' => $turnNo, 'u' => $unit]);
+        }
+        if ($gone !== []) {
+            $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => $gone, 'cleared' => true]);
+        }
+        return count($gone);
+    }
+
+    /**
+     * The first steps of every change, inside its transaction: the side must exist and be in play, and the turn's row is locked and
+     * must still be open with its orders open (the deadline less the lock has not been reached). A settlement holds the same row, so
+     * a change that arrives during one waits and then finds the turn settled.
+     * @return int the open turn's number
+     * @throws GameError no_side, side_out, turn_closed
+     */
+    private function lockOpenTurn(int $roundId, int $sideId): int
+    {
+        $status = $this->db->fetchValue('SELECT status FROM ord_sides WHERE side_id = :s AND round_id = :r', ['s' => $sideId, 'r' => $roundId]);
+        if ($status === null) {
+            throw new GameError('no_side');
+        }
+        if ($status === 'out') {
+            throw new GameError('side_out');
+        }
+        $latest = $this->db->fetchValue('SELECT MAX(turn_no) FROM ord_turns WHERE round_id = :r', ['r' => $roundId]);
+        if ($latest === null) {
+            throw new GameError('turn_closed');
+        }
+        $turn = $this->db->fetchOne('SELECT status, deadline FROM ord_turns WHERE round_id = :r AND turn_no = :n FOR UPDATE',
+            ['r' => $roundId, 'n' => (int)$latest]);
+        if ($turn === null || $turn['status'] !== 'open' || !$this->turnClock->ordersOpen((int)$turn['deadline'], $this->clock->now())) {
+            throw new GameError('turn_closed');
+        }
+        return (int)$latest;
+    }
+
+    // ------------------------------------------------------------------ checking what the writer could know
+
+    /**
+     * An order checked and put in the form it is stored in.
+     * @param array<int,array{type:string, status:string, place:?string}> $own the side's units
+     * @return array{type:string, place:?string, from:?string, retreat:list<string>, extra:array<string,mixed>}
+     */
+    private function check(int $roundId, OrderDraft $d, array $own): array
+    {
+        $unit = $own[$d->unit] ?? throw new GameError('not_your_unit');
+        if ($unit['status'] !== 'active' || $unit['place'] === null) {
+            throw new GameError('unit_gone');
+        }
+        $kinds = $this->ruleset->orderTypes();
+        if (!in_array($d->type, $kinds['types'], true)) {
+            throw new GameError($d->type === 'support' ? 'support_off' : 'bad_order');
+        }
+        $facts = $this->facts->of($roundId);
+        $type = $this->ruleset->unitTypes()[$unit['type']];
+        $named = fn(string $place) => $this->nearby($facts, $unit['place'], $type['terrain'], $place);
+        $row = ['type' => $d->type, 'place' => null, 'from' => null, 'retreat' => [], 'extra' => []];
+
+        if (!in_array($d->type, self::SHAPES, true)) {
+            $board = new BoardView($facts['terrain'], $facts['adjacent'], array_map(
+                static fn(array $u): array => ['type' => $u['type'], 'place' => (string)$u['place']],
+                array_filter($own, static fn(array $u): bool => $u['status'] === 'active' && $u['place'] !== null)));
+            $refusal = $this->ruleset->checkOrder($d, $board);
+            if ($refusal !== null) {
+                throw new GameError($refusal);
+            }
+            return ['place' => $d->to ?? $d->at, 'from' => $d->from, 'retreat' => [], 'extra' => $d->extra] + $row;
+        }
+
+        if ($d->type === 'hold') {
+            if ($d->to !== null || $d->at !== null || $d->from !== null) {
+                throw new GameError('bad_order');
+            }
+        } elseif ($d->type === 'move') {
+            if ($d->to === null || $d->at !== null || $d->from !== null) {
+                throw new GameError('bad_order');
+            }
+            if (!$type['moves']) {
+                throw new GameError('cannot_move');
+            }
+            $named($d->to);
+            $row['place'] = $d->to;
+        } elseif ($d->at !== null && $d->to === null && $d->from === null) {
+            $named($d->at);   // a support of a hold
+            $row['place'] = $d->at;
+        } elseif ($d->at === null && $d->to !== null && $d->from !== null) {
+            $named($d->to);   // a support of a move: the supporter neighbours the place entered, and the mover neighbours it too
+            $this->exists($facts, $unit['place'], $d->from);
+            if ($d->from === $d->to) {
+                throw new GameError('bad_order');
+            }
+            if (!in_array($d->from, $facts['adjacent'][$d->to] ?? [], true)) {
+                throw new GameError('not_adjacent', ['place' => $d->from]);
+            }
+            $row['place'] = $d->to;
+            $row['from'] = $d->from;
+        } else {
+            throw new GameError('bad_order');
+        }
+
+        if ($d->retreat !== []) {
+            $row['retreat'] = $this->retreat($facts, $unit['place'], $type['terrain'], $d->retreat);
+        }
+        return $row;
+    }
+
+    /**
+     * A place an order names for the unit to go to or to support at: it exists, is not the unit's own, is next to the unit, and the
+     * unit's type may enter its terrain.
+     * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
+     * @param list<string> $enter the terrain the unit's type may enter
+     * @throws GameError bad_place, not_adjacent, blocked_terrain
+     */
+    private function nearby(array $facts, string $from, array $enter, string $place): void
+    {
+        $this->exists($facts, $from, $place);
+        if (!in_array($place, $facts['adjacent'][$from] ?? [], true)) {
+            throw new GameError('not_adjacent', ['place' => $place]);
+        }
+        if (!in_array($facts['terrain'][$place], $enter, true)) {
+            throw new GameError('blocked_terrain', ['place' => $place]);
+        }
+    }
+
+    /**
+     * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
+     * @throws GameError bad_place when the key names no place of the map, or the unit's own
+     */
+    private function exists(array $facts, string $own, string $place): void
+    {
+        if (!isset($facts['terrain'][$place]) || $place === $own) {
+            throw new GameError('bad_place', ['place' => $place]);
+        }
+    }
+
+    /**
+     * The places a unit would fall back to, in order of preference: only for a ruleset whose dislodged units retreat, at most
+     * `retreat.max_choices` of them, each next to the unit on terrain its type may enter, none twice.
+     * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
+     * @param list<string> $enter
+     * @param list<string> $places
+     * @return list<string>
+     * @throws GameError bad_order, too_many_choices, bad_place, not_adjacent, blocked_terrain
+     */
+    private function retreat(array $facts, string $from, array $enter, array $places): array
+    {
+        $rules = $this->ruleset->resolution();
+        if ($rules['dislodged'] !== 'retreat') {
+            throw new GameError('bad_order');   // a unit that is dislodged here is destroyed, so there is nowhere to write
+        }
+        if (count($places) > $rules['retreat_choices']) {
+            throw new GameError('too_many_choices', ['max' => $rules['retreat_choices']]);
+        }
+        if (count(array_unique($places)) !== count($places)) {
+            throw new GameError('bad_order');
+        }
+        foreach ($places as $place) {
+            $this->nearby($facts, $from, $enter, $place);
+        }
+        return $places;
+    }
+
+    // ------------------------------------------------------------------ reading a side's own orders
+
+    /**
+     * The side's own orders for a turn, lowest unit first. Always for one side, named by the caller: there is no way to ask for
+     * another's.
+     * @return list<array<string,mixed>> each with `unit`, `type`, the places it names (`to`, `at`, `from`, `retreat`), `revision` and `updated_at`
+     */
+    public function ofSide(int $roundId, int $turnNo, int $sideId): array
+    {
+        $rows = $this->rows($roundId, $turnNo, $sideId);
+        return array_map(static fn(array $row, int $unit): array => self::shown($unit, $row), $rows, array_keys($rows));
+    }
+
+    /** How many of the side's units have an order for the turn. */
+    public function ordered(int $roundId, int $turnNo, int $sideId): int
+    {
+        return (int)$this->db->fetchValue('SELECT COUNT(*) FROM ord_orders WHERE round_id = :r AND turn_no = :n AND side_id = :s',
+            ['r' => $roundId, 'n' => $turnNo, 's' => $sideId]);
+    }
+
+    /**
+     * How far the sides are with a turn, for the admin: how many are in play, how many have written at least one order, and the
+     * names of those that have not. It holds no order and no count of orders, so it is as far as an admin sees.
+     * @return array{sides:int, written:int, waiting:list<string>}
+     */
+    public function progress(int $roundId, int $turnNo): array
+    {
+        $rows = $this->db->fetchAll(
+            "SELECT s.name, EXISTS (SELECT 1 FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id) AS written
+             FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY s.side_id", ['n' => $turnNo, 'r' => $roundId]);
+        $waiting = [];
+        $written = 0;
+        foreach ($rows as $r) {
+            if ((int)$r['written'] === 1) {
+                $written++;
+            } else {
+                $waiting[] = (string)$r['name'];
+            }
+        }
+        return ['sides' => count($rows), 'written' => $written, 'waiting' => $waiting];
+    }
+
+    // ------------------------------------------------------------------ rows
+
+    /**
+     * The side's orders for the turn as stored, by unit id.
+     * @return array<int,array{type:string, place:?string, from:?string, retreat:list<string>, extra:array<string,mixed>, revision:int, updated_at:int}>
+     */
+    private function rows(int $roundId, int $turnNo, int $sideId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT unit_id, type, place, from_place, retreat, extra, revision, updated_at FROM ord_orders
+            WHERE round_id = :r AND turn_no = :n AND side_id = :s ORDER BY unit_id', ['r' => $roundId, 'n' => $turnNo, 's' => $sideId]) as $r) {
+            $out[(int)$r['unit_id']] = ['type' => (string)$r['type'], 'place' => $r['place'] === null ? null : (string)$r['place'],
+                'from' => $r['from_place'] === null ? null : (string)$r['from_place'],
+                'retreat' => $r['retreat'] === null ? [] : array_map('strval', (array)json_decode((string)$r['retreat'], true)),
+                'extra' => $r['extra'] === null ? [] : (array)json_decode((string)$r['extra'], true),
+                'revision' => (int)$r['revision'], 'updated_at' => (int)$r['updated_at']];
+        }
+        return $out;
+    }
+
+    /**
+     * Whether a stored order and a checked one say the same.
+     * @param array<string,mixed> $before
+     * @param array<string,mixed> $row
+     */
+    private static function same(array $before, array $row): bool
+    {
+        foreach (['type', 'place', 'from', 'retreat', 'extra'] as $k) {
+            if ($before[$k] !== $row[$k]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * An order as the API and the pages show it: the places named as the player wrote them (`to`, `at` or `from` and `to`).
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private static function shown(int $unit, array $row): array
+    {
+        $out = ['unit' => $unit, 'type' => $row['type']];
+        if ($row['type'] === 'support' && $row['from'] === null) {
+            $out['at'] = $row['place'];
+        } else {
+            if ($row['from'] !== null) {
+                $out['from'] = $row['from'];
+            }
+            if ($row['place'] !== null) {
+                $out['to'] = $row['place'];
+            }
+        }
+        if ($row['retreat'] !== []) {
+            $out['retreat'] = $row['retreat'];
+        }
+        if ($row['extra'] !== []) {
+            $out['extra'] = $row['extra'];
+        }
+        return $out + ['revision' => $row['revision'], 'updated_at' => $row['updated_at']];
+    }
+}

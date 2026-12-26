@@ -14,6 +14,9 @@ final class OrdersPaths
     /** @var list<array{0:string, 1:string}> method and engine path */
     public const ROUTES = [
         ['GET', '/orders'],
+        ['POST', '/orders/join'],
+        ['POST', '/orders/order'],
+        ['POST', '/orders/rename'],
     ];
 
     /** @return list<string> the engine paths, each once */

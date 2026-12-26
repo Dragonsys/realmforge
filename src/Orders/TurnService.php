@@ -18,7 +18,8 @@ use RealmForge\Core\NewsService;
  * transaction, so a failure anywhere leaves the turn open, untouched, for the next run.
  *
  * In phase 1 settling a turn means that everything holds: the turn number advances and nothing moves. The resolver of phase 3
- * takes the place of holdAll() in resolve().
+ * takes the place of holdAll() in resolve(). Settling also counts, for each side, the turns in a row without an order
+ * (SideStore::countIdle()); orders are kept per turn, so a turn's orders never carry into the next one.
  */
 final class TurnService
 {
@@ -30,6 +31,8 @@ final class TurnService
         private Hooks $hooks,
         private string $ruleset,
         private SideStore $sides,
+        /** @var array{dormant_after:?int, out_after:?int} OrdersRulesetInterface::idle() */
+        private array $idle = ['dormant_after' => null, 'out_after' => null],
     ) {}
 
     public function clock(): TurnClock
@@ -131,6 +134,8 @@ final class TurnService
                 return false;
             }
             $this->resolve($roundId, $turnNo);
+            // the orders of this turn stay where they were written; the next turn starts with none, so nothing carries over
+            $this->sides->countIdle($roundId, $turnNo, (int)$turn['opens_at'], $this->idle['dormant_after'], $this->idle['out_after']);
             $this->db->execute("UPDATE ord_turns SET status = 'resolved', resolved_at = :now WHERE round_id = :r AND turn_no = :n",
                 ['now' => $now, 'r' => $roundId, 'n' => $turnNo]);
             // a round whose time is up does not open another turn: the scheduler's round task ends it

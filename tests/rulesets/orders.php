@@ -9,7 +9,8 @@ declare(strict_types=1);
  *
  * Two seats face each other across a small grid of plains, hills and one lake. A footman walks the plains and the hills, a ship
  * sails the lake, and a tower stays on the hills it was built on. Turns are settled at 20:00 UTC, the first one twelve hours after
- * the round starts, and orders close five minutes before. A side scores 10 for each unit it still has.
+ * the round starts, and orders close five minutes before. A side scores 10 for each unit it still has, and a player may give a
+ * unit a name.
  */
 return [
     'key' => 'orderstest',
@@ -42,6 +43,7 @@ return [
 
     'sides' => [
         'mode' => 'seats',
+        'rename_units' => true,
         'seats' => [
             'north' => ['start' => ['0_0' => 'footman', '2_0' => 'tower']],
             'south' => ['start' => ['3_2' => 'footman', '1_2' => 'tower']],

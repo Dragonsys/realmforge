@@ -732,7 +732,8 @@ camp.
   `you` the viewer's place (`FamilyGame::mapSubject()`); `read()` adds one place's `detail()`. A viewer is `{kind, ref}`, one
   thing, or also carries `things`, a list of `{kind, ref}`: a viewer made of several things, such as an Orders side and all its
   units. For that viewer every occupant that is one of its things is `mine` and `you` is null, since it stands in many places. A place's name is its
-  `place.<key>` lang line, a fixed graph's key made readable, or the `name` template.
+  `place.<key>` lang line, a fixed graph's key made readable, or the `name` template; `GameMap::placeNames($round)` gives all of them
+  (key => name) without building the view, for a page that only needs to label places.
 - **Routes.** `GET /map` (`MapController`) and `GET /api/v1/map` (`ApiController`) exist only when the family has a map;
   so do the admin's `GET /admin/map` and `POST /admin/map/regenerate` (`AdminMapController`, admin session and form
   token). `?place=<key>` opens a place; an unknown key is `no_such_place` (404 page, 422 API). `me`'s `empire.place`

@@ -77,7 +77,7 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
             $seats[(string)$key] = ['start' => array_map('strval', $def['start'])];
         }
         return ['mode' => (string)$s['mode'], 'seats' => $seats, 'spawn' => array_map('strval', $s['spawn'] ?? []),
-            'max' => isset($s['max']) ? (int)$s['max'] : null];
+            'max' => isset($s['max']) ? (int)$s['max'] : null, 'rename_units' => (bool)($s['rename_units'] ?? false)];
     }
 
     public function unitTypes(): array

@@ -401,6 +401,20 @@ final class GameMap
             'terrain_name' => $this->lang->name($p['terrain'], 'terrain'), 'x' => $p['x'], 'y' => $p['y']];
     }
 
+    /**
+     * The names of a round's places, key => name, as the map shows them: a family that lists places in its own forms (the Orders
+     * family's order page) words them the same way. Empty when the round has no map.
+     * @return array<string,string>
+     */
+    public function placeNames(int $roundId): array
+    {
+        $out = [];
+        foreach ($this->store->places($roundId) as $p) {
+            $out[$p['key']] = $this->placeName($p);
+        }
+        return $out;
+    }
+
     // ------------------------------------------------------------------ the rules: reach, travel and sight
 
     /**

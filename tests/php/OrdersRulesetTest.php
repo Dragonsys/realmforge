@@ -59,9 +59,9 @@ final class OrdersRulesetTest extends TestCase
         $this->assertContains('turns.hour', $e->getMessage());
     }
 
-    public function testTheFamilyHasOneEnginePath(): void
+    public function testTheFamilyHasItsEnginePaths(): void
     {
-        $this->assertSame(['/orders'], OrdersPaths::paths());
+        $this->assertSame(['/orders', '/orders/join', '/orders/order', '/orders/rename'], OrdersPaths::paths());
     }
 
     // ------------------------------------------------------------------ a good file

@@ -234,8 +234,11 @@ final class OrdersRulesetSchema
      */
     private function checkSides(mixed $sides, array $units, ?array $map): void
     {
-        if (!$this->settings($sides, 'sides', ['mode', 'seats', 'spawn', 'max'], true)) {
+        if (!$this->settings($sides, 'sides', ['mode', 'seats', 'spawn', 'max', 'rename_units'], true)) {
             return;
+        }
+        if (array_key_exists('rename_units', $sides) && !is_bool($sides['rename_units'])) {
+            $this->error('sides.rename_units', 'must be true or false');
         }
         $mode = $sides['mode'] ?? null;
         if (!in_array($mode, self::MODES, true)) {
