@@ -1,6 +1,6 @@
 # RealmForge Orders: Design and Build Plan
 
-Status: phases 1 and 2 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247)); phases 3 and 4 are planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
+Status: phases 1 to 3 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248)); phase 4 is planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
 a fixed hour the server settles all of them at the same moment. Logging in first gains nothing and logging in last
@@ -72,7 +72,7 @@ its order class is called `OrderBook`.
 
 ```
 src/Core/                   shared with every family
-src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 and 2 are built, the rest is planned)
+src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 3 are built, the reports are planned)
   OrdersFamily              GameFamily: key 'orders', builds the game from a ruleset
   Game                      FamilyGame: pages, API, rankings, the scheduled task
   SideService               join a round (built in phase 2); SideStore holds a side's state and idle counting
@@ -81,10 +81,13 @@ src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 and 2 
   RoundMap                  a round's places, their terrain and who is next to whom, for checking orders (phase 2)
   OrdersApi                 what the API shows and does for this family (phase 2)
   TurnClock                 turn numbers and deadlines from the ruleset's fixed hour
-  TurnService               open the next turn, close the due one in one transaction
-  Resolver                  settles a turn: a pure class with no database, clock or dice
-  Board, Order, Outcome     the plain values the resolver reads and returns
-  ReportService             builds each side's report from the outcome, under fog
+  TurnService               open the next turn, close the due one in one transaction (phase 3 wired in the settlement)
+  Settlement                what settling does to the database: read the board and orders, run the resolver, write the
+                            results, move units on the map, call the ruleset's hooks (phase 3)
+  Resolver                  settles a turn: a pure class with no database, clock or dice (phase 3); its steps are the
+                            internal classes OrderNormaliser, SupportMap, MoveSolver, Movement and Dislodgement
+  Board, Order, Outcome     the plain values the resolver reads and returns (with UnitResult, ResolveRules, Moved)
+  ReportService             builds each side's report from the outcome, under fog (phase 4)
   RoundRules                RoundHooks for this family (start, final standings, in play, purge)
 src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
 database/migrations/orders/ the family's tables (0001_orders.sql and 0002_side_names.sql, built)
@@ -97,8 +100,8 @@ Phase 1 built `OrdersFamily`, `Game` (which is also the family's `RoundHooks`, d
 `module_off`, since there is nothing yet a module may play), the plain values the contract passes around (`SideSeat`,
 `SideStart`, `OrderDraft`, `BoardView`, `Board`, `TurnOutcome`, `SettleResult`, `SideState`, `RoundOutcome`, all `final
 readonly`) and the three ruleset classes. Phase 2 added `SideService`, `UnitService`, `OrderBook`, `RoundMap` and `OrdersApi`,
-and turned `SideStore` into the one place that writes `ord_sides`. `Resolver` and `ReportService` are still ahead, in the
-phases that name them.
+and turned `SideStore` into the one place that writes `ord_sides`. Phase 3 added `Resolver` and `Settlement` and the values
+they use. `ReportService` is still ahead, in the phase that names it.
 
 The family registers itself in `config/families.php` next to `empire` (a `GameFamily`, with `start()` returning a
 `FamilyGame`), and a ruleset names it with `"family": "orders"` in its manifest. The migration folder takes the family's
@@ -630,11 +633,11 @@ issues are the milestone's feature issues, each marked "Part of #239".
    additions (the `unit` occupant kind, and a viewer made of several things); the adapters to the core (rounds through
    `RoundHooks`, the map, news, rankings and the scheduler task that opens and closes turns at the fixed hour, which in
    this phase settles every turn as "everything holds"); the clock arithmetic with its tests; the `test` ruleset.
-   *Built.* A few things came out differently from the sketch. The player's page is served at `/orders`, but the core
+   *Built* (the settlement was filled in by phase 3). A few things came out differently from the sketch. The player's page is served at `/orders`, but the core
    still links to `/empire` in places no family can change (the home page's button, the notice in the layout, and the bar's
    "My empire" entry), so the family answers `/empire` with a 301 to its own page and replaces the bar's entry with an
    Orders link. A settlement posts public news, fires `orders.resolved` (and `round.daily` for day-long turns) and opens the
-   next turn; the ruleset's `settle` and `roundEnd` hooks are not called until phase 3. A round started as a season, with a
+   next turn; the ruleset's `settle` and `roundEnd` hooks were left for phase 3. A round started as a season, with a
    goal or with round modifiers is refused with the usual `bad_round_*` errors, since the family has none of those yet. The
    messages pages (`/messages`) are still the empire family's own routes, so an Orders game has no inbox until they move
    into the core; `messages()` is read from the ruleset but nothing uses it yet.
@@ -667,6 +670,39 @@ issues are the milestone's feature issues, each marked "Part of #239".
    `Resolver`, `Board`, `Order` and `Outcome`, with a test for every rule and every case in the list above; the wiring of the
    task to run the settlement in one transaction with the `settle` and `roundEnd` hooks; the retreat rule as the last step
    of the phase (dislodged units are simply destroyed until then). This phase is where most of the effort is.
+   *Built.* `Resolver::resolve(Board $board, array $orders, ?ResolveRules $rules = null): Outcome` is pure, as planned, and
+   follows the steps above. It reads `Order` values and answers with an `Outcome` that holds a `UnitResult` for every unit
+   (where it started and ended, the order as applied, how it went, and the reason when its order was normalised). Each step is a
+   small internal class: `OrderNormaliser` (step 1), `SupportMap` (step 2), `MoveSolver` (steps 3 to 5), `Movement` (who ended
+   where) and `Dislodgement` (the retreat rule, built last). Some things came out differently from the sketch:
+   - The resolver takes a third argument, `ResolveRules`, for the three things a ruleset changes: whether support exists
+     (`orders.support.enabled`), whether it may help another side's unit (`orders.support.foreign`, so a foreign support is
+     void when it is off), and `resolution.dislodged` with `resolution.retreat.max_choices`. No new config key was needed.
+   - `Board` gained `types` (unit type => whether it moves and the terrain it may enter), since step 1 has to check both
+     against the real board. A type that is not listed may move and may enter anything.
+   - The reasons an order becomes a hold are `cannot_move`, `bad_place` (no such place, or the unit's own), `not_adjacent`,
+     `blocked_terrain`, `bad_order` (a shape that is neither a hold, a move nor one of the two supports), `support_off` and
+     `unknown_order` (an extra type of the ruleset, which the resolver does not know and holds; the `settle` hook does not
+     see such orders yet). A unit with no order holds with no reason.
+   - A place counts as a standoff when it ended empty and at least two moves aimed at it with the same highest block
+     strength. The clash rule for retreats is played in rounds: every unit picks its first usable choice, the units that
+     picked the same place all move on to their next one together, and that repeats until nobody clashes. A place that
+     two units clashed over is not closed to a third unit that reaches it later, only to the units that picked it at the same
+     moment.
+   - A unit that falls back counts in `TurnOutcome::$moved` (its place before the turn and the one it fell back to), and
+     `settle()` and `roundEnd()` get the board as it stands after the moves, with the destroyed units gone. After `settle()`,
+     each side's score is worked out with the ruleset's `score()` and stored, so the rankings follow the game.
+   - The settlement is `Settlement`, called from `TurnService::settle()` inside its one transaction: it reads the board and the
+     turn's orders, resolves them, writes one `ord_results` row for each unit (`applied` is the order after normalising, and
+     `detail` holds the reason, the strengths, the support state and whether a unit was pushed out and by whom), moves the
+     survivors with `GameMap::put()`, removes the destroyed with `GameMap::vacate()` and marks them in `ord_units`, then calls
+     `settle()` (with a `Random` seeded from the round and the turn number, its news posted), the scores and `roundEnd()`.
+     The idle counts are taken between the moves and the hooks. A failure anywhere, including in a ruleset's hook, rolls the
+     whole turn back. A turn's orders are not copied anywhere: they stay in `ord_orders` under their turn number.
+   - A ruleset that ends the round closes it with `RoundService::close()` inside the settlement, and `TurnService::run()`
+     calls `RoundService::endDue()` once the transaction has committed, since ending a round clears its play data.
+   - `ord_events` and the notes of `settle()` are not written yet; the events are cut from the results by the report
+     service in phase 4, which is also where `SettleResult::$notes` will be stored. No migration was needed.
 4. **A turn report per player** ([#249](https://github.com/Dragonsys/realmforge/issues/249)).
    `ReportService`, events, fog filtering, the report pages and API calls, the news items, the admin's turn tools, and the
    reports kept for the round.
@@ -696,8 +732,8 @@ inside a transaction, a repeatable `Random` for the one place dice may appear. I
 - **Early settlement.** Version 1 has none. If it comes, does a side say "done" explicitly, how do dormant sides count, and
   where does the next deadline fall? The simplest consistent rule is that early settlement moves the next deadline to
   `now + turn length`, but that breaks the "fixed hour".
-- **Retreats.** The `retreat` list is specified here; is it worth building in phase 3, or should the first game ship with
-  `destroy` and see whether players want more?
+- **Retreats.** The `retreat` list was built in phase 3, behind `resolution.dislodged`. Whether the first game should use it,
+  or ship with `destroy` and see whether players want more, is left to that game.
 - **Link weights on a graph.** The resolver ignores them. Should a weight above one mean a move takes several turns?
 - **Unit power.** Does a unit's power count when it gives support, so a strong unit adds more than one? In version 1 every
   support adds one, whatever the supporter.

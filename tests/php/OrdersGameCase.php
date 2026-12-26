@@ -9,6 +9,7 @@ use RealmForge\Core\GameError;
 use RealmForge\Core\Rulesets;
 use RealmForge\Orders\Game;
 use RealmForge\Orders\Rulesets\ConfigOrdersRuleset;
+use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 require_once __DIR__ . '/CombatTest.php';
 
@@ -37,6 +38,11 @@ abstract class OrdersGameCase extends DbTestCase
     public function setUp(): void
     {
         $db = $this->db();
+        // the orders tables are cleared by hand, children first, rather than left to the cascades from `rounds`, which MySQL 9.7
+        // does not always follow all the way down
+        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
+            $db->execute("DELETE FROM $table");
+        }
         $db->execute('DELETE FROM rounds');
         $db->execute('DELETE FROM users');
         $db->execute('DELETE FROM scheduler_tasks');
@@ -58,8 +64,17 @@ abstract class OrdersGameCase extends DbTestCase
                 'south' => ['start' => ['3_1' => 'footman', '1_2' => 'tower']],
             ]],
         ], $changes);
-        $this->game = new Game($this->db(), new ConfigOrdersRuleset($config), static::$config, $this->clock, new FixedRandom());
+        $this->game = new Game($this->db(), $this->ruleset($config), static::$config, $this->clock, new FixedRandom());
         $this->round = $this->game->rounds->start('Round 1', 10);
+    }
+
+    /**
+     * The ruleset a game is made from: the test ruleset's config as it is. A test that wants hooks of its own makes its own class.
+     * @param array<string,mixed> $config
+     */
+    protected function ruleset(array $config): OrdersRulesetInterface
+    {
+        return new ConfigOrdersRuleset($config);
     }
 
     protected static function at(int $day, int $hour, int $minute = 0): int

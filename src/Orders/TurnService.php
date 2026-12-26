@@ -8,6 +8,7 @@ use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
+use RealmForge\Core\RoundService;
 
 /**
  * The turns of the Orders family (docs/ORDERS_PLAN.md#turns-and-the-deadline): opening a round's first turn, and settling a turn that
@@ -17,12 +18,18 @@ use RealmForge\Core\NewsService;
  * (two cron hits, a page-load run and cron) settle a turn once: the second finds it settled and does nothing. A settlement is one
  * transaction, so a failure anywhere leaves the turn open, untouched, for the next run.
  *
- * In phase 1 settling a turn means that everything holds: the turn number advances and nothing moves. The resolver of phase 3
- * takes the place of holdAll() in resolve(). Settling also counts, for each side, the turns in a row without an order
- * (SideStore::countIdle()); orders are kept per turn, so a turn's orders never carry into the next one.
+ * Settling a turn is Settlement's work (the resolver, the results, the units on the map, the ruleset's `settle` and `roundEnd` hooks); this class
+ * adds what belongs to the turn itself: counting, for each side, the turns in a row without an order (SideStore::countIdle()), closing
+ * the round when the ruleset says it is over, marking the turn settled and opening the next. Orders are kept per turn, so a turn's orders
+ * never carry into the next one.
  */
 final class TurnService
 {
+    /** What settleTurn() did: nothing, settled a turn, or settled one and closed the round. */
+    private const NOTHING = 0;
+    private const SETTLED = 1;
+    private const CLOSED = 2;
+
     public function __construct(
         private Database $db,
         private Clock $clock,
@@ -31,6 +38,8 @@ final class TurnService
         private Hooks $hooks,
         private string $ruleset,
         private SideStore $sides,
+        private Settlement $settlement,
+        private RoundService $rounds,
         /** @var array{dormant_after:?int, out_after:?int} OrdersRulesetInterface::idle() */
         private array $idle = ['dormant_after' => null, 'out_after' => null],
     ) {}
@@ -94,20 +103,27 @@ final class TurnService
     /**
      * The scheduler's task: settle every due turn, each in its own transaction, so one round's trouble does not hold up another's. A
      * failure is logged and the rest go on; the first one is thrown at the end for the scheduler's log, and the turn that failed is
-     * simply due again at the next run.
+     * simply due again at the next run. A round that its ruleset ended with a turn is ended for good once that turn is committed
+     * (RoundService::endDue(), which clears the round's play data and so cannot run inside the settlement).
      * @return int turns settled
      */
     public function run(): int
     {
         $settled = 0;
+        $closed = false;
         $failed = null;
         foreach ($this->due() as $turn) {
             try {
-                $settled += $this->settle($turn['round_id'], $turn['turn_no']) ? 1 : 0;
+                $done = $this->settleTurn($turn['round_id'], $turn['turn_no']);
+                $settled += $done === self::NOTHING ? 0 : 1;
+                $closed = $closed || $done === self::CLOSED;
             } catch (\Throwable $e) {
                 error_log("RealmForge: settling turn {$turn['turn_no']} of round {$turn['round_id']} failed: " . $e->getMessage());
                 $failed ??= $e;
             }
+        }
+        if ($closed) {
+            $this->rounds->endDue();
         }
         if ($failed !== null) {
             throw $failed;
@@ -118,43 +134,51 @@ final class TurnService
     /**
      * Settle one turn in one transaction: lock its row, check it is still open and due, settle it, record it, open the next turn (unless
      * the round is closing) and tell the modules. False when there was nothing to do: the turn is settled already (another runner was
-     * first), not due yet, or its round is no longer running.
+     * first), not due yet, or its round is no longer running. A round the ruleset closed is left to the task to end (see run()).
      */
     public function settle(int $roundId, int $turnNo): bool
     {
-        return $this->db->transaction(function () use ($roundId, $turnNo): bool {
+        return $this->settleTurn($roundId, $turnNo) !== self::NOTHING;
+    }
+
+    /** @return int NOTHING, SETTLED, or CLOSED when the ruleset's `roundEnd` hook closed the round */
+    private function settleTurn(int $roundId, int $turnNo): int
+    {
+        return $this->db->transaction(function () use ($roundId, $turnNo): int {
             $turn = $this->db->fetchOne('SELECT status, opens_at, deadline FROM ord_turns WHERE round_id = :r AND turn_no = :n FOR UPDATE',
                 ['r' => $roundId, 'n' => $turnNo]);
             $now = $this->clock->now();
             if ($turn === null || $turn['status'] !== 'open' || !$this->turnClock->due((int)$turn['deadline'], $now)) {
-                return false;
+                return self::NOTHING;
             }
-            $round = $this->db->fetchOne('SELECT status, ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
-            if ($round === null || $round['status'] !== 'active') {
-                return false;
+            $status = $this->db->fetchValue('SELECT status FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+            if ($status !== 'active') {
+                return self::NOTHING;
             }
-            $this->resolve($roundId, $turnNo);
+            $moved = $this->settlement->move($roundId, $turnNo);
             // the orders of this turn stay where they were written; the next turn starts with none, so nothing carries over
             $this->sides->countIdle($roundId, $turnNo, (int)$turn['opens_at'], $this->idle['dormant_after'], $this->idle['out_after']);
+            $ended = $this->settlement->conclude($roundId, $turnNo, $moved);
+            $closed = $ended !== null && $this->rounds->close($roundId, $ended->winnerSideId, $ended->reason);
             $this->db->execute("UPDATE ord_turns SET status = 'resolved', resolved_at = :now WHERE round_id = :r AND turn_no = :n",
                 ['now' => $now, 'r' => $roundId, 'n' => $turnNo]);
-            // a round whose time is up does not open another turn: the scheduler's round task ends it
-            if ((int)$round['ends_at'] > $now) {
-                $this->db->execute("INSERT INTO ord_turns (round_id, turn_no, status, opens_at, deadline) VALUES (:r, :next, 'open', :now, :deadline)",
-                    ['r' => $roundId, 'next' => $turnNo + 1, 'now' => $now, 'deadline' => $this->turnClock->nextDeadline((int)$turn['deadline'], $now)]);
-            }
+            $this->openNext($roundId, $turnNo, (int)$turn['deadline'], $now);
             $this->news->post($roundId, null, 'orders_turn_settled', ['turn' => $turnNo, 'next' => $turnNo + 1], true);
             $this->hooks->fire('orders.resolved', ['round_id' => $roundId, 'turn_no' => $turnNo]);
             if ($this->turnClock->isDaily() && $this->hooks->has('round.daily')) {
                 $this->hooks->fire('round.daily', ['round_id' => $roundId, 'day' => $turnNo, 'empires' => $this->sides->inPlayIds($roundId)]);
             }
-            return true;
+            return $closed ? self::CLOSED : self::SETTLED;
         });
     }
 
-    /** What the turn did. Everything holds until the resolver is built: no unit moves and none is lost. */
-    private function resolve(int $roundId, int $turnNo): TurnOutcome
+    /** Open the turn after a settled one, unless the round's time is up or the ruleset closed it: the scheduler's round task ends it. */
+    private function openNext(int $roundId, int $turnNo, int $deadline, int $now): void
     {
-        return TurnOutcome::holdAll($roundId, $turnNo);
+        $endsAt = (int)$this->db->fetchValue('SELECT ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
+        if ($endsAt > $now) {
+            $this->db->execute("INSERT INTO ord_turns (round_id, turn_no, status, opens_at, deadline) VALUES (:r, :next, 'open', :now, :deadline)",
+                ['r' => $roundId, 'next' => $turnNo + 1, 'now' => $now, 'deadline' => $this->turnClock->nextDeadline($deadline, $now)]);
+        }
     }
 }

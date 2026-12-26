@@ -44,6 +44,23 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   what the orders say. Migration `orders/0002_side_names` keeps side names unique in a round, and the core's `GameMap` gains
   `placeNames()`. The Round page of an Orders game also says "A turn lasts" again: that line shared its lang key with the Empire family's "One turn of production is", and the later definition silently won, so it now has a key of its own ([#247](https://github.com/Dragonsys/realmforge/issues/247), part of
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- Orders are settled all at once (phase 3 of [docs/ORDERS_PLAN.md](ORDERS_PLAN.md)). The `turns` task no longer treats every
+  turn as everyone holding: `Resolver` is a pure function of the board and the orders, with no database, clock or dice, and
+  settles them by the plan's rules. An order that cannot be carried out becomes a hold with its reason, a support counts only
+  if what it names is really going on and is cut by another side's valid move into the supporter's place (even if that move
+  bounces, but not by the move it is aimed against), and strengths are compared strictly, so a tie favours nobody, two equal
+  units leave an empty place empty, units never swap, a side never dislodges its own unit, and chains and rotations of three or
+  more all move together. A unit that is pushed out is destroyed, or with `resolution.dislodged` set to `retreat` falls back to
+  the first place of its list that is free, next to it, not where the attacker came from and not a standoff, with clashing
+  choices moving on. The settlement runs in the turn's one transaction: it writes a row of `ord_results` for every unit, moves
+  and removes units on the map and in `ord_units`, calls the ruleset's `settle` hook (with dice seeded from the round and the
+  turn number) and `roundEnd`, keeps each side's score through the ruleset's `score`, and keeps counting idle sides. A ruleset
+  that ends the round ends it once the turn is committed, and a failure anywhere, a ruleset's hook included, rolls the whole turn
+  back. The ruleset's `orders.support.foreign`, `resolution.dislodged` and `resolution.retreat.max_choices` now take effect.
+  The resolver is covered by a test for every case of the plan, each played on a 4-neighbour grid, an 8-neighbour grid, a hex map
+  and a graph with the orders shuffled and the units renumbered, by seeded property tests over generated boards, and by tests of
+  the settlement against a database ([#248](https://github.com/Dragonsys/realmforge/issues/248), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
   (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
