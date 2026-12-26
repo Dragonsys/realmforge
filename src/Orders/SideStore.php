@@ -8,8 +8,8 @@ use RealmForge\Core\Database;
 
 /**
  * What the Orders family reads about its sides (docs/ORDERS_PLAN.md#data-model, table `ord_sides`): who plays, how many are in play,
- * the rankings and the final standings. Phase 2 adds the service that joins a round and changes a side; this class only reads and
- * clears.
+ * the rankings and the final standings. It is also the one place that writes `ord_sides`: SideService joins a round through it, OrderBook wakes a
+ * dormant side through it, and settlement updates the idle counts through it.
  */
 final class SideStore
 {
@@ -28,6 +28,84 @@ final class SideStore
     {
         return array_map(static fn(array $r): int => (int)$r['unit_id'], $this->db->fetchAll(
             "SELECT unit_id FROM ord_units WHERE side_id = :s AND status = 'active' ORDER BY unit_id", ['s' => $sideId]));
+    }
+
+    /** The seats of a round that sides have taken. @return list<string> */
+    public function seatsTaken(int $roundId): array
+    {
+        return array_map('strval', array_column($this->db->fetchAll('SELECT seat FROM ord_sides WHERE round_id = :r AND seat IS NOT NULL ORDER BY seat',
+            ['r' => $roundId]), 'seat'));
+    }
+
+    /** How many sides a round has had, whatever their state (the limit of `sides.max` counts them all). */
+    public function countAll(int $roundId): int
+    {
+        return (int)$this->db->fetchValue('SELECT COUNT(*) FROM ord_sides WHERE round_id = :r', ['r' => $roundId]);
+    }
+
+    /** Whether a side of the round has this name already (names are compared as the database does, without regard to case). */
+    public function nameTaken(int $roundId, string $name): bool
+    {
+        return $this->db->fetchValue('SELECT 1 FROM ord_sides WHERE round_id = :r AND name = :n', ['r' => $roundId, 'n' => $name]) !== null;
+    }
+
+    /** Add a side to a round, inside the caller's transaction. Returns its id. */
+    public function insert(int $roundId, int $userId, ?string $seat, string $name, int $now): int
+    {
+        $this->db->execute("INSERT INTO ord_sides (round_id, user_id, seat, name, joined_at, state) VALUES (:r, :u, :seat, :n, :now, '{}')",
+            ['r' => $roundId, 'u' => $userId, 'seat' => $seat, 'n' => $name, 'now' => $now]);
+        return $this->db->lastInsertId();
+    }
+
+    /** The side's place in the rankings (1 is the best), or null for a side that is out of play. */
+    public function rank(int $roundId, int $sideId): ?int
+    {
+        foreach ($this->rankings($roundId, 1000) as $row) {
+            if ($row['side_id'] === $sideId) {
+                return $row['rank'];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Count the turns in a row with no order, at the settlement of turn $turnNo (docs/ORDERS_PLAN.md#turns-and-the-deadline), inside the
+     * settlement's transaction. A side that wrote an order has its count back at 0; one that wrote none has it one higher, and it is
+     * marked dormant when the count reaches `dormant_after`, and out of play `out_after` turns after that. A side that joined after
+     * the turn had opened was not there for the whole turn and is not counted. Orders written for the turn are not touched here.
+     * @param ?int $dormantAfter null for never
+     * @param ?int $outAfter null for never
+     */
+    public function countIdle(int $roundId, int $turnNo, int $opensAt, ?int $dormantAfter, ?int $outAfter): void
+    {
+        $rows = $this->db->fetchAll(
+            "SELECT s.side_id, s.status, s.idle_turns,
+                    (SELECT COUNT(*) FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id) AS written
+             FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' AND s.joined_at <= :opens ORDER BY s.side_id",
+            ['n' => $turnNo, 'r' => $roundId, 'opens' => $opensAt]);
+        foreach ($rows as $r) {
+            $idle = (int)$r['written'] > 0 ? 0 : (int)$r['idle_turns'] + 1;
+            $status = (string)$r['status'];
+            if ($idle === 0) {
+                $status = 'active';
+            } elseif ($dormantAfter !== null && $idle >= $dormantAfter) {
+                $status = $outAfter !== null && $idle >= $dormantAfter + $outAfter ? 'out' : 'dormant';
+            }
+            if ($idle !== (int)$r['idle_turns'] || $status !== (string)$r['status']) {
+                $this->db->execute('UPDATE ord_sides SET idle_turns = :i, status = :s WHERE side_id = :id',
+                    ['i' => min($idle, 65535), 's' => $status, 'id' => (int)$r['side_id']]);
+            }
+        }
+    }
+
+    /**
+     * A side has written an order: it is not idle any more, and a dormant side is active again. Inside the caller's transaction.
+     * (A side that is out of play stays out; the order book refuses its orders before this is reached.)
+     */
+    public function wake(int $sideId): void
+    {
+        $this->db->execute("UPDATE ord_sides SET status = 'active', idle_turns = 0 WHERE side_id = :s AND status <> 'out' AND (status <> 'active' OR idle_turns > 0)",
+            ['s' => $sideId]);
     }
 
     /** How many sides are in play (not out); with $since, only those that joined then or have written an order since. */

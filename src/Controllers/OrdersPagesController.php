@@ -4,34 +4,202 @@ declare(strict_types=1);
 
 namespace RealmForge\Controllers;
 
+use RealmForge\Core\Csrf;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Lang;
 use RealmForge\Core\PlayerAuth;
+use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Orders\Game;
 
 /**
- * The player's page of an Orders game (/orders): the round's open turn and when it is settled, and the player's side. Phase 1 only
- * shows this; the order forms and reports come with the phases after it (docs/ORDERS_PLAN.md).
+ * The player's page of an Orders game (/orders): the open turn and when it is settled, the join form for a player with no side, and
+ * for a side one plain form for each unit (the order, then a place from those it may reach) that works without scripts. The forms
+ * run the same actions as the JSON API, so every check and every refusal is the API's (docs/ORDERS_PLAN.md#api).
+ *
+ * The page shows the player's own orders and no one else's: it reads only the side that belongs to the signed-in player.
  */
 final class OrdersPagesController
 {
-    public function __construct(private View $view, private Game $game, private PlayerAuth $auth, private Lang $lang) {}
+    public function __construct(
+        private View $view,
+        private Game $game,
+        private PlayerAuth $auth,
+        private Csrf $csrf,
+        private Session $session,
+        private Lang $lang,
+    ) {}
 
     public function show(): string
     {
         $player = $this->auth->player();
         if ($player === null) {
-            header('Location: ' . $this->game->paths()->url('/login'), true, 303);
-            return '';
+            return $this->redirect('/login');
         }
-        $round = $this->game->rounds->current();
-        $side = $round === null ? null : $this->game->sides->forPlayer($round['round_id'], (int)$player['user_id']);
-        return $this->view->render('orders/home', [
+        $overview = $this->game->overview((int)$player['user_id']);
+        $round = $overview['round'];
+        $side = $overview['side'];
+        $data = [
             'title' => $this->lang->page('orders'),
+            'flash' => $this->session->takeFlash(),
             'round' => $round,
-            'open' => $round === null ? false : $this->game->rounds->isOpen($round),
-            'turn' => $round === null ? null : $this->game->turns->open($round['round_id']),
-            'side' => $side === null ? null : $side + ['units' => count($this->game->sides->unitIds($side['side_id']))],
+            'open' => $round !== null && $this->game->rounds->isOpen($round),
+            'turn' => $overview['turn'],
+            'side' => $side,
+        ];
+        $sides = $this->game->ruleset->sides();
+        if ($side === null) {
+            $taken = $round === null ? [] : $this->game->sides->seatsTaken($round['round_id']);
+            $data['join'] = ['mode' => $sides['mode'], 'seats' => array_map(fn(string $key): array => ['key' => $key,
+                'name' => $this->lang->name($key, 'seat'), 'taken' => in_array($key, $taken, true)], array_keys($sides['seats']))];
+            return $this->view->render('orders/home', $data);
+        }
+        $places = $round === null ? [] : $this->game->map->placeNames($round['round_id']);
+        $terrain = $round === null ? [] : $this->game->facts->of($round['round_id'])['terrain'];
+        $orders = [];
+        foreach ($side['orders'] as $o) {
+            $orders[$o['unit']] = $o;
+        }
+        $placeLabel = fn(string $key): string => ($places[$key] ?? $key) . ' (' . $this->lang->name($terrain[$key] ?? '', 'terrain') . ')';
+        $units = [];
+        foreach ($side['units'] as $u) {
+            $order = $orders[$u['unit_id']] ?? null;
+            $units[] = $u + ['label' => $u['name'] ?? $this->lang->name($u['type'], 'unit'), 'where' => $places[$u['place']] ?? $u['place'],
+                'order' => $order, 'summary' => $order === null ? $this->lang->t('orders.no_order') : $this->summary($order, $places),
+                'reach_labels' => array_combine($u['reach'], array_map($placeLabel, $u['reach'])),
+                'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places)];
+        }
+        $rules = $this->game->ruleset->resolution();
+        return $this->view->render('orders/home', $data + [
+            'units' => $units,
+            'support' => $this->game->ruleset->orderTypes()['support']['enabled'],
+            'retreats' => $rules['dislodged'] === 'retreat' ? $rules['retreat_choices'] : 0,
+            'rename' => $sides['rename_units'],
         ]);
+    }
+
+    /** A player takes a seat, or a place in a game with spawned sides. */
+    public function join(): string
+    {
+        return $this->act('join', static fn(array $f): array => ['name' => $f['name'] ?? null, 'seat' => $f['seat'] ?? null]);
+    }
+
+    /** One unit's order, saved or (with `do` = `clear`) taken back. */
+    public function order(): string
+    {
+        if (($_POST['do'] ?? '') === 'clear') {
+            return $this->act('clear_order', static fn(array $f): array => ['unit' => $f['unit'] ?? null]);
+        }
+        return $this->act('set_order', static function (array $f): array {
+            $place = $f['place'] ?? null;
+            $retreat = array_values(array_filter(array_map(static fn(mixed $x): string => is_string($x) ? trim($x) : '',
+                is_array($f['retreat'] ?? null) ? $f['retreat'] : []), static fn(string $x): bool => $x !== ''));
+            $base = ['unit' => $f['unit'] ?? null, 'retreat' => $retreat];
+            return match ($f['type'] ?? '') {
+                'hold' => $base + ['type' => 'hold'],
+                'move' => $base + ['type' => 'move', 'to' => $place],
+                'support_hold' => $base + ['type' => 'support', 'at' => $place],
+                'support_move' => $base + ['type' => 'support', 'to' => $place, 'from' => $f['from'] ?? null],
+                default => $base + ['type' => (string)($f['type'] ?? '')],
+            };
+        });
+    }
+
+    /** A unit is given a name. */
+    public function rename(): string
+    {
+        return $this->act('rename_unit', static fn(array $f): array => ['unit' => $f['unit'] ?? null, 'name' => $f['name'] ?? '']);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * Run an action from a form, as the JSON API runs it, and go back to the page with what happened: the form's fields are turned
+     * into the action's parameters, and a refusal is shown in the notice with the API's wording.
+     * @param callable(array<string,mixed>):array<string,mixed> $params
+     */
+    private function act(string $action, callable $params): string
+    {
+        $player = $this->auth->player();
+        if ($player === null) {
+            return $this->redirect('/login');
+        }
+        if (!$this->csrf->validRequest()) {
+            $this->session->flash($this->lang->t('error.form_expired'), 'error');
+            return $this->redirect('/orders');
+        }
+        $form = array_map(static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v, $_POST);
+        try {
+            $given = array_filter($params($form), static fn(mixed $v): bool => $v !== null);
+            $result = ($this->game->apiActions()[$action]['run'])((int)$player['user_id'], $given);
+            $this->session->flash($this->lang->t('orders.done.' . $action, $this->words($action, is_array($result) ? $result : [])));
+        } catch (GameError $e) {
+            $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
+        }
+        return $this->redirect('/orders');
+    }
+
+    /**
+     * What a notice says of an action's result.
+     * @param array<string,mixed> $result
+     * @return array<string,string|int>
+     */
+    private function words(string $action, array $result): array
+    {
+        return match ($action) {
+            'join', 'rename_unit' => ['name' => (string)($result['name'] ?? '')],
+            'clear_order' => ['n' => (int)($result['cleared'] ?? 0)],
+            default => [],
+        };
+    }
+
+    /**
+     * The places a unit may name as where a supported move starts: those next to a place it may reach, other than its own, by name.
+     * @param list<string> $reach
+     * @param array<string,string> $places
+     * @return array<string,string> place key => name
+     */
+    private function nextToReach(int $roundId, array $reach, string $own, array $places): array
+    {
+        $adjacent = $this->game->facts->of($roundId)['adjacent'];
+        $out = [];
+        foreach ($reach as $to) {
+            foreach ($adjacent[$to] ?? [] as $from) {
+                if ($from !== $own) {
+                    $out[$from] = $places[$from] ?? $from;
+                }
+            }
+        }
+        asort($out);
+        return $out;
+    }
+
+    /**
+     * An order in words, with the places named as the map names them: "Move to Hillfort."
+     * @param array<string,mixed> $o an order as OrderBook::ofSide() shows it
+     * @param array<string,string> $places
+     */
+    private function summary(array $o, array $places): string
+    {
+        $name = static fn(?string $key): string => $key === null ? '' : ($places[$key] ?? $key);
+        $text = match (true) {
+            $o['type'] === 'hold' => $this->lang->t('orders.is_hold'),
+            $o['type'] === 'move' => $this->lang->t('orders.is_move', ['to' => $name($o['to'] ?? null)]),
+            $o['type'] === 'support' && isset($o['at']) => $this->lang->t('orders.is_support_hold', ['at' => $name($o['at'])]),
+            $o['type'] === 'support' => $this->lang->t('orders.is_support_move', ['from' => $name($o['from'] ?? null), 'to' => $name($o['to'] ?? null)]),
+            default => $this->lang->name((string)$o['type'], 'order'),
+        };
+        if (($o['retreat'] ?? []) !== []) {
+            $text .= ' ' . $this->lang->t('orders.is_retreat', ['places' => implode(', ', array_map($name, $o['retreat']))]);
+        }
+        return $text;
+    }
+
+    private function redirect(string $to): string
+    {
+        if (!headers_sent()) {
+            header('Location: ' . $this->game->paths()->url($to), true, 303);
+        }
+        return '';
     }
 }

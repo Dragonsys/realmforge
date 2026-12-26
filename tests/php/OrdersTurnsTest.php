@@ -70,6 +70,7 @@ final class OrdersTurnsTest extends DbTestCase
         sort($tables);
         $this->assertSame(['ord_control', 'ord_events', 'ord_orders', 'ord_reports', 'ord_results', 'ord_sides', 'ord_turns', 'ord_units'], $tables);
         $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM schema_migrations WHERE name = 'orders/0001_orders'"), 'recorded under the family folder');
+        $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM schema_migrations WHERE name = 'orders/0002_side_names'"), 'and the second one, that keeps side names apart');
         $again = (new \RealmForge\Services\Migrator($this->db(), static::RULESET))->migrate();
         $this->assertTrue($again['success'], 'migrating again changes nothing');
     }

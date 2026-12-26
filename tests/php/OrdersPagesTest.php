@@ -27,6 +27,7 @@ final class OrdersPagesTest extends TestCase
     private static ?Database $db = null;
     private static string $localConfig = '';
     private static int $round = 0;
+    private static ?Game $game = null;
 
     public function skipReason(): ?string
     {
@@ -57,8 +58,8 @@ final class OrdersPagesTest extends TestCase
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
-        $game = new Game(self::$db, OrdersFamily::ruleset(Rulesets::load('orderstest')), $config, new Clock(), new FixedRandom());
-        self::$round = $game->rounds->start('Round 1', 10);
+        self::$game = new Game(self::$db, OrdersFamily::ruleset(Rulesets::load('orderstest')), $config, new Clock(), new FixedRandom());
+        self::$round = self::$game->rounds->start('Round 1', 10);
     }
 
     public static function tearDownAfterClass(): void
@@ -128,6 +129,7 @@ final class OrdersPagesTest extends TestCase
             self::$db?->execute("INSERT INTO ord_sides (round_id, user_id, seat, name, joined_at, state) VALUES (:r, :u, 'north', 'Northern', 0, '{}')", ['r' => self::$round, 'u' => $user]);
             $side = (int)self::$db?->lastInsertId();
             self::$db?->execute("INSERT INTO ord_units (round_id, side_id, type, created_turn, state) VALUES (:r, :s, 'footman', 1, '{}')", ['r' => self::$round, 's' => $side]);
+            self::$game?->map->put(self::$round, 'unit', (int)self::$db?->lastInsertId(), '0_0', ['kind' => 'side', 'ref' => $side]);
             $page = $http->request('GET', '/orders');
             $this->assertContains('You lead Northern', $page['body']);
             $this->assertContains('Units on the map: 1', $page['body']);

@@ -230,6 +230,13 @@ Core points, in every family:
 | `footer.links` (API 2) | filter | a list of `[path, label]` links for the page footer, printed after Privacy; context `player` (or null) |
 | `admin.menu` | filter | a list of `[path, label]` links for the admin panel's menu |
 
+The Orders family adds two listen points (module API 2). Neither carries an order: orders stay sealed from modules until the turn is settled.
+
+| Point | Kind | Event |
+|-------|------|-------|
+| `orders.set` | listen | `round_id`, `turn_no`, `side_id`, `units` (the ids of the units whose order was written, changed or taken back), `cleared` (true when they were taken back). It fires inside the write's transaction, once for each call, and not when a rewrite changed nothing |
+| `orders.resolved` | listen | `round_id`, `turn_no`: a turn was settled |
+
 Links must be paths on this site (starting with one `/`); anything else is dropped.
 
 **A module's links in the top bar.** All the links one module adds to `nav.links` share the navigation key

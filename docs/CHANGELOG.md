@@ -24,6 +24,26 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `orders.set` and `orders.resolved` are declared (module API 2), and `orderstest`, a small made-up game under
   `tests/rulesets/`, is never an installable package: the installer and the Ruleset page do not list it ([#246](https://github.com/Dragonsys/realmforge/issues/246), part of
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- Sealed orders for the Orders family (phase 2 of [docs/ORDERS_PLAN.md](ORDERS_PLAN.md)). A player joins the round from
+  the `/orders` page or the `join` action, taking a seat or a free place with a name of their own, and the ruleset's
+  `startSide()` puts the side's units on the map; joining is refused with `already_joined`, `no_such_seat`, `seat_taken`,
+  `bad_side_name`, `side_name_taken` or `join_closed`. The `OrderBook` keeps one order per unit for the open turn, the latest only,
+  with a revision count and the time of the last change: hold, move (with an optional list of places to fall back to), support
+  a hold and support a move. An order is checked as it is written against what the writer can know (the unit, the places, the
+  terrain and who is next to whom) and refused with `not_your_unit`, `unit_gone`, `bad_order`, `bad_place`, `not_adjacent`,
+  `blocked_terrain`, `cannot_move`, `support_off` or `too_many_choices`, never because a place is empty or occupied. Every change
+  runs in one transaction that locks the turn's row, so it cannot slip past a settlement, and a write once the lock before the
+  deadline has begun is refused with `turn_closed` and saves nothing; several orders sent together are all kept or none. Orders
+  stay sealed: no page, API answer, module call or admin view shows another side's orders for the open turn, and the admin
+  gets only how many sides have written and the names of those who have not. `/orders` has a plain form for each unit that
+  works without scripts, and the API gains the `turn` and `orders` reads, a `side` in `GET /api/v1/me` and the actions `join`,
+  `set_order`, `set_orders`, `clear_order`, `clear_orders` and `rename_unit` (see [docs/API.md](API.md#orders-games)). A ruleset
+  can turn on `idle.dormant_after` and `idle.out_after` to mark a side that writes no orders dormant and then out; its next
+  order makes a dormant side active again, and an out side keeps its units but can no longer give orders. A ruleset's new
+  `sides.rename_units` lets players name their units. The hook `orders.set` now fires, carrying the units that changed and never
+  what the orders say. Migration `orders/0002_side_names` keeps side names unique in a round, and the core's `GameMap` gains
+  `placeNames()`. The Round page of an Orders game also says "A turn lasts" again: that line shared its lang key with the Empire family's "One turn of production is", and the later definition silently won, so it now has a key of its own ([#247](https://github.com/Dragonsys/realmforge/issues/247), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
   (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,

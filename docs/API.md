@@ -172,6 +172,29 @@ an action runs each time it is sent.
 An action with nothing to report answers `{"ok": true}`, and the others answer what they made or cost, such as
 `{"empire_id": 7, "turns": 48, "score": 720}` or `{"deal_id": 12}`.
 
+## Orders games
+
+A game of the Orders family (see [ORDERS_PLAN.md](ORDERS_PLAN.md)) has sides and units where an Empire game has empires, so it answers a different set of calls. Everything in [Tokens](#tokens), [Limits](#limits) and [Answers](#answers) holds, and so does the `Idempotency-Key` header. Nothing here ever shows another side's orders for the open turn: each call finds the caller's own side from the token.
+
+| Call | Answers |
+|------|---------|
+| `GET /api/v1/me` | As above, with the caller's `side` instead of an `empire`: `side_id`, `name`, `seat`, `status` (`active`, `dormant` or `out`), `score`, `rank`, its `units` (`unit_id`, `type`, `name`, `place`, `power`, `can_move`, `moves` and `reach`, the places the unit may be ordered to) and its `orders` for the open turn; `side` is null before joining. The open `turn` comes with it |
+| `GET /api/v1/turn` | The open `turn`, or null: `turn_no`, `status`, `opens_at`, `deadline`, `seconds_left`, `orders_open` (false once the lock before the deadline has begun), and `ordered` and `units`, how many of the caller's units have an order and how many it has (both null before joining) |
+| `GET /api/v1/orders` | `turn_no` and the caller's own `orders` for the open turn, one per unit that has one: `unit`, `type` (`hold`, `move`, `support`, or a ruleset's own), `to`, `at` or `from` and `to` as the type reads them, `retreat` when given, `revision` and `updated_at`. Refused with `no_side` before joining |
+
+Actions (all of them are the caller's own side; a unit that is another side's is `not_your_unit`):
+
+| Action | Parameters | Does |
+|--------|------------|------|
+| `join` | `name`, `seat` (in a ruleset with seats), `choices` | Join the running round as a new side; answers `side_id`, `name`, `seat` and the ids of its `units`. Refused with `already_joined`, `no_such_seat`, `seat_taken`, `bad_side_name`, `side_name_taken` or `join_closed` (`why` `over` or `full`) |
+| `set_order` | `unit`, `type`, and as the type reads them `to`, `at`, `from`, `retreat` (a list of places) | Write or replace one unit's order; answers it as `order`. A `hold` takes no place, a `move` takes `to`, a `support` of a unit that holds takes `at`, and a `support` of a move takes `from` and `to` |
+| `set_orders` | `orders` (a list of up to 500 objects like the above, each with its `unit`) | Write several in one transaction: all of them or none, and a unit twice in one request is `bad_order`. Answers `orders` |
+| `clear_order` | `unit` | Take one order back so the unit holds; answers `cleared` (0 or 1) |
+| `clear_orders` | | Take every order of the open turn back; answers `cleared` |
+| `rename_unit` | `unit`, `name` (blank clears it) | Name a unit, in a ruleset with `sides.rename_units`; refused with `not_allowed` otherwise; answers `unit` and `name` |
+
+An order is checked as it is written, against what the writer can know (the unit, the places, the terrain and who is next to whom), and never against who stands where. The refusals are `no_side`, `side_out`, `turn_closed` (the lock before the deadline has begun, or the turn is being settled), `not_your_unit`, `unit_gone`, `bad_order`, `bad_place`, `not_adjacent`, `blocked_terrain`, `cannot_move`, `support_off` and `too_many_choices`.
+
 ## Example
 
 ```sh
