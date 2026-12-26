@@ -32,8 +32,8 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  * The Orders family's services for one ruleset, built once per request (or test): what the core's pages, the scheduler and the JSON
  * API reach through FamilyGame (docs/ORDERS_PLAN.md#architecture). Phase 1 gave the family its place in the core: rounds with their
  * map and their turns, the rankings, news and the map, and the task that settles each turn at the fixed hour. Phase 2 adds the
- * sides and their units (joining), the sealed orders of the open turn (OrderBook), the order page and the API calls for them. The
- * resolver and the reports come in the phases after it.
+ * sides and their units (joining), the sealed orders of the open turn (OrderBook), the order page and the API calls for them. Phase 3 is
+ * the settlement itself: the Resolver and what the task does with its answer (Settlement). The reports come in the phase after it.
  */
 final class Game implements FamilyGame, RoundHooks
 {
@@ -78,17 +78,17 @@ final class Game implements FamilyGame, RoundHooks
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->sides = new SideStore($db);
-        $this->turns = new TurnService($db, $clock, TurnClock::fromTurns($ruleset->turns()), $this->news, $this->hooks, $ruleset->key(), $this->sides,
-            $ruleset->idle());
         $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang, new MapHooks(describe: $this->describeUnits(...)));
         $this->facts = new RoundMap($db);
         $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
+        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
+            null, $ruleset->roundNames(), $this->random);
+        $this->turns = new TurnService($db, $clock, TurnClock::fromTurns($ruleset->turns()), $this->news, $this->hooks, $ruleset->key(), $this->sides,
+            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news), $this->rounds, $ruleset->idle());
         $this->book = new OrderBook($db, $clock, $this->turns->clock(), $ruleset, $this->facts, $this->units, $this->sides, $this->hooks);
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
-        $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
-            null, $ruleset->roundNames(), $this->random);
     }
 
     // ------------------------------------------------------------------ the core's services
