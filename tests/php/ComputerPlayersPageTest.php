@@ -10,7 +10,7 @@ use RealmForge\Core\LocalConfig;
 use RealmForge\Services\Migrator;
 
 /**
- * The computer players over HTTP (#73, batch 1), on a server running the `demo` ruleset: the admin's Computer players page (list, add,
+ * The computer players over HTTP (#73, batch 1), on a server running the `hearthvale` ruleset: the admin's Computer players page (list, add,
  * wake now, remove, settings), the disclosure line on the front page and the Round page, the marks on the admin's player pages, and
  * the sign-in that refuses a computer account. Needs the test database server.
  */
@@ -37,14 +37,14 @@ final class ComputerPlayersPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_computerpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));

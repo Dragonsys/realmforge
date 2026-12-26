@@ -11,7 +11,7 @@ use RealmForge\Core\RulesetAssets;
 use RealmForge\Services\Migrator;
 
 /**
- * Images for rulesets over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 1, #70), on a server running the `demo` ruleset,
+ * Images for rulesets over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 1, #70), on a server running the `hearthvale` ruleset,
  * which sets a logo, a banner and pictures for its races, land types, buildings, units, ops, attack types and resources:
  * the pages show them beside the text, the asset route serves an image with its type and an immutable cache header and
  * refuses what is not a served file, the Content-Security-Policy is unchanged and no page has an inline style, and admin
@@ -43,14 +43,14 @@ final class ImagesPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_imagespage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
@@ -90,7 +90,7 @@ final class ImagesPageTest extends TestCase
     /** The URL of a demo picture as a page links it, with its version. */
     private static function url(string $file): string
     {
-        return (string)RulesetAssets::url('demo', $file);
+        return (string)RulesetAssets::url('hearthvale', $file);
     }
 
     private function assertShows(string $html, string $file, string $where): void
@@ -231,7 +231,7 @@ final class ImagesPageTest extends TestCase
             $this->assertSame(200, $png['status']);
             $this->assertSame('image/png', $png['headers']['content-type'] ?? '');
             $this->assertSame('public, max-age=31536000, immutable', $png['headers']['cache-control'] ?? '');
-            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/favicon.png'), $png['body']);
+            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/assets/favicon.png'), $png['body']);
             // a browser or tool that asks for /favicon.ico gets the engine's own icon: a real file in public/, never a 404
             $ico = $visitor->request('GET', '/favicon.ico');
             $this->assertSame(200, $ico['status'], '/favicon.ico');
@@ -255,7 +255,7 @@ final class ImagesPageTest extends TestCase
             $home = $visitor->request('GET', '/');
             $this->assertSame(self::POLICY, $home['headers']['content-security-policy'] ?? '', 'the policy is as it was');
             $this->assertNotContains('unsafe-inline', $home['headers']['content-security-policy'] ?? '');
-            $file = __DIR__ . '/../../rulesets/demo/assets/race-elf.webp';
+            $file = __DIR__ . '/../../rulesets/hearthvale/assets/race-elf.webp';
             $image = $visitor->request('GET', self::url('race-elf.webp'));
             $this->assertSame(200, $image['status']);
             $this->assertSame('image/webp', $image['headers']['content-type'] ?? '');

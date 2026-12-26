@@ -15,7 +15,7 @@ use RealmForge\Services\Migrator;
 require_once __DIR__ . '/ModuleImagesTest.php'; // copy() and remove() for a folder
 
 /**
- * The footer's module links over HTTP (docs/MODULES.md, #188), on a server running the `demo` ruleset with the fixtures
+ * The footer's module links over HTTP (docs/MODULES.md, #188), on a server running the `hearthvale` ruleset with the fixtures
  * tests/modules/footera and footerb: the links on a visitor's, a player's, an error and an admin page (escaped, after Privacy),
  * who the context's player is, and the admin's Navigation page, which hides and orders the footer's links apart from the
  * bar's, keeps its choices as footer_hide and footer_order, and drops the list of a module that is switched off. A site with no
@@ -47,7 +47,7 @@ final class FooterLinksPageTest extends TestCase
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
         self::$db = new Database($config);
-        $result = (new Migrator(self::$db, 'demo'))->migrate();
+        $result = (new Migrator(self::$db, 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
@@ -58,7 +58,7 @@ final class FooterLinksPageTest extends TestCase
         self::$localConfig = sys_get_temp_dir() . '/rf_footpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
             'modules' => ['dir' => self::$dir, 'verify' => false],
@@ -85,7 +85,7 @@ final class FooterLinksPageTest extends TestCase
     private function modules(): Modules
     {
         return new Modules(self::$db ?? throw new \LogicException('no database'), new Clock(),
-            ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'demo');
+            ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'hearthvale');
     }
 
     /** Post a form from $page with its CSRF token; returns the page the redirect leads to. @param array<string,mixed> $fields */

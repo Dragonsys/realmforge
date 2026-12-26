@@ -16,7 +16,7 @@ use RealmForge\Services\Migrator;
 abstract class DbTestCase extends TestCase
 {
     /** The ruleset whose migrations the test database gets. */
-    protected const RULESET = 'demo';
+    protected const RULESET = 'hearthvale';
 
     protected static ?string $skip = null;
     protected static ?string $dbName = null;

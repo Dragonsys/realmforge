@@ -43,7 +43,7 @@ final class FamilySwitchTest extends DbTestCase
     {
         $sw = $this->switcher();
         $this->assertSame([], $sw->problems('test', 'orderstest'), 'the Orders family has no package, so its test ruleset is offered');
-        $this->assertSame([], $sw->problems('test', 'demo'));
+        $this->assertSame([], $sw->problems('test', 'hearthvale'));
         $this->assertSame('orderstest', $sw->targetKey('orderstest'));
         $this->assertNull($sw->targetKey('Orderstest'), 'only the exact key');
         $this->assertNull($sw->targetKey('test'), 'empire has packages, so its test ruleset is not offered');
@@ -52,7 +52,7 @@ final class FamilySwitchTest extends DbTestCase
     public function testAFamilyIsResolvedToItsStartingGame(): void
     {
         $sw = $this->switcher();
-        $this->assertSame('demo', $sw->startingKey('empire'));
+        $this->assertSame('hearthvale', $sw->startingKey('empire'));
         $this->assertSame('orderstest', $sw->startingKey('orders'));
         $this->assertNull($sw->startingKey('saga'));
         $this->assertNull($sw->startingKey('../..'));
@@ -62,15 +62,15 @@ final class FamilySwitchTest extends DbTestCase
     {
         $sw = $this->switcher();
         $this->assertSame(['empire', 'orders'], $sw->otherFamily('test', 'orderstest'));
-        $this->assertSame(['orders', 'empire'], $sw->otherFamily('orderstest', 'demo'));
-        $this->assertNull($sw->otherFamily('test', 'demo'), 'both are Empire games');
+        $this->assertSame(['orders', 'empire'], $sw->otherFamily('orderstest', 'hearthvale'));
+        $this->assertNull($sw->otherFamily('test', 'hearthvale'), 'both are Empire games');
         $this->assertNull($sw->otherFamily('test', 'nosuch'), 'a key the server does not offer is refused elsewhere');
     }
 
     public function testOnlyAnOfferedKeyIsAccepted(): void
     {
         $sw = $this->switcher();
-        foreach (['test' => 'demo', 'nosuch' => 'test', '../..' => 'test', 'orderstest ' => 'test', '' => 'test', 'bare' => 'test'] as $to => $from) {
+        foreach (['test' => 'hearthvale', 'nosuch' => 'test', '../..' => 'test', 'orderstest ' => 'test', '' => 'test', 'bare' => 'test'] as $to => $from) {
             $this->assertTrue($sw->problems($from, (string)$to) !== [], "'$to' is refused");
             $this->assertThrows(GameError::class, fn() => $sw->run($from, (string)$to, null), "the switch itself refuses '$to'");
         }
@@ -99,13 +99,13 @@ final class FamilySwitchTest extends DbTestCase
         $db->execute("INSERT INTO ord_sides (round_id, user_id, name, joined_at, state) VALUES (:r, :u, 'North', 0, '{}')", ['r' => $round, 'u' => $db->lastInsertId()]);
         $this->assertSame(1, (int)$db->fetchValue('SELECT COUNT(*) FROM ord_sides'));
         $game = new Game($db, OrdersFamily::ruleset(Rulesets::load('orderstest')), static::$config, new Clock(), new FixedRandom());
-        $done = $sw->run('orderstest', 'demo', $game);
-        $this->assertSame('demo', (new Settings($db, new Clock()))->ruleset());
+        $done = $sw->run('orderstest', 'hearthvale', $game);
+        $this->assertSame('hearthvale', (new Settings($db, new Clock()))->ruleset());
         $this->assertSame(0, (int)$db->fetchValue('SELECT COUNT(*) FROM ord_sides'), 'the old Orders game\'s play data is gone');
         $this->assertTrue($done['dropped'] === [], 'orderstest has no tables of its own');
 
         // and into the Orders family again, which finds its tables already there
-        $sw->run('demo', 'orderstest', null);
+        $sw->run('hearthvale', 'orderstest', null);
         $this->assertSame('orderstest', (new Settings($db, new Clock()))->ruleset());
     }
 

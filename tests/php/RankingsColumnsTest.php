@@ -87,7 +87,7 @@ final class RankingsColumnsTest extends TestCase
         }
         $this->assertContains('<th>Fate</th><th>Cause</th><th>When</th><th class="num">Score</th>', $page);
 
-        $demo = new ConfigRuleset(Rulesets::load('demo'));
+        $demo = new ConfigRuleset(Rulesets::load('hearthvale'));
         $this->assertSame([], $demo->rankingsHide(), 'a ruleset that sets nothing hides nothing');
         $this->assertSame([], (new ConfigRuleset(require __DIR__ . '/../rulesets/test.php'))->rankingsHide());
     }

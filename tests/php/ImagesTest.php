@@ -397,7 +397,7 @@ final class ImagesTest extends TestCase
     public function testTheAdminRulesetPageShowsTheWarningsAsAWarningNotARefusal(): void
     {
         $view = new View([], null);
-        $data = ['title' => 'Ruleset', 'flash' => null, 'current' => 'demo', 'familyName' => 'Empire', 'running' => ['name' => 'Hearthvale', 'version' => '1.20.0'],
+        $data = ['title' => 'Ruleset', 'flash' => null, 'current' => 'hearthvale', 'familyName' => 'Empire', 'running' => ['name' => 'Hearthvale', 'version' => '1.20.0'],
             'others' => [], 'problems' => [], 'ownProblems' => [], 'roundRunning' => false, 'lastBackup' => null, 'config' => [],
             'csrf' => new \RealmForge\Core\Csrf(new \RealmForge\Core\Session()), 'adminPage' => true, 'adminLinks' => []];
         $clean = $view->render('admin/ruleset', $data + ['imageWarnings' => []], null);
@@ -457,9 +457,9 @@ final class ImagesTest extends TestCase
 
     public function testTheDemoPicturesAreAllThereAndInsideTheLimits(): void
     {
-        $demo = Rulesets::load('demo');
+        $demo = Rulesets::load('hearthvale');
         $this->assertSame([], (new RulesetSchema())->validate($demo));
-        $this->assertSame([], Images::warnings('demo', $demo['images']), 'every file is there, readable and small');
+        $this->assertSame([], Images::warnings('hearthvale', $demo['images']), 'every file is there, readable and small');
         $images = (new ConfigRuleset($demo))->images();
         $this->assertSame('logo.webp', $images['logo']);
         $this->assertSame('banner.webp', $images['banner']);
@@ -472,7 +472,7 @@ final class ImagesTest extends TestCase
         $this->assertSame(array_keys($rules->landTypes()), array_keys($images['land_types']));
         $this->assertSame(array_keys($rules->units()), array_keys($images['units']));
         $this->assertSame(array_keys($rules->buildings()), array_keys($images['buildings']));
-        foreach (array_merge(glob(__DIR__ . '/../../rulesets/demo/assets/*.webp') ?: [], glob(__DIR__ . '/../../rulesets/demo/assets/*.png') ?: []) as $file) {
+        foreach (array_merge(glob(__DIR__ . '/../../rulesets/hearthvale/assets/*.webp') ?: [], glob(__DIR__ . '/../../rulesets/hearthvale/assets/*.png') ?: []) as $file) {
             $this->assertTrue(filesize($file) < Images::MAX_BYTES, basename($file) . ' is inside the size limit');
         }
         // every op and every attack type of the demo has a picture of its own
@@ -482,7 +482,7 @@ final class ImagesTest extends TestCase
 
     public function testARoundModifierThatTakesAwayOpsAndAttackTypesTakesTheirPicturesToo(): void
     {
-        $demo = Rulesets::load('demo');
+        $demo = Rulesets::load('hearthvale');
         $peaceful = \RealmForge\Rulesets\RoundModifiers::apply($demo, ['peaceful']);
         $this->assertSame([], (new RulesetSchema())->validate($peaceful), 'the schema still passes');
         $this->assertFalse(isset($peaceful['images']['ops']) || isset($peaceful['images']['attack_types']));
@@ -492,10 +492,10 @@ final class ImagesTest extends TestCase
 
     public function testTheDemoHashListCoversTheImagesAndAChangedImageFailsVerification(): void
     {
-        $demo = Rulesets::load('demo');
+        $demo = Rulesets::load('hearthvale');
         $version = (string)$demo['version'];
-        $real = dirname(__DIR__, 2) . '/rulesets/demo';
-        $listed = Rulesets::tested()['demo'][$version] ?? [];
+        $real = dirname(__DIR__, 2) . '/rulesets/hearthvale';
+        $listed = Rulesets::tested()['hearthvale'][$version] ?? [];
         $this->assertSame(Modules::hashes($real), $listed, 'config/rulesets.php lists every file of the package as it is');
         $files = [];
         array_walk_recursive($demo['images'], static function (string $file) use (&$files): void {
@@ -507,20 +507,20 @@ final class ImagesTest extends TestCase
         }
         // a package with one image changed is not taken
         $dir = sys_get_temp_dir() . '/rf_demo_' . bin2hex(random_bytes(4));
-        mkdir("$dir/demo/assets", 0777, true);
-        mkdir("$dir/demo/lang", 0777, true);
+        mkdir("$dir/hearthvale/assets", 0777, true);
+        mkdir("$dir/hearthvale/lang", 0777, true);
         foreach (array_keys($listed) as $file) {
-            copy("$real/$file", "$dir/demo/$file");
+            copy("$real/$file", "$dir/hearthvale/$file");
         }
         try {
-            $tested = ['demo' => [$version => $listed]];
+            $tested = ['hearthvale' => [$version => $listed]];
             Rulesets::forget();
-            $this->assertSame([], Rulesets::fileProblems('demo', true, $tested, $dir), 'the copy matches');
-            file_put_contents("$dir/demo/assets/logo.webp", self::png(2, 2));
+            $this->assertSame([], Rulesets::fileProblems('hearthvale', true, $tested, $dir), 'the copy matches');
+            file_put_contents("$dir/hearthvale/assets/logo.webp", self::png(2, 2));
             Rulesets::forget();
-            $problems = implode('|', Rulesets::fileProblems('demo', true, $tested, $dir));
+            $problems = implode('|', Rulesets::fileProblems('hearthvale', true, $tested, $dir));
             $this->assertContains('assets/logo.webp', $problems, 'a changed image fails verification');
-            $this->assertSame([], Rulesets::fileProblems('demo', false, $tested, $dir), 'unless the check is off');
+            $this->assertSame([], Rulesets::fileProblems('hearthvale', false, $tested, $dir), 'unless the check is off');
         } finally {
             RulesetPackagesTest::remove($dir);
         }

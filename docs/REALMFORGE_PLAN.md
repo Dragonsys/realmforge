@@ -3,7 +3,7 @@
 Status: phases 1-8, 4b and 4c are done (skeleton, study, engine contract, engine core, core separation, clean-room audit
 and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert ops and magic, diplomacy and markets,
 rounds and admin with the module system), and so is 8b, the engine release. RealmForge 0.1.0 came out on 2026-12-11
-with game pages for every feature, rulesets as add-on packages, the playable `demo` ruleset and the admin's ruleset
+with game pages for every feature, rulesets as add-on packages, the playable `hearthvale` ruleset and the admin's ruleset
 switch. The game rulesets follow as add-ons, `baronies` first, and the engine features they need are planned in
 [ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.6.0.
 
@@ -354,7 +354,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   - Deleted: every round's game data, including the old ruleset's own tables.
   - Refused while a round is running, so every round ends with its results (decided 2026-12-11).
   - Modules that do not support the new ruleset switch off.
-- **The `demo` ruleset** ships with the engine. It is the made-up `test` ruleset turned into a real add-on package, so
+- **The `hearthvale` ruleset** ships with the engine. It is the made-up `test` ruleset turned into a real add-on package, so
   a fresh install has something to play and ruleset authors have a working example. The example module `chronicle`
   ships with the engine too, while the tests keep using their own copy, `tests/rulesets/test.php`.
 - **The add-ons repository** is [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
@@ -782,7 +782,7 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    ([Modules](#modules)).
    **8b. Engine release 0.1.0.** Decided 2026-12-11, see [Engine releases and add-ons](#engine-releases-and-add-ons):
    web pages for every engine feature (attacks, covert ops and spells, diplomacy, alliances, messages, markets and
-   trade deals), rulesets as add-on packages found by the installer, the `demo` ruleset, switching rulesets from the
+   trade deals), rulesets as add-on packages found by the installer, the `hearthvale` ruleset, switching rulesets from the
    admin panel, and then a review of every doc and the release. The engine is complete here.
    **8c. Engine releases 0.2.0 to 0.5.0.** The engine features the game rulesets need, taken from the add-ons' list,
    in four themed releases (see [ENGINE_PLAN.md](ENGINE_PLAN.md)). They run alongside phases 9-12. 0.2.0 and 0.3.0 are

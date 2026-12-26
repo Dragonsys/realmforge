@@ -39,7 +39,7 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine and whose files match a
-   tested version in `config/rulesets.php` (a fresh copy has the `demo` ruleset). The admin panel can switch to
+   tested version in `config/rulesets.php` (a fresh copy has the `hearthvale` ruleset). The admin panel can switch to
    another later.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
@@ -135,7 +135,7 @@ Environment variables override the files:
 | Variable | Setting |
 |----------|---------|
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | The database (when any is set, the installer does not ask for it) |
-| `REALMFORGE_RULESET` | The game this server runs; it wins over the admin panel's ruleset switch |
+| `REALMFORGE_RULESET` | The game this server runs; it wins over the admin panel's ruleset switch (`demo`, the old key of Hearthvale, still works) |
 | `ADMIN_PASSWORD_HASH` | bcrypt hash of the admin password |
 | `CRON_KEY` | Key for `/webcron.php` |
 | `APP_DEBUG` | Show error details (never on a public server) |

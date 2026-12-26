@@ -65,7 +65,7 @@ final class CoreSeparationTest extends TestCase
 
     public function testARulesetWithoutTemplatesHasNoViewFolder(): void
     {
-        $this->assertNull((new EmpireFamily())->viewDir('demo'), 'demo uses the engine\'s templates');
+        $this->assertNull((new EmpireFamily())->viewDir('hearthvale'), 'hearthvale uses the engine\'s templates');
         $this->assertNull((new EmpireFamily())->viewDir('test'));
     }
 }

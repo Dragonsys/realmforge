@@ -118,6 +118,7 @@ final class RulesetController extends AdminPage
      */
     private function askedGame(string $asked): string|array
     {
+        $asked = Rulesets::canonical($asked);
         $to = $this->switch->installedKey($asked) ?? $this->switch->targetKey($asked);
         if ($to === null) {
             return ['The server cannot switch because there is no ruleset package with that key.'];

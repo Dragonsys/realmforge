@@ -34,7 +34,7 @@ return [
     'game' => [
         // The ruleset this server runs, chosen at install from the packages in rulesets/. The admin panel's ruleset
         // switch stores its choice in the settings table, which wins over this value.
-        'ruleset' => 'demo',
+        'ruleset' => 'hearthvale',
     ],
 
     'rulesets' => [

@@ -24,7 +24,7 @@ nations ([#228](https://github.com/Dragonsys/realmforge/issues/228)), group atta
 [#231](https://github.com/Dragonsys/realmforge/issues/231) and [#236](https://github.com/Dragonsys/realmforge/issues/236),
 all built.
 
-RealmForge 0.1.0 shipped a complete empire engine, and the `demo` ruleset uses every part of it. The game rulesets in
+RealmForge 0.1.0 shipped a complete empire engine, and the `hearthvale` ruleset uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists what they need, ruleset by ruleset. This page turns that list into engine releases, saying what goes into each one,
 in which parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
@@ -43,7 +43,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 
 - **General features, not game features.** Each item becomes a config setting, a hook or a service any ruleset can
   use. Game rules stay in the rulesets' own classes (the add-ons list what each builds itself).
-- **Nothing changes without the setting.** A ruleset that leaves a new setting out plays exactly as on 0.1. The `demo`
+- **Nothing changes without the setting.** A ruleset that leaves a new setting out plays exactly as on 0.1. The `hearthvale`
   ruleset gains a small use of each new setting, so it keeps using every part of the engine, and the made-up `test`
   ruleset gains the cases the tests need.
 - **Hooks have defaults.** Every new `RulesetInterface` method is implemented in `ConfigRuleset` to keep today's
@@ -1244,7 +1244,7 @@ own look, names and navigation.
 **player editor** ([#177](https://github.com/Dragonsys/realmforge/issues/177), part 3) and **players as admins**
 ([#203](https://github.com/Dragonsys/realmforge/issues/203), part 4). Part 5 lists what was added besides, from the
 engine's own issue list. Every new setting defaults to today's behaviour, so a ruleset that sets none plays and looks
-as on 0.4. Every new `RulesetInterface` method has a default in `ConfigRuleset`, and the `demo` ruleset gains a small
+as on 0.4. Every new `RulesetInterface` method has a default in `ConfigRuleset`, and the `hearthvale` ruleset gains a small
 use of each new setting.
 
 ### Part 1: land and acre names ([#171](https://github.com/Dragonsys/realmforge/issues/171))
@@ -1577,7 +1577,7 @@ MODULES.md the rules.
 0.6.0 was released on 2026-12-21. Its parts came from the engine's own issue list, and each was built as its own
 change with tests and docs. Every new setting defaults to today's behaviour, so a ruleset that sets none plays as on
 0.5. Every new `RulesetInterface` method (`computer()`, `nations()`, `groupAttacks()` and `paths()`) has a default in
-`ConfigRuleset`. The `demo` ruleset (version 1.23.0, which needs `^0.6`) turns on nations, group attacks and round
+`ConfigRuleset`. The `hearthvale` ruleset (version 1.23.0, which needs `^0.6`) turns on nations, group attacks and round
 names; it sets no `computer` or `paths` section, since the engine's defaults serve it. The changelog has the details,
 and [CORE_SPEC.md](CORE_SPEC.md) and [RULESETS.md](RULESETS.md) the rules.
 
@@ -1621,7 +1621,7 @@ of no confidence and a tie-break), and relations between alliances (wars and tre
 to every member. `NationService` and the timed task `elections` run the votes, `AllianceRelations` holds the relations,
 and `DiplomacyService` reads them, so attacks, aid and the target lists see them. Migration `empire/0022_nations.sql`
 (`alliances.home_server` is reserved for play between servers and unused). The Diplomacy page and the API gain the
-election and relation actions, computer players take part, and the `demo` ruleset elects a steward for a week.
+election and relation actions, computer players take part, and the `hearthvale` ruleset elects a steward for a week.
 
 ### Part 3: group attacks ([#229](https://github.com/Dragonsys/realmforge/issues/229))
 
@@ -1630,7 +1630,7 @@ alliance), and the pool fights as one attack when its window closes or the opene
 unit type and the spoils by committed strength. The timed task `group_attacks` resolves them; migration
 `empire/0023_group_attacks.sql` (the `server` fields are reserved for play between servers). The War page gains the
 `war.group` section, the API five actions, and `CombatService` gains `defend()`, `applyEffects()`, `helperShares()`
-and `repeats()` for the groups to reuse. Computer players join, open and launch groups. The `demo` ruleset allows raid
+and `repeats()` for the groups to reuse. Computer players join, open and launch groups. The `hearthvale` ruleset allows raid
 and march groups.
 
 ### Part 4: names, paths and the game list

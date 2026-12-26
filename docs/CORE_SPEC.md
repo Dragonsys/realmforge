@@ -279,7 +279,7 @@ The dashboard's **Game family** card lists every family in `config/families.php`
 `lang/engine/en.php`, with `family.<key>.about` for a sentence on what its games are like; a family without a line is shown
 under its key), marks the one the server runs (`ruleset.family`) and offers the other families, not their games. A switch to
 a family starts its first game, which `Rulesets::starting()` works out: the family's demo from `Rulesets::FAMILY_DEMOS`
-(`demo` for Empire) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
+(`hearthvale` for Empire) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
 names for it (`orderstest` for Orders), which `Rulesets::switchable()` gives only to a family with no offered package and
 marks `test => true` so the card can say it is not a real game, else nothing: such a family is listed with a note and is
 not offered. The form posts `family=<key>` to `POST /admin/ruleset` (administrator role, form token, the confirmation box)
@@ -1206,6 +1206,13 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
 - The database counts as configured when the local file or any `DB_*` variable gives database settings.
 - Types are fixed after layering: the port is an integer, debug and plain-HTTP sessions are booleans, the ruleset,
   admin password hash and cron key are strings.
+- The ruleset key may still be an old one. Until 0.7.0 the Empire demo (Hearthvale) had the key `demo`, so
+  `Rulesets::canonical()` turns `demo` into `hearthvale` (the list is `Rulesets::LEGACY_KEYS`) wherever a key enters the
+  engine: `Settings::serverRuleset()` and the stored `game.ruleset` setting, `Rulesets` itself (`load()`, `exists()`, `path()`,
+  `name()`, `family()`, `fileProblems()`), the `Migrator`'s constructor, `RulesetSwitch` and the Ruleset page's form, a
+  module manifest's `rulesets` list, and the ruleset a backup names. A package may not take an old key; its folder is refused
+  with a problem that says so. Core migration `0021_hearthvale_key.sql` moves the stored values (the `game.ruleset` setting
+  and every round's `ruleset`).
 - `REALMFORGE_LOCAL_CONFIG` names a different local file (the tests use it).
 - The local file is written as PHP returning an array, with a header saying when it was written, that it holds the
   database password and that environment variables win, and how to change the admin password. Saving merges the new

@@ -10,7 +10,7 @@ use RealmForge\Core\LocalConfig;
 use RealmForge\Services\Migrator;
 
 /**
- * Colours and themes over HTTP (docs/ENGINE_PLAN.md 0.4.0 part 7, batch 4, #58 and #74), on a server running the `demo`
+ * Colours and themes over HTTP (docs/ENGINE_PLAN.md 0.4.0 part 7, batch 4, #58 and #74), on a server running the `hearthvale`
  * ruleset (three themes: Hearth, the default, Moonlit and Parchment): the generated stylesheet and its caching, the
  * choice on the Preferences page, kept with the account and used on another device, the admin's limits and default on the
  * Settings page, what a visitor who is not signed in sees, a stale choice, and that admin pages and the Content-Security-
@@ -39,14 +39,14 @@ final class ThemesPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_themespage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
@@ -168,7 +168,7 @@ final class ThemesPageTest extends TestCase
             $image = $visitor->request('GET', '/ruleset/assets/moonlit.webp');
             $this->assertSame(200, $image['status']);
             $this->assertSame('image/webp', $image['headers']['content-type'] ?? '');
-            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/moonlit.webp'), $image['body']);
+            $this->assertSame((string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/assets/moonlit.webp'), $image['body']);
             $this->assertSame('nosniff', $image['headers']['x-content-type-options'] ?? '');
             foreach (['moonlit.svg', 'moonlit.webp.php', 'moonlit.txt', 'sub/moonlit.webp', '..%2Fassets%2Fmoonlit.webp%00.php'] as $bad) {
                 $this->assertSame(404, $visitor->request('GET', '/ruleset/assets/' . $bad)['status'], "$bad is refused");

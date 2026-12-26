@@ -56,7 +56,7 @@ final class Settings
             return null;
         }
         $key = $value === null ? null : json_decode((string)$value, true);
-        return is_string($key) && preg_match(Rulesets::KEY_PATTERN, $key) === 1 ? $key : null;
+        return is_string($key) && preg_match(Rulesets::KEY_PATTERN, $key) === 1 ? Rulesets::canonical($key) : null;
     }
 
     /**
@@ -67,11 +67,12 @@ final class Settings
     public static function serverRuleset(Database $db, array $config): string
     {
         $stored = getenv('REALMFORGE_RULESET') === false ? (new self($db, new Clock()))->ruleset() : null;
-        return $stored ?? (string)($config['game']['ruleset'] ?? '');
+        return Rulesets::canonical($stored ?? (string)($config['game']['ruleset'] ?? ''));
     }
 
     public function setRuleset(string $key): void
     {
+        $key = Rulesets::canonical($key);
         $this->db->execute(
             'INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',
             ['n' => self::RULESET, 'v' => json_encode($key), 't' => $this->clock->now(), 'v2' => json_encode($key),

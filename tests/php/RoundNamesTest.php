@@ -343,7 +343,7 @@ final class RoundNamesTest extends DbTestCase
 
     public function testTheShippedDemoRulesetOffersNames(): void
     {
-        $names = \RealmForge\Engine\EmpireFamily::ruleset('demo')->roundRules()['names'];
+        $names = \RealmForge\Engine\EmpireFamily::ruleset('hearthvale')->roundRules()['names'];
         $this->assertTrue(count($names) >= 5, 'the demo has a list of names');
         $this->assertSame($names, array_values(array_unique($names)));
         foreach ($names as $name) {

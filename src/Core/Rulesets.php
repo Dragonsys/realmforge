@@ -53,7 +53,21 @@ final class Rulesets
      * Each family's engine demo, the ruleset a server starts with when it switches to the family (family key => ruleset key).
      * Orders has none yet (it runs on its test ruleset until its demo exists), so it is not listed.
      */
-    public const FAMILY_DEMOS = ['empire' => 'demo'];
+    public const FAMILY_DEMOS = ['empire' => 'hearthvale'];
+
+    /**
+     * Old key => current key. The Empire demo was called `demo` until 0.7.0, and a server may still say so where no migration
+     * reaches it: the REALMFORGE_RULESET variable, `game.ruleset` in config/local.php, or a caller that passes the key itself.
+     * canonical() turns such a key into today's, wherever one enters the engine. A package can never take an old key
+     * (read() refuses it), so nothing shadows the game it stands for. This list is the only place the old name stays in code.
+     */
+    public const LEGACY_KEYS = ['demo' => 'hearthvale'];
+
+    /** The current key for $key: an old key (LEGACY_KEYS) becomes its successor, any other key stays as it is. */
+    public static function canonical(string $key): string
+    {
+        return self::LEGACY_KEYS[$key] ?? $key;
+    }
 
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
     private const RANGE_PATTERN = '/^\^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/';
@@ -95,6 +109,7 @@ final class Rulesets
 
     public static function exists(string $key, ?string $dir = null): bool
     {
+        $key = self::canonical($key);
         return preg_match(self::KEY_PATTERN, $key) === 1 && isset(self::all($dir)[$key]);
     }
 
@@ -104,6 +119,7 @@ final class Rulesets
      */
     public static function load(string $key, ?string $dir = null): array
     {
+        $key = self::canonical($key);
         $all = self::all($dir);
         if (isset($all[$key])) {
             return $all[$key];
@@ -129,6 +145,7 @@ final class Rulesets
     /** A ruleset's name, for labels such as a past round's; its key when this server no longer has that ruleset. */
     public static function name(string $key, ?string $dir = null): string
     {
+        $key = self::canonical($key);
         try {
             return (string)self::load($key, $dir)['name'];
         } catch (\RuntimeException) {
@@ -145,6 +162,7 @@ final class Rulesets
     /** The package's folder, or null for the test ruleset and unknown keys. */
     public static function path(string $key, ?string $dir = null): ?string
     {
+        $key = self::canonical($key);
         if (preg_match(self::KEY_PATTERN, $key) !== 1) {
             return null;
         }
@@ -246,6 +264,7 @@ final class Rulesets
      */
     public static function fileProblems(string $key, bool $verify = true, ?array $tested = null, ?string $dir = null): array
     {
+        $key = self::canonical($key);
         $path = self::path($key, $dir);
         if (!$verify || $path === null) {
             return [];
@@ -341,6 +360,9 @@ final class Rulesets
     {
         if (preg_match(self::KEY_PATTERN, $key) !== 1) {
             return [null, ['the folder name must be 2 to 20 lower-case letters or digits, starting with a letter']];
+        }
+        if (isset(self::LEGACY_KEYS[$key])) {
+            return [null, ["$key is the old key of " . self::LEGACY_KEYS[$key] . ", which servers may still say, so a ruleset cannot use it"]];
         }
         if (in_array($key, self::RESERVED, true)) {
             return [null, ["$key is the name of engine tables, so a ruleset cannot use it"]];

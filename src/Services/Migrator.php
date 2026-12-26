@@ -31,6 +31,7 @@ class Migrator
         ?string $root = null,
         private ?string $family = null
     ) {
+        $ruleset = $this->ruleset = Rulesets::canonical($ruleset);
         foreach (['ruleset' => $ruleset, 'family' => $family] as $what => $name) {
             if ($name !== null && preg_match(Rulesets::KEY_PATTERN, $name) !== 1) {
                 throw new \InvalidArgumentException("Bad $what name: $name");

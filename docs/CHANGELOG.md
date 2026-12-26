@@ -26,7 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
-  (`Rulesets::FAMILY_DEMOS`, `demo` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
+  (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
   `orderstest` for Orders), labelled as a test game and used only while the family has no package of its own; a family with
   neither is listed but not offered. The Ruleset page now lists only the games of the family the server runs, so Orders shows
   just itself and Empire never shows `test`, and it refuses a ruleset of another family with a note that points to the card.
@@ -77,6 +77,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The engine's example ruleset has the key and folder `hearthvale`, the name it always had in the game, where it was `demo`
+  (`rulesets/demo` is now `rulesets/hearthvale`, and the ruleset is version 1.25.0, with the same game). Servers that
+  still say `demo` keep working: `Rulesets::canonical()` reads it as `hearthvale` in `REALMFORGE_RULESET`, in
+  `game.ruleset` of `config/local.php`, in the stored setting, in a module's `rulesets` list, in a backup's header and
+  wherever a caller names the ruleset (the `Migrator`, `RulesetSwitch`, the Ruleset page's form). `demo` also stays out
+  of reach for any ruleset package, so nothing can take its place. The upgrade migration `core/0021_hearthvale_key.sql`
+  moves the stored `game.ruleset` setting and every round's `ruleset` to `hearthvale`, and `config/rulesets.php` lists
+  the new key with its older versions. The game list now sees the key `hearthvale` for this game
+  ([#318](https://github.com/Dragonsys/realmforge/issues/318)).
 - docs/GAME_LIST.md now covers only RealmForge's side of the game list: its admin page, its settings, and how it builds
   and sends its listing. The protocol is in the games-list repository, and the links point at its main branch now that
   games-list 0.5.0 is out ([#295](https://github.com/Dragonsys/realmforge/issues/295),

@@ -6,9 +6,9 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one ruleset, [`rulesets/demo`](../rulesets/demo) (Hearthvale): a small realm that uses nearly every
-config section (all but `computer`, `messages`, `modules`, `paths` and `rankings`), so a fresh install has a game to play
-and ruleset authors have a working example. The game rulesets
+The engine ships one ruleset, [`rulesets/hearthvale`](../rulesets/hearthvale) (Hearthvale; its key was `demo` before 0.7.0): a
+small realm that uses nearly every config section (all but `computer`, `messages`, `modules`, `paths` and `rankings`),
+so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
 (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
@@ -72,7 +72,7 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`demo`, Hearthvale, for Empire), when it is offered. A family without one starts with its
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire), when it is offered. A family without one starts with its
 made-up test ruleset, named in `Rulesets::TEST_RULESETS` (`orderstest` for Orders, until its demo exists), labelled as a test
 game, and only while the family has no package of its own. A family with neither is not offered. Once the server runs the
 family, the Ruleset page lists its games, so Orders shows only itself while Empire shows the installed Empire packages and
@@ -104,8 +104,14 @@ rulesets/<key>/
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
 ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`, `round`
 and others; the full list is `Rulesets::RESERVED`). Only the manifest and the config file are required, though every
-package should have a README. The demo ruleset has a manifest, a config file, its wording, its assets (a stylesheet, a
+package should have a README. The Hearthvale ruleset has a manifest, a config file, its wording, its assets (a stylesheet, a
 stylesheet and an image for its themes, and its pictures) and a README.
+
+The engine's own example was called `demo` until 0.7.0, and its folder and key are now `hearthvale`, like its name. A server
+that still says `demo` (a `REALMFORGE_RULESET` variable, `game.ruleset` in `config/local.php`, or a stored setting) keeps
+working: the engine reads the old key as `hearthvale` (`Rulesets::LEGACY_KEYS`), and the upgrade migration
+`core/0021_hearthvale_key.sql` moves the stored setting and the rulesets of past rounds. No ruleset may take `demo` as its
+key, so nothing can stand in for Hearthvale under the old name.
 
 ## The manifest
 
@@ -113,7 +119,7 @@ stylesheet and an image for its themes, and its pictures) and a README.
 
 ```json
 {
-    "key": "demo",
+    "key": "hearthvale",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
     "version": "1.23.0",
@@ -657,7 +663,7 @@ Pages never print English the engine made up: tick events, news and refusals are
 `lang/engine/en.php`. The ruleset's `lang/en.php` returns an array that overrides any of those lines and names its
 items, so each game speaks in its own voice. An item's name is looked up as `<kind>.<key>` (`action.farm`,
 `building.farm`), then `name.<key>`; without either it shows as its key, capitalised. The demo ruleset's
-[`lang/en.php`](../rulesets/demo/lang/en.php) names every item it has.
+[`lang/en.php`](../rulesets/hearthvale/lang/en.php) names every item it has.
 
 ## Names for things and pages
 
@@ -1101,7 +1107,7 @@ it, so a ruleset with no `images` section looks exactly as before.
   `icon`, `card` or `banner`; a fourth argument, `false`, says the page does not print the thing's name beside it, so
   the alt text is the name. It writes nothing when there is no picture.
 - **Art.** Pictures are never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The demo's are painted
-  WebP files in `rulesets/demo/assets/`, all in one style: icons on a transparent background, a logo, a banner and a
+  WebP files in `rulesets/hearthvale/assets/`, all in one style: icons on a transparent background, a logo, a banner and a
   moonlit scene for the Moonlit theme. The engine's own logo, favicon and app icons are images generated by Dragonsys
   (CC BY-NC-SA 4.0, credited in the README).
 - **Modules.** A module's own pictures are separate from the ruleset's: they live in the module's `assets/` folder and
@@ -1372,7 +1378,7 @@ does not know:
   empires are at war already or `max_wars` is reached. The market is read from `market` and the world's prices: it buys the goods that its
   buildings, units, people and upkeep use more of than it holds and sells a surplus (above one and a half times what it keeps) of every good
   the market takes.
-- **Left alone.** The `demo` ruleset sets no section, and a ruleset with none works with the defaults.
+- **Left alone.** The `hearthvale` ruleset sets no section, and a ruleset with none works with the defaults.
 
 ## Own rules
 
@@ -1611,10 +1617,10 @@ server moves to another ruleset. The rules for migration files are in [DEVELOPME
 tested, print its entry and add it to the list:
 
 ```
-php scripts/ruleset_hashes.php rulesets/demo
+php scripts/ruleset_hashes.php rulesets/hearthvale
 ```
 
-The tests check that the demo ruleset matches the list. A ruleset's author publishes the entry with each release, so
+The tests check that the Hearthvale ruleset matches the list. A ruleset's author publishes the entry with each release, so
 admins can add it after reviewing the package.
 
 ## Testing a ruleset

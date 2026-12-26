@@ -47,6 +47,7 @@ final class RulesetSwitch
      */
     public function problems(string $from, string $to, ?array $tested = null): array
     {
+        [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
         if ($to === $from) {
             return ['the server already runs that ruleset'];
         }
@@ -72,6 +73,7 @@ final class RulesetSwitch
      */
     public function run(string $from, string $to, ?RoundHooks $old, ?array $tested = null): array
     {
+        [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
         $problems = $this->problems($from, $to, $tested);
         if ($problems !== []) {
             throw new GameError('ruleset_switch', ['reason' => implode('; ', $problems)]);
@@ -127,6 +129,7 @@ final class RulesetSwitch
      */
     public function targetKey(string $key, ?array $tested = null): ?string
     {
+        $key = Rulesets::canonical($key);
         foreach (array_keys($this->targets($tested)) as $target) {
             if ((string)$target === $key) {
                 return (string)$target;
@@ -165,6 +168,7 @@ final class RulesetSwitch
     /** The installed package's own spelling of $key (a key from the package list, not the caller's text); null when none matches. */
     public function installedKey(string $key): ?string
     {
+        $key = Rulesets::canonical($key);
         foreach (array_keys(Rulesets::all($this->dir)) as $installed) {
             if ((string)$installed === $key) {
                 return (string)$installed;

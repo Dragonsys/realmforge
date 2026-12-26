@@ -131,14 +131,14 @@ final class CoreUnitTest extends TestCase
     public function testTheDemoRulesetShips(): void
     {
         $all = Rulesets::all();
-        $this->assertSame(['demo'], array_keys($all), 'the game rulesets are add-ons (rf-modules)');
+        $this->assertSame(['hearthvale'], array_keys($all), 'the game rulesets are add-ons (rf-modules)');
         $this->assertSame([], Rulesets::problems());
         foreach ($all as $key => $r) {
             $this->assertSame($key, $r['key']);
             $this->assertTrue($r['name'] !== '' && $r['name'] !== $key, "$key has a name");
             $this->assertTrue(in_array($r['turn_model'], ['DailyTurns', 'ContinuousWithActions', 'WorldCalendar'], true), "$key turn model");
         }
-        $this->assertTrue(Rulesets::exists('demo'));
+        $this->assertTrue(Rulesets::exists('hearthvale'));
         $this->assertFalse(Rulesets::exists('../config'));
         $this->assertFalse(Rulesets::exists('nope'));
     }
@@ -153,7 +153,7 @@ final class CoreUnitTest extends TestCase
 
     public function testEngineMigrationsAreOrderedAndDescribed(): void
     {
-        $m = new Migrator(new Database(['database' => []]), 'demo');
+        $m = new Migrator(new Database(['database' => []]), 'hearthvale');
         $files = $m->files();
         $this->assertTrue(array_key_first($files) === 'core/0001_core', 'core migrations come first');
         $this->assertContains('scheduler', Migrator::describe($files['core/0001_core']));
@@ -163,9 +163,9 @@ final class CoreUnitTest extends TestCase
     public function testMigratorRefusesNamesThatCouldLeaveTheMigrationFolders(): void
     {
         $db = new Database(['database' => []]);
-        foreach (['../..', 'demo/../x', '', '..', 'Demo', 'demo/', "demo\0", 'a b'] as $bad) {
+        foreach (['../..', 'hearthvale/../x', '', '..', 'Hearthvale', 'hearthvale/', "hearthvale\0", 'a b'] as $bad) {
             $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator($db, $bad), "ruleset '$bad' is refused");
-            $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator($db, 'demo', null, $bad), "family '$bad' is refused");
+            $this->assertThrows(\InvalidArgumentException::class, fn() => new Migrator($db, 'hearthvale', null, $bad), "family '$bad' is refused");
         }
         // a well-formed key that names no folder finds only the engine's own files, and never reads outside the folders
         $files = (new Migrator($db, 'nosuchgame', null, 'nosuchfamily'))->files();
@@ -173,7 +173,7 @@ final class CoreUnitTest extends TestCase
         foreach (array_keys($files) as $name) {
             $this->assertTrue(str_starts_with((string)$name, 'core/') || str_starts_with((string)$name, 'shared/'), "$name comes from core or shared");
         }
-        $demo = (new Migrator($db, 'demo'))->files();
+        $demo = (new Migrator($db, 'hearthvale'))->files();
         $this->assertTrue(isset($demo['core/0001_core']), 'a valid key works as before');
     }
 
@@ -298,7 +298,7 @@ final class CoreUnitTest extends TestCase
 
     public function testTheFooterIsOneShortLineWithTheClocksYear(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $shared = ['gameName' => 'Footer Realm', 'admin' => false, 'csrf' => new Csrf(new Session()), 'lang' => $lang,
             'footerClock' => new Clock(gmmktime(12, 0, 0, 7, 1, 2031))];
         $html = (new View($shared + ['privacyPage' => true]))->render('error', ['title' => 'x', 'message' => 'y']);
@@ -322,8 +322,8 @@ final class CoreUnitTest extends TestCase
     {
         $this->assertSame(['One', "Two\nlines", 'Three'], PrivacyPolicy::paragraphs("  One\r\n\r\nTwo\r\nlines\n \n\n\nThree\n\n"));
         $this->assertSame([], PrivacyPolicy::paragraphs(" \n\n "));
-        $this->assertSame(['en'], Lang::available('demo'), 'the languages the game offers: the engine and ruleset files');
-        $this->assertSame('en', (new Lang('demo'))->locale());
+        $this->assertSame(['en'], Lang::available('hearthvale'), 'the languages the game offers: the engine and ruleset files');
+        $this->assertSame('en', (new Lang('hearthvale'))->locale());
     }
 
     public function testRulesetViewsOverrideEngineViews(): void

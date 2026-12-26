@@ -120,10 +120,10 @@ final class RoundInfoTest extends DbTestCase
 
     public function testTheRoundSectionNamesTheRulesetAndTheEngine(): void
     {
-        $this->play(EmpireFamily::ruleset('demo'));
+        $this->play(EmpireFamily::ruleset('hearthvale'));
         $round = $this->info()['round'];
-        $this->assertSame('Hearthvale 1.24.0', $round['ruleset']['value']);
-        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.24.0'], $round['ruleset']['data']);
+        $this->assertSame('Hearthvale 1.25.0', $round['ruleset']['value']);
+        $this->assertSame(['key' => 'hearthvale', 'name' => 'Hearthvale', 'version' => '1.25.0'], $round['ruleset']['data']);
         $this->assertSame('RealmForge ' . \RealmForge\Version::VERSION, $round['engine']['value']);
         $this->play(self::config());
         $this->assertSame('Test Realm', $this->info()['round']['ruleset']['value'], 'a ruleset without a package has no version');
@@ -208,7 +208,7 @@ final class RoundInfoTest extends DbTestCase
         $f = $this->info()['features'];
         $this->assertSame(['Off', 'Off', 'Off', 'Off', 'Off', 'Off', 'On'],
             array_map(static fn(string $k): string => $f[$k]['value'], ['attacks', 'ops', 'market', 'trade', 'orders', 'treaties', 'debt']));
-        $demo = EmpireFamily::ruleset('demo');
+        $demo = EmpireFamily::ruleset('hearthvale');
         $this->play($demo);
         $f = $this->info()['features'];
         $this->assertSame(['On'], array_unique(array_column($f, 'value')), 'the demo ruleset uses every one');

@@ -399,13 +399,13 @@ final class SectionsTest extends TestCase
 
     public function testTheDemoPackageShipsItsStylesheet(): void
     {
-        $css = (string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/style.css');
+        $css = (string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/assets/style.css');
         $this->assertTrue($css !== '');
         $this->assertNotContains('@import', $css);
         $this->assertNotContains('url(', $css, 'no files outside the package');
-        $this->assertTrue(RulesetAssets::path('demo', 'style.css') !== null);
-        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/demo')),
-            array_keys(\RealmForge\Core\Rulesets::tested()['demo'][(string)\RealmForge\Core\Rulesets::all()['demo']['version']]),
+        $this->assertTrue(RulesetAssets::path('hearthvale', 'style.css') !== null);
+        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/hearthvale')),
+            array_keys(\RealmForge\Core\Rulesets::tested()['hearthvale'][(string)\RealmForge\Core\Rulesets::all()['hearthvale']['version']]),
             'config/rulesets.php hashes every file of the package, assets included');
     }
 }

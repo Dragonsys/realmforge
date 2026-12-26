@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| Key | `demo` |
-| Version | 1.24.0 |
+| Key | `hearthvale` |
+| Version | 1.25.0 |
 | Family | empire |
 | Engine | RealmForge `^0.6 \|\| ^0.7` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
@@ -140,8 +140,10 @@ steward leaves or when half the members file a motion of no confidence, and thei
 between alliances. Allies may also pool their raids and marches in a group attack, with up to three in it and each
 taking 80% of its share of the spoils. Version 1.23.0 needs RealmForge 0.6 and offers eight names for rounds that start
 on their own (`round.names`). Version 1.23.1 also runs on RealmForge 0.7. Version 1.24.0 has new painted pictures, in the
-style of the add-on games, and a picture for every op and every kind of attack. The ruleset's numbers keep a test round
-short and lively, but they are not balanced for a real game.
+style of the add-on games, and a picture for every op and every kind of attack. Version 1.25.0 plays the same and
+only moves the ruleset's key and folder from `demo` to `hearthvale`, to match its name; a server that still says
+`demo` keeps working. The ruleset's numbers keep a test round short and lively, but they are not balanced for a real
+game.
 
 ## Installing
 
