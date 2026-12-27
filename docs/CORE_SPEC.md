@@ -201,7 +201,14 @@ which the rest of the code calls.
   turns about to overflow; the empire family's are in `src/Engine/TurnsWarning.php`.
 - A family may add its own lists to the JSON API (`FamilyGame::apiLists()`, `GET /api/v1/{name}`); a list's name is
   lowercase letters, digits, `_` and `-` (up to 32, starting with a letter) and may not be one of the core's reads
-  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`, `map`); other names are left out.
+  (`me`, `round`, `rounds`, `rankings`, `news`, `actions`, `map`); other names are left out. A name may also end in
+  placeholders, as `reports/{turn}` does: each `{word}` stands for one path part, and its value is handed to the list's
+  function as a string after the user id and the query.
+- A family may add pages to the admin panel without the core knowing the family: it implements `Core\FamilyAdminPages`
+  (`adminLinks()` for the menu and `adminRoutes()` to register its routes), which `App` calls once the admin is signed in.
+  It is handed an `AdminWeb`, the view, auth, form token, session, language, player log and config an admin page needs. The
+  Orders family's Turn page (`/admin/turn`, with `POST /admin/turn/deadline`) is the first; both paths are gamemaster pages in
+  `AdminRoles::PAGES`.
 - The public Round page (`/round`, with a menu link) and `GET /api/v1/round` show the running round's settings. The core
   only renders: the family returns the sections from `FamilyGame::roundInfo(int $roundId)`, each with a `key`, a
   `title`, a `note` and `rows` (`key`, `label`, `value` as text, `data` as the raw value), already worded in the

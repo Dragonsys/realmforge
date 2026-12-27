@@ -30,7 +30,7 @@ namespace RealmForge\Core;
 final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
-    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
+    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'who', 'Who', 'alliance',
         'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'owner', 'distance', 'reach', 'radius', 'title'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */

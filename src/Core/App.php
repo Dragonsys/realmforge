@@ -174,7 +174,8 @@ final class App
         $gameListSettings = new GameListSettings($db, $clock);
         $baseUrl = GameListing::baseUrl($this->config, $_SERVER);
         $view->share('gameListUrl', $game === null ? null : $gameListSettings->footerUrl());
-        $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
+        $view->share('adminLinks', $game === null ? [] : self::links([...($game instanceof FamilyAdminPages ? $game->adminLinks() : []),
+            ...(array)$game->hooks()->apply('admin.menu', [])]));
 
         $home = new HomeController($view, $game, $lang);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game, new AdminLog($db, $clock));
@@ -264,6 +265,9 @@ final class App
                 $router->post('/admin/computer-players/{id}/llm', [$adminComputers, 'playerLlm']);
                 $router->post('/admin/computer-players/{id}/remove', [$adminComputers, 'remove']);
                 $router->post('/admin/computer-players/{id}/wake', [$adminComputers, 'wake']);
+            }
+            if ($game instanceof FamilyAdminPages) {
+                $game->adminRoutes($router, new AdminWeb($view, $auth, $csrf, $session, $lang, $playerLog, $this->config));
             }
             if ($game->map() !== null) {
                 $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
