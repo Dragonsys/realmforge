@@ -31,8 +31,11 @@ final readonly class Outcome
         return $out;
     }
 
-    /** What the ruleset's `settle()` hook is told. A unit that fell back to another place counts as having moved. */
-    public function toTurnOutcome(int $roundId, int $turnNo): TurnOutcome
+    /**
+     * What the ruleset's `settle()` hook is told. A unit that fell back to another place counts as having moved.
+     * @param list<array{unit:int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>}> $orders the turn's orders of extra types
+     */
+    public function toTurnOutcome(int $roundId, int $turnNo, array $orders = []): TurnOutcome
     {
         $moved = [];
         $dislodged = [];
@@ -48,7 +51,7 @@ final readonly class Outcome
                 $destroyed[] = $id;
             }
         }
-        return new TurnOutcome($roundId, $turnNo, $moved, $dislodged, $destroyed, $this->standoffs);
+        return new TurnOutcome($roundId, $turnNo, $moved, $dislodged, $destroyed, $this->standoffs, $orders);
     }
 
     /** The board once the turn is settled: the same places, the units that survived, standing where they ended. */

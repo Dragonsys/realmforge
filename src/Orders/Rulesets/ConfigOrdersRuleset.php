@@ -124,6 +124,11 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return ['unit' => (int)($this->config['score']['unit'] ?? 1)];
     }
 
+    public function rankings(): array
+    {
+        return ['tiebreak' => (string)($this->config['rankings']['tiebreak'] ?? 'units')];
+    }
+
     public function map(): array
     {
         return MapSpec::normalize($this->config['map']) ?? throw new \LogicException('The map of a checked Orders ruleset is sound');
@@ -227,7 +232,7 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return 'bad_order';
     }
 
-    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult
+    public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult
     {
         return SettleResult::none();
     }

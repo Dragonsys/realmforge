@@ -17,6 +17,9 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  */
 final class UnitService
 {
+    /** What a unit's name may look like: up to 32 letters, digits, spaces, dots, dashes or apostrophes, starting with a letter or digit. */
+    private const NAME_PATTERN = "/^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{0,30}[\\p{L}\\p{N}.]?$/u";
+
     private MapStore $store;
 
     public function __construct(private Database $db, private GameMap $map, private OrdersRulesetInterface $ruleset, private RoundMap $facts)
@@ -26,18 +29,18 @@ final class UnitService
 
     /**
      * Make a unit for a side, inside the caller's transaction, and stand it on the map: on $place, or where the map's own placement
-     * says when $place is null. Returns the unit's id.
+     * says when $place is null, and may be given a name. Returns the unit's id.
      * @throws \LogicException when the ruleset asks for a unit type it does not have, or one that may not stand where it is put
      * @throws GameError map_full when the place is taken, or the map has no free place
      */
-    public function create(int $roundId, int $sideId, string $type, ?string $place, int $turnNo): int
+    public function create(int $roundId, int $sideId, string $type, ?string $place, int $turnNo, ?string $name = null): int
     {
         $types = $this->ruleset->unitTypes();
         if (!isset($types[$type])) {
             throw new \LogicException("The ruleset's start gives a side a unit of type '$type', which it does not have");
         }
-        $this->db->execute("INSERT INTO ord_units (round_id, side_id, type, created_turn, state) VALUES (:r, :s, :t, :turn, '{}')",
-            ['r' => $roundId, 's' => $sideId, 't' => $type, 'turn' => $turnNo]);
+        $this->db->execute("INSERT INTO ord_units (round_id, side_id, type, name, created_turn, state) VALUES (:r, :s, :t, :name, :turn, '{}')",
+            ['r' => $roundId, 's' => $sideId, 't' => $type, 'name' => $name, 'turn' => $turnNo]);
         $unit = $this->db->lastInsertId();
         $owner = ['kind' => 'side', 'ref' => $sideId];
         if ($place === null) {
@@ -55,6 +58,12 @@ final class UnitService
             throw new \LogicException("A unit of type '$type' may not stand on $ground ($place)");
         }
         return $unit;
+    }
+
+    /** Whether a name is one a unit may have: 1 to 32 characters, no double spaces (see NAME_PATTERN). */
+    public static function validName(string $name): bool
+    {
+        return preg_match(self::NAME_PATTERN, $name) === 1 && !str_contains($name, '  ');
     }
 
     /**
@@ -122,7 +131,7 @@ final class UnitService
     public function rename(int $roundId, int $sideId, int $unitId, string $name): ?string
     {
         $name = trim($name);
-        if ($name !== '' && (preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{0,30}[\\p{L}\\p{N}.]?$/u", $name) !== 1 || str_contains($name, '  '))) {
+        if ($name !== '' && !self::validName($name)) {
             throw new GameError('bad_unit_name');
         }
         return $this->db->transaction(function () use ($roundId, $sideId, $unitId, $name): ?string {

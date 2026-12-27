@@ -8,18 +8,22 @@ use RealmForge\Core\Database;
 use RealmForge\Core\GameMap;
 use RealmForge\Core\NewsService;
 use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
+use RealmForge\Orders\Rulesets\OrdersRulesetSchema;
 
 /**
  * What settling a turn does to the database (docs/ORDERS_PLAN.md#data-model), always inside the transaction of TurnService::settle():
  * it reads the board and the turn's orders, runs the Resolver, writes a row of `ord_results` and the events for every unit, moves the
  * survivors and removes the destroyed on the core's map, and then, once the moves are made, hands the turn to the ruleset's `settle()`
- * hook, keeps the sides' scores and asks its `roundEnd()` hook whether the round is over. Once the next turn is open, it has the
- * reports of the turn built and stored (ReportService).
+ * hook, applies what that asks for (new values for the sides, units added and units taken away), keeps the sides' scores and asks its
+ * `roundEnd()` hook whether the round is over. Once the next turn is open, it has the reports of the turn built and stored (ReportService).
  *
  * The turn's orders stay in `ord_orders`, under their turn number, and `ord_results` keeps the order each unit was given as it was applied.
  */
 final class Settlement
 {
+    /** The most a side's or unit's own values may take once stored (the column is TEXT). */
+    private const MAX_STATE = 65535;
+
     public function __construct(
         private readonly Database $db,
         private readonly OrdersRulesetInterface $ruleset,
@@ -27,6 +31,8 @@ final class Settlement
         private readonly GameMap $map,
         private readonly NewsService $news,
         private readonly ReportService $reports,
+        private readonly SideStore $sides,
+        private readonly UnitService $units,
     ) {}
 
     /** The rules of the ruleset that the resolver applies. */
@@ -51,20 +57,26 @@ final class Settlement
         $this->reports->writeEvents($roundId, $turnNo, $events);
         $this->place($roundId, $turnNo, $outcome);
         $after = $outcome->after($board);
-        return new Moved($outcome->toTurnOutcome($roundId, $turnNo), $after, $outcome, $board, new Vision($start, $this->sight($roundId, $after)), $events);
+        return new Moved($outcome->toTurnOutcome($roundId, $turnNo, $this->extraOrders($roundId, $turnNo)), $after, $outcome, $board,
+            new Vision($start, $this->sight($roundId, $after)), $events);
     }
 
     /**
-     * What the ruleset does with a turn whose moves are made: its `settle()` hook (seeded from the round and the turn number, with the
-     * news it asks for posted), then every side's score, then its `roundEnd()` hook.
+     * What the ruleset does with a turn whose moves are made: its `settle()` hook (seeded from the round and the turn number, given every
+     * side of the round), the changes it asks for, its news, then every side's score and its `roundEnd()` hook, which read the sides and the
+     * board as the changes left them.
+     * @throws InvalidSettleResult when the hook asks for something that cannot be done; the turn is then rolled back
      */
     public function conclude(int $roundId, int $turnNo, Moved $moved): Concluded
     {
-        $result = $this->ruleset->settle($moved->outcome, $moved->board, new TurnRandom($roundId, $turnNo));
+        $sides = $this->sides->states($roundId);
+        $result = $this->ruleset->settle($moved->outcome, $moved->board, new TurnRandom($roundId, $turnNo), $sides);
+        $applied = $this->apply($roundId, $turnNo, $result, $moved, $sides);
         foreach ($result->news as $item) {
             $this->news->post($roundId, $item['side'], $item['event'], $item['params'], $item['public']);
         }
-        return new Concluded($this->ruleset->roundEnd($this->scoreSides($roundId), $moved->board), $result->notes);
+        $board = $applied->none() ? $moved->board : $this->board($roundId);
+        return new Concluded($this->ruleset->roundEnd($this->scoreSides($roundId), $board), $result->notes, $applied);
     }
 
     /**
@@ -73,7 +85,7 @@ final class Settlement
      */
     public function report(int $roundId, int $turnNo, Moved $moved, Concluded $done, int $resolvedAt, ?int $nextDeadline): void
     {
-        $this->reports->publish($roundId, $turnNo, $moved, $done->notes, $resolvedAt, $nextDeadline);
+        $this->reports->publish($roundId, $turnNo, $moved, $done->notes, $done->applied, $resolvedAt, $nextDeadline);
     }
 
     /**
@@ -137,6 +149,24 @@ final class Settlement
         return $out;
     }
 
+    /**
+     * The turn's orders of the ruleset's own types, for its `settle()` hook (TurnOutcome::$orders), lowest unit id first.
+     * @return list<array{unit:int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>}>
+     */
+    private function extraOrders(int $roundId, int $turnNo): array
+    {
+        $core = implode(', ', array_map(static fn(string $t): string => "'$t'", OrdersRulesetSchema::CORE_ORDERS));
+        $out = [];
+        foreach ($this->db->fetchAll("SELECT unit_id, side_id, type, place, from_place, extra FROM ord_orders
+            WHERE round_id = :r AND turn_no = :n AND type NOT IN ($core) ORDER BY unit_id", ['r' => $roundId, 'n' => $turnNo]) as $r) {
+            $extra = $r['extra'] === null ? [] : json_decode((string)$r['extra'], true);
+            $out[] = ['unit' => (int)$r['unit_id'], 'side' => (int)$r['side_id'], 'type' => (string)$r['type'],
+                'place' => $r['place'] === null ? null : (string)$r['place'], 'from' => $r['from_place'] === null ? null : (string)$r['from_place'],
+                'extra' => is_array($extra) ? $extra : []];
+        }
+        return $out;
+    }
+
     // ------------------------------------------------------------------ writing
 
     /** One row of `ord_results` for every unit: where it started and ended, the order as applied, and how it went. */
@@ -157,8 +187,7 @@ final class Settlement
     {
         foreach ($outcome->units as $id => $r) {
             if ($r->end === null) {
-                $this->map->vacate($roundId, 'unit', $id);
-                $this->db->execute("UPDATE ord_units SET status = 'destroyed', ended_turn = :n WHERE unit_id = :u", ['n' => $turnNo, 'u' => $id]);
+                $this->end($roundId, $turnNo, $id);
             }
         }
         foreach ($outcome->units as $id => $r) {
@@ -168,23 +197,164 @@ final class Settlement
         }
     }
 
+    /** A unit is out of play: off the map, and marked destroyed in the turn. */
+    private function end(int $roundId, int $turnNo, int $unit): void
+    {
+        $this->map->vacate($roundId, 'unit', $unit);
+        $this->db->execute("UPDATE ord_units SET status = 'destroyed', ended_turn = :n WHERE unit_id = :u", ['n' => $turnNo, 'u' => $unit]);
+    }
+
+    // ------------------------------------------------------------------ what the settle hook asks for
+
+    /**
+     * Carry out what the ruleset's `settle()` hook asked for, inside the settlement's transaction: the sides' new values, then the units it
+     * takes off the board, then the units it puts on it. Anything that cannot be done throws, and the turn is not settled.
+     * @param list<SideState> $sides every side of the round
+     * @throws InvalidSettleResult
+     */
+    private function apply(int $roundId, int $turnNo, SettleResult $result, Moved $moved, array $sides): Applied
+    {
+        $known = array_fill_keys(array_map(static fn(SideState $s): int => $s->sideId, $sides), true);
+        foreach ($result->states as $side => $state) {
+            if (!isset($known[$side])) {
+                throw $this->refused("states names side $side, which is not a side of the round");
+            }
+            $this->sides->setState($roundId, $side, $this->json($state, "the state of side $side"));
+        }
+        $removed = $this->takeOff($roundId, $turnNo, $result->remove, $moved->board);
+        $created = $this->putOn($roundId, $turnNo, $result->create, $moved->board, $known, array_column($removed, 'unit'));
+        if ($removed === [] && $created === []) {
+            return new Applied();
+        }
+        $applied = new Applied($created, $removed, new Vision($moved->vision->start, $this->sight($roundId, $this->board($roundId))));
+        $this->reports->writeEvents($roundId, $turnNo, $applied->events());
+        return $applied;
+    }
+
+    /**
+     * Take units off the board as a destroyed unit is (off the map, status destroyed, ended in this turn).
+     * @param list<int> $ids
+     * @return list<array{unit:int, side:int, type:string, place:string}>
+     */
+    private function takeOff(int $roundId, int $turnNo, array $ids, Board $board): array
+    {
+        $out = [];
+        foreach ($ids as $i => $id) {
+            if (!isset($board->units[$id])) {
+                throw $this->refused("remove[$i] names unit $id, which is not in play in this round");
+            }
+            if (in_array($id, array_column($out, 'unit'), true)) {
+                throw $this->refused("remove[$i] names unit $id a second time");
+            }
+            $unit = $board->units[$id];
+            $this->end($roundId, $turnNo, $id);
+            $out[] = ['unit' => $id, 'side' => $unit['side'], 'type' => $unit['type'], 'place' => $unit['place']];
+        }
+        return $out;
+    }
+
+    /**
+     * Put new units on the board through the same path a joining side's units take (UnitService::create()). They come into play in the
+     * turn after this one (`created_turn`), so they can be ordered at once.
+     * @param list<array<string,mixed>> $requests
+     * @param array<int,true> $sides the ids of the round's sides
+     * @param list<int> $removed the units just taken off, whose places are free again
+     * @return list<array{unit:int, side:int, type:string, place:string}>
+     */
+    private function putOn(int $roundId, int $turnNo, array $requests, Board $board, array $sides, array $removed): array
+    {
+        $types = $this->ruleset->unitTypes();
+        $terrain = $this->facts->of($roundId)['terrain'];
+        $taken = [];
+        $have = [];
+        foreach ($board->units as $id => $unit) {
+            if (!in_array($id, $removed, true)) {
+                $taken[$unit['place']] = true;
+                $have[$unit['side']][$unit['type']] = ($have[$unit['side']][$unit['type']] ?? 0) + 1;
+            }
+        }
+        $out = [];
+        foreach ($requests as $i => $c) {
+            $what = "create[$i]";
+            $side = $c['side'] ?? null;
+            $type = $c['type'] ?? null;
+            $place = $c['place'] ?? null;
+            $name = $c['name'] ?? null;
+            if (!is_int($side) || !isset($sides[$side])) {
+                throw $this->refused("$what names a side that is not a side of the round");
+            }
+            if (!is_string($type) || !isset($types[$type])) {
+                throw $this->refused("$what names a unit type the ruleset does not have");
+            }
+            if (!is_string($place) || !isset($terrain[$place])) {
+                throw $this->refused("$what names a place that is not on the map");
+            }
+            if (!in_array($terrain[$place], $types[$type]['terrain'], true)) {
+                throw $this->refused("$what puts a $type on $place, which is {$terrain[$place]}, ground it may not enter");
+            }
+            if (isset($taken[$place])) {
+                throw $this->refused("$what puts a $type on $place, where a unit already stands");
+            }
+            $limit = $types[$type]['limit'];
+            if ($limit !== null && ($have[$side][$type] ?? 0) >= $limit) {
+                throw $this->refused("$what gives side $side more than the $limit units of type $type that it may have");
+            }
+            if ($name !== null && (!is_string($name) || ($name !== '' && !UnitService::validName($name)))) {
+                throw $this->refused("$what gives the unit a name that is not allowed");
+            }
+            $unit = $this->units->create($roundId, $side, $type, $place, $turnNo + 1, $name === '' ? null : $name);
+            $taken[$place] = true;
+            $have[$side][$type] = ($have[$side][$type] ?? 0) + 1;
+            $out[] = ['unit' => $unit, 'side' => $side, 'type' => $type, 'place' => $place];
+        }
+        return $out;
+    }
+
+    /**
+     * A side's values as the JSON that is stored: an object (so an empty set is `{}`), small enough for the column.
+     * @param array<mixed> $state the values a ruleset handed back, checked here since a list may slip past its declared type
+     * @throws InvalidSettleResult
+     */
+    private function json(array $state, string $what): string
+    {
+        if ($state === []) {
+            return '{}';
+        }
+        if (array_is_list($state)) {
+            throw $this->refused("$what must be a map of values, not a list");
+        }
+        try {
+            $json = json_encode($state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (\JsonException $e) {
+            throw $this->refused("$what cannot be stored: " . $e->getMessage(), $e);
+        }
+        if (strlen($json) > self::MAX_STATE) {
+            throw $this->refused("$what is too big to store");
+        }
+        return $json;
+    }
+
+    private function refused(string $why, ?\Throwable $previous = null): InvalidSettleResult
+    {
+        return new InvalidSettleResult("The settle hook of '{$this->ruleset->key()}' asked for something that cannot be done: $why", 0, $previous);
+    }
+
     /**
      * Every side of the round as the ruleset's hooks read it, with its score worked out by the ruleset's `score()` and kept.
      * @return list<SideState>
      */
     private function scoreSides(int $roundId): array
     {
-        $out = [];
-        foreach ($this->db->fetchAll(
-            "SELECT s.side_id, s.name, s.status, s.score, s.state, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
-             FROM ord_sides s WHERE s.round_id = :r ORDER BY s.side_id", ['r' => $roundId]) as $r) {
-            $side = new SideState((int)$r['side_id'], (string)$r['name'], (string)$r['status'], (int)$r['units'],
-                (array)json_decode((string)$r['state'], true));
+        $kept = [];
+        foreach ($this->db->fetchAll('SELECT side_id, score FROM ord_sides WHERE round_id = :r', ['r' => $roundId]) as $r) {
+            $kept[(int)$r['side_id']] = (int)$r['score'];
+        }
+        $out = $this->sides->states($roundId);
+        foreach ($out as $side) {
             $score = $this->ruleset->score($side);
-            if ($score !== (int)$r['score']) {
+            if ($score !== ($kept[$side->sideId] ?? null)) {
                 $this->db->execute('UPDATE ord_sides SET score = :score WHERE side_id = :s', ['score' => $score, 's' => $side->sideId]);
             }
-            $out[] = $side;
         }
         return $out;
     }

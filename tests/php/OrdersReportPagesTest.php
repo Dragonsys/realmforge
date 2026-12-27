@@ -260,7 +260,8 @@ final class OrdersReportPagesTest extends TestCase
             $bobs = $this->api($http, '/reports/1', $bob['token']);
             $this->assertSame($bob['units'], array_column($bobs['json']['orders'], 'unit'), 'each token reads its own side');
             foreach ([$list, $one] as $answer) {
-                $this->assertNotContains((string)$bob['units'][0] . ',', $answer['body'] . ',', 'nothing of Bob\'s units in Ann\'s answers');
+                // matched as a unit id, so a timestamp that happens to hold the same digits is no false alarm
+                $this->assertSame(0, preg_match('/"unit(_id)?":' . $bob['units'][0] . '\b/', $answer['body']), 'nothing of Bob\'s units in Ann\'s answers');
             }
             $this->assertNotContains('"side_id":' . $bob['side'] . ',"side":"Bob Banner","type":"footman","own":true', $one['body']);
 

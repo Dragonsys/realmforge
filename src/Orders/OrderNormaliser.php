@@ -51,7 +51,7 @@ final class OrderNormaliser
             'hold' => null,
             'move' => $this->moveRefusal($id, $order),
             'support' => $this->supportRefusal($id, $order),
-            default => 'unknown_order',
+            default => 'extra_order',
         };
     }
 

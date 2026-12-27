@@ -164,6 +164,7 @@ interface OrdersRulesetInterface
     public function idle(): array;                       // when a silent side goes dormant, and when it drops out
     public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
     public function scoring(): array;                    // points for each unit a side has (the default score())
+    public function rankings(): array;                   // tiebreak: none or units, for sides with the same score
     public function map(): array;                        // the core's map section (kind, terrain, fog)
 
     // the core's own sections, which the family hands on as the empire family does
@@ -172,7 +173,7 @@ interface OrdersRulesetInterface
     // hooks: pure calculations on plain values, run inside the engine's transaction
     public function startSide(SideSeat $seat, array $choices): SideStart;     // the units and places a new side begins with
     public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
-    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult; // after movement
+    public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult; // after movement
     public function score(SideState $side): int;
     public function roundEnd(array $sides, Board $board): ?RoundOutcome;      // a winner, or null to go on
 }
@@ -185,12 +186,15 @@ interface OrdersRulesetInterface
   (`GameMap::place()` and the map's `start` rules) picks them.
 - **`checkOrder`** exists for the extra order types a ruleset declares (raising or disbanding a unit, say). The engine
   checks the shape of every order and the four core types completely; it asks the ruleset only about types it does not
-  know. The check may use only what the writer could know, as under [Orders are checked in two steps](#orders-are-checked-in-two-steps).
+  know. The check may use only what the writer could know, as under [Orders are checked in two steps](#orders-are-checked-in-two-steps), and that includes who the writer is: the `BoardView` carries their side's id, its seat and its own values (`state`).
 - **`settle`** runs after movement is decided, in the same transaction. It gets the outcome (who moved, who was dislodged,
-  who was destroyed, which places had standoffs) and may change what the ruleset owns: who holds a place, units raised or
-  removed, scores. It returns news items and report notes as language keys with parameters, never finished English, as in
-  the other families. It receives a `Random` only so that a ruleset that wants chance can have it. The engine seeds that
-  source from the round and the turn number, so settling the same turn again gives the same answer.
+  who was destroyed, which places had standoffs, and the turn's orders of the ruleset's own types), the board as it stands
+  after the moves, a `Random`, and every side of the round as a `SideState` with its seat and its own values. It answers with
+  a `SettleResult`: news items and report notes as language keys with parameters (never finished English, as in the other
+  families), and, all optional, new `state` values for sides, units to create and units to remove, which the settlement applies
+  before the scores are worked out. A request it cannot carry out throws and rolls the turn back. The `Random` is there only so
+  that a ruleset that wants chance can have it; the engine seeds it from the round and the turn number, so settling the same
+  turn again gives the same answer. The details are under [After phase 4](#after-phase-4-the-settle-hook-can-act).
 - **`roundEnd`** is asked after `settle`. A non-null answer ends the round through `RoundService::close()` with a reason
   and an optional winner; the task then calls `RoundService::endDue()` after its transaction commits, because ending a
   round clears play data (the core spec's note on `close()`).
@@ -203,7 +207,7 @@ interface OrdersRulesetInterface
   number and `empires` lists the ids of the sides in play), so modules written for it keep working.
 
 **Config sections**, normalised and checked by the schema: `turns`, `sides`, `units`, `orders`, `resolution`, `idle`,
-`reports`, `map`, `score`, and the core's own `round`, `rounds`, `messages`, `navigation`, `paths`, `layout`, `theme` and
+`reports`, `map`, `score`, `rankings`, and the core's own `round`, `rounds`, `messages`, `navigation`, `paths`, `layout`, `theme` and
 `images`. A trimmed sketch of the family's own sections (the values show the shape, not a game):
 
 ```php
@@ -214,6 +218,7 @@ interface OrdersRulesetInterface
 'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
 'idle' => ['dormant_after' => 3, 'out_after' => null],
 'reports' => ['reveal' => 'seen', 'keep' => 'round'],
+'rankings' => ['tiebreak' => 'units'],   // the default; or 'none': with the same score, the side that joined first ranks higher
 ```
 
 ## Units and orders
@@ -512,7 +517,8 @@ void or cut, and from which place the cut came when that place is visible.
 
 **The report** also has the board as the side now sees it (positions of its own units and the visible others), the
 settle hook's notes for this side (as language keys, such as holdings changed, units raised, income), the side's score and
-rank, and the next deadline. It is stored as one JSON body per side per turn, and rendered by the family's views from keys.
+rank, and the next deadline. When the settle hook added units to the side or took some away, the report lists them as `changes`, whatever
+the fog; other sides see a unit appear or leave the way they see any other event. It is stored as one JSON body per side per turn, and rendered by the family's views from keys.
 
 **News.** The public feed gets one item per turn (that the turn was settled and what the ruleset's `settle` hook chose to
 announce: places that changed hands, units destroyed). A side's own news items point to its report. Everything goes through
@@ -534,7 +540,7 @@ the round's purge clears them with the rest of its play data (`RoundHooks::round
 | `ord_turns` | `round_id`, `turn_no`, `status` (`open`, `resolving`, `resolved`), `opens_at`, `deadline`, `resolved_at`. Primary key `(round_id, turn_no)`. This row is the lock that serialises a settlement against order writes. |
 | `ord_orders` | `round_id`, `turn_no`, `unit_id`, `side_id`, `type` (`hold`, `move`, `support`, or a ruleset's extra type), `place` (a move's target, or the place a support holds or moves into), `from_place` (only for a support of a move: where the supported unit starts), `retreat` (JSON list or null), `extra` (JSON), `revision`, `updated_at`. Primary key `(round_id, turn_no, unit_id)`: one order per unit per turn, replaced in place. |
 | `ord_results` | `round_id`, `turn_no`, `unit_id`, `start_place`, `end_place` (null if destroyed), `applied` (the order as applied after normalising, JSON; `order` is a reserved word), `outcome`, `detail` (JSON). What happened to each unit, and the source for reports and replays. |
-| `ord_events` | `event_id`, `round_id`, `turn_no`, `kind` (`move`, `bounce`, `standoff`, `dislodge`, `retreat`, `destroy`, `cut`, `void`), `place_a`, `place_b`, `actors` (JSON side ids), `detail` (JSON). The record of what happened, from which each side's report is cut. |
+| `ord_events` | `event_id`, `round_id`, `turn_no`, `kind` (`move`, `bounce`, `standoff`, `dislodge`, `retreat`, `destroy`, `cut`, `void`, and `create` and `remove` for the units the settle hook added or took away), `place_a`, `place_b`, `actors` (JSON side ids), `detail` (JSON). The record of what happened, from which each side's report is cut. |
 | `ord_reports` | `side_id`, `turn_no`, `round_id`, `body` (JSON), `created_at`. Primary key `(side_id, turn_no)`. |
 | `ord_control` | `round_id`, `place_key`, `side_id` (nullable), `since_turn`. Optional, used when a ruleset gives places an owner; maintained by its `settle` hook. |
 
@@ -551,7 +557,7 @@ so a turn is never half-applied (the project's rule for every turn or action):
 4. Write `ord_results` and `ord_events`; move units with `GameMap::put()`, remove destroyed ones with
    `GameMap::vacate()` and mark them in `ord_units`.
 5. Update each side's idle count and status.
-6. Run the ruleset's `settle` and apply its changes; ask its `roundEnd`.
+6. Run the ruleset's `settle` and apply what it asks for (new values for sides, units taken away, units added); work out the scores and ask its `roundEnd`.
 7. Mark the turn `resolved` and open the next with its deadline (unless the round is closing).
 8. Build and store the reports (they quote the next deadline, which is why they come after the next turn is opened), post the
    news, and fire `orders.resolved` and `round.daily` for modules, whose listeners run inside the transaction, as the core's
@@ -687,8 +693,8 @@ issues are the milestone's feature issues, each marked "Part of #239".
      against the real board. A type that is not listed may move and may enter anything.
    - The reasons an order becomes a hold are `cannot_move`, `bad_place` (no such place, or the unit's own), `not_adjacent`,
      `blocked_terrain`, `bad_order` (a shape that is neither a hold, a move nor one of the two supports), `support_off` and
-     `unknown_order` (an extra type of the ruleset, which the resolver does not know and holds; the `settle` hook does not
-     see such orders yet). A unit with no order holds with no reason.
+     `unknown_order` (an extra type of the ruleset, which the resolver does not know and holds; the reason is now called `extra_order`
+     and the `settle` hook is given those orders, see [After phase 4](#after-phase-4-the-settle-hook-can-act)). A unit with no order holds with no reason.
    - A place counts as a standoff when it ended empty and at least two moves aimed at it with the same highest block
      strength. The clash rule for retreats is played in rounds: every unit picks its first usable choice, the units that
      picked the same place all move on to their next one together, and that repeats until nobody clashes. A place that
@@ -747,6 +753,50 @@ issues are the milestone's feature issues, each marked "Part of #239".
    - No migration was needed, and no new ruleset key: `reports.reveal` and `reports.keep` were already in the schema.
 5. **After 0.7.0.** The Once A Day Dynasty add-on (its own issue, in rf-modules), a bot round, and then the open questions
    that need a game to answer them.
+
+### After phase 4: the settle hook can act
+
+Phase 3 let the `settle` hook see what happened in a turn but not act on it: it was given no sides, its extra orders never
+reached it, and what it returned was only news and notes. The first ruleset that needs to raise units, keep a count for
+each side or take things away from one ([#324](https://github.com/Dragonsys/realmforge/issues/324)) could not be written
+like that, so the contract now reads as follows. The family is unreleased, so the interface changed in place.
+
+- `settle(TurnOutcome $outcome, Board $board, Random $random, array $sides)` gets a fourth argument, a `list<SideState>` of every side
+  of the round whatever its status, lowest id first. A `SideState` is `sideId`, `name`, `status`, `units` (how many are in play now,
+  after the moves), `state` (the values the ruleset keeps for the side, decoded from `ord_sides.state`) and `seat` (the seat's key,
+  or null for a spawned side). `score()` and `roundEnd()` get the same class, now with the seat too.
+- `TurnOutcome::$orders` lists the turn's orders of the ruleset's own (extra) types, lowest unit id first, each as
+  `{unit, side, type, place, from, extra}`: the unit it was given to, that unit's side, the type, the place it names (what the
+  player sent as `to` or `at`, or null), `from` (or null) and the decoded `extra` values. The engine still holds those units in
+  place while it settles the moves, and says so in the unit's result: the reason is now `extra_order` (it was `unknown_order`),
+  so a report tells the player the unit held its place for the moves and that the game's own rules deal with the order.
+- `SettleResult` gained `states`, `create` and `remove`, all optional. `states` is `side id => the side's new values`, which replace the
+  stored ones as a whole (an empty array stores `{}`). `create` is a list of `{side, type, place, name?}`, and `remove` a list of unit
+  ids. The settlement applies them in the same transaction right after the hook returns, before the sides are scored and `roundEnd()` is
+  asked: first the values, then the units taken off the board, then the new ones, so a new unit may take the place a removed one
+  leaves. A removed unit goes the way a destroyed one does (off the map, `destroyed`, `ended_turn` the turn just settled). A new unit
+  is made by `UnitService::create()`, the path a joining side's units take, with `created_turn` the turn after the one that made
+  it, so it can be ordered at once, and it is not part of the turn that made it (it has no row in `ord_results`).
+- A request the settlement cannot carry out throws `InvalidSettleResult` and the whole turn is rolled back, results, events, reports,
+  moves and all, and tried again at the next run: an unknown side, unit type or place, a type on terrain it may not enter, a place
+  where a unit stands (or one that an earlier request of the same answer takes), a side over the `limit` of a unit type, a name a
+  unit may not have, a unit that is not in play (or named twice), and values that are a list, cannot be encoded as JSON or are too
+  big for the column.
+- The turn report lists the units added to a side or taken from it as `changes`, always, whatever the fog. Other sides see them
+  as events, `create` and `remove`, under the usual rules (a side sees the event if it saw the place at the start or the end of
+  the turn; the summary counts, which are about movement, do not change). The events are written to `ord_events` after the
+  movement's own, taken-off first, and are worded from `report.event.create`, `report.event.remove`, `report.change.create` and
+  `report.change.remove`, which a ruleset may reword. The sides' sight at the end of the turn is worked out again once the units have
+  changed, so a new unit sees around it.
+- `checkOrder()`'s `BoardView` now says who is writing: `side`, `seat` and `state` of the writer's own side.
+- New ruleset key `rankings.tiebreak`: `units` (the default, as the rankings always were) puts the side with more units in play first among equal
+  scores, and `none` ranks them by who joined first. It decides the rankings page, the API, the rank in the reports and the order of the final standings.
+- Refusals of an order that name a place (`bad_place`, `not_adjacent`, `blocked_terrain`) are worded with the place's name, as
+  the map shows it, and not its key. The refusal's parameters keep `place` (the key as the player wrote it) and add `place_name`
+  (the name; the key itself for a place the map does not have), so the API's `error` and `message` are unchanged in shape. The language
+  keys use `{place_name}`, which `Lang` prints as given, and the refusal of a ruleset's own `checkOrder()` gets the same two
+  parameters when the order names a place.
+- Left for later: orders that belong to a side or to a place rather than to a unit.
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.

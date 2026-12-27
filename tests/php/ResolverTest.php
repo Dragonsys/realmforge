@@ -510,7 +510,7 @@ final class ResolverTest extends ResolverCase
     public function testAnOrderTypeTheResolverDoesNotKnowIsAHoldAndOtherShapesAreRefused(): void
     {
         $this->play('a-b', [1 => [1, 'a']], fn($k) => [new Order(1, 'raise', to: $k('b'))], [1 => 'a'],
-            check: fn(Outcome $o) => $this->assertSame('unknown_order', $this->reason($o, 1)));
+            check: fn(Outcome $o) => $this->assertSame('extra_order', $this->reason($o, 1)));
         $this->play('a-b', [1 => [1, 'a']], fn($k) => [new Order(1, 'support', to: $k('b'), at: $k('b'))], [1 => 'a'],
             check: fn(Outcome $o) => $this->assertSame('bad_order', $this->reason($o, 1)));
         $this->play('a-b q', [1 => [1, 'a']], fn($k) => [Order::supportMove(1, $k('q'), $k('b'))], [1 => 'a'], apart: [['q', 'b']],

@@ -209,7 +209,7 @@ final class OrdersPlayTest extends TestCase
 
             // a refusal is told in words and saves nothing
             $page = $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'move', 'place' => '2_1']);
-            $this->assertContains('2_1 is not next to the unit.', $page);
+            $this->assertContains('Plain 7 is not next to the unit.', $page);   // the place by its name, as the map shows it
             $this->assertSame('support', $this->stored($footman)['type']);
             $page = $this->post($http, '/orders/order', ['unit' => $tower, 'type' => 'move', 'place' => '3_0']);
             $this->assertContains('This kind of unit does not move.', $page);
@@ -472,7 +472,7 @@ final class OrdersPlayTest extends TestCase
 
             // a refusal has the core's shape and its words, and the status 422
             $bad = $this->api($http, 'POST', '/actions/set_order', $t, ['unit' => $footman, 'type' => 'move', 'to' => '3_2']);
-            $this->assertSame([422, 'not_adjacent', '3_2 is not next to the unit.'], [$bad['status'], $bad['json']['error'], $bad['json']['message']]);
+            $this->assertSame([422, 'not_adjacent', 'Plain 12 is not next to the unit.'], [$bad['status'], $bad['json']['error'], $bad['json']['message']]);
             $this->assertSame('bad_param', $this->api($http, 'POST', '/actions/set_order', $t, ['unit' => 'x', 'type' => 'hold'])['json']['error']);
             $this->assertSame('bad_param', $this->api($http, 'POST', '/actions/set_order', $t, ['unit' => $footman, 'type' => 'hold', 'retreat' => 'no'])['json']['error']);
             $this->assertSame('bad_param', $this->api($http, 'POST', '/actions/set_orders', $t, ['orders' => []])['json']['error']);

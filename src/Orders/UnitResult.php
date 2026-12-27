@@ -9,7 +9,7 @@ namespace RealmForge\Orders;
  * once it was normalised, and how it went. This is the row of `ord_results`, and what a report is cut from.
  *
  * `outcome` is one of the constants below. `reason` is set when the order the player wrote could not be carried out and the unit
- * held instead (`not_adjacent`, `blocked_terrain`, `cannot_move`, `bad_place`, `bad_order`, `support_off` or `unknown_order`).
+ * held instead (`not_adjacent`, `blocked_terrain`, `cannot_move`, `bad_place`, `bad_order`, `support_off` or `extra_order`).
  * `detail` holds what else is worth keeping: `support` (`effective`, `cut` or `void`) and `cut_by` for a support, `full` and `push`
  * (the strengths) for a move, `strength` for a unit that stayed, `standoff` for a move that bounced at a standoff, and
  * `dislodged_by` with `before` (what the unit's own order had come to) for a unit that was pushed out.

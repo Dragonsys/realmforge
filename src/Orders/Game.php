@@ -83,17 +83,17 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $this->news = new NewsService($db, $clock, $this->hooks);
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
-        $this->sides = new SideStore($db);
+        $this->sides = new SideStore($db, $ruleset->rankings()['tiebreak']);
         $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang, new MapHooks(describe: $this->describeUnits(...)));
         $this->facts = new RoundMap($db);
         $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
             null, $ruleset->roundNames(), $this->random);
         $turnClock = TurnClock::fromTurns($ruleset->turns());
-        $this->book = new OrderBook($db, $clock, $turnClock, $ruleset, $this->facts, $this->units, $this->sides, $this->hooks);
+        $this->book = new OrderBook($db, $clock, $turnClock, $ruleset, $this->facts, $this->units, $this->sides, $this->hooks, $this->map);
         $this->reports = new ReportService($db, $ruleset, $this->book, $this->sides, $this->news);
         $this->turns = new TurnService($db, $clock, $turnClock, $this->news, $this->hooks, $ruleset->key(), $this->sides,
-            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports), $this->rounds, $ruleset->idle());
+            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports, $this->sides, $this->units), $this->rounds, $ruleset->idle());
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
