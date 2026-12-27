@@ -77,6 +77,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   possible without teaching the core about any family, a family can now add admin pages (`FamilyAdminPages`), and an API list
   name may end in placeholders such as `reports/{turn}` ([#249](https://github.com/Dragonsys/realmforge/issues/249), part of
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- The settle hook of an Orders ruleset can now read and change the game, where before it could only watch
+  ([docs/ORDERS_PLAN.md](ORDERS_PLAN.md#after-phase-4-the-settle-hook-can-act)). `settle()` takes a fourth argument, every
+  side of the round with its seat, status, units in play and its own `state` values, and `TurnOutcome::$orders` lists the
+  turn's orders of the ruleset's own types (unit, side, type, place, `from` and the decoded `extra`), which the resolver still
+  holds in place. The `SettleResult` can carry `states` (a side's new values, written to `ord_sides.state`), `create` (units to
+  add, put on the map the way a joining side's units are) and `remove` (units to take off, ended like a destroyed one). The
+  settlement applies them in the turn's one transaction before it scores the sides and asks `roundEnd()`, and a request it
+  cannot carry out (an unknown side, type or place, ground a type may not enter, a place that is taken, a unit that is not in
+  play, values that cannot be stored) rolls the whole turn back. The turn report lists a side's own new and lost units as
+  `changes`, and other sides see them as `create` and `remove` events where they could see the place. The order check's
+  `BoardView` now knows its writer's side, seat and values, and a new ruleset key, `rankings.tiebreak` (`none` or `units`),
+  decides how sides with the same score rank (`units` by default, as before). Because the family is not released yet, the interface changed in place
+  ([#324](https://github.com/Dragonsys/realmforge/issues/324), part of [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
   (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
@@ -130,6 +143,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A refusal of an order that names a place now says the place's name, as the map shows it (`Plain 12 is not next to the
+  unit.`), where it said its key (`3_2 is not...`). The refusal's parameters keep `place` and add `place_name`, so the API's
+  answer keeps its shape and its `error` key, with the better words in `message`. The order's reason in a report when a unit
+  was given an order of the ruleset's own type is now `extra_order` (it was `unknown_order`), and its text says the unit held
+  its place for the moves ([#324](https://github.com/Dragonsys/realmforge/issues/324)).
 - The engine's example ruleset has the key and folder `hearthvale`, the name it always had in the game, where it was `demo`
   (`rulesets/demo` is now `rulesets/hearthvale`, and the ruleset is version 1.25.0, with the same game). Servers that
   still say `demo` keep working: `Rulesets::canonical()` reads it as `hearthvale` in `REALMFORGE_RULESET`, in

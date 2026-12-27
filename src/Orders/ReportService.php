@@ -46,9 +46,10 @@ final class ReportService
      * Build and store the report of every side of the round for the turn that was just settled, and post a news item for each side
      * that points to it. Called inside the settlement's transaction, after the scores are worked out.
      * @param array<int,list<array{key:string, params:array<string,mixed>}>> $notes side => what the ruleset's `settle()` noted
+     * @param Applied $applied the units the hook added and took away
      * @param ?int $nextDeadline the deadline of the turn that opened next, or null when none did
      */
-    public function publish(int $roundId, int $turnNo, Moved $moved, array $notes, int $resolvedAt, ?int $nextDeadline): void
+    public function publish(int $roundId, int $turnNo, Moved $moved, array $notes, Applied $applied, int $resolvedAt, ?int $nextDeadline): void
     {
         $ranks = [];
         foreach ($this->sides->rankings($roundId, 1000) as $row) {
@@ -69,8 +70,8 @@ final class ReportService
                 $given[$side][(int)$order['unit']] = array_intersect_key($order, array_flip(['type', 'to', 'at', 'from', 'retreat']));
             }
         }
-        $builder = new ReportBuilder($turnNo, $resolvedAt, $moved->before, $moved->result, $moved->events, $moved->vision, $sides, $given, $names,
-            $notes, $nextDeadline, $this->ruleset->reports()['reveal']);
+        $builder = new ReportBuilder($turnNo, $resolvedAt, $moved->before, $moved->result, [...$moved->events, ...$applied->events()],
+            $applied->vision ?? $moved->vision, $sides, $given, $names, $notes, $nextDeadline, $this->ruleset->reports()['reveal'], $applied);
         foreach ($sides as $side => $facts) {
             $this->db->execute('INSERT INTO ord_reports (side_id, turn_no, round_id, body, created_at) VALUES (:s, :n, :r, :body, :now)',
                 ['s' => $side, 'n' => $turnNo, 'r' => $roundId, 'body' => json_encode($builder->forSide($side), self::JSON), 'now' => $resolvedAt]);

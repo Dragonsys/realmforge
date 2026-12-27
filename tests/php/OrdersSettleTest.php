@@ -285,7 +285,7 @@ final class SettleRecorder extends ConfigOrdersRuleset
         $this->failure = $failure;
     }
 
-    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult
+    public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult
     {
         $this->settled[] = [$outcome, $board, $random->between(0, 1000)];
         if ($this->failure !== null) {

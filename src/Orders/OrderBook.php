@@ -7,6 +7,7 @@ namespace RealmForge\Orders;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
+use RealmForge\Core\GameMap;
 use RealmForge\Core\Hooks;
 use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
@@ -39,6 +40,7 @@ final class OrderBook
         private UnitService $units,
         private SideStore $sides,
         private Hooks $hooks,
+        private GameMap $map,
     ) {}
 
     // ------------------------------------------------------------------ writing
@@ -63,7 +65,7 @@ final class OrderBook
                     throw new GameError('bad_order');   // two orders for one unit in one request
                 }
                 $seen[$draft->unit] = true;
-                $rows[] = ['unit' => $draft->unit] + $this->check($roundId, $draft, $own);
+                $rows[] = ['unit' => $draft->unit] + $this->check($roundId, $sideId, $draft, $own);
             }
             $current = $this->rows($roundId, $turnNo, $sideId);
             $changed = [];
@@ -180,11 +182,23 @@ final class OrderBook
     // ------------------------------------------------------------------ checking what the writer could know
 
     /**
+     * A refusal that names a place: the place's key as the player wrote it (`place`) and its name as the map shows it (`place_name`; the key
+     * itself for one the map does not have). The answers wording a refusal read `place_name`; `place` stays for whatever reads the key.
+     */
+    private function refusal(int $roundId, string $key, ?string $place): GameError
+    {
+        if ($place === null) {
+            return new GameError($key);
+        }
+        return new GameError($key, ['place' => $place, 'place_name' => $this->map->placeNames($roundId)[$place] ?? $place]);
+    }
+
+    /**
      * An order checked and put in the form it is stored in.
      * @param array<int,array{type:string, status:string, place:?string}> $own the side's units
      * @return array{type:string, place:?string, from:?string, retreat:list<string>, extra:array<string,mixed>}
      */
-    private function check(int $roundId, OrderDraft $d, array $own): array
+    private function check(int $roundId, int $sideId, OrderDraft $d, array $own): array
     {
         $unit = $own[$d->unit] ?? throw new GameError('not_your_unit');
         if ($unit['status'] !== 'active' || $unit['place'] === null) {
@@ -196,16 +210,18 @@ final class OrderBook
         }
         $facts = $this->facts->of($roundId);
         $type = $this->ruleset->unitTypes()[$unit['type']];
-        $named = fn(string $place) => $this->nearby($facts, $unit['place'], $type['terrain'], $place);
+        $named = fn(string $place) => $this->nearby($roundId, $facts, $unit['place'], $type['terrain'], $place);
         $row = ['type' => $d->type, 'place' => null, 'from' => null, 'retreat' => [], 'extra' => []];
 
         if (!in_array($d->type, self::SHAPES, true)) {
+            $mine = $this->sides->stateOf($roundId, $sideId) ?? ['seat' => null, 'state' => []];
             $board = new BoardView($facts['terrain'], $facts['adjacent'], array_map(
                 static fn(array $u): array => ['type' => $u['type'], 'place' => (string)$u['place']],
-                array_filter($own, static fn(array $u): bool => $u['status'] === 'active' && $u['place'] !== null)));
+                array_filter($own, static fn(array $u): bool => $u['status'] === 'active' && $u['place'] !== null)),
+                $sideId, $mine['seat'], $mine['state']);
             $refusal = $this->ruleset->checkOrder($d, $board);
             if ($refusal !== null) {
-                throw new GameError($refusal);
+                throw $this->refusal($roundId, $refusal, $d->to ?? $d->at);
             }
             return ['place' => $d->to ?? $d->at, 'from' => $d->from, 'retreat' => [], 'extra' => $d->extra] + $row;
         }
@@ -228,12 +244,12 @@ final class OrderBook
             $row['place'] = $d->at;
         } elseif ($d->at === null && $d->to !== null && $d->from !== null) {
             $named($d->to);   // a support of a move: the supporter neighbours the place entered, and the mover neighbours it too
-            $this->exists($facts, $unit['place'], $d->from);
+            $this->exists($roundId, $facts, $unit['place'], $d->from);
             if ($d->from === $d->to) {
                 throw new GameError('bad_order');
             }
             if (!in_array($d->from, $facts['adjacent'][$d->to] ?? [], true)) {
-                throw new GameError('not_adjacent', ['place' => $d->from]);
+                throw $this->refusal($roundId, 'not_adjacent', $d->from);
             }
             $row['place'] = $d->to;
             $row['from'] = $d->from;
@@ -242,7 +258,7 @@ final class OrderBook
         }
 
         if ($d->retreat !== []) {
-            $row['retreat'] = $this->retreat($facts, $unit['place'], $type['terrain'], $d->retreat);
+            $row['retreat'] = $this->retreat($roundId, $facts, $unit['place'], $type['terrain'], $d->retreat);
         }
         return $row;
     }
@@ -254,14 +270,14 @@ final class OrderBook
      * @param list<string> $enter the terrain the unit's type may enter
      * @throws GameError bad_place, not_adjacent, blocked_terrain
      */
-    private function nearby(array $facts, string $from, array $enter, string $place): void
+    private function nearby(int $roundId, array $facts, string $from, array $enter, string $place): void
     {
-        $this->exists($facts, $from, $place);
+        $this->exists($roundId, $facts, $from, $place);
         if (!in_array($place, $facts['adjacent'][$from] ?? [], true)) {
-            throw new GameError('not_adjacent', ['place' => $place]);
+            throw $this->refusal($roundId, 'not_adjacent', $place);
         }
         if (!in_array($facts['terrain'][$place], $enter, true)) {
-            throw new GameError('blocked_terrain', ['place' => $place]);
+            throw $this->refusal($roundId, 'blocked_terrain', $place);
         }
     }
 
@@ -269,10 +285,10 @@ final class OrderBook
      * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
      * @throws GameError bad_place when the key names no place of the map, or the unit's own
      */
-    private function exists(array $facts, string $own, string $place): void
+    private function exists(int $roundId, array $facts, string $own, string $place): void
     {
         if (!isset($facts['terrain'][$place]) || $place === $own) {
-            throw new GameError('bad_place', ['place' => $place]);
+            throw $this->refusal($roundId, 'bad_place', $place);
         }
     }
 
@@ -285,7 +301,7 @@ final class OrderBook
      * @return list<string>
      * @throws GameError bad_order, too_many_choices, bad_place, not_adjacent, blocked_terrain
      */
-    private function retreat(array $facts, string $from, array $enter, array $places): array
+    private function retreat(int $roundId, array $facts, string $from, array $enter, array $places): array
     {
         $rules = $this->ruleset->resolution();
         if ($rules['dislodged'] !== 'retreat') {
@@ -298,7 +314,7 @@ final class OrderBook
             throw new GameError('bad_order');
         }
         foreach ($places as $place) {
-            $this->nearby($facts, $from, $enter, $place);
+            $this->nearby($roundId, $facts, $from, $enter, $place);
         }
         return $places;
     }

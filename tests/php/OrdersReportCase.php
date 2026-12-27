@@ -90,7 +90,7 @@ final class ReportNoter extends ConfigOrdersRuleset
 {
     public bool $failAtReports = false;
 
-    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult
+    public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult
     {
         $notes = [];
         foreach ($board->units as $unit) {

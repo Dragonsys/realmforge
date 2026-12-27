@@ -136,7 +136,7 @@ key, so nothing can stand in for Hearthvale under the old name.
 | `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
-| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters) |
+| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (they rank by who joined first); what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
@@ -1603,6 +1603,38 @@ final class KingsRuleset extends ConfigRuleset
     }
 }
 ```
+
+### Own rules of an Orders game
+
+An Orders ruleset (`"family": "orders"`) names its class in the manifest the same way and extends `Orders\Rulesets\ConfigOrdersRuleset`, in the
+namespace `RealmForge\Rulesets\<Key>`. Its hooks are pure calculations that run inside the settlement's transaction: they return what
+should change and never write. The ones that make a game of its own:
+
+- `checkOrder(OrderDraft $order, BoardView $board)` is asked only about the extra order types the ruleset lists in `orders.extra`
+  (`hold`, `move` and `support` are checked by the engine). It answers a refusal key or null. The `BoardView` holds what the writer may
+  know: the terrain and neighbours of the places, their own units, and who they are: `side` (their side's id), `seat` (the key of the
+  seat, or null) and `state` (the values the ruleset keeps for the side). The engine stores an accepted order with its `place` (the
+  `to` or `at` it named), `from` and `extra`.
+- `settle(TurnOutcome $outcome, Board $board, Random $random, array $sides)` runs once the moves are made. `$outcome->orders` holds the
+  turn's orders of the extra types, each `{unit, side, type, place, from, extra}`; those units held in place for the moves, and the
+  report says so (`extra_order`). `$sides` is every side as a `SideState` (`sideId`, `name`, `status`, `units`, `state`, `seat`). It returns
+  a `SettleResult`:
+
+  | Field | Holds |
+  |-------|-------|
+  | `news` | News items, each `event`, `params`, `public` and `side` |
+  | `notes` | Lines for a side's report, by side id, each a `key` (worded from `report.note.<key>`) and its `params` |
+  | `states` | Side id => the side's new `state`, an array of values that replaces the stored one (an empty array clears it); a side not named keeps its own |
+  | `create` | Units to add: each `side` (id), `type`, `place` and an optional `name` |
+  | `remove` | Ids of units to take off the board, as a destroyed unit is |
+
+  The settlement applies `states`, then `remove`, then `create`, before it works out the scores and asks `roundEnd()`. It refuses what
+  cannot be done (an unknown side, type or place, a unit type on terrain it may not enter, a place where a unit stands, a side over the
+  type's `limit`, a unit that is not in play, values that cannot be stored as JSON) by throwing, and the whole turn is rolled back, so a
+  mistake in a class never leaves a turn half applied. New units can be ordered at once in the next turn, and a report tells the side
+  about them (`changes`) and other sides who saw the place (`create` and `remove` events), worded from `report.change.*` and
+  `report.event.create` and `report.event.remove`, which the ruleset may reword.
+- `score(SideState $side)` and `roundEnd(array $sides, Board $board)` read the sides and the board as `settle()` left them.
 
 ## Tables
 

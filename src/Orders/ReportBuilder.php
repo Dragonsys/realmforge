@@ -14,6 +14,8 @@ namespace RealmForge\Orders;
  * - `seen`: the other events of the turn that touched a place the side could see at the start or at the end of the turn, each with the
  *   parties it can name (null for one it could not see) and, as `reports.reveal` allows, the order behind it. An event whose units are all
  *   the side's own is left out, since `orders` tells it;
+ * - `changes`: the units the settle hook added to the side or took away from it, with the place, always whatever the fog (what other sides
+ *   can see of them is in their `seen`);
  * - `board`: where the side's units and the units it sees stand now, and what the settle hook noted for it, its score and rank, and
  *   when the next turn closes.
  *
@@ -21,6 +23,12 @@ namespace RealmForge\Orders;
  */
 final class ReportBuilder
 {
+    /** @var array<int,array{unit:int, side:int, type:string, place:string}> the units the settle hook added, by id (they are not in the resolver's outcome) */
+    private array $made = [];
+
+    /** @var array<int,true> the units the settle hook took off the board */
+    private array $gone = [];
+
     /**
      * @param list<Event> $events
      * @param array<int,array{name:string, score:int, rank:?int}> $sides every side of the round
@@ -28,6 +36,8 @@ final class ReportBuilder
      * @param array<int,string> $names unit => the name its side gave it
      * @param array<int,list<array{key:string, params:array<string,mixed>}>> $notes side => what the settle hook noted
      * @param string $reveal `all`, `seen` or `none` (`reports.reveal`)
+     * @param Applied $applied the units the settle hook added and took away: the board leaves the removed ones out and shows the new ones,
+     *     and their events are in $events
      */
     public function __construct(
         private readonly int $turnNo,
@@ -42,7 +52,13 @@ final class ReportBuilder
         private readonly array $notes,
         private readonly ?int $nextDeadline,
         private readonly string $reveal,
-    ) {}
+        private readonly Applied $applied = new Applied(),
+    ) {
+        foreach ($applied->created as $unit) {
+            $this->made[$unit['unit']] = $unit;
+        }
+        $this->gone = array_fill_keys(array_column($applied->removed, 'unit'), true);
+    }
 
     /**
      * The side's report.
@@ -58,6 +74,7 @@ final class ReportBuilder
             'orders' => $this->orders($side),
             'seen' => $seen,
             'board' => $this->board($side),
+            'changes' => $this->changes($side),
             'notes' => $this->notes[$side] ?? [],
             'score' => $this->sides[$side]['score'] ?? 0,
             'rank' => $this->sides[$side]['rank'] ?? null,
@@ -199,7 +216,7 @@ final class ReportBuilder
     {
         $out = [];
         foreach ($this->outcome->units as $id => $r) {
-            if ($r->end === null) {
+            if ($r->end === null || isset($this->gone[$id])) {
                 continue;
             }
             $own = $r->side === $side;
@@ -209,6 +226,32 @@ final class ReportBuilder
             $row = ['place' => $r->end, 'side_id' => $r->side, 'side' => $this->sides[$r->side]['name'] ?? '',
                 'type' => $this->before->units[$id]['type'], 'own' => $own];
             $out[] = $own ? $row + ['unit' => $id, 'name' => $this->names[$id] ?? null] : $row;
+        }
+        foreach ($this->made as $id => $c) {
+            $own = $c['side'] === $side;
+            if (!$own && !$this->vision->sawAtEnd($side, $c['place'])) {
+                continue;
+            }
+            $row = ['place' => $c['place'], 'side_id' => $c['side'], 'side' => $this->sides[$c['side']]['name'] ?? '', 'type' => $c['type'], 'own' => $own];
+            $out[] = $own ? $row + ['unit' => $id, 'name' => $this->names[$id] ?? null] : $row;
+        }
+        return $out;
+    }
+
+    /**
+     * The units the settle hook gave the side or took from it, as the side always learns them, whatever the fog: the kind (`create` or
+     * `remove`), the unit, its type and name and the place it was put on or left, the units taken away first (as the events are written).
+     * @return list<array{kind:string, unit:int, type:string, name:?string, place:string}>
+     */
+    private function changes(int $side): array
+    {
+        $out = [];
+        foreach ([[Event::REMOVE, $this->applied->removed], [Event::CREATE, $this->applied->created]] as [$kind, $units]) {
+            foreach ($units as $u) {
+                if ($u['side'] === $side) {
+                    $out[] = ['kind' => $kind, 'unit' => $u['unit'], 'type' => $u['type'], 'name' => $this->names[$u['unit']] ?? null, 'place' => $u['place']];
+                }
+            }
         }
         return $out;
     }
@@ -224,7 +267,15 @@ final class ReportBuilder
     {
         $r = $this->outcome->units[$unit] ?? null;
         if ($r === null) {
-            return null;
+            $c = $this->made[$unit] ?? null;
+            if ($c === null) {
+                return null;
+            }
+            $own = $c['side'] === $side;
+            if (!$own && !$this->vision->saw($side, $c['place'])) {
+                return null;
+            }
+            return ['side_id' => $c['side'], 'side' => $this->sides[$c['side']]['name'] ?? '', 'type' => $c['type'], 'own' => $own];
         }
         $own = $r->side === $side;
         if (!$own && !$this->vision->saw($side, $r->start) && ($r->end === null || !$this->vision->saw($side, $r->end))) {

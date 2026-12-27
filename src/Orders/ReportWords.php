@@ -25,7 +25,7 @@ final class ReportWords
      * The report as a page shows it.
      * @param array<string,mixed> $report as ReportBuilder::forSide() made it
      * @return array{turn:int, settled:string, counts:array<string,int>, units:list<array<string,mixed>>, seen:list<string>,
-     *     board:list<array{place:string, units:list<string>}>, notes:list<string>, standing:string, next:string}
+     *     board:list<array{place:string, units:list<string>}>, notes:list<string>, changes:list<string>, standing:string, next:string}
      */
     public function tell(array $report): array
     {
@@ -42,6 +42,10 @@ final class ReportWords
             $note = (array)$note;
             $notes[] = $this->lang->t('report.note.' . (string)($note['key'] ?? ''), (array)($note['params'] ?? []));
         }
+        $changes = [];
+        foreach ((array)($report['changes'] ?? []) as $change) {
+            $changes[] = $this->change((array)$change);
+        }
         $rank = $report['rank'] ?? null;
         $next = $report['next_deadline'] ?? null;
         return [
@@ -52,6 +56,7 @@ final class ReportWords
             'seen' => $seen,
             'board' => $this->board((array)($report['board'] ?? [])),
             'notes' => $notes,
+            'changes' => $changes,
             'standing' => is_int($rank)
                 ? $this->lang->t('report.standing', ['score' => (int)($report['score'] ?? 0), 'rank' => $rank])
                 : $this->lang->t('report.standing_out', ['score' => (int)($report['score'] ?? 0)]),
@@ -140,6 +145,20 @@ final class ReportWords
         return $e['to'] === null
             ? $this->lang->t('report.unit.dislodged_destroyed', $params)
             : $this->lang->t('report.unit.dislodged_retreated', $params + ['place' => $this->place((string)$e['to'])]);
+    }
+
+    /**
+     * A unit the settle hook added to the side or took from it, as a sentence.
+     * @param array<string,mixed> $c
+     */
+    private function change(array $c): string
+    {
+        $who = $this->who(['side_id' => 0, 'side' => '', 'type' => (string)($c['type'] ?? ''), 'own' => true]);
+        if (isset($c['name']) && $c['name'] !== '') {
+            $who = $this->lang->t('report.board.named', ['name' => (string)$c['name'], 'who' => $who]);
+        }
+        return $this->lang->t(($c['kind'] ?? '') === 'remove' ? 'report.change.remove' : 'report.change.create',
+            ['who' => $who, 'first' => $this->place(isset($c['place']) ? (string)$c['place'] : null)]);
     }
 
     // ------------------------------------------------------------------ the rest of the board

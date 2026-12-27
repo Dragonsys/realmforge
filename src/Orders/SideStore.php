@@ -13,7 +13,8 @@ use RealmForge\Core\Database;
  */
 final class SideStore
 {
-    public function __construct(private Database $db) {}
+    /** @param string $tiebreak how equal scores are ranked (`rankings.tiebreak`): `units` (the default) puts the side with more units in play first, `none` leaves them to the order in which the sides joined */
+    public function __construct(private Database $db, private string $tiebreak = 'units') {}
 
     /** The player's side in a round, or null. @return ?array{side_id:int, name:string, seat:?string, status:string, score:int} */
     public function forPlayer(int $roundId, int $userId): ?array
@@ -28,6 +29,38 @@ final class SideStore
     {
         return array_map(static fn(array $r): int => (int)$r['unit_id'], $this->db->fetchAll(
             "SELECT unit_id FROM ord_units WHERE side_id = :s AND status = 'active' ORDER BY unit_id", ['s' => $sideId]));
+    }
+
+    /**
+     * Every side of a round, whatever its status, as the ruleset's hooks read it: its seat, status, the units it has in play and its own values.
+     * @return list<SideState>
+     */
+    public function states(int $roundId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll(
+            "SELECT s.side_id, s.name, s.seat, s.status, s.state, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
+             FROM ord_sides s WHERE s.round_id = :r ORDER BY s.side_id", ['r' => $roundId]) as $r) {
+            $out[] = new SideState((int)$r['side_id'], (string)$r['name'], (string)$r['status'], (int)$r['units'],
+                self::decode((string)$r['state']), $r['seat'] === null ? null : (string)$r['seat']);
+        }
+        return $out;
+    }
+
+    /**
+     * A side's seat and its own values, for the order check: null when the round has no such side.
+     * @return ?array{seat:?string, state:array<string,mixed>}
+     */
+    public function stateOf(int $roundId, int $sideId): ?array
+    {
+        $r = $this->db->fetchOne('SELECT seat, state FROM ord_sides WHERE side_id = :s AND round_id = :r', ['s' => $sideId, 'r' => $roundId]);
+        return $r === null ? null : ['seat' => $r['seat'] === null ? null : (string)$r['seat'], 'state' => self::decode((string)$r['state'])];
+    }
+
+    /** Store a side's own values, as the JSON the caller has already checked. */
+    public function setState(int $roundId, int $sideId, string $json): void
+    {
+        $this->db->execute('UPDATE ord_sides SET state = :state WHERE side_id = :s AND round_id = :r', ['state' => $json, 's' => $sideId, 'r' => $roundId]);
     }
 
     /** The seats of a round that sides have taken. @return list<string> */
@@ -123,12 +156,13 @@ final class SideStore
     /**
      * The round's sides, best first, as the rankings table reads them: `rank`, `name`, `score`, the `units` each has (also a column of
      * the table), and the side's `side_id` and `status`. A side that is out of play is left out, as the fallen of the empire family are.
-     * $sort `units` orders by the number of units; anything else by score.
+     * $sort `units` orders by the number of units; anything else by score, and sides with the same score by the number of units when the
+     * ruleset's `rankings.tiebreak` is `units`, and by when they joined (the lower side id) when it is `none`.
      * @return list<array<string,mixed>>
      */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array
     {
-        $order = $sort === 'units' ? 'units DESC, s.score DESC' : 's.score DESC, units DESC';
+        $order = $sort === 'units' ? 'units DESC, s.score DESC' : ($this->tiebreak === 'units' ? 's.score DESC, units DESC' : 's.score DESC');
         $rows = $this->db->fetchAll(
             "SELECT s.side_id, s.name, s.status, s.score, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
              FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY $order, s.side_id LIMIT " . max(1, min(1000, $limit)),
@@ -152,7 +186,7 @@ final class SideStore
             "SELECT s.side_id, s.name, s.status, s.score, u.username,
                     (SELECT COUNT(*) FROM ord_units o WHERE o.side_id = s.side_id AND o.status = 'active') AS units
              FROM ord_sides s JOIN users u ON u.user_id = s.user_id WHERE s.round_id = :r
-             ORDER BY (s.status = 'out'), s.score DESC, s.side_id", ['r' => $roundId]);
+             ORDER BY (s.status = 'out'), s.score DESC" . ($this->tiebreak === 'units' ? ', units DESC' : '') . ", s.side_id", ['r' => $roundId]);
         return array_map(static fn(array $r): array => ['side_id' => (int)$r['side_id'], 'name' => (string)$r['name'],
             'username' => (string)$r['username'], 'score' => (int)$r['score'], 'status' => (string)$r['status'], 'units' => (int)$r['units']], $rows);
     }
@@ -176,6 +210,13 @@ final class SideStore
         foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
+    }
+
+    /** @return array<string,mixed> the values a side or unit keeps for the ruleset (JSON in the database), none when the text is not a JSON object */
+    private static function decode(string $json): array
+    {
+        $values = json_decode($json, true);
+        return is_array($values) ? $values : [];
     }
 
     /** @param array<string,mixed> $r @return array{side_id:int, name:string, seat:?string, status:string, score:int} */

@@ -88,6 +88,13 @@ interface OrdersRulesetInterface
     /** How a side scores: points for each unit it still has. @return array{unit:int} */
     public function scoring(): array;
 
+    /**
+     * How the rankings treat sides with the same score: `tiebreak` is `units` (the default: the side with more units in
+     * play ranks higher) or `none` (the side that joined first does).
+     * @return array{tiebreak:string}
+     */
+    public function rankings(): array;
+
     /** The core's `map` section with its defaults filled in (MapSpec::normalize()); an Orders ruleset always has one. @return array<string,mixed> */
     public function map(): array;
 
@@ -128,12 +135,18 @@ interface OrdersRulesetInterface
     /**
      * A refusal key for an order of an extra type the ruleset declared, or null when it is allowed. The engine checks the shape of
      * every order and the core types completely and asks only about types it does not know; the check may use only what the
-     * writer could know.
+     * writer could know: the BoardView says who the writer is (their side's id, seat and own values) as well as what they can see.
      */
     public function checkOrder(OrderDraft $order, BoardView $board): ?string;
 
-    /** Runs after movement is decided, in the settlement's transaction. $random is seeded from the round and the turn number. */
-    public function settle(TurnOutcome $outcome, Board $board, Random $random): SettleResult;
+    /**
+     * Runs after movement is decided, in the settlement's transaction. $random is seeded from the round and the turn number. $sides is every
+     * side of the round, whatever its status, with its seat, its units in play now and its own values (`state`). The outcome lists the turn's
+     * orders of the ruleset's own types. The result may carry news and notes, new `state` values for sides, units to create and units to
+     * remove; the settlement applies them at once, before the scores are worked out and `roundEnd()` is asked (see SettleResult).
+     * @param list<SideState> $sides
+     */
+    public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult;
 
     /** A side's score. */
     public function score(SideState $side): int;

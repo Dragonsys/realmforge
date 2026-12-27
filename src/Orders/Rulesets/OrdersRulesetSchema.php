@@ -16,7 +16,7 @@ use RealmForge\Orders\OrdersPaths;
  * ("units.footsoldier.power must be ..."), so a mistake in a balance change shows up as one clear line rather than a broken
  * round; an empty list means the file is good.
  *
- * The family's own sections (`turns`, `sides`, `units`, `orders`, `resolution`, `idle`, `reports`, `score`) and the core's `map`
+ * The family's own sections (`turns`, `sides`, `units`, `orders`, `resolution`, `idle`, `reports`, `score`, `rankings`) and the core's `map`
  * are checked in full, and so are the cross-references between them: a seat starts on a place that is on the map, with a unit
  * type that may enter its terrain, and a unit may enter only terrain the map has. The core's page sections (`navigation`,
  * `layout`, `theme`, `themes`, `images`, `messages`, `modules`, `round`) are checked for their shape only for now; the paths are
@@ -26,7 +26,7 @@ final class OrdersRulesetSchema
 {
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'turns', 'sides', 'units', 'orders', 'resolution',
-        'idle', 'reports', 'score', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme',
+        'idle', 'reports', 'score', 'rankings', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme',
         'images', 'modules'];
 
     /** The sections that make it a game and not only an identity. */
@@ -42,6 +42,7 @@ final class OrdersRulesetSchema
     public const DISLODGED = ['destroy', 'retreat'];
     public const REVEAL = ['all', 'seen', 'none'];
     public const KEEP = ['round'];
+    public const TIEBREAK = ['units', 'none'];
 
     /** Keys inside a section: short lowercase words. */
     public const ITEM_KEY = '/^[a-z][a-z0-9_]{0,31}$/';
@@ -88,6 +89,7 @@ final class OrdersRulesetSchema
         $this->checkIdle($c['idle'] ?? null);
         $this->checkReports($c['reports'] ?? null);
         $this->checkScore($c['score'] ?? null);
+        $this->checkRankings($c['rankings'] ?? null);
         $this->checkCore($c);
         return $this->errors;
     }
@@ -423,6 +425,16 @@ final class OrdersRulesetSchema
     {
         if ($score !== null && $this->settings($score, 'score', ['unit'], false)) {
             $this->int($score, 'unit', 'score', 0, false, 1000);
+        }
+    }
+
+    private function checkRankings(mixed $rankings): void
+    {
+        if ($rankings === null || !$this->settings($rankings, 'rankings', ['tiebreak'], false)) {
+            return;
+        }
+        if (array_key_exists('tiebreak', $rankings) && !in_array($rankings['tiebreak'], self::TIEBREAK, true)) {
+            $this->error('rankings.tiebreak', 'must be one of ' . implode(', ', self::TIEBREAK));
         }
     }
 
