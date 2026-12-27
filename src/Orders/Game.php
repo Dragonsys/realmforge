@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace RealmForge\Orders;
 
 use RealmForge\Controllers\OrdersPagesController;
+use RealmForge\Controllers\ReportsPagesController;
+use RealmForge\Controllers\AdminTurnController;
+use RealmForge\Core\AdminWeb;
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\FamilyAdminPages;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
 use RealmForge\Core\GameMap;
@@ -33,9 +37,10 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  * API reach through FamilyGame (docs/ORDERS_PLAN.md#architecture). Phase 1 gave the family its place in the core: rounds with their
  * map and their turns, the rankings, news and the map, and the task that settles each turn at the fixed hour. Phase 2 adds the
  * sides and their units (joining), the sealed orders of the open turn (OrderBook), the order page and the API calls for them. Phase 3 is
- * the settlement itself: the Resolver and what the task does with its answer (Settlement). The reports come in the phase after it.
+ * the settlement itself: the Resolver and what the task does with its answer (Settlement). Phase 4 adds the turn report each side gets (ReportService),
+ * its pages and API calls, and the turn tools of the admin.
  */
-final class Game implements FamilyGame, RoundHooks
+final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
 {
     /** The family's hook points, besides the core's (Hooks::CORE). Both listen, and both came in module API 2. */
     public const HOOKS = [
@@ -54,6 +59,7 @@ final class Game implements FamilyGame, RoundHooks
     public readonly RoundMap $facts;
     public readonly UnitService $units;
     public readonly OrderBook $book;
+    public readonly ReportService $reports;
     public readonly SideService $joiner;
     public readonly GameMap $map;
     private readonly RoundRules $rules;
@@ -83,9 +89,11 @@ final class Game implements FamilyGame, RoundHooks
         $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
             null, $ruleset->roundNames(), $this->random);
-        $this->turns = new TurnService($db, $clock, TurnClock::fromTurns($ruleset->turns()), $this->news, $this->hooks, $ruleset->key(), $this->sides,
-            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news), $this->rounds, $ruleset->idle());
-        $this->book = new OrderBook($db, $clock, $this->turns->clock(), $ruleset, $this->facts, $this->units, $this->sides, $this->hooks);
+        $turnClock = TurnClock::fromTurns($ruleset->turns());
+        $this->book = new OrderBook($db, $clock, $turnClock, $ruleset, $this->facts, $this->units, $this->sides, $this->hooks);
+        $this->reports = new ReportService($db, $ruleset, $this->book, $this->sides, $this->news);
+        $this->turns = new TurnService($db, $clock, $turnClock, $this->news, $this->hooks, $ruleset->key(), $this->sides,
+            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports), $this->rounds, $ruleset->idle());
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
@@ -296,6 +304,11 @@ final class Game implements FamilyGame, RoundHooks
         if (!in_array('orders', array_column($nav['links'], 'key'), true)) {
             array_unshift($nav['links'], ['key' => 'orders', 'label' => 'page.orders', 'path' => '/orders', 'audience' => 'players']);
         }
+        if (!in_array('reports', array_column($nav['links'], 'key'), true)) {
+            $at = array_search('orders', array_column($nav['links'], 'key'), true);
+            array_splice($nav['links'], $at === false ? count($nav['links']) : $at + 1, 0,
+                [['key' => 'reports', 'label' => 'page.reports', 'path' => '/reports', 'audience' => 'players']]);
+        }
         return $nav;
     }
 
@@ -392,7 +405,10 @@ final class Game implements FamilyGame, RoundHooks
         return $this->api->actions();
     }
 
-    /** GET /api/v1/turn (the open turn, or null) and GET /api/v1/orders (the caller's own orders for it). */
+    /**
+     * GET /api/v1/turn (the open turn, or null), GET /api/v1/orders (the caller's own orders for it), GET /api/v1/reports (the caller's
+     * reports, newest first) and GET /api/v1/reports/{turn} (one of them).
+     */
     public function apiLists(): array
     {
         return $this->api->lists();
@@ -437,6 +453,28 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
+     * The player's reports of settled turns, newest first (ReportService::list()). Only the player's own side is ever asked for.
+     * @return list<array{turn_no:int, resolved_at:int, summary:array<string,int>}>
+     * @throws GameError no_round, no_side
+     */
+    public function reportList(int $userId): array
+    {
+        [$round, $side] = $this->sideOf($userId);
+        return $this->reports->list($round, $side);
+    }
+
+    /**
+     * One report of the player's side.
+     * @return array<string,mixed> see ReportBuilder
+     * @throws GameError no_round, no_side, no_such_turn when the side has no report for that turn
+     */
+    public function report(int $userId, int $turnNo): array
+    {
+        [$round, $side] = $this->sideOf($userId);
+        return $this->reports->one($round, $side, $turnNo) ?? throw new GameError('no_such_turn');
+    }
+
+    /**
      * How far the sides are with a turn, for the admin: how many are in play, how many have written an order and the names of those
      * that have not (OrderBook::progress()). It is all an admin is shown of the open turn's orders.
      * @return array{sides:int, written:int, waiting:list<string>}
@@ -444,6 +482,21 @@ final class Game implements FamilyGame, RoundHooks
     public function turnProgress(int $roundId, int $turnNo): array
     {
         return $this->book->progress($roundId, $turnNo);
+    }
+
+    // ------------------------------------------------------------------ the admin's pages
+
+    /** The admin's Turn page. */
+    public function adminLinks(): array
+    {
+        return [['/admin/turn', 'Turn']];
+    }
+
+    public function adminRoutes(Router $router, AdminWeb $web): void
+    {
+        $page = new AdminTurnController($web->view, $web->auth, $web->csrf, $web->session, $this, $web->lang, $web->log, $web->config);
+        $router->get('/admin/turn', [$page, 'index']);
+        $router->post('/admin/turn/deadline', [$page, 'deadline']);
     }
 
     // ------------------------------------------------------------------ pages
@@ -455,6 +508,9 @@ final class Game implements FamilyGame, RoundHooks
         $router->post($this->paths->url('/orders/join'), [$pages, 'join']);
         $router->post($this->paths->url('/orders/order'), [$pages, 'order']);
         $router->post($this->paths->url('/orders/rename'), [$pages, 'rename']);
+        $reports = new ReportsPagesController($web->view, $this, $web->players, $web->lang);
+        $router->get($this->paths->url('/reports'), [$reports, 'index']);
+        $router->get($this->paths->url('/reports/{turn}'), [$reports, 'show']);
         if ($this->paths->url('/orders') !== '/orders') {
             $router->get('/orders', $this->redirect(...));
         }

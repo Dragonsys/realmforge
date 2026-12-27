@@ -17,6 +17,8 @@ final class OrdersPaths
         ['POST', '/orders/join'],
         ['POST', '/orders/order'],
         ['POST', '/orders/rename'],
+        ['GET', '/reports'],
+        ['GET', '/reports/{turn}'],
     ];
 
     /** @return list<string> the engine paths, each once */

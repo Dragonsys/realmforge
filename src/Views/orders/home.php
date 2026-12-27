@@ -47,6 +47,9 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
             <p class="muted"><?= e($lang->t('orders.hint')) ?></p>
         <?php endif; ?>
     <?php endif; ?>
+    <?php if ($round !== null && $side !== null): ?>
+        <p><a href="<?= e($paths->url('/reports')) ?>"><?= e($lang->t('orders.reports_link')) ?></a></p>
+    <?php endif; ?>
 </section>
 
 <?php if ($side !== null && $side['status'] !== 'out' && $turn !== null && $open): ?>

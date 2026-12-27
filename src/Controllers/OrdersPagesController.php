@@ -11,6 +11,7 @@ use RealmForge\Core\PlayerAuth;
 use RealmForge\Core\Session;
 use RealmForge\Core\View;
 use RealmForge\Orders\Game;
+use RealmForge\Orders\OrderWords;
 
 /**
  * The player's page of an Orders game (/orders): the open turn and when it is settled, the join form for a player with no side, and
@@ -65,7 +66,7 @@ final class OrdersPagesController
         foreach ($side['units'] as $u) {
             $order = $orders[$u['unit_id']] ?? null;
             $units[] = $u + ['label' => $u['name'] ?? $this->lang->name($u['type'], 'unit'), 'where' => $places[$u['place']] ?? $u['place'],
-                'order' => $order, 'summary' => $order === null ? $this->lang->t('orders.no_order') : $this->summary($order, $places),
+                'order' => $order, 'summary' => $order === null ? $this->lang->t('orders.no_order') : (new OrderWords($this->lang))->summary($order, $places),
                 'reach_labels' => array_combine($u['reach'], array_map($placeLabel, $u['reach'])),
                 'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places)];
         }
@@ -172,27 +173,6 @@ final class OrdersPagesController
         }
         asort($out);
         return $out;
-    }
-
-    /**
-     * An order in words, with the places named as the map names them: "Move to Hillfort."
-     * @param array<string,mixed> $o an order as OrderBook::ofSide() shows it
-     * @param array<string,string> $places
-     */
-    private function summary(array $o, array $places): string
-    {
-        $name = static fn(?string $key): string => $key === null ? '' : ($places[$key] ?? $key);
-        $text = match (true) {
-            $o['type'] === 'hold' => $this->lang->t('orders.is_hold'),
-            $o['type'] === 'move' => $this->lang->t('orders.is_move', ['to' => $name($o['to'] ?? null)]),
-            $o['type'] === 'support' && isset($o['at']) => $this->lang->t('orders.is_support_hold', ['at' => $name($o['at'])]),
-            $o['type'] === 'support' => $this->lang->t('orders.is_support_move', ['from' => $name($o['from'] ?? null), 'to' => $name($o['to'] ?? null)]),
-            default => $this->lang->name((string)$o['type'], 'order'),
-        };
-        if (($o['retreat'] ?? []) !== []) {
-            $text .= ' ' . $this->lang->t('orders.is_retreat', ['places' => implode(', ', array_map($name, $o['retreat']))]);
-        }
-        return $text;
     }
 
     private function redirect(string $to): string

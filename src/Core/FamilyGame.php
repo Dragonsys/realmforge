@@ -228,8 +228,9 @@ interface FamilyGame
 
     /**
      * The family's own lists in the JSON API (GET /api/v1/{name}): name => what answers it for the player, given the
-     * query string. It throws GameError when the game refuses.
-     * @return array<string,callable(int,array<string,mixed>):array<string,mixed>>
+     * query string. It throws GameError when the game refuses. A name may go on with placeholders, one segment each
+     * (`reports/{turn}`), and what stands for them in the address follows the query as the last arguments.
+     * @return array<string,callable(int,array<string,mixed>,string...):array<string,mixed>>
      */
     public function apiLists(): array;
 

@@ -188,7 +188,8 @@ final class OrdersSettleTest extends OrdersGameCase
         $this->rules->news = [['event' => 'orders_turn_settled', 'params' => ['turn' => 1, 'next' => 2], 'public' => false, 'side' => $north['side']]];
         $this->settle();
         $own = $this->game->news->forSubject($this->round, $north['side']);
-        $this->assertSame(['orders_turn_settled'], array_values(array_filter(array_column($own, 'event'), static fn(string $e): bool => $e !== 'orders_joined')), 'a side\'s own item');
+        $this->assertSame(['orders_report', 'orders_turn_settled'], array_values(array_filter(array_column($own, 'event'), static fn(string $e): bool => $e !== 'orders_joined')),
+            'a side\'s own item, and the one that points to its report');
         $this->assertSame(['orders_turn_settled'], array_values(array_filter(array_column($this->game->news->feed($this->round), 'event'), static fn(string $e): bool => $e !== 'orders_joined')),
             'and the public feed has only the settlement\'s own item, not the one that was not public');
         $this->assertSame(1, count($this->rules->ends));

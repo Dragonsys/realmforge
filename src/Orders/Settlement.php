@@ -11,9 +11,10 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 /**
  * What settling a turn does to the database (docs/ORDERS_PLAN.md#data-model), always inside the transaction of TurnService::settle():
- * it reads the board and the turn's orders, runs the Resolver, writes a row of `ord_results` for every unit, moves the survivors and
- * removes the destroyed on the core's map, and then, once the moves are made, hands the turn to the ruleset's `settle()` hook, keeps
- * the sides' scores and asks its `roundEnd()` hook whether the round is over.
+ * it reads the board and the turn's orders, runs the Resolver, writes a row of `ord_results` and the events for every unit, moves the
+ * survivors and removes the destroyed on the core's map, and then, once the moves are made, hands the turn to the ruleset's `settle()`
+ * hook, keeps the sides' scores and asks its `roundEnd()` hook whether the round is over. Once the next turn is open, it has the
+ * reports of the turn built and stored (ReportService).
  *
  * The turn's orders stay in `ord_orders`, under their turn number, and `ord_results` keeps the order each unit was given as it was applied.
  */
@@ -25,6 +26,7 @@ final class Settlement
         private readonly RoundMap $facts,
         private readonly GameMap $map,
         private readonly NewsService $news,
+        private readonly ReportService $reports,
     ) {}
 
     /** The rules of the ruleset that the resolver applies. */
@@ -35,28 +37,66 @@ final class Settlement
         return new ResolveRules($orders['support']['enabled'], $orders['support']['foreign'], $resolution['dislodged'], $resolution['retreat_choices']);
     }
 
-    /** Settle the movement of a turn: resolve its orders and write what happened. */
+    /**
+     * Settle the movement of a turn: resolve its orders and write what happened (the results and the events), and see what each side
+     * could see before and after the moves, which its report is cut from.
+     */
     public function move(int $roundId, int $turnNo): Moved
     {
         $board = $this->board($roundId);
         $outcome = Resolver::resolve($board, $this->orders($roundId, $turnNo), $this->rules());
+        $start = $this->sight($roundId, $board);
         $this->record($roundId, $turnNo, $outcome);
+        $events = TurnEvents::cut($outcome);
+        $this->reports->writeEvents($roundId, $turnNo, $events);
         $this->place($roundId, $turnNo, $outcome);
-        return new Moved($outcome->toTurnOutcome($roundId, $turnNo), $outcome->after($board));
+        $after = $outcome->after($board);
+        return new Moved($outcome->toTurnOutcome($roundId, $turnNo), $after, $outcome, $board, new Vision($start, $this->sight($roundId, $after)), $events);
     }
 
     /**
      * What the ruleset does with a turn whose moves are made: its `settle()` hook (seeded from the round and the turn number, with the
      * news it asks for posted), then every side's score, then its `roundEnd()` hook.
-     * @return ?RoundOutcome how the round ends, or null to go on
      */
-    public function conclude(int $roundId, int $turnNo, Moved $moved): ?RoundOutcome
+    public function conclude(int $roundId, int $turnNo, Moved $moved): Concluded
     {
         $result = $this->ruleset->settle($moved->outcome, $moved->board, new TurnRandom($roundId, $turnNo));
         foreach ($result->news as $item) {
             $this->news->post($roundId, $item['side'], $item['event'], $item['params'], $item['public']);
         }
-        return $this->ruleset->roundEnd($this->scoreSides($roundId), $moved->board);
+        return new Concluded($this->ruleset->roundEnd($this->scoreSides($roundId), $moved->board), $result->notes);
+    }
+
+    /**
+     * Build and store every side's report of the turn, and post the news that points to it. The turn's next one is open by now
+     * ($nextDeadline is its deadline, or null when the round gets no more turns).
+     */
+    public function report(int $roundId, int $turnNo, Moved $moved, Concluded $done, int $resolvedAt, ?int $nextDeadline): void
+    {
+        $this->reports->publish($roundId, $turnNo, $moved, $done->notes, $resolvedAt, $nextDeadline);
+    }
+
+    /**
+     * What each side of the round sees of the board as it stands on the map: the places in sight of any of its units, by the map's own
+     * fog rules, or null for a side that nothing is hidden from. The map's `explored` memory is added to, as it is whenever a side looks.
+     * @return array<int,?array<string,true>>
+     */
+    private function sight(int $roundId, Board $board): array
+    {
+        /** @var array<int,list<array{kind:string, ref:int}>> $things */
+        $things = [];
+        foreach ($this->db->fetchAll('SELECT side_id FROM ord_sides WHERE round_id = :r ORDER BY side_id', ['r' => $roundId]) as $r) {
+            $things[(int)$r['side_id']] = [];
+        }
+        foreach ($board->units as $id => $unit) {
+            $things[$unit['side']][] = ['kind' => 'unit', 'ref' => $id];
+        }
+        $out = [];
+        foreach ($things as $side => $units) {
+            $sight = $this->map->sight($roundId, ['kind' => 'side', 'ref' => $side, 'things' => $units]);
+            $out[$side] = $sight === null ? null : $sight['visible'];
+        }
+        return $out;
     }
 
     // ------------------------------------------------------------------ reading

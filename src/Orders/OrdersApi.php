@@ -7,12 +7,12 @@ namespace RealmForge\Orders;
 use RealmForge\Core\GameError;
 
 /**
- * The Orders family's side of the JSON API (docs/API.md): what GET /api/v1/me shows, the two lists (`turn` and `orders`) and the
- * actions a player can take, each one service call and so one transaction. Each action names its parameters; the core's
+ * The Orders family's side of the JSON API (docs/API.md): what GET /api/v1/me shows, the lists (`turn`, `orders`, `reports` and
+ * `reports/{turn}`) and the actions a player can take, each one service call and so one transaction. Each action names its parameters; the core's
  * ApiController hands over the request's JSON object as it came, and the helpers here check the types.
  *
  * Every read here is of the caller's own side and nobody else's: the side is found from the caller's account, never from a
- * parameter, so no call can ask for another side's orders.
+ * parameter, so no call can ask for another side's orders or reports.
  */
 final class OrdersApi
 {
@@ -28,7 +28,7 @@ final class OrdersApi
         return ['round' => $overview['round'], 'side' => $overview['side'], 'turn' => $overview['turn']];
     }
 
-    /** @return array<string,callable(int,array<string,mixed>):array<string,mixed>> */
+    /** @return array<string,callable(int,array<string,mixed>,string...):array<string,mixed>> */
     public function lists(): array
     {
         return [
@@ -42,6 +42,13 @@ final class OrdersApi
                     throw new GameError('no_side');
                 }
                 return ['turn_no' => $view['turn']['turn_no'] ?? null, 'orders' => $view['side']['orders']];
+            },
+            'reports' => fn(int $userId, array $query): array => ['reports' => $this->game->reportList($userId)],
+            'reports/{turn}' => function (int $userId, array $query, string $turn = ''): array {
+                if (preg_match('/^\d{1,9}$/', $turn) !== 1) {
+                    throw new GameError('no_such_turn');
+                }
+                return $this->game->report($userId, (int)$turn);
             },
         ];
     }

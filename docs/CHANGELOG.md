@@ -61,6 +61,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and a graph with the orders shuffled and the units renumbered, by seeded property tests over generated boards, and by tests of
   the settlement against a database ([#248](https://github.com/Dragonsys/realmforge/issues/248), part of
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- A turn report for every side of an Orders game (phase 4 of [docs/ORDERS_PLAN.md](ORDERS_PLAN.md)). Settling a turn now writes
+  what happened to `ord_events` (moves, bounces, standoffs, cut and void supports, units pushed out, falling back or destroyed)
+  and stores a report for each side in `ord_reports`, in the same transaction as the rest, so a failure leaves no events and no
+  reports. A report always tells a side what became of each of its own units and why, and shows the rest of the board only as
+  far as the side could see it at the start or at the end of the turn under the game's fog; a unit seen arriving comes without
+  its origin, and a blocker the side could not see is "something you could not see". The ruleset's `reports.reveal` (`all`,
+  `seen` or `none`) says how much of the orders behind those events a side learns. The report also carries the board as the
+  side sees it, the notes the `settle` hook left for it, its score and rank and the next deadline. Players read them at
+  `/reports` and `/reports/{turn}` (plain pages, renamable through `paths.reports`, linked from the orders page and the menu),
+  and through `GET /api/v1/reports` and `/reports/{turn}` (an unknown turn is `no_such_turn`); nobody can reach another side's
+  report. Each side gets a news item pointing to its report, next to the public one for the turn. A new **Turn** page at
+  `/admin/turn` (gamemaster) shows the open turn, moves its deadline (never into the past or past the round's end, and written
+  to the admin log) and shows how many sides have written orders and which have not, never the orders themselves. To make that
+  possible without teaching the core about any family, a family can now add admin pages (`FamilyAdminPages`), and an API list
+  name may end in placeholders such as `reports/{turn}` ([#249](https://github.com/Dragonsys/realmforge/issues/249), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
   (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,

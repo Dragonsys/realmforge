@@ -6,6 +6,7 @@ namespace RealmForge\Orders;
 
 use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\RoundService;
@@ -141,6 +142,41 @@ final class TurnService
         return $this->settleTurn($roundId, $turnNo) !== self::NOTHING;
     }
 
+    /**
+     * An admin moves the open turn's deadline, earlier to settle sooner or later to give the players more time, in one transaction that
+     * takes the turn's row first, as an order write and a settlement do, so nothing changes under it. The new deadline must be in the
+     * future (to settle a turn now, set it a minute or two ahead and the task settles it) and before the round's end, or the turn
+     * would never be settled. The caller's $audit hears of the change inside the same transaction, for the admin log.
+     * @param ?callable(int,int,int):void $audit given the turn number, its old deadline and its new one
+     * @return array{turn_no:int, from:int, to:int}
+     * @throws GameError no_open_turn, deadline_past, deadline_after_round
+     */
+    public function moveDeadline(int $roundId, int $deadline, ?callable $audit = null): array
+    {
+        return $this->db->transaction(function () use ($roundId, $deadline, $audit): array {
+            $turn = $this->db->fetchOne("SELECT turn_no, deadline FROM ord_turns WHERE round_id = :r AND status = 'open' ORDER BY turn_no DESC LIMIT 1 FOR UPDATE",
+                ['r' => $roundId]);
+            if ($turn === null) {
+                throw new GameError('no_open_turn');
+            }
+            if ($deadline <= $this->clock->now()) {
+                throw new GameError('deadline_past');
+            }
+            if ($deadline >= (int)$this->db->fetchValue('SELECT ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId])) {
+                throw new GameError('deadline_after_round');
+            }
+            $from = (int)$turn['deadline'];
+            if ($from !== $deadline) {
+                $this->db->execute('UPDATE ord_turns SET deadline = :d WHERE round_id = :r AND turn_no = :n',
+                    ['d' => $deadline, 'r' => $roundId, 'n' => (int)$turn['turn_no']]);
+                if ($audit !== null) {
+                    $audit((int)$turn['turn_no'], $from, $deadline);
+                }
+            }
+            return ['turn_no' => (int)$turn['turn_no'], 'from' => $from, 'to' => $deadline];
+        });
+    }
+
     /** @return int NOTHING, SETTLED, or CLOSED when the ruleset's `roundEnd` hook closed the round */
     private function settleTurn(int $roundId, int $turnNo): int
     {
@@ -158,11 +194,12 @@ final class TurnService
             $moved = $this->settlement->move($roundId, $turnNo);
             // the orders of this turn stay where they were written; the next turn starts with none, so nothing carries over
             $this->sides->countIdle($roundId, $turnNo, (int)$turn['opens_at'], $this->idle['dormant_after'], $this->idle['out_after']);
-            $ended = $this->settlement->conclude($roundId, $turnNo, $moved);
-            $closed = $ended !== null && $this->rounds->close($roundId, $ended->winnerSideId, $ended->reason);
+            $done = $this->settlement->conclude($roundId, $turnNo, $moved);
+            $closed = $done->ended !== null && $this->rounds->close($roundId, $done->ended->winnerSideId, $done->ended->reason);
             $this->db->execute("UPDATE ord_turns SET status = 'resolved', resolved_at = :now WHERE round_id = :r AND turn_no = :n",
                 ['now' => $now, 'r' => $roundId, 'n' => $turnNo]);
-            $this->openNext($roundId, $turnNo, (int)$turn['deadline'], $now);
+            $next = $this->openNext($roundId, $turnNo, (int)$turn['deadline'], $now);
+            $this->settlement->report($roundId, $turnNo, $moved, $done, $now, $next);
             $this->news->post($roundId, null, 'orders_turn_settled', ['turn' => $turnNo, 'next' => $turnNo + 1], true);
             $this->hooks->fire('orders.resolved', ['round_id' => $roundId, 'turn_no' => $turnNo]);
             if ($this->turnClock->isDaily() && $this->hooks->has('round.daily')) {
@@ -172,13 +209,19 @@ final class TurnService
         });
     }
 
-    /** Open the turn after a settled one, unless the round's time is up or the ruleset closed it: the scheduler's round task ends it. */
-    private function openNext(int $roundId, int $turnNo, int $deadline, int $now): void
+    /**
+     * Open the turn after a settled one, unless the round's time is up or the ruleset closed it: the scheduler's round task ends it.
+     * @return ?int the new turn's deadline, or null when no turn was opened
+     */
+    private function openNext(int $roundId, int $turnNo, int $deadline, int $now): ?int
     {
         $endsAt = (int)$this->db->fetchValue('SELECT ends_at FROM rounds WHERE round_id = :r', ['r' => $roundId]);
-        if ($endsAt > $now) {
-            $this->db->execute("INSERT INTO ord_turns (round_id, turn_no, status, opens_at, deadline) VALUES (:r, :next, 'open', :now, :deadline)",
-                ['r' => $roundId, 'next' => $turnNo + 1, 'now' => $now, 'deadline' => $this->turnClock->nextDeadline($deadline, $now)]);
+        if ($endsAt <= $now) {
+            return null;
         }
+        $next = $this->turnClock->nextDeadline($deadline, $now);
+        $this->db->execute("INSERT INTO ord_turns (round_id, turn_no, status, opens_at, deadline) VALUES (:r, :next, 'open', :now, :deadline)",
+            ['r' => $roundId, 'next' => $turnNo + 1, 'now' => $now, 'deadline' => $next]);
+        return $next;
     }
 }

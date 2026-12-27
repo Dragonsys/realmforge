@@ -1,6 +1,6 @@
 # RealmForge Orders: Design and Build Plan
 
-Status: phases 1 to 3 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248)); phase 4 is planned. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
+Status: phases 1 to 4 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248), [#249](https://github.com/Dragonsys/realmforge/issues/249)). Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
 a fixed hour the server settles all of them at the same moment. Logging in first gains nothing and logging in last
@@ -72,7 +72,7 @@ its order class is called `OrderBook`.
 
 ```
 src/Core/                   shared with every family
-src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 3 are built, the reports are planned)
+src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 4 are built)
   OrdersFamily              GameFamily: key 'orders', builds the game from a ruleset
   Game                      FamilyGame: pages, API, rankings, the scheduled task
   SideService               join a round (built in phase 2); SideStore holds a side's state and idle counting
@@ -87,7 +87,11 @@ src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 3 a
   Resolver                  settles a turn: a pure class with no database, clock or dice (phase 3); its steps are the
                             internal classes OrderNormaliser, SupportMap, MoveSolver, Movement and Dislodgement
   Board, Order, Outcome     the plain values the resolver reads and returns (with UnitResult, ResolveRules, Moved)
-  ReportService             builds each side's report from the outcome, under fog (phase 4)
+  TurnEvents, Event         cut a turn's outcome into events: moves, bounces, standoffs, cuts, dislodgements (phase 4)
+  Vision                    what each side could see at the start and at the end of a turn, from the map's fog (phase 4)
+  ReportBuilder             builds one side's report body from the events, the results and its vision (phase 4)
+  ReportService             writes the events, stores and reads the reports, posts the news about them (phase 4)
+  ReportWords               turns a stored report into sentences from the language keys, for the pages (phase 4)
   RoundRules                RoundHooks for this family (start, final standings, in play, purge)
 src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
 database/migrations/orders/ the family's tables (0001_orders.sql and 0002_side_names.sql, built)
@@ -101,7 +105,7 @@ Phase 1 built `OrdersFamily`, `Game` (which is also the family's `RoundHooks`, d
 `SideStart`, `OrderDraft`, `BoardView`, `Board`, `TurnOutcome`, `SettleResult`, `SideState`, `RoundOutcome`, all `final
 readonly`) and the three ruleset classes. Phase 2 added `SideService`, `UnitService`, `OrderBook`, `RoundMap` and `OrdersApi`,
 and turned `SideStore` into the one place that writes `ord_sides`. Phase 3 added `Resolver` and `Settlement` and the values
-they use. `ReportService` is still ahead, in the phase that names it.
+they use. Phase 4 added the events, `Vision`, `ReportBuilder`, `ReportService` and `ReportWords`, the report pages, and the admin's Turn page.
 
 The family registers itself in `config/families.php` next to `empire` (a `GameFamily`, with `start()` returning a
 `FamilyGame`), and a ruleset names it with `"family": "orders"` in its manifest. The migration folder takes the family's
@@ -548,9 +552,10 @@ so a turn is never half-applied (the project's rule for every turn or action):
    `GameMap::vacate()` and mark them in `ord_units`.
 5. Update each side's idle count and status.
 6. Run the ruleset's `settle` and apply its changes; ask its `roundEnd`.
-7. Build and store the reports; post the news.
-8. Mark the turn `resolved`, open the next with its deadline (unless the round is closing), and fire `orders.resolved` and
-   `round.daily` for modules, whose listeners run inside the transaction, as the core's hooks always do.
+7. Mark the turn `resolved` and open the next with its deadline (unless the round is closing).
+8. Build and store the reports (they quote the next deadline, which is why they come after the next turn is opened), post the
+   news, and fire `orders.resolved` and `round.daily` for modules, whose listeners run inside the transaction, as the core's
+   hooks always do.
 
 Order writes take the same row with `SELECT ... FOR UPDATE`, so a write and a settlement never overlap and the settlement waits
 for a writer that is already in (two writers of different sides queue behind each other for the few milliseconds one write
@@ -701,11 +706,45 @@ issues are the milestone's feature issues, each marked "Part of #239".
      whole turn back. A turn's orders are not copied anywhere: they stay in `ord_orders` under their turn number.
    - A ruleset that ends the round closes it with `RoundService::close()` inside the settlement, and `TurnService::run()`
      calls `RoundService::endDue()` once the transaction has committed, since ending a round clears its play data.
-   - `ord_events` and the notes of `settle()` are not written yet; the events are cut from the results by the report
-     service in phase 4, which is also where `SettleResult::$notes` will be stored. No migration was needed.
+   - `ord_events` and the notes of `settle()` are not written yet; phase 4 writes them. No migration was needed.
 4. **A turn report per player** ([#249](https://github.com/Dragonsys/realmforge/issues/249)).
    `ReportService`, events, fog filtering, the report pages and API calls, the news items, the admin's turn tools, and the
    reports kept for the round.
+   *Built.* A turn is cut into events, each side gets a stored report of it, and players and the admin can read them. Differences
+   from the sketch:
+   - The events are cut by `TurnEvents::cut()`, which is pure and works from the resolver's outcome alone, and `Settlement` writes
+     them to `ord_events` before it moves the units. The kinds are `move`, `bounce`, `standoff`, `cut`, `void`, `dislodge`,
+     `retreat` and `destroy`. A bounce names the unit that ended on the target place as its blocker (if there is one), a standoff
+     is one event for the place and not one for each mover, and a dislodgement is followed by a `retreat` or a `destroy`. The
+     `detail` column holds the unit ids involved, which the report builder needs and the table's other columns do not.
+   - What each side could see is worked out at settlement: once before the units move (the start of the turn) and once after
+     (the end), from `GameMap::sight()` over the units the side has at that moment. Without fog everything is visible.
+   - The report is built by `ReportBuilder` and stored as JSON, with no English in it: place keys, unit types, side names and
+     language keys. `ReportWords` words it for the pages, from the `report.*` keys in `lang/engine/en.php`, so a ruleset can
+     reword any of it. The notes of the `settle` hook are stored under `notes` and worded from `report.note.<key>`.
+   - In a report, `seen` leaves out the events whose parties are all the side's own units, since its `orders` already tell those,
+     and leaves out `void` events altogether (a void support shows up in the supporter's own entry). The summary counts what the
+     side can see: moves, bounces (a bounce or a standoff), units pushed out and units destroyed.
+   - The reports are built after the next turn is opened, so that they can quote its deadline; that moved steps 7 and 8 of the
+     settlement around (see above). The public news item of the turn (`orders_turn_settled`) is unchanged and is posted even when
+     the settlement closes the round. Each side also gets a news item of its own, `orders_report`, which is not public and which
+     the Reports page lists with a link.
+   - The pages are `/reports` (the list, with a count of moves, bounces, pushed-out and destroyed units for each turn, and the
+     side's own news) and `/reports/{turn}`. They read the signed-in player's own side and nothing else, so no address can show
+     another side's report, and a missing turn is a 404. Both can be renamed through `paths.reports`, and the orders page and the
+     navigation link to them.
+   - The API's `GET /api/v1/reports` answers `{"reports": [...]}` and `GET /api/v1/reports/{turn}` the report itself. To allow the
+     turn in the address, an `apiLists()` name may now end in placeholders, written `reports/{turn}`; their values are passed to
+     the handler after the user id and the query.
+   - The admin's page is `/admin/turn`, for the gamemaster role. The core has no knowledge of any family, so a family adds admin
+     pages through the new `FamilyAdminPages` interface (a link list and the routes, handed an `AdminWeb` with the pieces a page
+     needs); `Game` implements it. Moving the deadline is `TurnService::moveDeadline()`: one transaction, refused when there is no
+     open turn (`no_open_turn`), when the time has passed (`deadline_past`) or when it falls on or after the round's end
+     (`deadline_after_round`), and written to the admin log as `turn.deadline`. The form takes UTC, as `2027-01-05 20:00`.
+   - `Lang::LITERAL` gained `who` and `Who`, so the words a report builds for a party are not changed by the language filter.
+   - Reports stay in `ord_reports` for the round (`reports.keep: round`) and go with the rest of the play data when the round is
+     purged. Keeping them for a replay is still an open question.
+   - No migration was needed, and no new ruleset key: `reports.reveal` and `reports.keep` were already in the schema.
 5. **After 0.7.0.** The Once A Day Dynasty add-on (its own issue, in rf-modules), a bot round, and then the open questions
    that need a game to answer them.
 

@@ -61,7 +61,7 @@ final class OrdersRulesetTest extends TestCase
 
     public function testTheFamilyHasItsEnginePaths(): void
     {
-        $this->assertSame(['/orders', '/orders/join', '/orders/order', '/orders/rename'], OrdersPaths::paths());
+        $this->assertSame(['/orders', '/orders/join', '/orders/order', '/orders/rename', '/reports', '/reports/{turn}'], OrdersPaths::paths());
     }
 
     // ------------------------------------------------------------------ a good file
@@ -214,7 +214,9 @@ final class OrdersRulesetTest extends TestCase
     {
         $this->assertProblem('messages must be a list of settings', self::config(['messages' => 'on']));
         $this->assertProblem('messages.players must be true or false', self::config(['messages' => ['players' => 'yes']]));
-        $this->assertProblem('paths.reports is not the start of a game page', self::config(['paths' => ['reports' => 'dossier']]));
+        $this->assertProblem('paths.dossier is not the start of a game page', self::config(['paths' => ['dossier' => 'files']]));
+        $this->assertSame([], self::problems(self::config(['paths' => ['reports' => 'dossiers']])), 'the reports can be renamed too');
+        $this->assertProblem('would serve /orders and /reports at the same address', self::config(['paths' => ['reports' => 'orders']]));
         $this->assertProblem("paths.orders starts with 'news', which the engine uses", self::config(['paths' => ['orders' => 'news']]));
         $this->assertProblem('paths.orders must be one or more words', self::config(['paths' => ['orders' => 'Council Room']]));
         $this->assertSame([], self::problems(self::config(['paths' => ['orders' => 'council']])));

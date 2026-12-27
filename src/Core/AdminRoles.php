@@ -40,6 +40,8 @@ final class AdminRoles
         '/admin/rounds/{id}/end' => self::GAMEMASTER,
         '/admin/map' => self::GAMEMASTER,
         '/admin/map/regenerate' => self::GAMEMASTER,
+        '/admin/turn' => self::GAMEMASTER,
+        '/admin/turn/deadline' => self::GAMEMASTER,
         '/admin/tasks/{name}/run' => self::GAMEMASTER,
         '/admin/computer-players' => self::GAMEMASTER,
         '/admin/computer-players/add' => self::GAMEMASTER,
