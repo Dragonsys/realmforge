@@ -223,7 +223,7 @@ final class RulesetPackagesTest extends TestCase
 
     public function testTheDemoRulesetIsAWholeGame(): void
     {
-        $this->assertSame(['hearthvale'], array_keys(Rulesets::offered()[0]));
+        $this->assertSame(['hearthvale', 'reedmere'], array_keys(Rulesets::offered()[0]), 'the engine ships one demo for each of its families');
         $demo = EmpireFamily::ruleset('hearthvale');
         $this->assertSame('Hearthvale', $demo->name());
         $this->assertTrue($demo->units() !== [] && $demo->ops() !== [] && $demo->treaties() !== []);

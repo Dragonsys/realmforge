@@ -39,7 +39,7 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
-   is sound and its engine range takes this version (a fresh copy has the `hearthvale` ruleset). The admin panel can
+   is sound and its engine range takes this version (a fresh copy has the `hearthvale` and `reedmere` rulesets, the demos of the Empire and Orders families). The admin panel can
    switch to another later.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.

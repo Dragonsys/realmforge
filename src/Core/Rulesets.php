@@ -48,10 +48,10 @@ final class Rulesets
     public const TEST_RULESETS = ['empire' => self::TEST, 'orders' => self::TEST_ORDERS];
 
     /**
-     * Each family's engine demo, the ruleset a server starts with when it switches to the family (family key => ruleset key).
-     * Orders has none yet (it runs on its test ruleset until its demo exists), so it is not listed.
+     * Each family's engine demo, the ruleset a server starts with when it switches to the family (family key => ruleset key):
+     * Hearthvale for Empire and Reedmere for Orders. Both ship in rulesets/, so a family with a demo never shows its test ruleset.
      */
-    public const FAMILY_DEMOS = ['empire' => 'hearthvale'];
+    public const FAMILY_DEMOS = ['empire' => 'hearthvale', 'orders' => 'reedmere'];
 
     /**
      * Old key => current key. The Empire demo was called `demo` until 0.7.0, and a server may still say so where no migration

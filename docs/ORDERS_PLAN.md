@@ -678,10 +678,20 @@ It lives in the add-ons repository, [Dragonsys/rf-modules](https://github.com/Dr
 and `ComputerStrategy`) can fill empty seats and play a simulated month before a real round, but the family answers `null`
 from `computers()` in version 1 and a strategy for sealed orders is later work.
 
+The engine ships its own small game for the family, **Reedmere** (`rulesets/reedmere`, no class and no pictures), the way Hearthvale is the Empire
+family's demo, and a server that switches to the family starts with it (`Rulesets::FAMILY_DEMOS`). It is a river delta of eight columns by six
+rows, with reed beds, fen, low hills, a wide channel and four staithes (landing stages) where the stream is shallow, and four fen-houses
+that each begin with a watchtower, a warband and a reed barge. Warbands walk the land and the staithes, barges pole the channel and the
+staithes, and a tower never leaves its hill. Turns are settled once a day at 20:00 UTC, support may help a rival's unit, a pushed-out unit
+retreats, a side that is silent for three turns goes dormant and one more drops out, and each unit standing is worth ten points. It is a
+demo, so it uses only what the config offers: the family's own scoring counts units and nothing else, and ground held would need a class
+of its own.
+
 The test ruleset of phase 1 is `orderstest` (`tests/rulesets/orders.php`), with made-up numbers: a 4 by 3 grid of plains,
 hills and a lake, three unit types and two seats. It lives under `tests/` so the installer never offers it, and, like the
-empire family's `test`, `Rulesets::load('orderstest')` reads it and no listing shows it; a test server may run it with
-`game.ruleset` set to `orderstest`.
+empire family's `test`, `Rulesets::load('orderstest')` reads it and no listing shows it, unless a family has no package at all (the
+family switch then falls back to it); the Orders tests run on it, and a test server may run it with `game.ruleset` set to
+`orderstest`.
 
 ## Build phases
 

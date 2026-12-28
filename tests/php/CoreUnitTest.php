@@ -130,7 +130,7 @@ final class CoreUnitTest extends TestCase
 
     public function testTheDemoRulesetShips(): void
     {
-        $all = Rulesets::all();
+        $all = array_filter(Rulesets::all(), static fn(array $c): bool => $c['family'] === 'empire');
         $this->assertSame(['hearthvale'], array_keys($all), 'the game rulesets are add-ons (rf-modules)');
         $this->assertSame([], Rulesets::problems());
         foreach ($all as $key => $r) {

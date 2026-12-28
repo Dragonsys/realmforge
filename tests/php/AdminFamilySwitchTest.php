@@ -110,20 +110,20 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertContains('<strong>Orders</strong>', $section);
             $this->assertNotContains('<strong>Orders</strong> (running)', $section);
             $this->assertContains('<select id="family-switch" name="family"', $section);
-            $this->assertContains('<option value="orders">Orders (starts with Orders Test, a made-up test game)</option>', $section);
+            $this->assertContains('<option value="orders">Orders (starts with Reedmere)</option>', $section);
             $this->assertNotContains('<option value="empire"', $section, 'the running family is not offered');
             $this->assertNotContains('<optgroup', $section);
             $this->assertNotContains('value="hearthvale"', $section, 'no game is picked on this card');
-            $this->assertNotContains('value="orderstest"', $section);
+            $this->assertNotContains('value="reedmere"', $section);
             $this->assertContains('name="from" value="dashboard"', $section);
 
             // the Ruleset page lists the Empire games and none of another family
             $page = $this->ruleForm($http->request('GET', '/admin/ruleset')['body']);
             $this->assertContains('value="hearthvale"', $page);
-            $this->assertNotContains('orderstest', $page, 'a game of another family is not offered here');
+            $this->assertNotContains('reedmere', $page, 'a game of another family is not offered here');
 
             // a game of another family is refused on the Ruleset page, with a pointer to the card
-            $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'orderstest', 'confirm' => '1']);
+            $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'reedmere', 'confirm' => '1']);
             $this->assertContains('belongs to the Orders family', $refused['body']);
             $this->assertContains('Game family card', $refused['body']);
             $this->assertNull($this->stored(), 'nothing was switched');
@@ -146,7 +146,7 @@ final class AdminFamilySwitchTest extends TestCase
                 $this->assertContains($why, $answer['body'], "family '$bad' is refused");
                 $this->assertContains('id="game-family"', $answer['body'], 'on the dashboard it came from');
             }
-            foreach (['test', 'bare', 'nosuchgame', '../..', 'Orderstest', ''] as $bad) {
+            foreach (['test', 'bare', 'orderstest', 'nosuchgame', '../..', 'Reedmere', ''] as $bad) {
                 $answer = $this->submit($http, '/admin', '/admin/ruleset', ['ruleset' => $bad, 'confirm' => '1', 'from' => 'dashboard']);
                 $this->assertContains('there is no ruleset package with that key', $answer['body'], "ruleset '$bad' is refused");
             }
@@ -157,8 +157,8 @@ final class AdminFamilySwitchTest extends TestCase
 
             // into the Orders family: its starting game runs, and its tables are made
             $done = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'orders', 'confirm' => '1', 'from' => 'dashboard']);
-            $this->assertContains('The server now runs Orders Test', $done['body']);
-            $this->assertSame('orderstest', $this->stored());
+            $this->assertContains('The server now runs Reedmere', $done['body']);
+            $this->assertSame('reedmere', $this->stored());
             $this->assertTrue(self::$db->fetchValue("SHOW TABLES LIKE 'ord_sides'") === 'ord_sides', 'the Orders tables exist');
             $section = $this->section($done['body']);
             $this->assertContains('<strong>Orders</strong> (running)', $section);
@@ -172,7 +172,7 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertNotContains('value="hearthvale"', $page);
             $refused = $this->submit($http, '/admin/ruleset', '/admin/ruleset', ['ruleset' => 'hearthvale', 'confirm' => '1']);
             $this->assertContains('belongs to the Empire family', $refused['body']);
-            $this->assertSame('orderstest', $this->stored());
+            $this->assertSame('reedmere', $this->stored());
             $refused = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'orders', 'confirm' => '1', 'from' => 'dashboard']);
             $this->assertContains('already runs a game of the Orders family', $refused['body']);
 

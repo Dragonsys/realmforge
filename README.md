@@ -7,8 +7,8 @@ games, where you build up an empire of land, people and armies on a daily budget
 alliances, and fight your way to the top of the Hall of Fame before the round ends.
 
 It ships as an engine, and each game is a **ruleset**, an add-on package that runs on it. A server runs one ruleset at a
-time, and the admin can switch to another between rounds. The engine comes with the `hearthvale` ruleset, Hearthvale, a
-small realm that uses every feature. The game rulesets are released on their own in
+time, and the admin can switch to another between rounds. The engine comes with two demo rulesets: `hearthvale`, Hearthvale, a
+small realm that uses every feature of the empire family, and `reedmere`, Reedmere, a small river delta for the Orders family. The game rulesets are released on their own in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
 | Ruleset | Game | Setting |
@@ -21,8 +21,8 @@ small realm that uses every feature. The game rulesets are released on their own
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
 RealmForge is also the base for three more engine families on the same core: **Orders** (sealed orders settled
-together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); its contract, turns and a test ruleset are in, and the
-orders themselves are next), **Saga** (character RPGs,
+together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); sealed orders, settlement and turn reports are in, and
+Reedmere is its demo), **Saga** (character RPGs,
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
 

@@ -43,7 +43,7 @@ realmforge/
 │   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
-│                          #   hearthvale ships with the engine, the game rulesets come from the add-ons repository
+│                          #   hearthvale and reedmere ship with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
@@ -312,7 +312,7 @@ lives in code, and use `hearthvale` everywhere else.
 
 A ruleset is an add-on package in `rulesets/<key>/`: a manifest, a config file with every game number, and
 optionally its wording, templates, a stylesheet, classes and tables. [RULESETS.md](RULESETS.md) is the guide, with
-every config section; `rulesets/hearthvale` is the working example.
+every config section; `rulesets/hearthvale` is the working example for the Empire family, and `rulesets/reedmere` (a short config file and no class) is the one for Orders.
 
 ## Tests
 

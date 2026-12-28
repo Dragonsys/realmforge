@@ -356,6 +356,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 - **The `hearthvale` ruleset** ships with the engine. It is the made-up `test` ruleset turned into a real add-on package, so
   a fresh install has something to play and ruleset authors have a working example. The example module `chronicle`
   ships with the engine too, while the tests keep using their own copy, `tests/rulesets/test.php`.
+- **The `reedmere` ruleset** is the Orders family's demo, shipped the same way (a config file, its wording and a README, with no class and no
+  pictures). A server that switches to the Orders family starts with it, and the tests keep using their own made-up `orderstest`
+  (`tests/rulesets/orders.php`).
 - **The add-ons repository** is [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
   (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) and the extra modules live there, each
   package versioned and released on its own with the engine version it needs. The five identity-only rulesets moved
