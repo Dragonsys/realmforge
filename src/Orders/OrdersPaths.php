@@ -16,6 +16,7 @@ final class OrdersPaths
         ['GET', '/orders'],
         ['POST', '/orders/join'],
         ['POST', '/orders/order'],
+        ['POST', '/orders/side-order'],
         ['POST', '/orders/rename'],
         ['GET', '/reports'],
         ['GET', '/reports/{turn}'],

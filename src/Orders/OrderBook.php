@@ -23,6 +23,9 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  * that it names places next to the unit that the unit's type may enter. Whether a place is empty or occupied is never asked, since
  * refusing on it would tell the writer what stands there; the settlement checks the orders again against the real board.
  *
+ * A side may also give orders no unit carries (an extra type with `scope: side`, docs/ORDERS_PLAN.md#orders-a-side-gives-without-a-unit):
+ * a few for each type (`per_turn`), each in a numbered slot, written and taken back under the same lock and with the same refusals.
+ *
  * Sealing: every read here is for one side, named by the caller, and nothing reads another side's orders of an open turn. The only
  * summary that spans sides, progress(), holds counts and the names of sides with no order.
  */
@@ -30,6 +33,9 @@ final class OrderBook
 {
     /** The core order types. Anything else must be one the ruleset declared as extra. */
     private const SHAPES = ['hold', 'move', 'support'];
+
+    /** The most the JSON of an order's own values may take, as stored (the column is TEXT). */
+    private const MAX_EXTRA = 65535;
 
     public function __construct(
         private Database $db,
@@ -90,7 +96,7 @@ final class OrderBook
             if ($changed !== []) {
                 $this->sides->wake($sideId);
                 $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => $changed,
-                    'cleared' => false]);
+                    'slots' => [], 'cleared' => false]);
             }
             $stored = $this->rows($roundId, $turnNo, $sideId);
             return array_map(static fn(OrderDraft $d): array => self::shown($d->unit, $stored[$d->unit]), $drafts);
@@ -121,7 +127,7 @@ final class OrderBook
     }
 
     /**
-     * Take back every order of the side for the open turn.
+     * Take back every order of the side for the open turn, those of its units and those it gave as a whole.
      * @return int how many orders there were to take back
      * @throws GameError no_side, side_out, turn_closed
      */
@@ -133,7 +139,7 @@ final class OrderBook
         });
     }
 
-    /** @param ?list<int> $unitIds null for all of the side's */
+    /** @param ?list<int> $unitIds null for all of the side's, its side orders too */
     private function drop(int $roundId, int $turnNo, int $sideId, ?array $unitIds): int
     {
         $gone = [];
@@ -145,10 +151,12 @@ final class OrderBook
         foreach ($gone as $unit) {
             $this->db->execute('DELETE FROM ord_orders WHERE round_id = :r AND turn_no = :n AND unit_id = :u', ['r' => $roundId, 'n' => $turnNo, 'u' => $unit]);
         }
-        if ($gone !== []) {
-            $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => $gone, 'cleared' => true]);
+        $slots = $unitIds === null ? $this->dropSide($roundId, $turnNo, $sideId, null) : [];
+        if ($gone !== [] || $slots !== []) {
+            $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => $gone, 'slots' => $slots,
+                'cleared' => true]);
         }
-        return count($gone);
+        return count($gone) + count($slots);
     }
 
     /**
@@ -214,12 +222,10 @@ final class OrderBook
         $row = ['type' => $d->type, 'place' => null, 'from' => null, 'retreat' => [], 'extra' => []];
 
         if (!in_array($d->type, self::SHAPES, true)) {
-            $mine = $this->sides->stateOf($roundId, $sideId) ?? ['seat' => null, 'state' => []];
-            $board = new BoardView($facts['terrain'], $facts['adjacent'], array_map(
-                static fn(array $u): array => ['type' => $u['type'], 'place' => (string)$u['place']],
-                array_filter($own, static fn(array $u): bool => $u['status'] === 'active' && $u['place'] !== null)),
-                $sideId, $mine['seat'], $mine['state']);
-            $refusal = $this->ruleset->checkOrder($d, $board);
+            if (isset($this->ruleset->sideOrders()[$d->type])) {
+                throw new GameError('bad_order');   // an order a side gives as a whole is not carried by a unit
+            }
+            $refusal = $this->ruleset->checkOrder($d, $this->viewOf($roundId, $sideId, $facts, $own));
             if ($refusal !== null) {
                 throw $this->refusal($roundId, $refusal, $d->to ?? $d->at);
             }
@@ -347,8 +353,9 @@ final class OrderBook
     public function progress(int $roundId, int $turnNo): array
     {
         $rows = $this->db->fetchAll(
-            "SELECT s.name, EXISTS (SELECT 1 FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id) AS written
-             FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY s.side_id", ['n' => $turnNo, 'r' => $roundId]);
+            "SELECT s.name, EXISTS (SELECT 1 FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id)
+                    OR EXISTS (SELECT 1 FROM ord_side_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n2 AND o.side_id = s.side_id) AS written
+             FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY s.side_id", ['n' => $turnNo, 'n2' => $turnNo, 'r' => $roundId]);
         $waiting = [];
         $written = 0;
         foreach ($rows as $r) {
@@ -359,6 +366,183 @@ final class OrderBook
             }
         }
         return ['sides' => count($rows), 'written' => $written, 'waiting' => $waiting];
+    }
+
+    // ------------------------------------------------------------------ the orders a side gives as a whole
+
+    /**
+     * Write an order the side gives as a whole, with no unit to carry it (an extra order type with `scope: side`), for the open turn. A
+     * side has up to `per_turn` of each such type, each in a numbered slot, and the slots are shared by all the side's orders of this kind.
+     * With no $slot the order goes into the first free slot, unless the side has this very order already (then nothing changes); with a
+     * $slot it takes that slot's place, whatever was there. Writing what the slot holds already changes nothing, not even its revision.
+     *
+     * The engine checks first what it can know: that the type is one of the side-scoped types, that it has a place if it needs one (and
+     * a place on the map) and none if it takes none, and that the side does not go over `per_turn`. Then the ruleset's `checkOrder()`
+     * is asked, with a draft made by OrderDraft::forSide() and a BoardView of the side (no unit is the writer's).
+     * @param array<string,mixed> $extra
+     * @return array<string,mixed> the order as stored: `slot`, `type`, `place` and `extra` when there are any, `revision` and `updated_at`
+     * @throws GameError no_side, side_out, turn_closed, bad_order, place_needed, bad_place, too_many_orders, or the key the ruleset's checkOrder() gives
+     */
+    public function setSide(int $roundId, int $sideId, string $type, ?string $place = null, array $extra = [], ?int $slot = null): array
+    {
+        return $this->db->transaction(function () use ($roundId, $sideId, $type, $place, $extra, $slot): array {
+            $turnNo = $this->lockOpenTurn($roundId, $sideId);
+            $kinds = $this->ruleset->sideOrders();
+            $rule = $kinds[$type] ?? throw new GameError('bad_order');
+            $facts = $this->facts->of($roundId);
+            if ($place === null && $rule['place'] === 'required') {
+                throw new GameError('place_needed');
+            }
+            if ($place !== null && ($rule['place'] === 'none' || !isset($facts['terrain'][$place]))) {
+                throw $this->refusal($roundId, 'bad_place', $place);
+            }
+            if (strlen(json_encode($extra, JSON_THROW_ON_ERROR)) > self::MAX_EXTRA) {
+                throw new GameError('bad_order');
+            }
+            $draft = OrderDraft::forSide($type, $place, $extra);
+            $refusal = $this->ruleset->checkOrder($draft, $this->viewOf($roundId, $sideId, $facts, $this->units->owned($roundId, $sideId)));
+            if ($refusal !== null) {
+                throw $this->refusal($roundId, $refusal, $place);
+            }
+            $row = ['type' => $type, 'place' => $place, 'extra' => $extra];
+            $current = $this->sideRows($roundId, $turnNo, $sideId);
+            $capacity = array_sum(array_column($kinds, 'per_turn'));
+            if ($slot === null) {
+                foreach ($current as $n => $before) {
+                    if (self::sameSide($before, $row)) {
+                        return self::shownSide($n, $before);
+                    }
+                }
+                $slot = 1;
+                while (isset($current[$slot])) {
+                    $slot++;
+                }
+            } elseif ($slot < 1) {
+                throw new GameError('bad_order');
+            }
+            $held = count(array_filter($current, static fn(array $o, int $n): bool => $o['type'] === $type && $n !== $slot, ARRAY_FILTER_USE_BOTH));
+            if ($slot > $capacity || $held >= $rule['per_turn']) {
+                throw new GameError('too_many_orders', ['max' => $rule['per_turn']]);
+            }
+            $before = $current[$slot] ?? null;
+            if ($before === null || !self::sameSide($before, $row)) {
+                $values = ['r' => $roundId, 'n' => $turnNo, 's' => $sideId, 'slot' => $slot, 't' => $type, 'p' => $place,
+                    'x' => $extra === [] ? null : json_encode($extra, JSON_THROW_ON_ERROR), 'now' => $this->clock->now()];
+                if ($before === null) {
+                    $this->db->execute('INSERT INTO ord_side_orders (round_id, turn_no, side_id, slot, type, place, extra, revision, updated_at)
+                        VALUES (:r, :n, :s, :slot, :t, :p, :x, 1, :now)', $values);
+                } else {
+                    $this->db->execute('UPDATE ord_side_orders SET type = :t, place = :p, extra = :x, revision = revision + 1, updated_at = :now
+                        WHERE round_id = :r AND turn_no = :n AND side_id = :s AND slot = :slot', $values);
+                }
+                $this->sides->wake($sideId);
+                $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => [], 'slots' => [$slot],
+                    'cleared' => false]);
+            }
+            return self::shownSide($slot, $this->sideRows($roundId, $turnNo, $sideId)[$slot]);
+        });
+    }
+
+    /**
+     * Take back the side's order in a slot for the open turn.
+     * @return int how many orders there were to take back: 1, or 0 when the slot was empty
+     * @throws GameError no_side, side_out, turn_closed
+     */
+    public function clearSide(int $roundId, int $sideId, int $slot): int
+    {
+        return $this->db->transaction(function () use ($roundId, $sideId, $slot): int {
+            $turnNo = $this->lockOpenTurn($roundId, $sideId);
+            return count($this->dropSide($roundId, $turnNo, $sideId, [$slot]));
+        });
+    }
+
+    /**
+     * Take the orders in some of the side's slots back, or all of them, and say which slots held one.
+     * @param ?list<int> $slots null for every slot
+     * @return list<int>
+     */
+    private function dropSide(int $roundId, int $turnNo, int $sideId, ?array $slots): array
+    {
+        $gone = [];
+        foreach (array_keys($this->sideRows($roundId, $turnNo, $sideId)) as $slot) {
+            if ($slots === null || in_array($slot, $slots, true)) {
+                $gone[] = $slot;
+                $this->db->execute('DELETE FROM ord_side_orders WHERE round_id = :r AND turn_no = :n AND side_id = :s AND slot = :slot',
+                    ['r' => $roundId, 'n' => $turnNo, 's' => $sideId, 'slot' => $slot]);
+            }
+        }
+        if ($slots !== null && $gone !== []) {
+            $this->hooks->fire('orders.set', ['round_id' => $roundId, 'turn_no' => $turnNo, 'side_id' => $sideId, 'units' => [], 'slots' => $gone, 'cleared' => true]);
+        }
+        return $gone;
+    }
+
+    /**
+     * The side's own orders of this kind for a turn, lowest slot first. Always for one side, named by the caller.
+     * @return list<array<string,mixed>> each as setSide() answers
+     */
+    public function sideOrdersOf(int $roundId, int $turnNo, int $sideId): array
+    {
+        $rows = $this->sideRows($roundId, $turnNo, $sideId);
+        return array_map(static fn(array $row, int $slot): array => self::shownSide($slot, $row), array_values($rows), array_keys($rows));
+    }
+
+    /**
+     * The side's orders for the turn as stored, by slot.
+     * @return array<int,array{type:string, place:?string, extra:array<string,mixed>, revision:int, updated_at:int}>
+     */
+    private function sideRows(int $roundId, int $turnNo, int $sideId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT slot, type, place, extra, revision, updated_at FROM ord_side_orders
+            WHERE round_id = :r AND turn_no = :n AND side_id = :s ORDER BY slot', ['r' => $roundId, 'n' => $turnNo, 's' => $sideId]) as $r) {
+            $out[(int)$r['slot']] = ['type' => (string)$r['type'], 'place' => $r['place'] === null ? null : (string)$r['place'],
+                'extra' => $r['extra'] === null ? [] : (array)json_decode((string)$r['extra'], true),
+                'revision' => (int)$r['revision'], 'updated_at' => (int)$r['updated_at']];
+        }
+        return $out;
+    }
+
+    /**
+     * Whether a stored side order and a checked one say the same.
+     * @param array<string,mixed> $before
+     * @param array<string,mixed> $row
+     */
+    private static function sameSide(array $before, array $row): bool
+    {
+        return $before['type'] === $row['type'] && $before['place'] === $row['place'] && $before['extra'] === $row['extra'];
+    }
+
+    /**
+     * A side order as the API and the pages show it.
+     * @param array{type:string, place:?string, extra:array<string,mixed>, revision:int, updated_at:int} $row
+     * @return array<string,mixed>
+     */
+    private static function shownSide(int $slot, array $row): array
+    {
+        $out = ['slot' => $slot, 'type' => $row['type']];
+        if ($row['place'] !== null) {
+            $out['place'] = $row['place'];
+        }
+        if ($row['extra'] !== []) {
+            $out['extra'] = $row['extra'];
+        }
+        return $out + ['revision' => $row['revision'], 'updated_at' => $row['updated_at']];
+    }
+
+    /**
+     * What the writer of an order may know, for the ruleset's check: the map's terrain and neighbours, the side's own units in play,
+     * and who the side is.
+     * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
+     * @param array<int,array{type:string, status:string, place:?string}> $own the side's units
+     */
+    private function viewOf(int $roundId, int $sideId, array $facts, array $own): BoardView
+    {
+        $mine = $this->sides->stateOf($roundId, $sideId) ?? ['seat' => null, 'state' => []];
+        return new BoardView($facts['terrain'], $facts['adjacent'], array_map(
+            static fn(array $u): array => ['type' => $u['type'], 'place' => (string)$u['place']],
+            array_filter($own, static fn(array $u): bool => $u['status'] === 'active' && $u['place'] !== null)),
+            $sideId, $mine['seat'], $mine['state']);
     }
 
     // ------------------------------------------------------------------ rows

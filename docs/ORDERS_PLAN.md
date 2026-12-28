@@ -94,7 +94,7 @@ src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 4 a
   ReportWords               turns a stored report into sentences from the language keys, for the pages (phase 4)
   RoundRules                RoundHooks for this family (start, final standings, in play, purge)
 src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
-database/migrations/orders/ the family's tables (0001_orders.sql and 0002_side_names.sql, built)
+database/migrations/orders/ the family's tables (0001_orders.sql, 0002_side_names.sql and 0003_side_orders.sql, built)
 rulesets/<key>/             each Orders ruleset is a package (docs/RULESETS.md): ruleset.json with "family": "orders",
                             config.php, lang/en.php, assets/, and src/ for its own class
 ```
@@ -160,6 +160,7 @@ interface OrdersRulesetInterface
     public function sides(): array;                      // mode: seats or spawn; the seats and what each starts with
     public function unitTypes(): array;                  // power, whether it moves, the terrain it may enter, a limit
     public function orderTypes(): array;                 // hold and move, support when enabled, plus the ruleset's extra ones
+    public function sideOrders(): array;                 // the extra types a side gives as a whole, with no unit: place rule and count a turn
     public function resolution(): array;                 // dislodged: destroy or retreat, and how many places a retreat may list
     public function idle(): array;                       // when a silent side goes dormant, and when it drops out
     public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
@@ -186,7 +187,7 @@ interface OrdersRulesetInterface
   (`GameMap::place()` and the map's `start` rules) picks them.
 - **`checkOrder`** exists for the extra order types a ruleset declares (raising or disbanding a unit, say). The engine
   checks the shape of every order and the four core types completely; it asks the ruleset only about types it does not
-  know. The check may use only what the writer could know, as under [Orders are checked in two steps](#orders-are-checked-in-two-steps), and that includes who the writer is: the `BoardView` carries their side's id, its seat and its own values (`state`).
+  know. The check may use only what the writer could know, as under [Orders are checked in two steps](#orders-are-checked-in-two-steps), and that includes who the writer is: the `BoardView` carries their side's id, its seat and its own values (`state`). It is asked about the orders a side gives as a whole too (`unit` 0; see [Orders a side gives without a unit](#orders-a-side-gives-without-a-unit)).
 - **`settle`** runs after movement is decided, in the same transaction. It gets the outcome (who moved, who was dislodged,
   who was destroyed, which places had standoffs, and the turn's orders of the ruleset's own types), the board as it stands
   after the moves, a `Random`, and every side of the round as a `SideState` with its seat and its own values. It answers with
@@ -202,7 +203,8 @@ interface OrdersRulesetInterface
   `orders.set` (a side wrote or changed an order) and `orders.resolved` (a turn was settled, with its round and number).
   Both are declared and came in module API 2; `orders.resolved` fires from phase 1 and `orders.set` from phase 2. `orders.set`
   tells a module that a side's orders changed and never what they say, so the payload is `round_id`, `turn_no`, `side_id`,
-  `units` (the ids whose order was written, changed or taken back) and `cleared` (true for a take-back), and a rewrite that
+  `units` (the ids whose order was written, changed or taken back), `slots` (the same for the orders a side gives without a unit: the
+  slots that changed, empty when only units did) and `cleared` (true for a take-back), and a rewrite that
   changes nothing fires nothing; orders stay sealed from modules too. The core's `round.daily` also fires after each settled turn when the turn is a day long (`day` is the turn
   number and `empires` lists the ids of the sides in play), so modules written for it keep working.
 
@@ -214,7 +216,7 @@ interface OrdersRulesetInterface
 'turns' => ['hour' => 20, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 0],
 'sides' => ['mode' => 'seats', 'rename_units' => false, 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
 'units' => ['footsoldier' => ['power' => 1, 'moves' => true, 'terrain' => ['plain', 'forest', 'hill']]],
-'orders' => ['support' => ['enabled' => true, 'foreign' => true], 'extra' => []],
+'orders' => ['support' => ['enabled' => true, 'foreign' => true], 'extra' => ['raise', ['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2]]],
 'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
 'idle' => ['dormant_after' => 3, 'out_after' => null],
 'reports' => ['reveal' => 'seen', 'keep' => 'round'],
@@ -277,6 +279,51 @@ When the turn is settled, orders are checked again against the real board, and a
 **normalised** to a hold, with a reason kept for the report (`not_adjacent`, `blocked_terrain`, `cannot_move`, and so on).
 A support that names a place where nothing matching happens is not an error: it is valid but **void**, and the report says
 so. Normalising never refuses the whole turn and never changes another side's order.
+
+### Orders a side gives without a unit
+
+Some orders belong to a side as a whole or to a place: calling levies to a town, setting a tax, naming a heir. No unit carries them,
+so they cannot live in `ord_orders`, which has one row for each unit. A ruleset declares such a type in `orders.extra` with a list of
+settings in place of the plain key, and gives it a **scope**:
+
+```php
+'orders' => ['extra' => [
+    'raise',                                                                    // a unit's order, as before
+    ['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2],
+    ['type' => 'tithe',  'scope' => 'side', 'place' => 'none'],
+]],
+```
+
+- `scope` is `unit` (the default: the order is given to a unit, as every extra type was) or `side`. The core types `hold`, `move` and
+  `support` are always a unit's, and the schema refuses a side scope on them.
+- `place` (side scope only) says whether the order names a place of the map: `required` (the default), `optional` or `none`.
+- `per_turn` (side scope only, a whole number from 1 to 20, default 1) is how many orders of that type a side may give in one turn.
+  Putting `place` or `per_turn` on a unit-scoped type is an error.
+
+A side's orders of this kind are stored in `ord_side_orders` and numbered by **slot**: 1, 2 and so on, in one series for all of the
+side's orders of this kind in the turn (a ruleset with `muster` twice and `tithe` once has slots 1 to 3). `per_turn` limits each type,
+not the series. They are written, replaced and taken back like the orders of units, with the same guarantees: one transaction, the turn's
+row taken `FOR UPDATE`, `turn_closed` once orders are locked or the turn is settling, `no_side` and `side_out`. Writing one makes a
+dormant side active and resets its idle count, and a turn in which a side gave only such orders counts as a turn it wrote orders in.
+
+An order is checked in the same two steps as the others. The engine checks first what it can know by itself: that the type is a side
+type of the ruleset (else `bad_order`), that a place is named when `place` is `required` (`place_needed`), is on the map when there is one,
+and is left out when `place` is `none` (`bad_place`, with the place's name as for the other refusals), and that the side does not go
+over `per_turn` (`too_many_orders`). Then the ruleset's `checkOrder()` is asked, as for an extra order of a unit, with these differences:
+the `OrderDraft` has `unit` 0 (`OrderDraft::isForSide()` says so), the place in `to` (null for none) and the order's own values in
+`extra`; and the `BoardView` has the side, its seat, its values, the whole map and all of the side's units in play (none of them is
+the writer's). `ConfigOrdersRuleset` accepts a side order that has no values of its own, since the config says all there is to
+check, and refuses one with `extra`, which only a ruleset class can understand.
+
+Writing the same order again in a slot changes nothing, not even its revision. With no slot named, an order goes into the first free
+slot, unless the side has this very order already, which is then returned as it is. Naming a slot replaces what it holds (the new
+order may be of another type if that type has room). The orders are sealed as the units' are: every read names one side, no other
+side's page, answer or module call shows them, and the admin's turn progress counts a side that has only such orders as having written, by
+name, with nothing else.
+
+At settlement they reach the ruleset in `TurnOutcome::$orders`, after the orders given to units, with `unit` null and `slot` set, in
+order of side id and then slot. The engine does nothing else with them, so what they do is the `settle` hook's. A side's report lists
+its own (`side_orders`) and no one else's.
 
 ### Transport (later)
 
@@ -539,6 +586,7 @@ the round's purge clears them with the rest of its play data (`RoundHooks::round
 | `ord_units` | `unit_id`, `round_id`, `side_id`, `type`, `name` (optional), `status` (`active` or `destroyed`), `created_turn`, `ended_turn`, `state` (JSON). The unit's position is **not** here: it is the core's `map_occupants` row of kind `unit`. |
 | `ord_turns` | `round_id`, `turn_no`, `status` (`open`, `resolving`, `resolved`), `opens_at`, `deadline`, `resolved_at`. Primary key `(round_id, turn_no)`. This row is the lock that serialises a settlement against order writes. |
 | `ord_orders` | `round_id`, `turn_no`, `unit_id`, `side_id`, `type` (`hold`, `move`, `support`, or a ruleset's extra type), `place` (a move's target, or the place a support holds or moves into), `from_place` (only for a support of a move: where the supported unit starts), `retreat` (JSON list or null), `extra` (JSON), `revision`, `updated_at`. Primary key `(round_id, turn_no, unit_id)`: one order per unit per turn, replaced in place. |
+| `ord_side_orders` | Migration `0003`. `round_id`, `turn_no`, `side_id`, `slot` (1 up), `type` (an extra type with `scope: side`), `place` (or null), `extra` (JSON or null), `revision`, `updated_at`. Primary key `(round_id, turn_no, side_id, slot)`, foreign keys to `ord_turns` and `ord_sides`, both cascading. The orders a side gives as a whole, with no unit to carry them; written, replaced and cleared like `ord_orders`. |
 | `ord_results` | `round_id`, `turn_no`, `unit_id`, `start_place`, `end_place` (null if destroyed), `applied` (the order as applied after normalising, JSON; `order` is a reserved word), `outcome`, `detail` (JSON). What happened to each unit, and the source for reports and replays. |
 | `ord_events` | `event_id`, `round_id`, `turn_no`, `kind` (`move`, `bounce`, `standoff`, `dislodge`, `retreat`, `destroy`, `cut`, `void`, and `create` and `remove` for the units the settle hook added or took away), `place_a`, `place_b`, `actors` (JSON side ids), `detail` (JSON). The record of what happened, from which each side's report is cut. |
 | `ord_reports` | `side_id`, `turn_no`, `round_id`, `body` (JSON), `created_at`. Primary key `(side_id, turn_no)`. |
@@ -580,9 +628,9 @@ map is the core's `GET /api/v1/map`, with the units as occupants, under the fog 
 
 | Call | Answers |
 |------|---------|
-| `GET /api/v1/me` | As in the core, with the player's `side` in the running round (null before joining): `side_id`, `name`, `seat`, `status` (`active`, `dormant` or `out`), `score`, `rank`, `units` (each `unit_id`, `type`, `place`, `power`, `moves`: the places it may move to), the open `turn` (`turn_no`, `deadline`, `seconds_left`, `status`) and the side's own `orders` for it |
+| `GET /api/v1/me` | As in the core, with the player's `side` in the running round (null before joining): `side_id`, `name`, `seat`, `status` (`active`, `dormant` or `out`), `score`, `rank`, `units` (each `unit_id`, `type`, `place`, `power`, `moves`: the places it may move to), the open `turn` (`turn_no`, `deadline`, `seconds_left`, `status`) and the side's own `orders` and `side_orders` for it |
 | `GET /api/v1/turn` | The open turn, or null: its `turn_no`, `opens_at`, `deadline`, `seconds_left`, how many of the side's units have an order (`ordered`) and how many it has (`units`) |
-| `GET /api/v1/orders` | The side's own orders for the open turn, one per unit that has one; never another side's |
+| `GET /api/v1/orders` | The side's own orders for the open turn: `orders`, one per unit that has one, and `side_orders`, those it gave as a whole (each with its `slot`, `type`, `place` if any, `extra` if any, `revision` and `updated_at`); never another side's |
 | `GET /api/v1/reports` | The side's reports, newest first: `turn_no`, `resolved_at` and a summary (counts of moved, bounced, dislodged, destroyed) |
 | `GET /api/v1/reports/{turn}` | One full report as described under [The turn report](#the-turn-report): `orders` (with outcomes), `seen` (events), `board`, `notes`, `score`, `rank` and `next_deadline`. An unknown turn is `no_such_turn` |
 | `GET /api/v1/rankings` | As the core's, with the side's `status` among the columns |
@@ -596,16 +644,18 @@ map is the core's `GET /api/v1/map`, with the units as occupants, under the fog 
 | `set_order` | `unit`, `type`, and as the type reads them: `to`, `at`, `from`, `retreat` | Write or replace one order. Answers the order as stored. |
 | `set_orders` | `orders` (a list of the objects above) | Write or replace several in one transaction: all of them or none. Units not named keep their current orders. |
 | `clear_order` | `unit` | Take a unit's order back, so it holds |
-| `clear_orders` | none | Clear every order of the open turn |
+| `clear_orders` | none | Clear every order of the open turn, those of its units and those it gave as a whole |
+| `set_side_order` | `type`, `place`, `extra`, `slot` (the last three optional) | Give an order of a side-scoped type, or replace the one in `slot`. Answers the order as stored, with its `slot`. See [Orders a side gives without a unit](#orders-a-side-gives-without-a-unit). |
+| `clear_side_order` | `slot` | Take back the side's order in a slot. Answers `cleared`: 1, or 0 when the slot was empty |
 | `rename_unit` | `unit`, `name` | Give a unit a name, if the ruleset allows it |
 
 Refusals use the core's shape (a key and a message). The keys: `no_side`, `side_out`, `turn_closed`, `not_your_unit`,
-`unit_gone`, `bad_order`, `bad_place`, `not_adjacent`, `blocked_terrain`, `cannot_move`, `support_off`, `too_many_choices`
-and `no_such_turn`. Orders for a turn that is closed or settling are always refused; there is no way to write an order for a
+`unit_gone`, `bad_order`, `bad_place`, `not_adjacent`, `blocked_terrain`, `cannot_move`, `support_off`, `too_many_choices`,
+`too_many_orders`, `place_needed` and `no_such_turn`. Orders for a turn that is closed or settling are always refused; there is no way to write an order for a
 future turn.
 
 **Pages.** `/orders` lists the side's units, each with a plain form (order type, then a place chosen from the places it
-may reach) that works without scripts, and the Map page offers the same through its places; `/reports` and `/reports/{turn}`
+may reach) that works without scripts, with a section of the same kind for the orders the side gives as a whole (a form for each side type, a place chosen from the whole map, and a button to take each order back), and the Map page offers the same through its places; `/reports` and `/reports/{turn}`
 show the reports. The ruleset's `paths` section may rename them, as for the other families. For the admin, the turn page shows the
 open turn and its deadline, lets an admin move the deadline, and shows how many sides have written orders (a count and the
 names of sides that have not, never their orders).
@@ -796,7 +846,31 @@ like that, so the contract now reads as follows. The family is unreleased, so th
   (the name; the key itself for a place the map does not have), so the API's `error` and `message` are unchanged in shape. The language
   keys use `{place_name}`, which `Lang` prints as given, and the refusal of a ruleset's own `checkOrder()` gets the same two
   parameters when the order names a place.
-- Left for later: orders that belong to a side or to a place rather than to a unit.
+- Orders that belong to a side or to a place rather than to a unit came afterwards, in [#326](https://github.com/Dragonsys/realmforge/issues/326); see below.
+
+### After phase 4: orders a side gives without a unit
+
+Built for [#326](https://github.com/Dragonsys/realmforge/issues/326); the design is under
+[Orders a side gives without a unit](#orders-a-side-gives-without-a-unit). The family is unreleased, so what it changed was changed in place.
+
+- `orders.extra` takes a list of settings (`type`, `scope`, `place`, `per_turn`) as well as a plain key. `OrdersRulesetInterface` gains
+  `sideOrders()`, `type => {place, per_turn}` for the side-scoped types; `orderTypes()` still lists every extra type, of both scopes.
+- Migration `0003_side_orders.sql` adds `ord_side_orders` (and `SideStore::purge()` clears it, children first).
+- `OrderBook::setSide()`, `clearSide()` and `sideOrdersOf()` write, take back and read them; `clearAll()` takes back both kinds. The API gets
+  `set_side_order` and `clear_side_order`, and `GET /api/v1/orders` and the side in `GET /api/v1/me` carry `side_orders`. The order page
+  has a section with a form for each side type, and a new route, `POST /orders/side-order`, which the `paths` section may rename.
+- `TurnOutcome::$orders` entries are now `{unit:?int, side, type, place, from, extra, slot:?int}`: `slot` is null for an order given to a
+  unit, and an order a side gave as a whole has `unit` null and `from` null. They come after the orders of units.
+- The report body has `side_orders` (the side's own, with `slot`, `type`, `place` and `extra`), shown on the report page under
+  "Orders of your side" and worded from `report.side_ordered` and `orders.is_side` / `orders.is_side_at`.
+- The hook `orders.set` has a new key, `slots`, always present (empty when only units changed).
+- Two refusals are new: `too_many_orders` (with `max`) and `place_needed`. Missing a place is not `bad_place` as first sketched, since that
+  wording names the place that was refused and there is none to name.
+- The slot numbers are shared by all of a side's orders of this kind (the key is `(round_id, turn_no, side_id, slot)`), while `per_turn`
+  counts each type on its own.
+- `ConfigOrdersRuleset::checkOrder()` accepts a side order with no values of its own, so a ruleset with no class can use the feature; every
+  other extra order is still refused until a class checks it.
+- `orderstest` declares `muster` (a place is needed, two a turn).
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.

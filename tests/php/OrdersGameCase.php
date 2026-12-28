@@ -40,7 +40,7 @@ abstract class OrdersGameCase extends DbTestCase
         $db = $this->db();
         // the orders tables are cleared by hand, children first, rather than left to the cascades from `rounds`, which MySQL 9.7
         // does not always follow all the way down
-        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
+        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_side_orders', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
             $db->execute("DELETE FROM $table");
         }
         $db->execute('DELETE FROM rounds');

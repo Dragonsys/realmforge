@@ -68,9 +68,10 @@ final class OrdersTurnsTest extends DbTestCase
     {
         $tables = array_column($this->db()->fetchAll("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'ord\\_%'"), 't');
         sort($tables);
-        $this->assertSame(['ord_control', 'ord_events', 'ord_orders', 'ord_reports', 'ord_results', 'ord_sides', 'ord_turns', 'ord_units'], $tables);
+        $this->assertSame(['ord_control', 'ord_events', 'ord_orders', 'ord_reports', 'ord_results', 'ord_side_orders', 'ord_sides', 'ord_turns', 'ord_units'], $tables);
         $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM schema_migrations WHERE name = 'orders/0001_orders'"), 'recorded under the family folder');
         $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM schema_migrations WHERE name = 'orders/0002_side_names'"), 'and the second one, that keeps side names apart');
+        $this->assertSame(1, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM schema_migrations WHERE name = 'orders/0003_side_orders'"), 'and the third, for the orders a side gives as a whole');
         $again = (new \RealmForge\Services\Migrator($this->db(), static::RULESET))->migrate();
         $this->assertTrue($again['success'], 'migrating again changes nothing');
     }
@@ -307,6 +308,7 @@ final class OrdersTurnsTest extends DbTestCase
         $this->db()->execute("INSERT INTO ord_units (round_id, side_id, type, created_turn, state) VALUES (:r, :s, 'footman', 1, '{}')", ['r' => $round, 's' => $side]);
         $unit = (int)$this->db()->lastInsertId();
         $this->db()->execute("INSERT INTO ord_orders (round_id, turn_no, unit_id, side_id, type, place, updated_at) VALUES (:r, 1, :u, :s, 'move', '1_0', 0)", ['r' => $round, 'u' => $unit, 's' => $side]);
+        $this->db()->execute("INSERT INTO ord_side_orders (round_id, turn_no, side_id, slot, type, place, updated_at) VALUES (:r, 1, :s, 1, 'muster', '1_0', 0)", ['r' => $round, 's' => $side]);
         $this->db()->execute("INSERT INTO ord_results (round_id, turn_no, unit_id, start_place, end_place, applied, outcome) VALUES (:r, 1, :u, '0_0', '1_0', '{}', 'moved')", ['r' => $round, 'u' => $unit]);
         $this->db()->execute("INSERT INTO ord_events (round_id, turn_no, kind, place_a, actors) VALUES (:r, 1, 'move', '0_0', '[]')", ['r' => $round]);
         $this->db()->execute("INSERT INTO ord_reports (side_id, turn_no, round_id, body, created_at) VALUES (:s, 1, :r, '{}', 0)", ['s' => $side, 'r' => $round]);
@@ -314,7 +316,7 @@ final class OrdersTurnsTest extends DbTestCase
 
         $this->game->rounds->end($round, 'admin');
 
-        foreach (['ord_sides', 'ord_units', 'ord_turns', 'ord_orders', 'ord_results', 'ord_events', 'ord_reports', 'ord_control'] as $table) {
+        foreach (['ord_sides', 'ord_units', 'ord_turns', 'ord_orders', 'ord_side_orders', 'ord_results', 'ord_events', 'ord_reports', 'ord_control'] as $table) {
             $this->assertSame(0, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM $table"), "$table is cleared with the round");
         }
         $this->assertSame('ended', $this->db()->fetchValue('SELECT status FROM rounds WHERE round_id = :r', ['r' => $round]));

@@ -14,6 +14,8 @@ namespace RealmForge\Orders;
  * - `seen`: the other events of the turn that touched a place the side could see at the start or at the end of the turn, each with the
  *   parties it can name (null for one it could not see) and, as `reports.reveal` allows, the order behind it. An event whose units are all
  *   the side's own is left out, since `orders` tells it;
+ * - `side_orders`: the orders the side gave as a whole, with no unit to carry them, each with its slot, type, place (or null) and values; only its
+ *   own, whatever the fog, and never another side's;
  * - `changes`: the units the settle hook added to the side or took away from it, with the place, always whatever the fog (what other sides
  *   can see of them is in their `seen`);
  * - `board`: where the side's units and the units it sees stand now, and what the settle hook noted for it, its score and rank, and
@@ -35,6 +37,7 @@ final class ReportBuilder
      * @param array<int,array<int,array<string,mixed>>> $given side => unit => the order as written, for the units that had one
      * @param array<int,string> $names unit => the name its side gave it
      * @param array<int,list<array{key:string, params:array<string,mixed>}>> $notes side => what the settle hook noted
+     * @param array<int,list<array{slot:int, type:string, place:?string, extra:array<string,mixed>}>> $sideOrders side => the orders it gave as a whole
      * @param string $reveal `all`, `seen` or `none` (`reports.reveal`)
      * @param Applied $applied the units the settle hook added and took away: the board leaves the removed ones out and shows the new ones,
      *     and their events are in $events
@@ -53,6 +56,7 @@ final class ReportBuilder
         private readonly ?int $nextDeadline,
         private readonly string $reveal,
         private readonly Applied $applied = new Applied(),
+        private readonly array $sideOrders = [],
     ) {
         foreach ($applied->created as $unit) {
             $this->made[$unit['unit']] = $unit;
@@ -72,6 +76,7 @@ final class ReportBuilder
             'resolved_at' => $this->resolvedAt,
             'summary' => $summary,
             'orders' => $this->orders($side),
+            'side_orders' => $this->sideOrders[$side] ?? [],
             'seen' => $seen,
             'board' => $this->board($side),
             'changes' => $this->changes($side),

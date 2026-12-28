@@ -10,7 +10,7 @@ declare(strict_types=1);
  * Two seats face each other across a small grid of plains, hills and one lake. A footman walks the plains and the hills, a ship
  * sails the lake, and a tower stays on the hills it was built on. Turns are settled at 20:00 UTC, the first one twelve hours after
  * the round starts, and orders close five minutes before. A side scores 10 for each unit it still has, and a player may give a
- * unit a name.
+ * unit a name. A side may also give up to two `muster` orders a turn, each naming a place, which no unit carries.
  */
 return [
     'key' => 'orderstest',
@@ -50,7 +50,9 @@ return [
         ],
     ],
 
-    'orders' => ['support' => ['enabled' => true, 'foreign' => true]],
+    // a `muster` is an order a side gives as a whole, at a place, up to twice in a turn; units take only the core orders
+    'orders' => ['support' => ['enabled' => true, 'foreign' => true],
+        'extra' => [['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2]]],
     'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
     'idle' => ['dormant_after' => 3, 'out_after' => 6],
     'reports' => ['reveal' => 'seen', 'keep' => 'round'],

@@ -234,7 +234,7 @@ The Orders family adds two listen points (module API 2). Neither carries an orde
 
 | Point | Kind | Event |
 |-------|------|-------|
-| `orders.set` | listen | `round_id`, `turn_no`, `side_id`, `units` (the ids of the units whose order was written, changed or taken back), `cleared` (true when they were taken back). It fires inside the write's transaction, once for each call, and not when a rewrite changed nothing |
+| `orders.set` | listen | `round_id`, `turn_no`, `side_id`, `units` (the ids of the units whose order was written, changed or taken back), `slots` (the slots of the orders a side gave as a whole, with no unit, that were written, changed or taken back; empty when only units changed), `cleared` (true when they were taken back). It fires inside the write's transaction, once for each call, and not when a rewrite changed nothing |
 | `orders.resolved` | listen | `round_id`, `turn_no`: a turn was settled. Its moves are made, the ruleset's `settle` hook has run and what it asked for (new side values, units added or taken away) is done, the next turn is open and each side's report is written; it fires inside the settlement's transaction |
 
 Links must be paths on this site (starting with one `/`); anything else is dropped.

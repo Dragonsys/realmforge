@@ -41,7 +41,7 @@ final class OrdersApi
                 if ($view['side'] === null) {
                     throw new GameError('no_side');
                 }
-                return ['turn_no' => $view['turn']['turn_no'] ?? null, 'orders' => $view['side']['orders']];
+                return ['turn_no' => $view['turn']['turn_no'] ?? null, 'orders' => $view['side']['orders'], 'side_orders' => $view['side']['side_orders']];
             },
             'reports' => fn(int $userId, array $query): array => ['reports' => $this->game->reportList($userId)],
             'reports/{turn}' => function (int $userId, array $query, string $turn = ''): array {
@@ -89,6 +89,18 @@ final class OrdersApi
             'clear_orders' => ['params' => [], 'run' => function (int $u, array $p) use ($g): array {
                 [$round, $side] = $g->sideOf($u);
                 return ['cleared' => $g->book->clearAll($round, $side)];
+            }],
+            'set_side_order' => ['params' => ['type', 'place', 'extra', 'slot'], 'run' => function (int $u, array $p) use ($g): array {
+                $slot = ($p['slot'] ?? null) === null || $p['slot'] === '' ? null : self::int($p, 'slot');
+                if ($slot === 0) {
+                    throw new GameError('bad_param', ['param' => 'slot']);
+                }
+                [$round, $side] = $g->sideOf($u);
+                return ['order' => $g->book->setSide($round, $side, self::text($p, 'type'), self::optional($p, 'place'), self::map($p, 'extra'), $slot)];
+            }],
+            'clear_side_order' => ['params' => ['slot'], 'run' => function (int $u, array $p) use ($g): array {
+                [$round, $side] = $g->sideOf($u);
+                return ['cleared' => $g->book->clearSide($round, $side, self::int($p, 'slot'))];
             }],
             'rename_unit' => ['params' => ['unit', 'name'], 'run' => function (int $u, array $p) use ($g): array {
                 if (!$g->ruleset->sides()['rename_units']) {

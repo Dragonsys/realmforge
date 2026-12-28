@@ -61,7 +61,7 @@ final class OrdersRulesetTest extends TestCase
 
     public function testTheFamilyHasItsEnginePaths(): void
     {
-        $this->assertSame(['/orders', '/orders/join', '/orders/order', '/orders/rename', '/reports', '/reports/{turn}'], OrdersPaths::paths());
+        $this->assertSame(['/orders', '/orders/join', '/orders/order', '/orders/side-order', '/orders/rename', '/reports', '/reports/{turn}'], OrdersPaths::paths());
     }
 
     // ------------------------------------------------------------------ a good file
@@ -208,6 +208,38 @@ final class OrdersRulesetTest extends TestCase
         $this->assertProblem('reports.reveal must be one of all, seen, none', self::config(['reports' => ['reveal' => 'some']]));
         $this->assertProblem('reports.keep must be one of round', self::config(['reports' => ['keep' => 'forever']]));
         $this->assertProblem('score.unit must be a whole number from 0 to 1000', self::config(['score' => ['unit' => -1]]));
+    }
+
+    public function testAnOrderASideGivesWithoutAUnitIsDeclaredInOrdersExtra(): void
+    {
+        $ruleset = new ConfigOrdersRuleset(self::config(['orders' => ['extra' => ['raise', ['type' => 'tithe', 'scope' => 'unit'],
+            ['type' => 'muster', 'scope' => 'side', 'place' => 'optional', 'per_turn' => 3], ['type' => 'tax', 'scope' => 'side']]]]));
+        $this->assertSame(['hold', 'move', 'support', 'raise', 'tithe', 'muster', 'tax'], $ruleset->orderTypes()['types']);
+        $this->assertSame(['raise', 'tithe', 'muster', 'tax'], $ruleset->orderTypes()['extra'], 'every extra type, whoever gives it');
+        $this->assertSame(['muster' => ['place' => 'optional', 'per_turn' => 3], 'tax' => ['place' => 'required', 'per_turn' => 1]], $ruleset->sideOrders(),
+            'only the side ones, with the place defaulting to required and one a turn');
+        $this->assertSame(['muster' => ['place' => 'required', 'per_turn' => 2]], (new ConfigOrdersRuleset(self::config()))->sideOrders());
+        $this->assertSame([], (new ConfigOrdersRuleset(self::config(['orders' => ['extra' => ['raise']]])))->sideOrders());
+    }
+
+    public function testTheSideScopeOfAnExtraOrderTypeIsChecked(): void
+    {
+        $extra = static fn(array ...$types): array => self::config(['orders' => ['extra' => $types]]);
+        $this->assertSame([], self::problems($extra(['type' => 'muster', 'scope' => 'side', 'place' => 'none', 'per_turn' => 20])));
+        $this->assertSame([], self::problems($extra(['type' => 'raise'])), 'a map with only its type is a unit order');
+        $this->assertProblem('orders.extra.scope must be one of unit, side', $extra(['type' => 'muster', 'scope' => 'realm']));
+        $this->assertProblem('orders.extra.place must be one of required, optional, none', $extra(['type' => 'muster', 'scope' => 'side', 'place' => 'maybe']));
+        $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => 0]));
+        $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => 21]));
+        $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => '2']));
+        $this->assertProblem('orders.extra.place is only for an order with side scope', $extra(['type' => 'raise', 'place' => 'none']));
+        $this->assertProblem('orders.extra.per_turn is only for an order with side scope', $extra(['type' => 'raise', 'scope' => 'unit', 'per_turn' => 2]));
+        $this->assertProblem("orders.extra names 'move', which every Orders game has already, so it cannot be given side scope", $extra(['type' => 'move', 'scope' => 'side']));
+        $this->assertProblem("orders.extra names 'hold', which every Orders game has already", $extra(['type' => 'hold']));
+        $this->assertProblem('orders.extra.colour is not a setting here', $extra(['type' => 'muster', 'colour' => 'red']));
+        $this->assertProblem('orders.extra names an order type that is not a short lowercase key', $extra(['scope' => 'side']));
+        $this->assertProblem('orders.extra names an order type twice', self::config(['orders' => ['extra' => ['muster', ['type' => 'muster', 'scope' => 'side']]]]));
+        $this->assertProblem('orders.extra must be a list of settings', self::config(['orders' => ['extra' => [['muster', 'side']]]]));
     }
 
     public function testTheCoreSectionsAndPathsAreChecked(): void

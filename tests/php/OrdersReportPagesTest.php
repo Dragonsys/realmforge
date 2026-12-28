@@ -78,7 +78,7 @@ final class OrdersReportPagesTest extends TestCase
 
     public function setUp(): void
     {
-        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
+        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_side_orders', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
             self::$db?->execute("DELETE FROM $table");
         }
         self::$db?->execute('DELETE FROM rounds');

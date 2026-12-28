@@ -105,7 +105,7 @@ final class SideStore
      * Count the turns in a row with no order, at the settlement of turn $turnNo (docs/ORDERS_PLAN.md#turns-and-the-deadline), inside the
      * settlement's transaction. A side that wrote an order has its count back at 0; one that wrote none has it one higher, and it is
      * marked dormant when the count reaches `dormant_after`, and out of play `out_after` turns after that. A side that joined after
-     * the turn had opened was not there for the whole turn and is not counted. Orders written for the turn are not touched here.
+     * the turn had opened was not there for the whole turn and is not counted. An order a side gave as a whole (`ord_side_orders`) counts as an order written. Orders written for the turn are not touched here.
      * @param ?int $dormantAfter null for never
      * @param ?int $outAfter null for never
      */
@@ -113,9 +113,10 @@ final class SideStore
     {
         $rows = $this->db->fetchAll(
             "SELECT s.side_id, s.status, s.idle_turns,
-                    (SELECT COUNT(*) FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id) AS written
+                    (SELECT COUNT(*) FROM ord_orders o WHERE o.round_id = s.round_id AND o.turn_no = :n AND o.side_id = s.side_id)
+                    + (SELECT COUNT(*) FROM ord_side_orders so WHERE so.round_id = s.round_id AND so.turn_no = :n2 AND so.side_id = s.side_id) AS written
              FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' AND s.joined_at <= :opens ORDER BY s.side_id",
-            ['n' => $turnNo, 'r' => $roundId, 'opens' => $opensAt]);
+            ['n' => $turnNo, 'n2' => $turnNo, 'r' => $roundId, 'opens' => $opensAt]);
         foreach ($rows as $r) {
             $idle = (int)$r['written'] > 0 ? 0 : (int)$r['idle_turns'] + 1;
             $status = (string)$r['status'];
@@ -149,8 +150,9 @@ final class SideStore
         }
         return (int)$this->db->fetchValue(
             "SELECT COUNT(*) FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' AND (s.joined_at >= :a
-                OR EXISTS (SELECT 1 FROM ord_orders o WHERE o.side_id = s.side_id AND o.updated_at >= :b))",
-            ['r' => $roundId, 'a' => $since, 'b' => $since]);
+                OR EXISTS (SELECT 1 FROM ord_orders o WHERE o.side_id = s.side_id AND o.updated_at >= :b)
+                OR EXISTS (SELECT 1 FROM ord_side_orders so WHERE so.side_id = s.side_id AND so.updated_at >= :c))",
+            ['r' => $roundId, 'a' => $since, 'b' => $since, 'c' => $since]);
     }
 
     /**
@@ -207,7 +209,7 @@ final class SideStore
     /** Clear the round's play data once its results are stored: the children before their parents, so no key is in the way. */
     public function purge(Database $db, int $roundId): void
     {
-        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
+        foreach (['ord_control', 'ord_reports', 'ord_events', 'ord_results', 'ord_side_orders', 'ord_orders', 'ord_units', 'ord_turns', 'ord_sides'] as $table) {
             $db->execute("DELETE FROM $table WHERE round_id = :r", ['r' => $roundId]);
         }
     }

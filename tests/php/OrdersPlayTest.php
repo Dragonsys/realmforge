@@ -181,7 +181,7 @@ final class OrdersPlayTest extends TestCase
             $this->assertContains('<option value="support_move"', $page);
             $this->assertContains('<option value="1_0"', $page);
             $this->assertContains('<option value="0_1"', $page);
-            $this->assertNotContains('<option value="2_1"', $page, 'a place two steps away is not on offer');
+            $this->assertNotContains('<option value="2_1"', substr($page, (int)strpos($page, 'name="unit" value="')), 'a place two steps away is not on offer for a unit (the form of the side\'s own orders lists them all)');
             $this->assertContains('<option value="2_0"', $page, 'a hill the footman may enter, as the place the supported unit starts from');
             // each unit has its own form, and the retreat choices come with a ruleset whose units fall back
             $this->assertContains('name="retreat[]"', $page);
@@ -227,6 +227,132 @@ final class OrdersPlayTest extends TestCase
             $this->assertContains('The unit has been renamed.', $page);
             $this->assertContains('<h2>Old Guard</h2>', $page);
             $this->assertContains('That is not one of your units.', $this->post($http, '/orders/rename', ['unit' => 999999, 'name' => 'Nobody']));
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testAPlayerGivesAnOrderOfTheSideFromAPlainForm(): void
+    {
+        $http = $this->server();
+        try {
+            $this->signUp($http, 'ann');
+            $before = $http->request('GET', '/orders')['body'];
+            $this->assertNotContains('/orders/side-order', $before, 'no form for a player with no side');
+            $page = $this->joinSeat($http, 'north', 'Ann Banner');
+            $this->assertContains('Orders of your side', $page);
+            $this->assertContains('Your side has given none this turn.', $page);
+            $this->assertContains('action="/orders/side-order"', $page);
+            $this->assertContains('<input type="hidden" name="type" value="muster">', $page);
+            $this->assertContains('0 of 2 given this turn.', $page);
+            $this->assertContains('<option value="1_0"', $page, 'the places of the map to name');
+            $this->assertNotContains('name="slot"', $page, 'with no order given there is nothing to replace');
+
+            $page = $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '1_0']);
+            $this->assertContains('Order saved.', $page);
+            $this->assertContains('Muster at Plain 2.', $page);
+            $this->assertContains('1 of 2 given this turn.', $page);
+            $this->assertContains('0 of 2 units have an order', $page, 'the count of units is of units only');
+            $side = $this->sideId('Ann Banner');
+            $this->assertSame(['muster', '1_0', '1'], array_map('strval', array_values(array_intersect_key(
+                (array)$this->db()->fetchOne('SELECT type, place, revision FROM ord_side_orders WHERE side_id = :s AND slot = 1', ['s' => $side]), ['type' => 1, 'place' => 1, 'revision' => 1]))));
+
+            // naming a slot replaces what it holds; the same again changes nothing
+            $page = $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '0_1', 'slot' => '1']);
+            $this->assertContains('Muster at Plain 5.', $page);
+            $this->assertNotContains('Muster at Plain 2.', $page);
+            $this->assertSame('2', (string)$this->db()->fetchValue('SELECT revision FROM ord_side_orders WHERE side_id = :s AND slot = 1', ['s' => $side]));
+            $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '0_1', 'slot' => '1']);
+            $this->assertSame('2', (string)$this->db()->fetchValue('SELECT revision FROM ord_side_orders WHERE side_id = :s AND slot = 1', ['s' => $side]));
+
+            $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '1_0']);
+            $page = $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '2_2']);
+            $this->assertContains('at most 2 orders of this kind in one turn', $page);
+            $this->assertSame('2', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE side_id = :s', ['s' => $side]));
+            $this->assertContains('This order needs a place.', $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '', 'slot' => '2']));
+            $this->assertContains('is not a place this order can name.', $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '9_9', 'slot' => '2']));
+            $this->assertContains('That is not an order this game understands.', $this->post($http, '/orders/side-order', ['type' => 'hold', 'place' => '1_0', 'slot' => '2']));
+            $this->assertContains('name="slot"', $page, 'with orders given, one may be named to replace');
+
+            $page = $this->post($http, '/orders/side-order', ['do' => 'clear', 'slot' => '1']);
+            $this->assertContains('Order taken back.', $page);
+            $this->assertSame('1', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE side_id = :s', ['s' => $side]));
+            $this->post($http, '/orders/side-order', ['do' => 'clear', 'slot' => '1']);   // an empty slot is no mistake
+
+            // the forms are gone when orders close
+            $this->db()->execute('UPDATE ord_turns SET deadline = :d WHERE round_id = :r', ['d' => time() + 120, 'r' => self::$round]);
+            $page = $this->post($http, '/orders/side-order', ['type' => 'muster', 'place' => '2_2']);
+            $this->assertContains('Orders for this turn are closed.', $page);
+            $this->assertNotContains('action="/orders/side-order"', $page);
+            $this->assertContains('Muster at', $page, 'but what the side gave is still shown');
+            $this->assertSame('1', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE side_id = :s', ['s' => $side]));
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testASideOrderGoesThroughTheApiAndIsSealed(): void
+    {
+        $http = $this->server();
+        try {
+            $ann = $this->player($http, 'ann');
+            $bob = $this->player($http, 'bob');
+            $this->assertSame(200, $this->api($http, 'POST', '/actions/join', $ann['token'], ['name' => 'Ann Banner', 'seat' => 'north'])['status']);
+            $this->assertSame(200, $this->api($http, 'POST', '/actions/join', $bob['token'], ['name' => 'Bob Banner', 'seat' => 'south'])['status']);
+
+            $set = $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster', 'place' => '1_0']);
+            $this->assertSame(200, $set['status']);
+            $this->assertSame(['slot' => 1, 'type' => 'muster', 'place' => '1_0', 'revision' => 1], array_diff_key($set['json']['order'], ['updated_at' => 1]));
+            $own = $this->api($http, 'GET', '/orders', $ann['token'])['json'];
+            $this->assertSame([1], array_column($own['side_orders'], 'slot'));
+            $this->assertSame([], $own['orders'], 'no unit has an order');
+            $this->assertSame([1], array_column($this->api($http, 'GET', '/me', $ann['token'])['json']['side']['side_orders'], 'slot'));
+
+            $refused = $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster']);
+            $this->assertSame([422, 'place_needed'], [$refused['status'], $refused['json']['error']]);
+            $refused = $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster', 'place' => '9_9']);
+            $this->assertSame([422, 'bad_place', '9_9 is not a place this order can name.'], [$refused['status'], $refused['json']['error'], $refused['json']['message']]);
+            $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster', 'place' => '0_1']);
+            $refused = $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster', 'place' => '2_2']);
+            $this->assertSame([422, 'too_many_orders'], [$refused['status'], $refused['json']['error']]);
+            $this->assertContains('at most 2 orders', $refused['json']['message']);
+            $this->assertSame('bad_param', $this->api($http, 'POST', '/actions/set_side_order', $ann['token'], ['type' => 'muster', 'place' => '2_2', 'slot' => 0])['json']['error']);
+            $this->assertSame('2', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE round_id = :r', ['r' => self::$round]));
+
+            // Bob, an admin and a visitor learn nothing of them from any page or answer
+            $admin = $this->server();
+            $visitor = $this->server();
+            try {
+                $csrf = HttpServer::csrf($admin->request('GET', '/admin/login')['body']);
+                $admin->request('POST', '/admin/login', ['csrf_token' => $csrf, 'password' => 'admin-pass-123']);
+                foreach (['/me', '/turn', '/orders', '/map', '/rankings', '/news', '/round', '/rounds'] as $path) {
+                    $r = $this->api($http, 'GET', $path, $bob['token']);
+                    $this->assertSame(200, $r['status'], "Bob: GET $path");
+                    $this->assertNotContains('"slot"', $r['body'], "Bob: GET $path shows an order of Ann's");
+                }
+                $mine = $this->api($http, 'GET', '/orders', $bob['token'])['json'];
+                $this->assertSame([], $mine['side_orders']);
+                foreach ([['an admin', $admin, ['/admin', '/admin/turn', '/admin/players', '/admin/map']], ['a visitor', $visitor, ['/', '/rankings', '/news', '/round', '/map']]] as [$who, $client, $paths]) {
+                    foreach ($paths as $path) {
+                        $r = $client->request('GET', $path);
+                        $this->assertTrue($r['status'] === 200, "$who: GET $path answered {$r['status']}");
+                        $this->assertNotContains('Muster at', $r['body'], "$who: GET $path shows an order of Ann's");
+                    }
+                }
+                $turn = $admin->request('GET', '/admin/turn')['body'];
+                $this->assertContains('Bob Banner', $turn, 'the admin sees who has not written, by name');
+                $this->assertNotContains('Muster', $turn);
+                $this->assertNotContains('1_0', $turn);
+            } finally {
+                $admin->stop();
+                $visitor->stop();
+            }
+            // Bob cannot reach Ann's slots with an action: a slot is his own
+            $this->assertSame(['cleared' => 0], $this->api($http, 'POST', '/actions/clear_side_order', $bob['token'], ['slot' => 1])['json']);
+            $this->assertSame('2', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE round_id = :r', ['r' => self::$round]));
+            $this->assertSame(['cleared' => 1], $this->api($http, 'POST', '/actions/clear_side_order', $ann['token'], ['slot' => 1])['json']);
+            $this->assertSame(['cleared' => 1], $this->api($http, 'POST', '/actions/clear_orders', $ann['token'], [])['json'], 'clear_orders takes back the side\'s own too');
+            $this->assertSame([], $this->api($http, 'GET', '/orders', $ann['token'])['json']['side_orders']);
         } finally {
             $http->stop();
         }
@@ -416,7 +542,7 @@ final class OrdersPlayTest extends TestCase
             $heard[] = $event;
         });
         $game->book->set(self::$round, $bob['side_id'], [new \RealmForge\Orders\OrderDraft($bob['units'][0], 'move', to: '3_1', retreat: ['2_2'])]);
-        $this->assertSame([['round_id' => self::$round, 'turn_no' => 1, 'side_id' => $bob['side_id'], 'units' => [$bob['units'][0]], 'cleared' => false]], $heard);
+        $this->assertSame([['round_id' => self::$round, 'turn_no' => 1, 'side_id' => $bob['side_id'], 'units' => [$bob['units'][0]], 'slots' => [], 'cleared' => false]], $heard);
 
         // the family's reads are for one side, named by the caller; Ann's orders never come out for Bob
         $theirs = $game->book->ofSide(self::$round, 1, $bob['side_id']);
@@ -442,7 +568,7 @@ final class OrdersPlayTest extends TestCase
             $this->assertSame([null, null], [$me['turn']['ordered'], $me['turn']['units']]);
             $this->assertSame('no_side', $this->api($http, 'GET', '/orders', $t)['json']['error']);
             $this->assertSame('no_side', $this->api($http, 'POST', '/actions/clear_orders', $t, [])['json']['error']);
-            $this->assertSame(['join', 'set_order', 'set_orders', 'clear_order', 'clear_orders', 'rename_unit'], array_keys($this->api($http, 'GET', '/actions', $t)['json']['actions']));
+            $this->assertSame(['join', 'set_order', 'set_orders', 'clear_order', 'clear_orders', 'set_side_order', 'clear_side_order', 'rename_unit'], array_keys($this->api($http, 'GET', '/actions', $t)['json']['actions']));
 
             $refused = $this->api($http, 'POST', '/actions/join', $t, ['name' => 'Ann Banner', 'seat' => 'west']);
             $this->assertSame([422, 'no_such_seat'], [$refused['status'], $refused['json']['error']]);

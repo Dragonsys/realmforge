@@ -70,8 +70,15 @@ final class ReportService
                 $given[$side][(int)$order['unit']] = array_intersect_key($order, array_flip(['type', 'to', 'at', 'from', 'retreat']));
             }
         }
+        $gave = [];
+        foreach (array_keys($sides) as $side) {
+            foreach ($this->book->sideOrdersOf($roundId, $turnNo, $side) as $order) {
+                $gave[$side][] = ['slot' => (int)$order['slot'], 'type' => (string)$order['type'], 'place' => $order['place'] ?? null,
+                    'extra' => (array)($order['extra'] ?? [])];
+            }
+        }
         $builder = new ReportBuilder($turnNo, $resolvedAt, $moved->before, $moved->result, [...$moved->events, ...$applied->events()],
-            $applied->vision ?? $moved->vision, $sides, $given, $names, $notes, $nextDeadline, $this->ruleset->reports()['reveal'], $applied);
+            $applied->vision ?? $moved->vision, $sides, $given, $names, $notes, $nextDeadline, $this->ruleset->reports()['reveal'], $applied, $gave);
         foreach ($sides as $side => $facts) {
             $this->db->execute('INSERT INTO ord_reports (side_id, turn_no, round_id, body, created_at) VALUES (:s, :n, :r, :body, :now)',
                 ['s' => $side, 'n' => $turnNo, 'r' => $roundId, 'body' => json_encode($builder->forSide($side), self::JSON), 'now' => $resolvedAt]);

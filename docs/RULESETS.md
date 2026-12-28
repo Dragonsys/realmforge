@@ -136,7 +136,7 @@ key, so nothing can stand in for Hearthvale under the old name.
 | `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
-| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (they rank by who joined first); what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
+| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`), name the ruleset's own order types (`orders.extra`: a plain key for an order given to a unit, or a list of settings `type`, `scope` (`unit`, the default, or `side`), and for the side scope `place` (`required`, the default, `optional` or `none`) and `per_turn` (1 to 20, default 1), for an order a side gives as a whole with no unit to carry it, see [Orders a side gives without a unit](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit)) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (they rank by who joined first); what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
@@ -1611,13 +1611,18 @@ namespace `RealmForge\Rulesets\<Key>`. Its hooks are pure calculations that run 
 should change and never write. The ones that make a game of its own:
 
 - `checkOrder(OrderDraft $order, BoardView $board)` is asked only about the extra order types the ruleset lists in `orders.extra`
-  (`hold`, `move` and `support` are checked by the engine). It answers a refusal key or null. The `BoardView` holds what the writer may
+  (`hold`, `move` and `support` are checked by the engine). It answers a refusal key or null. For an order a side gives as a whole
+  (`scope` `side`) the engine has already checked the type, whether a place is named as `place` says, that the place is on the map and the
+  count against `per_turn`; the draft then has `unit` 0 (`$order->isForSide()`), the place in `to` (null for none) and the order's values in
+  `extra`, and the `BoardView`'s `own` lists all the side's units in play, since none of them carries the order. `ConfigOrdersRuleset` accepts
+  such an order when it has no `extra` values and refuses it with them, so override `checkOrder()` for a type that carries values. The `BoardView` holds what the writer may
   know: the terrain and neighbours of the places, their own units, and who they are: `side` (their side's id), `seat` (the key of the
   seat, or null) and `state` (the values the ruleset keeps for the side). The engine stores an accepted order with its `place` (the
   `to` or `at` it named), `from` and `extra`.
 - `settle(TurnOutcome $outcome, Board $board, Random $random, array $sides)` runs once the moves are made. `$outcome->orders` holds the
-  turn's orders of the extra types, each `{unit, side, type, place, from, extra}`; those units held in place for the moves, and the
-  report says so (`extra_order`). `$sides` is every side as a `SideState` (`sideId`, `name`, `status`, `units`, `state`, `seat`). It returns
+  turn's orders of the extra types, each `{unit, side, type, place, from, extra, slot}`: first those given to units, lowest unit id first,
+  with `slot` null (those units held in place for the moves, and the report says so: `extra_order`), then those a side gave as a whole, with
+  `unit` null, `from` null and the `slot` they held, by side id and slot. `$sides` is every side as a `SideState` (`sideId`, `name`, `status`, `units`, `state`, `seat`). It returns
   a `SettleResult`:
 
   | Field | Holds |

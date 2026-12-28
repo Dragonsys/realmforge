@@ -44,8 +44,8 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
 {
     /** The family's hook points, besides the core's (Hooks::CORE). Both listen, and both came in module API 2. */
     public const HOOKS = [
-        // {round_id, turn_no, side_id, units, cleared}: a side wrote or changed (cleared false) or took back (cleared true) the orders of
-        // these units. It carries no order: a module that listens learns that a side acted, never what it ordered (orders are sealed).
+        // {round_id, turn_no, side_id, units, slots, cleared}: a side wrote or changed (cleared false) or took back (cleared true) the orders of
+        // these units and the orders it gave as a whole in these slots (`slots`; it holds no unit). It carries no order: a module that listens learns that a side acted, never what it ordered (orders are sealed).
         'orders.set' => 'listen',
         'orders.resolved' => 'listen',   // {round_id, turn_no}: a turn was settled
     ];
@@ -399,14 +399,14 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return $this->api->state($userId);
     }
 
-    /** join, set_order, set_orders, clear_order, clear_orders and rename_unit (OrdersApi). */
+    /** join, set_order, set_orders, clear_order, clear_orders, set_side_order, clear_side_order and rename_unit (OrdersApi). */
     public function apiActions(): array
     {
         return $this->api->actions();
     }
 
     /**
-     * GET /api/v1/turn (the open turn, or null), GET /api/v1/orders (the caller's own orders for it), GET /api/v1/reports (the caller's
+     * GET /api/v1/turn (the open turn, or null), GET /api/v1/orders (the caller's own orders for it, those of its units and those it gave as a whole), GET /api/v1/reports (the caller's
      * reports, newest first) and GET /api/v1/reports/{turn} (one of them).
      */
     public function apiLists(): array
@@ -418,7 +418,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
      * What the player sees of the running round, for the API and the order page: the `round` (null with none), the open `turn` (null
      * when none is open) with, for a player who has a side, how many of its units have an order (`ordered`) of how many it has
      * (`units`), and the player's own `side` (null before joining) with its `rank`, its `units` (see UnitService::forSide()) and its
-     * own `orders` for the open turn. Nothing here is about another side.
+     * own `orders` for the open turn and the `side_orders` it gave as a whole (no unit carries them). Nothing here is about another side.
      * @return array{round:?array<string,mixed>, turn:?array<string,mixed>, side:?array<string,mixed>}
      */
     public function overview(int $userId): array
@@ -435,9 +435,10 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         }
         $units = $side['status'] === 'out' ? [] : $this->units->forSide($roundId, $side['side_id']);
         $orders = $turn === null ? [] : $this->book->ofSide($roundId, $turn['turn_no'], $side['side_id']);
+        $gave = $turn === null ? [] : $this->book->sideOrdersOf($roundId, $turn['turn_no'], $side['side_id']);
         return ['round' => $round,
             'turn' => $turn === null ? null : $turn + ['ordered' => count($orders), 'units' => count($units)],
-            'side' => $side + ['rank' => $this->sides->rank($roundId, $side['side_id']), 'units' => $units, 'orders' => $orders]];
+            'side' => $side + ['rank' => $this->sides->rank($roundId, $side['side_id']), 'units' => $units, 'orders' => $orders, 'side_orders' => $gave]];
     }
 
     /**
@@ -507,6 +508,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $router->get($this->paths->url('/orders'), [$pages, 'show']);
         $router->post($this->paths->url('/orders/join'), [$pages, 'join']);
         $router->post($this->paths->url('/orders/order'), [$pages, 'order']);
+        $router->post($this->paths->url('/orders/side-order'), [$pages, 'sideOrder']);
         $router->post($this->paths->url('/orders/rename'), [$pages, 'rename']);
         $reports = new ReportsPagesController($web->view, $this, $web->players, $web->lang);
         $router->get($this->paths->url('/reports'), [$reports, 'index']);

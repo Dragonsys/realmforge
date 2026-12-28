@@ -10,9 +10,13 @@ namespace RealmForge\Orders;
  * ended empty after a tie (standoffs). A turn in which every unit held has none of them.
  *
  * `orders` holds the turn's orders of the ruleset's own (extra) types, which the resolver does not know and leaves holding: one entry
- * for each, lowest unit id first, with the unit it was given to, that unit's side, the order's `type`, the `place` it names (what the
- * player sent as `to` or `at`, or null), `from` (or null) and the decoded `extra` values. Orders of the core types are not listed;
- * the outcome above tells what they came to. An order is listed even when its unit was destroyed in the same turn.
+ * for each, with the unit it was given to, that unit's side, the order's `type`, the `place` it names (what the player sent as `to` or
+ * `at`, or null), `from` (or null) and the decoded `extra` values. Orders of the core types are not listed; the outcome above tells what
+ * they came to. An order is listed even when its unit was destroyed in the same turn.
+ *
+ * The orders given to units come first, lowest unit id first, each with `slot` null. After them come the orders a side gave as a whole,
+ * with no unit (an extra type with `scope: side`): `unit` is null, `from` is null, `slot` is the slot the order held among its side's
+ * orders of this kind, and they run in order of side id and then slot.
  */
 final readonly class TurnOutcome
 {
@@ -21,7 +25,7 @@ final readonly class TurnOutcome
      * @param list<int> $dislodged
      * @param list<int> $destroyed
      * @param list<string> $standoffs
-     * @param list<array{unit:int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>}> $orders
+     * @param list<array{unit:?int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>, slot:?int}> $orders
      */
     public function __construct(
         public int $roundId,

@@ -31,4 +31,17 @@ final class OrderWords
         }
         return $text;
     }
+
+    /**
+     * An order a side gave as a whole in words: the order's name, and the place when it names one.
+     * @param array<string,mixed> $o an order of a side: `type`, and `place` when it has one
+     * @param array<string,string> $places place key => name
+     */
+    public function side(array $o, array $places): string
+    {
+        $order = $this->lang->name((string)$o['type'], 'order');
+        $place = $o['place'] ?? null;
+        return $place === null ? $this->lang->t('orders.is_side', ['order' => $order])
+            : $this->lang->t('orders.is_side_at', ['order' => $order, 'place' => $places[$place] ?? (string)$place]);
+    }
 }

@@ -408,8 +408,8 @@ final class OrdersBookTest extends OrdersGameCase
         $this->put(new OrderDraft($this->footB(), 'hold'));   // the same again: no change, no event
         $this->game->book->clear($this->round, $this->north['side'], [$this->footA()]);
         $this->assertSame([
-            ['round_id' => $this->round, 'turn_no' => 1, 'side_id' => $this->north['side'], 'units' => [$this->footA(), $this->footB()], 'cleared' => false],
-            ['round_id' => $this->round, 'turn_no' => 1, 'side_id' => $this->north['side'], 'units' => [$this->footA()], 'cleared' => true],
+            ['round_id' => $this->round, 'turn_no' => 1, 'side_id' => $this->north['side'], 'units' => [$this->footA(), $this->footB()], 'slots' => [], 'cleared' => false],
+            ['round_id' => $this->round, 'turn_no' => 1, 'side_id' => $this->north['side'], 'units' => [$this->footA()], 'slots' => [], 'cleared' => true],
         ], $seen);
         $this->assertNotContains('1_0', json_encode($seen, JSON_THROW_ON_ERROR), 'no place of an order is in what a module hears');
     }
