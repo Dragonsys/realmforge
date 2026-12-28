@@ -2,7 +2,7 @@
 /**
  * One turn report. @var ?array $round @var ?array $side @var bool $missing no report of that turn exists for the side
  * @var ?array{turn:int, settled:string, counts:array<string,int>, units:list<array{label:string, where:string, given:string, why:?string, result:string}>,
- *     seen:list<string>, board:list<array{place:string, units:list<string>}>, notes:list<string>, changes:list<string>, standing:string, next:string} $report
+ *     side_orders:list<string>, seen:list<string>, board:list<array{place:string, units:list<string>}>, notes:list<string>, changes:list<string>, standing:string, next:string} $report
  * @var ?string $previous the address of the report before it @var ?string $next the one after it @var string $list the address of all reports
  * @var \RealmForge\Core\GamePaths $paths @var \RealmForge\Core\Lang $lang
  */
@@ -28,6 +28,14 @@
             <h2><?= e($lang->t('report.h.notes')) ?></h2>
             <ul>
                 <?php foreach ($report['notes'] as $note): ?><li><?= e($note) ?></li><?php endforeach; ?>
+            </ul>
+        </section>
+    <?php endif; ?>
+    <?php if ($report['side_orders'] !== []): ?>
+        <section class="card narrow">
+            <h2><?= e($lang->t('report.h.side_orders')) ?></h2>
+            <ul>
+                <?php foreach ($report['side_orders'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?>
             </ul>
         </section>
     <?php endif; ?>

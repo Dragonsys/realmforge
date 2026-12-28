@@ -90,6 +90,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `BoardView` now knows its writer's side, seat and values, and a new ruleset key, `rankings.tiebreak` (`none` or `units`),
   decides how sides with the same score rank (`units` by default, as before). Because the family is not released yet, the interface changed in place
   ([#324](https://github.com/Dragonsys/realmforge/issues/324), part of [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- Orders a side gives as a whole, with no unit to carry them ([docs/ORDERS_PLAN.md](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit)). An extra order
+  type in `orders.extra` can now be written as a list of settings with a `scope`: `unit` (as before) or `side`, and a side-scoped type says whether it
+  takes a place (`place`: `required`, the default, `optional` or `none`) and how many of it a side may give in a turn (`per_turn`, 1 by default).
+  A side writes such an order in a numbered slot, replaces or takes it back like a unit's, and the same guarantees hold: one transaction, the turn's
+  row locked, `turn_closed` once orders are locked, `no_side` and `side_out`. The engine checks the type, the place and the count first
+  (`bad_order`, `place_needed`, `bad_place`, `too_many_orders`), then asks the ruleset's `checkOrder()` with a draft that has no unit
+  (`OrderDraft::isForSide()`). The orders are stored in the new `ord_side_orders` (migration `orders/0003_side_orders`), count as writing for the
+  idle rules, are never shown to another side, a module or the admin (the admin's turn progress only counts a side that has given some), and
+  reach the settle hook in `TurnOutcome::$orders` with `unit` null and a `slot`, after the orders of units; the side's own report lists them.
+  Players give them from a new section of `/orders` (with a new route, `/orders/side-order`) and through the actions `set_side_order` and
+  `clear_side_order`; `GET /api/v1/orders` and the side in `/me` carry `side_orders`, and `clear_orders` takes back both kinds. Entries of
+  `TurnOutcome::$orders` gained a `slot` key (null for an order of a unit), the hook `orders.set` a `slots` list, and `OrdersRulesetInterface` a
+  `sideOrders()` method; the family is not released, so they changed in place ([#326](https://github.com/Dragonsys/realmforge/issues/326), part of
+  [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
   (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,

@@ -59,10 +59,18 @@ interface OrdersRulesetInterface
 
     /**
      * The order types: `types` (hold, move, support when it is enabled, then the ruleset's extra ones), the `support` options
-     * (`enabled`, and `foreign`: may a unit support another side's) and the `extra` types the ruleset declares.
+     * (`enabled`, and `foreign`: may a unit support another side's) and the `extra` types the ruleset declares, those of both scopes.
      * @return array{types:list<string>, support:array{enabled:bool, foreign:bool}, extra:list<string>}
      */
     public function orderTypes(): array;
+
+    /**
+     * The extra order types a side gives as a whole, with no unit to carry them (`scope: side` in `orders.extra`), each with whether it
+     * takes a `place` (`required`, `optional` or `none`) and how many of it a side may give in one turn (`per_turn`). They are among
+     * `orderTypes()`'s `types` and `extra`; an order of one of them is never given to a unit.
+     * @return array<string,array{place:string, per_turn:int}>
+     */
+    public function sideOrders(): array;
 
     /**
      * What happens to a unit that is pushed out: `dislodged` is `destroy` or `retreat`, and `retreat_choices` is how many places a
@@ -136,6 +144,10 @@ interface OrdersRulesetInterface
      * A refusal key for an order of an extra type the ruleset declared, or null when it is allowed. The engine checks the shape of
      * every order and the core types completely and asks only about types it does not know; the check may use only what the
      * writer could know: the BoardView says who the writer is (their side's id, seat and own values) as well as what they can see.
+     *
+     * An order that a side gives as a whole (an extra type with `scope: side`, see sideOrders()) comes here too, once the engine has checked
+     * its type, its place and the count. Its draft has `unit` 0 (OrderDraft::isForSide() says so), the place in `to` (null for none) and the
+     * order's values in `extra`; the BoardView's `own` lists all the side's units in play, since none of them carries it.
      */
     public function checkOrder(OrderDraft $order, BoardView $board): ?string;
 

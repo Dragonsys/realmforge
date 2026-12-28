@@ -170,7 +170,7 @@ final class OrdersSidesTest extends OrdersGameCase
     public function testTheJoinActionIsOnTheApi(): void
     {
         $actions = $this->game->apiActions();
-        $this->assertSame(['join', 'set_order', 'set_orders', 'clear_order', 'clear_orders', 'rename_unit'], array_keys($actions));
+        $this->assertSame(['join', 'set_order', 'set_orders', 'clear_order', 'clear_orders', 'set_side_order', 'clear_side_order', 'rename_unit'], array_keys($actions));
         $this->assertSame(['name', 'seat', 'choices'], $actions['join']['params']);
         $user = $this->user('ann');
         $out = ($actions['join']['run'])($user, ['name' => 'Ann', 'seat' => 'south']);

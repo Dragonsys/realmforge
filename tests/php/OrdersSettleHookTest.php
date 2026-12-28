@@ -160,9 +160,9 @@ final class OrdersSettleHookTest extends OrdersGameCase
 
         $orders = $this->rules?->got[0]['outcome']->orders ?? [];
         $this->assertSame([
-            ['unit' => $north['units'][0], 'side' => $north['side'], 'type' => 'raise', 'place' => '0_1', 'from' => null, 'extra' => ['what' => 'footman', 'n' => 2]],
-            ['unit' => $north['units'][2], 'side' => $north['side'], 'type' => 'tithe', 'place' => '2_0', 'from' => '3_0', 'extra' => []],
-            ['unit' => $south['units'][1], 'side' => $south['side'], 'type' => 'tithe', 'place' => null, 'from' => null, 'extra' => []],
+            ['unit' => $north['units'][0], 'side' => $north['side'], 'type' => 'raise', 'place' => '0_1', 'from' => null, 'extra' => ['what' => 'footman', 'n' => 2], 'slot' => null],
+            ['unit' => $north['units'][2], 'side' => $north['side'], 'type' => 'tithe', 'place' => '2_0', 'from' => '3_0', 'extra' => [], 'slot' => null],
+            ['unit' => $south['units'][1], 'side' => $south['side'], 'type' => 'tithe', 'place' => null, 'from' => null, 'extra' => [], 'slot' => null],
         ], $orders, 'the extra orders only, by unit, with their fields and the decoded values');
         // the resolver holds those units in place and says why
         $row = $this->db()->fetchOne('SELECT outcome, applied, detail FROM ord_results WHERE round_id = :r AND turn_no = 1 AND unit_id = :u',

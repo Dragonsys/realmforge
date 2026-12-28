@@ -24,7 +24,7 @@ final class ReportWords
     /**
      * The report as a page shows it.
      * @param array<string,mixed> $report as ReportBuilder::forSide() made it
-     * @return array{turn:int, settled:string, counts:array<string,int>, units:list<array<string,mixed>>, seen:list<string>,
+     * @return array{turn:int, settled:string, counts:array<string,int>, units:list<array<string,mixed>>, side_orders:list<string>, seen:list<string>,
      *     board:list<array{place:string, units:list<string>}>, notes:list<string>, changes:list<string>, standing:string, next:string}
      */
     public function tell(array $report): array
@@ -32,6 +32,10 @@ final class ReportWords
         $units = [];
         foreach ((array)($report['orders'] ?? []) as $entry) {
             $units[] = $this->unit((array)$entry);
+        }
+        $gave = [];
+        foreach ((array)($report['side_orders'] ?? []) as $order) {
+            $gave[] = $this->lang->t('report.side_ordered', ['detail' => $this->orders->side((array)$order, $this->places)]);
         }
         $seen = [];
         foreach ((array)($report['seen'] ?? []) as $event) {
@@ -53,6 +57,7 @@ final class ReportWords
             'settled' => $this->lang->t('report.settled', ['until' => (int)($report['resolved_at'] ?? 0)]),
             'counts' => array_map('intval', (array)($report['summary'] ?? [])),
             'units' => $units,
+            'side_orders' => $gave,
             'seen' => $seen,
             'board' => $this->board((array)($report['board'] ?? [])),
             'notes' => $notes,

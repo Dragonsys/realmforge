@@ -33,7 +33,7 @@ final readonly class Outcome
 
     /**
      * What the ruleset's `settle()` hook is told. A unit that fell back to another place counts as having moved.
-     * @param list<array{unit:int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>}> $orders the turn's orders of extra types
+     * @param list<array{unit:?int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>, slot:?int}> $orders the turn's orders of extra types
      */
     public function toTurnOutcome(int $roundId, int $turnNo, array $orders = []): TurnOutcome
     {

@@ -15,8 +15,8 @@ use RealmForge\Orders\OrderWords;
 
 /**
  * The player's page of an Orders game (/orders): the open turn and when it is settled, the join form for a player with no side, and
- * for a side one plain form for each unit (the order, then a place from those it may reach) that works without scripts. The forms
- * run the same actions as the JSON API, so every check and every refusal is the API's (docs/ORDERS_PLAN.md#api).
+ * for a side one plain form for each unit (the order, then a place from those it may reach) and one for each kind of order the side gives
+ * as a whole, all of which work without scripts. The forms run the same actions as the JSON API, so every check and every refusal is the API's (docs/ORDERS_PLAN.md#api).
  *
  * The page shows the player's own orders and no one else's: it reads only the side that belongs to the signed-in player.
  */
@@ -70,9 +70,24 @@ final class OrdersPagesController
                 'reach_labels' => array_combine($u['reach'], array_map($placeLabel, $u['reach'])),
                 'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places)];
         }
+        $words = new OrderWords($this->lang);
+        $gave = array_map(static fn(array $o): array => $o + ['summary' => $words->side($o, $places)], $side['side_orders']);
+        $kinds = [];
+        foreach ($this->game->ruleset->sideOrders() as $type => $rule) {
+            $used = count(array_filter($gave, static fn(array $o): bool => $o['type'] === $type));
+            $kinds[] = ['type' => $type, 'label' => $this->lang->name($type, 'order'), 'place' => $rule['place'], 'per_turn' => $rule['per_turn'], 'used' => $used];
+        }
+        $every = [];
+        foreach (array_keys($terrain) as $key) {
+            $every[(string)$key] = $placeLabel((string)$key);
+        }
+        asort($every);
         $rules = $this->game->ruleset->resolution();
         return $this->view->render('orders/home', $data + [
             'units' => $units,
+            'side_kinds' => $kinds,
+            'side_gave' => $gave,
+            'side_places' => $every,
             'support' => $this->game->ruleset->orderTypes()['support']['enabled'],
             'retreats' => $rules['dislodged'] === 'retreat' ? $rules['retreat_choices'] : 0,
             'rename' => $sides['rename_units'],
@@ -104,6 +119,15 @@ final class OrdersPagesController
                 default => $base + ['type' => (string)($f['type'] ?? '')],
             };
         });
+    }
+
+    /** An order the side gives as a whole, saved (naming a slot to replace the order in it) or, with `do` = `clear`, taken back. */
+    public function sideOrder(): string
+    {
+        if (($_POST['do'] ?? '') === 'clear') {
+            return $this->act('clear_side_order', static fn(array $f): array => ['slot' => $f['slot'] ?? null]);
+        }
+        return $this->act('set_side_order', static fn(array $f): array => ['type' => $f['type'] ?? '', 'place' => $f['place'] ?? null, 'slot' => $f['slot'] ?? null]);
     }
 
     /** A unit is given a name. */

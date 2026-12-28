@@ -3,6 +3,9 @@
  * @var ?array $round @var bool $open @var ?array $turn @var ?array $side @var ?array $flash
  * @var ?array $join the join form: `mode` and the `seats` (key, name, taken); only for a player with no side
  * @var ?list<array> $units the side's units, each with its places and its order in words; only for a side
+ * @var ?list<array{type:string, label:string, place:string, per_turn:int, used:int}> $side_kinds the kinds of order the side gives as a whole
+ * @var ?list<array> $side_gave the orders the side gave as a whole for this turn, each with its `slot`, `type` and `summary` in words
+ * @var ?array<string,string> $side_places every place of the map, key => label, for those that name one
  * @var bool $support @var int $retreats how many places a retreat may list (0: none) @var bool $rename
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\GamePaths $paths @var \RealmForge\Core\Lang $lang
  */
@@ -51,6 +54,58 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
         <p><a href="<?= e($paths->url('/reports')) ?>"><?= e($lang->t('orders.reports_link')) ?></a></p>
     <?php endif; ?>
 </section>
+
+<?php if ($side !== null && $side['status'] !== 'out' && $turn !== null && $open && $side_kinds !== []): ?>
+    <section class="card narrow">
+        <h2><?= e($lang->t('orders.side_title')) ?></h2>
+        <p class="muted"><?= e($lang->t('orders.side_hint')) ?></p>
+        <?php if ($side_gave === []): ?>
+            <p><?= e($lang->t('orders.side_none')) ?></p>
+        <?php else: ?>
+            <ul>
+                <?php foreach ($side_gave as $o): ?>
+                    <li>
+                        <?= e($o['summary']) ?>
+                        <?php if ($turn['orders_open']): ?>
+                            <form method="post" action="<?= e($paths->url('/orders/side-order')) ?>" class="inline">
+                                <?= $csrf->field() ?>
+                                <input type="hidden" name="slot" value="<?= e((string)$o['slot']) ?>">
+                                <button type="submit" name="do" value="clear" class="small secondary"><?= e($lang->t('orders.side_clear')) ?></button>
+                            </form>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <?php if ($turn['orders_open']): foreach ($side_kinds as $kind): $key = 'side_' . $kind['type']; ?>
+            <form method="post" action="<?= e($paths->url('/orders/side-order')) ?>">
+                <?= $csrf->field() ?>
+                <input type="hidden" name="type" value="<?= e($kind['type']) ?>">
+                <h3><?= e($kind['label']) ?></h3>
+                <p class="muted"><?= e($lang->t('orders.side_used', ['used' => $kind['used'], 'max' => $kind['per_turn']])) ?></p>
+                <?php if ($kind['place'] !== 'none'): ?>
+                    <label for="<?= e($key . '_place') ?>"><?= e($lang->t('orders.place')) ?></label>
+                    <select id="<?= e($key . '_place') ?>" name="place" <?= $kind['place'] === 'required' ? 'required' : '' ?>>
+                        <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                        <?php foreach ($side_places as $place => $label): ?>
+                            <option value="<?= e((string)$place) ?>"><?= e($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
+                <?php if ($side_gave !== []): ?>
+                    <label for="<?= e($key . '_slot') ?>"><?= e($lang->t('orders.side_slot')) ?></label>
+                    <select id="<?= e($key . '_slot') ?>" name="slot">
+                        <option value=""><?= e($lang->t('orders.side_slot_new')) ?></option>
+                        <?php foreach ($side_gave as $o): ?>
+                            <option value="<?= e((string)$o['slot']) ?>"><?= e($lang->t('orders.side_slot_replace', ['order' => $o['summary']])) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
+                <button type="submit" name="do" value="save"><?= e($lang->t('orders.side_save')) ?></button>
+            </form>
+        <?php endforeach; endif; ?>
+    </section>
+<?php endif; ?>
 
 <?php if ($side !== null && $side['status'] !== 'out' && $turn !== null && $open): ?>
     <?php foreach ($units as $u): $id = (string)$u['unit_id']; ?>

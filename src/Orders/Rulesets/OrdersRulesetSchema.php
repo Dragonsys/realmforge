@@ -38,6 +38,12 @@ final class OrdersRulesetSchema
     /** A turn is a whole number of hours that divides the day, so its deadlines fall on the same hours every day. */
     public const LENGTHS = [1, 2, 3, 4, 6, 8, 12, 24];
 
+    /** Whom an extra order type is given to: a unit, or a side as a whole. */
+    public const SCOPES = ['unit', 'side'];
+
+    /** Whether an order a side gives without a unit names a place. */
+    public const SIDE_PLACES = ['required', 'optional', 'none'];
+
     public const MODES = ['seats', 'spawn'];
     public const DISLODGED = ['destroy', 'retreat'];
     public const REVEAL = ['all', 'seen', 'none'];
@@ -51,6 +57,7 @@ final class OrdersRulesetSchema
     private const MAX_POWER = 99;
     private const MAX_RETREAT = 8;
     private const MAX_SIDES = 200;
+    private const MAX_PER_TURN = 20;
 
     /** @var list<string> */
     private array $errors = [];
@@ -367,17 +374,51 @@ final class OrdersRulesetSchema
                 $this->error('orders.extra', 'must be a list of extra order types');
                 return;
             }
-            foreach ($extra as $type) {
+            $named = [];
+            foreach ($extra as $entry) {
+                $type = is_array($entry) ? $this->checkExtraType($entry) : $entry;
                 if (!is_string($type) || preg_match(self::ITEM_KEY, $type) !== 1) {
                     $this->error('orders.extra', 'names an order type that is not a short lowercase key');
                 } elseif (in_array($type, self::CORE_ORDERS, true)) {
-                    $this->error('orders.extra', "names '$type', which every Orders game has already");
+                    $this->error('orders.extra', "names '$type', which every Orders game has already"
+                        . (is_array($entry) && ($entry['scope'] ?? null) === 'side' ? ', so it cannot be given side scope' : ''));
+                } else {
+                    $named[] = $type;
                 }
             }
-            if (count(array_unique(array_map('strval', $extra))) !== count($extra)) {
+            if (count(array_unique($named)) !== count($named)) {
                 $this->error('orders.extra', 'names an order type twice');
             }
         }
+    }
+
+    /**
+     * One extra order type written as a list of settings: its `type`, and for an order a side gives without a unit (`scope` side) the
+     * `place` it takes (`required`, `optional` or `none`) and how many of it a side may give in a turn (`per_turn`).
+     * @param array<mixed> $entry
+     * @return mixed the type's key as written, for the checks every key gets
+     */
+    private function checkExtraType(array $entry): mixed
+    {
+        if (!$this->settings($entry, 'orders.extra', ['type', 'scope', 'place', 'per_turn'], true)) {
+            return null;
+        }
+        $scope = $entry['scope'] ?? 'unit';
+        if (!in_array($scope, self::SCOPES, true)) {
+            $this->error('orders.extra.scope', 'must be one of ' . implode(', ', self::SCOPES));
+        } elseif ($scope === 'unit') {
+            foreach (['place', 'per_turn'] as $k) {
+                if (array_key_exists($k, $entry)) {
+                    $this->error("orders.extra.$k", 'is only for an order with side scope; an order given to a unit names places as the unit\'s own orders do');
+                }
+            }
+        } else {
+            if (array_key_exists('place', $entry) && !in_array($entry['place'], self::SIDE_PLACES, true)) {
+                $this->error('orders.extra.place', 'must be one of ' . implode(', ', self::SIDE_PLACES));
+            }
+            $this->int($entry, 'per_turn', 'orders.extra', 1, false, self::MAX_PER_TURN);
+        }
+        return $entry['type'] ?? null;
     }
 
     private function checkResolution(mixed $r): void

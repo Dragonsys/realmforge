@@ -150,8 +150,9 @@ final class Settlement
     }
 
     /**
-     * The turn's orders of the ruleset's own types, for its `settle()` hook (TurnOutcome::$orders), lowest unit id first.
-     * @return list<array{unit:int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>}>
+     * The turn's orders of the ruleset's own types, for its `settle()` hook (TurnOutcome::$orders): those given to units, lowest unit id
+     * first, then those a side gave as a whole (`unit` null, with the `slot` they held), by side id and slot.
+     * @return list<array{unit:?int, side:int, type:string, place:?string, from:?string, extra:array<string,mixed>, slot:?int}>
      */
     private function extraOrders(int $roundId, int $turnNo): array
     {
@@ -162,7 +163,13 @@ final class Settlement
             $extra = $r['extra'] === null ? [] : json_decode((string)$r['extra'], true);
             $out[] = ['unit' => (int)$r['unit_id'], 'side' => (int)$r['side_id'], 'type' => (string)$r['type'],
                 'place' => $r['place'] === null ? null : (string)$r['place'], 'from' => $r['from_place'] === null ? null : (string)$r['from_place'],
-                'extra' => is_array($extra) ? $extra : []];
+                'extra' => is_array($extra) ? $extra : [], 'slot' => null];
+        }
+        foreach ($this->db->fetchAll('SELECT side_id, slot, type, place, extra FROM ord_side_orders WHERE round_id = :r AND turn_no = :n ORDER BY side_id, slot',
+            ['r' => $roundId, 'n' => $turnNo]) as $r) {
+            $extra = $r['extra'] === null ? [] : json_decode((string)$r['extra'], true);
+            $out[] = ['unit' => null, 'side' => (int)$r['side_id'], 'type' => (string)$r['type'], 'place' => $r['place'] === null ? null : (string)$r['place'],
+                'from' => null, 'extra' => is_array($extra) ? $extra : [], 'slot' => (int)$r['slot']];
         }
         return $out;
     }
