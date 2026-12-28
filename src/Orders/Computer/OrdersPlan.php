@@ -517,12 +517,11 @@ final class OrdersPlan
             return $from ?? ($own === [] ? null : $own[min(count($own) - 1, (int)floor($this->roll() * count($own)))]);
         }
         if ($kind === 'frontier') {
-            $own = array_values($own);
             usort($own, fn(string $a, string $b): int => [-$this->pic->threat($a), $a] <=> [-$this->pic->threat($b), $b]);
             return $own[0] ?? null;
         }
         if ($kind === 'rival') {
-            $seen = array_values(array_map('strval', array_keys(array_filter($this->pic->foes, fn(string|int $p): bool => isset($this->pic->visible[(string)$p]), ARRAY_FILTER_USE_KEY))));
+            $seen = array_map('strval', array_keys(array_filter($this->pic->foes, fn(string|int $p): bool => isset($this->pic->visible[(string)$p]), ARRAY_FILTER_USE_KEY)));
             usort($seen, fn(string $a, string $b): int => [$this->nearest($a, $from, $own), $a] <=> [$this->nearest($b, $from, $own), $b]);
             return $seen[0] ?? null;
         }
