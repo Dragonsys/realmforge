@@ -74,6 +74,15 @@ return [
     'score' => ['unit' => 10],
     'rankings' => ['tiebreak' => 'units'],
 
+    // Computer players: the staithes are the ground worth holding (the Ford in the middle most of all, being four of them side by
+    // side), a raider presses harder and a turtle less, and the account names borrow a few words of the delta
+    'computer' => [
+        'aggression' => 1.0,
+        'personalities' => ['raider' => ['aggression' => 1.3], 'turtle' => ['aggression' => 0.6]],
+        'values' => ['terrain' => ['staithe' => 4]],
+        'names' => ['players' => ['Reedwick', 'Fenwalker', 'Eelcatcher', 'Sedgewren', 'Ferryman', 'Mudlark', 'Herony']],
+    ],
+
     // Rounds that start on their own are named for the delta's seasons, each used once
     'round' => [
         'names' => ['The Reed Flood', 'The Heron Spring', 'The Low Water', 'The Eel Run', 'The Long Mist', 'The Sedge Harvest'],

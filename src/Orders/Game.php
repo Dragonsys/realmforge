@@ -9,6 +9,12 @@ use RealmForge\Controllers\ReportsPagesController;
 use RealmForge\Controllers\AdminTurnController;
 use RealmForge\Core\AdminWeb;
 use RealmForge\Core\Clock;
+use RealmForge\Core\ComputerChat;
+use RealmForge\Core\ComputerLlm;
+use RealmForge\Core\ComputerLlmLog;
+use RealmForge\Core\ComputerLlmSettings;
+use RealmForge\Core\ComputerPlayers;
+use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyAdminPages;
 use RealmForge\Core\FamilyGame;
@@ -17,8 +23,10 @@ use RealmForge\Core\GameMap;
 use RealmForge\Core\GamePaths;
 use RealmForge\Core\Hooks;
 use RealmForge\Core\Lang;
+use RealmForge\Core\LlmPrompts;
 use RealmForge\Core\MapHooks;
 use RealmForge\Core\ModuleHost;
+use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\PlayerEditor;
@@ -30,6 +38,9 @@ use RealmForge\Core\Router;
 use RealmForge\Core\Scheduler;
 use RealmForge\Core\SystemRandom;
 use RealmForge\Core\Web;
+use RealmForge\Orders\Computer\LastCall;
+use RealmForge\Orders\Computer\OrdersHost;
+use RealmForge\Orders\Computer\OrdersStrategy;
 use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 /**
@@ -66,6 +77,8 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
     private readonly GamePaths $paths;
     private readonly Lang $lang;
     private readonly OrdersApi $api;
+    private readonly ComputerPlayers $computers;
+    private readonly LastCall $lastCall;
 
     /** @param array<string,mixed> $config the server settings (security.password_min_length, rounds, ...) */
     public function __construct(
@@ -97,6 +110,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
+        $this->startComputers($db, $clock);
     }
 
     // ------------------------------------------------------------------ the core's services
@@ -186,9 +200,26 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return null;
     }
 
-    public function computers(): null
+    public function computers(): ComputerPlayers
     {
-        return null;
+        return $this->computers;
+    }
+
+    /**
+     * The computer players service (docs/CORE_SPEC.md#computer-players): the core's, with this family's host (OrdersHost) and strategy
+     * (OrdersStrategy). Orders have no inbox, so the chat part of the service has no messages to answer, and the model, when it is switched on,
+     * is given the Orders wording of its prompts.
+     */
+    private function startComputers(Database $db, Clock $clock): void
+    {
+        $host = new OrdersHost($this, $this->lang, $this->random());
+        $messages = new Messages($db, $clock);
+        $messages->allowPlayers(false);
+        $llm = new ComputerLlm($db, $clock, new ComputerLlmSettings($db, $clock, $this->config), new ComputerLlmLog($db, $clock));
+        $prompts = new LlmPrompts(null, 'orders', OrdersStrategy::LLM_PERSONALITIES, 'side');
+        $this->computers = new ComputerPlayers($db, $clock, $this->players, new ComputerSettings($db, $clock, $this->config), $this, $host,
+            $this->random(), $llm, new ComputerChat($db, $clock, $messages, $llm, $host, $prompts, $this->random(), $this->lang), $prompts);
+        $this->lastCall = new LastCall($this, $this->computers, $clock);
     }
 
     // ------------------------------------------------------------------ the round
@@ -386,10 +417,15 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
      * - turns: settles the turns that have reached their deadline, each in its own transaction (it keeps its own progress, so it
      *   runs outside the clock's transaction), and opens the next. Checked every minute, since it compares a stored deadline and not
      *   a count of intervals: running more often, less often, or twice at once changes nothing.
+     * - computer_orders: in the last stretch before the orders lock, calls each computer player that has orders left to write (LastCall).
+     * - computer_players: the computer players' own rhythm, as for the empire games (ComputerPlayers::run()): tops the round up to the target
+     *   and wakes those that are due.
      */
     public function schedule(Scheduler $scheduler): void
     {
         $scheduler->register('turns', fn(): string => 'settled ' . $this->turns->run() . ' turn(s)', 1, true);
+        $scheduler->register('computer_orders', fn(): string => $this->lastCall->run(), 1, true);
+        $scheduler->register('computer_players', fn(): string => $this->computers->run(PHP_SAPI === 'cli' ? ComputerPlayers::sleeper() : null), 1, true);
     }
 
     // ------------------------------------------------------------------ the API

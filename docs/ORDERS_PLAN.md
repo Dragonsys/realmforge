@@ -23,6 +23,7 @@ Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)); the oth
 - [Data model](#data-model)
 - [API](#api)
 - [Rulesets](#rulesets)
+- [Computer players](#computer-players)
 - [Build phases](#build-phases)
 - [Testing](#testing)
 - [Open questions](#open-questions)
@@ -167,6 +168,7 @@ interface OrdersRulesetInterface
     public function scoring(): array;                    // points for each unit a side has (the default score())
     public function rankings(): array;                   // tiebreak: none or units, for sides with the same score
     public function map(): array;                        // the core's map section (kind, terrain, fog)
+    public function computer(): array;                   // hints for the computer players (docs/RULESETS.md#computer-players-orders)
 
     // the core's own sections, which the family hands on as the empire family does
     // navigation(), paths(), rankingsHide(), layout(), theme(), images(), messages(), roundNames(), modules()
@@ -209,7 +211,7 @@ interface OrdersRulesetInterface
   number and `empires` lists the ids of the sides in play), so modules written for it keep working.
 
 **Config sections**, normalised and checked by the schema: `turns`, `sides`, `units`, `orders`, `resolution`, `idle`,
-`reports`, `map`, `score`, `rankings`, and the core's own `round`, `rounds`, `messages`, `navigation`, `paths`, `layout`, `theme` and
+`reports`, `map`, `score`, `rankings`, `computer` (optional hints for computer players), and the core's own `round`, `rounds`, `messages`, `navigation`, `paths`, `layout`, `theme` and
 `images`. A trimmed sketch of the family's own sections (the values show the shape, not a game):
 
 ```php
@@ -675,8 +677,8 @@ game is balanced, not here.
 It lives in the add-ons repository, [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules), as
 `rulesets/orders/<key>`, with its own README and a version that names the engine it needs (`^0.7`). It is built after phase
 4, once the family exists, and it is the family's first bot round: computer players (the core's framework, `ComputerPlayers`
-and `ComputerStrategy`) can fill empty seats and play a simulated month before a real round, but the family answers `null`
-from `computers()` in version 1 and a strategy for sealed orders is later work.
+and `ComputerStrategy`, with the family's own host and strategy, see [Computer players](#computer-players)) can fill empty seats and
+play a simulated month before a real round.
 
 The engine ships its own small game for the family, **Reedmere** (`rulesets/reedmere`, a config with painted pictures and no class), the way Hearthvale is the Empire
 family's demo, and a server that switches to the family starts with it (`Rulesets::FAMILY_DEMOS`). It is a river delta of eight columns by six
@@ -692,6 +694,51 @@ hills and a lake, three unit types and two seats. It lives under `tests/` so the
 empire family's `test`, `Rulesets::load('orderstest')` reads it and no listing shows it, unless a family has no package at all (the
 family switch then falls back to it); the Orders tests run on it, and a test server may run it with `game.ruleset` set to
 `orderstest`.
+
+## Computer players
+
+A computer player is an account the game plays itself ([#333](https://github.com/Dragonsys/realmforge/issues/333)). The framework is the core's
+(`Core\ComputerPlayers`, the admin's Computer players page, the target count and the mix of personalities and difficulties, the daily rhythm,
+churn and the optional language-model driver, all described in [CORE_SPEC.md](CORE_SPEC.md#computer-players)); the family supplies the three
+things the core cannot know: a host, a strategy and a call before the lock. `Orders\Game::computers()` answers the service, and the family's
+scheduler registers two tasks for it, `computer_orders` and `computer_players`.
+
+**The host** (`Orders\Computer\OrdersHost`, a `Core\ComputerHost`). A computer joins through the `join` action a person uses: in a seats
+game it picks a free seat by chance and takes the seat's own name, in a spawned game it gives its side a made-up name (the ruleset's
+`computer.names.sides` add words). A round that is over or full refuses it as it refuses a person (`join_closed`), the wake reports
+`no_empire` and tries again later, and a seat that a person holds is never taken. Retiring a computer (the admin's Remove, a lowered target)
+sets its side `out` (`SideStore::retire()`), as a long silence does: its units stay where they stand and its seat stays taken for the rest of
+the round, since a seat never frees within a round. Every move goes through `computerPlay()`, which runs the order call in one transaction
+and takes it back with `computer_ends_round` if the round was closed inside it. Nothing a player's own calls do closes an Orders round (only
+the settlement does), so the guard matters for a ruleset's hooks, but it holds for every move the strategy and the model make.
+
+**What it sees.** The view a strategy or a model is given is what the player's own pages and API show: the open turn, the side with its units (each
+with the places it may reach), its own orders for the turn, the map through the side's fog (`GameMap::view()` with the side's viewer), the public
+rankings and the counts of its newest report. A rival unit shows only the name its owner gave it, and a rival's kind is taken from the name
+only when the name is exactly one unit type's own, so a renamed unit is a unit of unknown strength. No other side's orders, units out of sight
+or hidden state is anywhere in it, and a test checks that the view does not change when other sides write orders.
+
+**The strategy** (`Orders\Computer\OrdersStrategy`, planned by `OrdersPlan` on a `Picture` of the board). Each wake writes the orders still missing
+for the open turn, one call to `set_order` for every unit, and never changes an order already written, so a second wake the same turn only fills
+gaps. The plan runs in this order: attacks (a unit that can enter a place a visible rival holds, when its strength with the backing of
+neighbours that cannot be cut beats what the rival holds with and what could join it), moves toward ground (the ruleset's valued terrain and
+places, a rival it chases, the middle of the map, never onto a place a rival could push it out of unless the player is careless, and never into
+a place of its own side that stays held), supports for its own holds that rivals could push out, backing the weaker side against the leader where
+the ruleset lets a unit support another side's, the ruleset's own orders where its hints give a weight, and the fall-back list for every order
+where `resolution.dislodged` is `retreat` (safest first, the first choices spread over its units). The personality sets how willing it is to attack,
+spread, back and balance; the difficulty sets how often it misjudges (a unit then holds or goes anywhere it can), how many fall-back places it lists
+and how carefully it counts what rivals could bring. All of it is dice from the context's random source, so the same board and dice give the same
+orders. A refused order is not asked for again in the session: its unit holds and the units that were to back its move hold with it.
+
+**Timing** (`Orders\Computer\LastCall`, the task `computer_orders`). The core's daily rhythm knows nothing of a deadline, but a side that is silent
+at the lock loses its turn and drifts toward dormant. So in the last stretch before orders lock (`turns.lock_seconds` before the deadline: a
+twelfth of the turn's length, between five minutes and two hours) the task wakes every computer that has fewer orders than units and has not been
+woken in that stretch, whatever its play hours say (a player the model plays is queued for the worker instead). A computer that wrote at least one
+order is not idle for the turn.
+
+**The model.** `computerLlmActions()` offers `set_order`, `clear_order`, `set_side_order` and `clear_side_order`. The prompts are the shared ones with
+Orders versions of `rules.txt` and `persona.txt` in `resources/prompts/computer/orders/`, and the model is shown the same view the strategy reads.
+Orders have no player messages, so a computer never answers any.
 
 ## Build phases
 
@@ -882,6 +929,16 @@ Built for [#326](https://github.com/Dragonsys/realmforge/issues/326); the design
   other extra order is still refused until a class checks it.
 - `orderstest` declares `muster` (a place is needed, two a turn).
 
+### After phase 4: computer players
+
+Built for [#333](https://github.com/Dragonsys/realmforge/issues/333); the design is under [Computer players](#computer-players).
+
+- `OrdersRulesetInterface` gains `computer()` (hints; `ConfigOrdersRuleset` reads the optional `computer` section and `OrdersRulesetSchema` checks it).
+- `Orders\Game::computers()` answers the service instead of `null`; `schedule()` registers `computer_orders` and `computer_players`. `SideStore::retire()` is new.
+- The core's `LlmPrompts` takes a prompt folder, personality notes and a name for what the player runs per family, `LlmStrategy` reads a `side` view as it
+  reads an `empire`, and `LlmTools` takes lists (`retreat`) and maps (`extra`). The admin page and the disclosure line say "side" for an Orders game.
+- Reedmere has a `computer` section and is version 1.2.0.
+
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.
 
@@ -898,7 +955,7 @@ inside a transaction, a repeatable `Random` for the one place dice may appear. I
   an order refused at the deadline, two runners at once that settle a turn only once, and a settlement that fails and is
   retried with nothing applied twice.
 - **Fog tests** for the reports: a unit seen arriving, an event outside any sight, `explored` memory kept by side.
-- **A bot round** per ruleset (when computer players exist for the family) to catch runaway rules before a real round.
+- **A bot round** per ruleset, to catch runaway rules before a real round: `OrdersComputerPlayersTest` runs four computers through six settled turns of Reedmere, and the same can be done on any ruleset with the admin's target count.
 
 ## Open questions
 
@@ -913,7 +970,7 @@ inside a transaction, a repeatable `Random` for the one place dice may appear. I
 - **Alliances.** The empire family's alliances are not used. Do sides need teams, shared victory, or shared sight? None of
   this is in version 1, and messages are enough for the first game.
 - **Fixed seats or spawning.** `sides.mode` allows both, but the first game uses seats. How are unfilled seats handled
-  (units that hold, computer players, or a round that waits for its sign-ups as a tournament does)?
+  (units that hold, or a round that waits for its sign-ups as a tournament does)? Computer players can fill a seat now, and take it for the rest of the round.
 - **Reports after the round.** Archive them for a replay page, or drop them with the rest of the play data?
 - **Faster turns.** `length_hours` allows turns of 12 or 6 hours. Is the idle count then in turns or in days?
 - **Transport.** Whether and when to build it (see above), and what rule breaks the loops it creates.

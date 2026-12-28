@@ -868,7 +868,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   implements (the built-in rules, a ruleset's own class, or the model driver); `Core\ComputerContext` carries the player's
   view, the action names and their parameters, a turn budget, the moves refused so far this session, a random source and a lazy list
   of targets; `Core\ComputerMove` is an action name, its parameters and a note. `Core\ComputerHost` is what a family implements
-  (`Engine\Game` for empires): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
+  (`Engine\Game` for empires, `Orders\Computer\OrdersHost` for the Orders family): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
   as that player, founding and leaving, `computerExtra()` (the ruleset's own state of the player's empire, which reaches the strategy as
   `ComputerContext::$extra`), `computerLeave($userId, $keepRound)`, and for the model driver `computerLlmActions()` (the actions a model may
   call, with a description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
@@ -930,7 +930,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   a session now sets as a person's sign-in does (a session that plays is a visit; a sleeping wake sets nothing), so no account has a
   never-seen value that gives a computer away. There is no online list and no public last-seen column. Only the admin pages (the player
   list and page, the Computer players page) and the disclosure line (`disclosure`) say that a computer is a computer.
-- **Scheduler task** `computer_players` (empire family, every minute, its own transactions): `ComputerPlayers::run()`
+- **Scheduler task** `computer_players` (both families, every minute, its own transactions): `ComputerPlayers::run()`
   tops the round up about every ten minutes (`computer_topup` remembers when) and wakes the players that are due, oldest
   first, up to the admin's `batch` (default 5), within 120 seconds. People act at any second, while a task run happens
   at a single one, so a run with a sleeper wakes each player at its own second. The sleeper is
@@ -955,14 +955,24 @@ else; an optional language-model driver is described in [its own section](#the-l
   and `CombatService::check()` and `OpService` refuse them with the ordinary `no_target`, so nothing tells a player why. Computer players act on
   anyone, and the Hall of Fame, rankings and news treat them as any player.
 - **Disclosure.** With `disclosure` on (the default) and computer players present, the front page and the Round page show the
-  line `computer.disclosure` ("Some of the {term.empires} in this game are played by the computer."), never naming anyone.
+  line `computer.disclosure` ("Some of the {term.empires} in this game are played by the computer."; an Orders game says `computer.disclosure_orders`, with {term.sides}), never naming anyone.
 - **Admin page.** `/admin/computer-players` (`AdminComputerController`, menu entry **Computer players**): a gamemaster sees the list
   (account, empire and status, personality, difficulty, last and next wake, the day's plan in plain words in the player's own time
   (`ComputerSchedule::describe()`), today's moves), adds one (a chosen or random kind), wakes one
-  now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; the account and name stay in the
+  now and removes one (its empire abdicates: the ruleset's `defeat.abdicate` state, else out of play; an Orders side steps out of play; the account and name stay in the
   standings). The settings form needs the admin role (`/admin/computer-players/settings` is not in `AdminRoles::PAGES`). Add, remove
   and settings changes are written to the admin log (`computer.add`, `computer.remove`, `computer.settings`); the language-model settings and a player's own switch and model go there too (`computer.llm`, `computer.llm_player`). The Players list and the
   player's page mark computer players, for admins only. The page's language-model parts are in the next section.
+- **The Orders family** ([#333](https://github.com/Dragonsys/realmforge/issues/333), [ORDERS_PLAN.md](ORDERS_PLAN.md#computer-players)).
+  `Orders\Game::computers()` answers the same service with `Orders\Computer\OrdersHost` and the built-in `Orders\Computer\OrdersStrategy`
+  (planned by `OrdersPlan` on a `Picture` of the board the player's own side sees); a ruleset's `computer` hints
+  ([RULESETS.md](RULESETS.md#computer-players-orders)) say what its ground is worth and how to play its own order types. A computer joins through
+  the `join` action a person uses (a free seat picked by chance, or a made-up side name in a spawned game), is turned away by a full or closed round
+  like a person (`no_empire` on the wake), and retiring one sets its side `out` (`SideStore::retire()`), so its units stay and its seat stays
+  taken. Orders cost no turns, so `computerTurns()` is 0 and a session ends when every unit has an order. Because a daily rhythm knows nothing of
+  a deadline, the task `computer_orders` (`Orders\Computer\LastCall`) wakes, in the last stretch before the lock (a twelfth of the turn, five minutes
+  to two hours), every computer that has orders to write and has not played in that stretch, whatever its hours say. The view it reads holds
+  only what its own side is shown: no other side's orders, and no unit out of sight.
 
 ## The language-model driver
 
@@ -971,7 +981,7 @@ batch 2). It is off by default and costs nothing until an administrator switches
 for a player. It adds no game rules: the model picks from the same actions a person has, and every move it asks for runs through
 `Game::apiActions()` like any other, so the game checks it all again. Code: `Core\ComputerLlm`, `ComputerLlmSettings`, `ComputerLlmLog`,
 `LlmStrategy`, `LlmTools`, `LlmText`, `LlmPrompts`, `LlmTransport` (with `CurlLlmTransport`), `ComputerChat`; the worker is
-`bin/computer_players.php`; the prompt files are `resources/prompts/computer/*.txt`.
+`bin/computer_players.php`; the prompt files are `resources/prompts/computer/*.txt`; a family may give its own wording of any of them in `resources/prompts/computer/<family>/` (the Orders family does, for `rules` and `persona`) and its own one-line notes on each personality, through `LlmPrompts`.
 
 - **Never in a page load.** The only code that calls the endpoint is the command-line worker, started by cron
   (`* * * * * php /path/to/realmforge/bin/computer_players.php`). `ComputerLlm::complete()` and `ComputerPlayers::runWorker()` throw

@@ -118,6 +118,9 @@ The `computer_players` task runs every minute and tops the round up about every 
 admin asked for and plays their turns with the built-in strategy, waking each at its own second so their activity does
 not cluster at the moments the task runs. It does nothing until a target is set. The optional language-model worker has
 its own cron line ([The language model](#the-language-model-optional)).
+An Orders game registers the same task, and a second one, `computer_orders`, that calls every computer that still has orders to write in the
+last stretch before the orders lock (between five minutes and two hours, a twelfth of the turn), whatever its own hours say, so no computer's
+side goes silent for a turn.
 
 A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
 dashboard shows each task's last run and the latest results.
@@ -171,12 +174,13 @@ A small game can have rivals the game plays itself (see [Computer players](CORE_
   session outside the window. The defaults can also be set in the `computer` section of `config/local.php`, and what
   the admin stores overrides them.
 - **List and buttons** (gamemaster): the list shows each player's empire, personality, difficulty, last and next wake,
-  the day's plan and moves today. **Wake now** plays a session at once, **Remove** makes its empire give itself up, and
-  **Add** founds one in the running round. All of this needs the timed tasks (above) to be running.
+  the day's plan and moves today. **Wake now** plays a session at once, **Remove** makes its empire give itself up (in an Orders game its
+  side steps out of play, and its seat stays taken for the rest of the round), and **Add** founds one in the running round (in an Orders game it
+  takes a free seat, or joins under a made-up name where sides are not seated). All of this needs the timed tasks (above) to be running.
 - A computer account has a normal-looking name, an email ending in `.invalid` and a password nobody can use, so it
   cannot sign in, reset a password or use an API token. The admin's Players list marks them.
 - A ruleset may tune how they play with a `computer` section, or supply its own strategy class
-  ([RULESETS.md](RULESETS.md#computer-players)).
+  ([RULESETS.md](RULESETS.md#computer-players); for an Orders ruleset [RULESETS.md](RULESETS.md#computer-players-orders)).
 
 ### The language model (optional)
 

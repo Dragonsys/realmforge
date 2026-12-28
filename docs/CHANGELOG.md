@@ -165,6 +165,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   family plans are [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md)). It is a plan only; the family is
   built in the rest of 0.7.0 ([#245](https://github.com/Dragonsys/realmforge/issues/245), part of
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
+- Computer players for the Orders family ([#333](https://github.com/Dragonsys/realmforge/issues/333)). The admin's Computer players page,
+  the target count, the mix of personalities and difficulties, churn, adding by hand and the optional language-model driver now work in an Orders
+  game as they do in an Empire one. A computer joins a round through the same `join` a person uses, takes a free seat (or a made-up side name where
+  sides are not seated) and is turned away by a full or closed round like a person; it never takes a seat a person holds. The built-in strategy
+  (`Orders\Computer\OrdersStrategy`) writes an order for every unit of its side each turn through the player's own order calls, from what its side
+  sees and no more: it attacks a rival it is sure to push out and backs its own attack, moves toward ground the ruleset values, backs a unit that
+  rivals could push out, backs the weaker side against the leader where the ruleset lets a unit support another side's, and lists places to fall back
+  to; the personality and the difficulty change how it plays, and it never retries an order the game refused. A new scheduler task,
+  `computer_orders`, wakes every computer that still has orders to write in the last stretch before the orders lock, so no computer's side goes
+  silent, and a computer move that would close the round is rolled back as in the Empire family. A ruleset may add a `computer` section to say what
+  its ground is worth and how to play its own order types (`OrdersRulesetSchema` checks it; [docs/RULESETS.md](RULESETS.md#computer-players-orders)),
+  and Reedmere does (version 1.2.0). The core's prompts for the language model take a family's own wording, and the admin page and the disclosure
+  line say "side" for an Orders game.
 
 ### Changed
 

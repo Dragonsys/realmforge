@@ -174,6 +174,7 @@ return [
 
     // ---------------------------------------------------------------- computer players (docs/CORE_SPEC.md#computer-players)
     'computer.disclosure' => 'Some of the {term.empires} in this game are played by the computer.',
+    'computer.disclosure_orders' => 'Some of the {term.sides} in this game are played by the computer.',
     // A short reply a computer player may send when the language model is not playing it (ComputerChat); one is picked at random.
     'computer.chat.1' => 'Thanks for the message. I am busy at the moment, but I read it.',
     'computer.chat.2' => 'Noted. We will see how the next few days go.',

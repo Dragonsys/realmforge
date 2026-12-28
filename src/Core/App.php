@@ -162,7 +162,7 @@ final class App
         $view->share('hasComputers', $computerPlayers !== null);
         // the disclosure line for the front page and the Round page: null when the game has none or the admin turned it off
         $view->share('computerNote', static fn(): ?string => $computerPlayers !== null && $computerPlayers->disclosed()
-            ? $lang->t('computer.disclosure') : null);
+            ? $lang->t($family->key() === 'orders' ? 'computer.disclosure_orders' : 'computer.disclosure') : null);
         $view->share('paths', $game?->paths() ?? GamePaths::none());
         $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
@@ -256,7 +256,8 @@ final class App
             $router->post('/admin/game-list', [$gameListPage, 'save']);
             $router->post('/admin/game-list/register', [$gameListPage, 'register']);
             if ($computerPlayers !== null) {
-                $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config);
+                $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config,
+                    $family->key() === 'orders' ? 'side' : 'empire');
                 $router->get('/admin/computer-players', [$adminComputers, 'index']);
                 $router->post('/admin/computer-players/add', [$adminComputers, 'add']);
                 $router->post('/admin/computer-players/settings', [$adminComputers, 'saveSettings']);

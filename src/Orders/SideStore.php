@@ -142,6 +142,17 @@ final class SideStore
             ['s' => $sideId]);
     }
 
+    /**
+     * A side steps out of play at its player's own wish (a computer player that retires): its status becomes `out`, as when it had been
+     * silent for long enough. Its units stay where they stand and its seat stays taken for the rest of the round. Inside the caller's transaction.
+     * @return bool false when the side was out already or does not exist
+     */
+    public function retire(int $roundId, int $sideId): bool
+    {
+        return $this->db->execute("UPDATE ord_sides SET status = 'out' WHERE side_id = :s AND round_id = :r AND status <> 'out'",
+            ['s' => $sideId, 'r' => $roundId]) > 0;
+    }
+
     /** How many sides are in play (not out); with $since, only those that joined then or have written an order since. */
     public function countInPlay(int $roundId, ?int $since = null): int
     {

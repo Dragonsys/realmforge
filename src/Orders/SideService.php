@@ -19,7 +19,7 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 final class SideService
 {
     /** The same rule as an empire's name: 3 to 32 letters, digits, spaces, dots, dashes or apostrophes. */
-    private const NAME_PATTERN = "/^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{1,30}[\\p{L}\\p{N}.]$/u";
+    public const NAME_PATTERN = "/^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{1,30}[\\p{L}\\p{N}.]$/u";
 
     public function __construct(
         private Database $db,

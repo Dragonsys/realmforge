@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Key | `reedmere` |
-| Version | 1.0.0 |
+| Version | 1.2.0 |
 | Family | orders |
 | Engine | RealmForge `^0.7` |
 | Turn model | One turn a day, settled at 20:00 UTC |
@@ -40,6 +40,10 @@ strength is a standoff, and nobody gets in. A support adds one to the unit it ba
 enemy move into the supporter's place cuts it. A unit that is pushed out falls back to one of up to three places it
 listed, and is lost if none of them is free. A house sees what lies within two steps of its units and remembers the
 places it has seen, and its report tells what happened in the places it could see.
+
+**Computer players.** The engine can fill empty seats with computer players. In Reedmere they head for the staithes first,
+which are the only ground both a warband and a barge can enter, and a raider presses its attacks harder than a turtle does.
+The hints are the `computer` section of `config.php`.
 
 **Idle houses.** A house that writes no orders for three turns in a row is marked dormant, and one more silent turn drops
 it out of the round.

@@ -26,7 +26,7 @@ final class LlmTools
         'count' => 'int', 'acres' => 'int', 'amount' => 'int', 'times' => 'int', 'target' => 'int', 'queue' => 'int', 'empire' => 'int',
         'rate' => 'int', 'offer' => 'int', 'treaty' => 'int', 'deal' => 'int', 'order' => 'int', 'alliance' => 'int', 'on' => 'int',
         'day' => 'int', 'slot' => 'int', 'price' => 'int',
-        'units' => 'map', 'choices' => 'map', 'land' => 'map', 'resources' => 'map', 'gives' => 'map', 'wants' => 'map', 'terms' => 'map',
+        'units' => 'map', 'extra' => 'map', 'retreat' => 'list', 'choices' => 'map', 'land' => 'map', 'resources' => 'map', 'gives' => 'map', 'wants' => 'map', 'terms' => 'map',
     ];
 
     /** The longest argument text and the most entries in a map that are read. */
@@ -65,6 +65,7 @@ final class LlmTools
                 $props[$param] = match (self::KINDS[$param] ?? 'string') {
                     'int' => ['type' => 'integer'],
                     'map' => ['type' => 'object', 'description' => 'name => value pairs', 'additionalProperties' => true],
+                    'list' => ['type' => 'array', 'description' => 'places or names, best first', 'items' => ['type' => 'string']],
                     default => ['type' => 'string'],
                 };
             }
@@ -135,7 +136,8 @@ final class LlmTools
             $checked = match ($kind) {
                 'int' => self::whole($value),
                 'map' => self::map($value),
-                default => is_string($value) ? LlmText::clean($value, 100) : null,
+                'list' => self::items($value),
+                default => is_string($value) ? LlmText::clean($value, 100) : (is_int($value) && $value >= 0 && $value < 1_000_000_000_000 ? (string)$value : null),
             };
             if ($checked === null || $checked === '') {
                 return null;
@@ -159,6 +161,22 @@ final class LlmTools
             return (int)$value;
         }
         return is_int($value) && abs($value) < 1_000_000_000_000 ? $value : null;
+    }
+
+    /** @return list<string>|null a list of short texts (the places a unit falls back to) */
+    private static function items(mixed $value): ?array
+    {
+        if (!is_array($value) || count($value) > self::MAX_ENTRIES || ($value !== [] && !array_is_list($value))) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $v) {
+            if (!is_string($v) || preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', $v) !== 1) {
+                return null;
+            }
+            $out[] = $v;
+        }
+        return $out;
     }
 
     /** @return array<string,int|string>|null */
