@@ -10,10 +10,11 @@ use RealmForge\Core\ModuleError;
 use RealmForge\Core\Modules;
 use RealmForge\Engine\Game;
 use RealmForge\Rulesets\ConfigRuleset;
+use RealmForge\Version;
 
 /**
- * The module system (docs/MODULES.md): hook points, manifests, the tested-version check, module migrations kept to
- * their own tables, settings and preferences, and the example module (chronicle) running inside a game.
+ * The module system (docs/MODULES.md): hook points, manifests, any module whose own manifest fits being installable,
+ * module migrations kept to their own tables, settings and preferences, and the example module (chronicle) running inside a game.
  */
 final class ModulesTest extends DbTestCase
 {
@@ -42,11 +43,10 @@ final class ModulesTest extends DbTestCase
         self::remove($this->dir);
     }
 
-    /** Modules in the temporary folder; $verified null means the real tested list in config/modules.php. */
-    private function modules(bool $verify = true, ?array $verified = null, string $family = 'empire'): Modules
+    /** Modules in the temporary folder. */
+    private function modules(string $family = 'empire'): Modules
     {
-        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => $this->dir, 'verify' => $verify]], $family,
-            'test', $verified);
+        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => $this->dir]], $family, 'test');
     }
 
     private function game(): Game
@@ -90,7 +90,7 @@ final class ModulesTest extends DbTestCase
     {
         [$manifest, $problems] = $this->modules()->manifest('chronicle');
         $this->assertSame([], $problems);
-        $this->assertSame('1.2.0', $manifest['version']);
+        $this->assertSame('1.3.0', $manifest['version']);
 
         $this->assertSame(["it does not support this server's family (saga)"],
             $this->modules(family: 'saga')->manifest('chronicle')[1]);
@@ -106,36 +106,104 @@ final class ModulesTest extends DbTestCase
         $this->assertSame(['module.json is missing or is not a JSON object'], $this->modules()->manifest('nothing')[1]);
     }
 
-    public function testOnlyATestedVersionIsInstalledUnlessTheCheckIsOff(): void
+    /** Write a small module of my own into the folder: a manifest that fits unless $manifest changes it, and a class that does nothing. */
+    private function homebrew(array $manifest = []): void
     {
-        $this->assertSame('1.2.0', $this->modules()->install('chronicle'), 'the shipped files are a tested version');
-        $this->modules()->uninstall('chronicle', false);
-
-        file_put_contents("$this->dir/chronicle/views/chronicle.php", "<?php echo 'changed';\n", FILE_APPEND);
-        file_put_contents("$this->dir/chronicle/extra.php", "<?php\n");
-        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('chronicle'));
-        $this->assertSame("chronicle's files do not match a tested version: views/chronicle.php has been changed; "
-            . 'extra.php is not part of the tested version.', $e->getMessage());
-        $this->assertSame([], $this->modules()->installed());
-
-        $this->assertSame('1.2.0', $this->modules(verify: false)->install('chronicle'), 'while writing a module');
-        $this->assertThrows(ModuleError::class, fn() => $this->modules()->enable('chronicle'), 'not switched on either');
-        $this->modules(verify: false)->enable('chronicle');
-        $this->assertSame(['chronicle' => ['version' => '1.2.0', 'enabled' => true]], $this->modules()->installed());
-
-        $this->assertSame(['chronicle 1.1.0 is not on the list of tested modules (config/modules.php)'],
-            $this->modules(verified: [])->fileProblems('chronicle', '1.1.0'));
+        @mkdir("$this->dir/homebrew", 0777, true);
+        file_put_contents("$this->dir/homebrew/module.json", json_encode($manifest + ['name' => 'homebrew', 'title' => 'Homebrew', 'version' => '0.1.0',
+            'author' => 'A server owner', 'license' => 'CC BY-NC-SA 4.0', 'engine' => '^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION),
+            'api' => 2, 'class' => 'Homebrew', 'families' => ['*'], 'rulesets' => ['*'], 'hooks' => []], JSON_PRETTY_PRINT));
+        file_put_contents("$this->dir/homebrew/Homebrew.php", "<?php\n\ndeclare(strict_types=1);\n\nnamespace RealmForge\\Modules\\Homebrew;\n\n"
+            . "use RealmForge\\Core\\Module;\n\nfinal class Homebrew extends Module\n{\n}\n");
     }
 
-    public function testTheTestedListMatchesEveryShippedModule(): void
+    public function testAModuleTheEngineHasNeverHeardOfIsInstalledWhenItsManifestFits(): void
     {
-        $verified = require __DIR__ . '/../../config/modules.php';
-        foreach (glob(self::SHIPPED . '/*/module.json') ?: [] as $file) {
-            $name = basename(dirname($file));
-            $version = (string)json_decode((string)file_get_contents($file), true)['version'];
-            $this->assertSame(Modules::hashes(dirname($file)), $verified[$name][$version] ?? null,
-                "config/modules.php is out of date for $name $version: run scripts/module_hashes.php modules/$name");
+        $this->homebrew();
+        $this->assertSame('0.1.0', $this->modules()->install('homebrew'), 'no list of approved modules stands in its way');
+        $this->modules()->enable('homebrew');
+        $this->assertSame(['homebrew' => ['version' => '0.1.0', 'enabled' => true]], $this->modules()->installed());
+
+        // what a module's files hold is the module's own business: the shipped chronicle, changed, installs just the same
+        file_put_contents("$this->dir/chronicle/views/chronicle.php", "<?php echo 'changed';\n", FILE_APPEND);
+        file_put_contents("$this->dir/chronicle/extra.txt", "mine\n");
+        $this->assertSame('1.3.0', $this->modules()->install('chronicle'));
+        $this->modules()->enable('chronicle');
+        $this->assertSame(['chronicle' => ['version' => '1.3.0', 'enabled' => true], 'homebrew' => ['version' => '0.1.0', 'enabled' => true]],
+            $this->modules()->installed());
+    }
+
+    public function testAModuleMustNameTheEngineItRunsOn(): void
+    {
+        $this->homebrew();
+        $file = "$this->dir/homebrew/module.json";
+        $manifest = json_decode((string)file_get_contents($file), true);
+        unset($manifest['engine']);
+        file_put_contents($file, json_encode($manifest));
+        $why = $this->modules()->manifest('homebrew')[1];
+        $this->assertSame(['module.json has no engine range, such as "engine": "^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION) . '"'], $why);
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('homebrew'));
+        $this->assertContains('module.json has no engine range', $e->getMessage());
+        $found = array_values(array_filter($this->modules()->available(), static fn(array $m): bool => $m['name'] === 'homebrew'));
+        $this->assertSame(['ok' => false, 'note' => 'it names no engine range'], $found[0]['engine_support']);
+        $this->assertSame([], $this->modules()->installed());
+    }
+
+    public function testAMalformedEngineRangeIsRefused(): void
+    {
+        foreach ([['>=0.7'], ['0.7'], ['^0.7 ||'], [''], [7], [null], [['^0.7']], ['^0.7 || x']] as [$bad]) {
+            $this->homebrew(['engine' => $bad]);
+            $why = implode('|', $this->modules()->manifest('homebrew')[1]);
+            $this->assertContains('engine must be a version range such as ^', $why, json_encode($bad));
+            $this->assertContains('or up to 8 of them joined by ||', $why, json_encode($bad));
         }
+        $this->homebrew(['engine' => implode(' || ', array_fill(0, 9, '^0.7'))]);
+        $this->assertContains('engine must be a version range', implode('|', $this->modules()->manifest('homebrew')[1]), 'nine ranges are too many');
+    }
+
+    public function testAnEngineRangeThatDoesNotTakeThisEngineIsRefusedWithTheRulesetsWording(): void
+    {
+        $this->homebrew(['engine' => '^9.0']);
+        $this->assertSame(['it needs engine ^9.0, and this engine is ' . Version::VERSION], $this->modules()->manifest('homebrew')[1]);
+        $found = array_values(array_filter($this->modules()->available(), static fn(array $m): bool => $m['name'] === 'homebrew'));
+        $this->assertFalse($found[0]['engine_support']['ok'], 'the Modules page says so in its Engine column');
+        $this->assertSame('it needs engine ^9.0, and this engine is ' . Version::VERSION, $found[0]['engine_support']['note']);
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('homebrew'));
+        $this->assertContains('it needs engine ^9.0, and this engine is ' . Version::VERSION, $e->getMessage());
+        $this->homebrew(['engine' => '^0.1']);
+        $this->assertTrue($this->modules()->manifest('homebrew')[0] === null, 'an older engine range does not take this engine either');
+        $this->assertSame([], $this->modules()->installed());
+    }
+
+    public function testAnEngineRangeThatTakesThisEngineIsAccepted(): void
+    {
+        $now = preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION);
+        foreach (["^$now", "^$now.0", "^0.1 || ^$now", "^0.1||^$now || ^9.0"] as $engine) {
+            $this->homebrew(['engine' => $engine]);
+            $this->assertSame([], $this->modules()->manifest('homebrew')[1], $engine);
+        }
+        $this->assertSame('0.1.0', $this->modules()->install('homebrew'));
+    }
+
+    public function testAModuleThatNeedsANewerModuleApiIsRefusedWithItsReason(): void
+    {
+        $this->homebrew(['api' => 3]);
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('homebrew'));
+        $this->assertContains('api must be a module API version from 1 to 2', $e->getMessage());
+        $this->assertSame([], $this->modules()->installed());
+        $found = array_values(array_filter($this->modules()->available(), static fn(array $m): bool => $m['name'] === 'homebrew'));
+        $this->assertFalse($found[0]['engine_support']['ok']);
+        $this->assertContains('needs module API 3, and this engine offers up to 2', $found[0]['engine_support']['note']);
+    }
+
+    public function testAModuleForAnotherFamilyOrRulesetIsRefused(): void
+    {
+        $this->homebrew(['families' => ['saga']]);
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('homebrew'));
+        $this->assertContains("it does not support this server's family (empire)", $e->getMessage());
+        $this->homebrew(['rulesets' => ['somethingelse']]);
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('homebrew'));
+        $this->assertContains("it does not support this server's ruleset (test)", $e->getMessage());
     }
 
     public function testAModuleMigrationMayOnlyTouchItsOwnTables(): void
@@ -152,7 +220,7 @@ final class ModulesTest extends DbTestCase
         }
 
         file_put_contents("$this->dir/chronicle/migrations/0002_evil.sql", "DELETE FROM users;\n");
-        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules(verify: false)->install('chronicle'));
+        $e = $this->assertThrows(ModuleError::class, fn() => $this->modules()->install('chronicle'));
         $this->assertContains('0002_evil.sql: it touches users', $e->getMessage());
         $this->assertSame([], $this->modules()->installed(), 'nothing is recorded');
     }
@@ -234,7 +302,7 @@ final class ModulesTest extends DbTestCase
             'options' => ['header' => 'Top bar', 'footer' => 'Foot & <end>']];
         $this->withField('settings', $choice);
         $this->withField('preferences', $choice);
-        $m = $this->modules(false);
+        $m = $this->modules();
         $m->install('chronicle');
         $this->assertSame('header', $m->settings('chronicle')['where']);
 
@@ -310,7 +378,7 @@ final class ModulesTest extends DbTestCase
 
         $this->writeManifest('chronicle', fn(array $man): array => ['version' => '9.9.9'] + $man);
         $old = ini_set('error_log', '/dev/null');
-        $this->assertSame([], $this->modules(verify: false)->boot($this->game()), 'new files wait for an upgrade');
+        $this->assertSame([], $this->modules()->boot($this->game()), 'new files wait for an upgrade');
         ini_set('error_log', (string)$old);
     }
 

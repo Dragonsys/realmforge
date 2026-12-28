@@ -32,21 +32,21 @@ so a fresh install has a game to play and ruleset authors have a working example
 - [Computer players](#computer-players)
 - [Own rules](#own-rules)
 - [Tables](#tables)
-- [Tested versions](#tested-versions)
 - [Testing a ruleset](#testing-a-ruleset)
 - [Trust](#trust)
 
 ## For admins
 
 To add a ruleset, copy its folder into `rulesets/`. The installer offers every package that can run on this server:
-its manifest is sound, its family is one this engine has, its engine range takes this engine's version, and every
-file matches a tested version (see [Tested versions](#tested-versions)). It lists the other packages with what is
-wrong with each, for example `it needs engine ^0.7, and this engine is 0.6.0`.
+its manifest is sound, its family is one this engine has, and its `engine` range takes this engine's version. It lists the
+other packages with what is wrong with each, for example `it needs engine ^0.7, and this engine is 0.6.0`.
+
+The engine keeps no list of rulesets it approves. Whether a package suits this engine is the package's own say, through the
+`engine` range in its manifest, so you can add a ruleset of your own, or one from anybody else, the same way as the ones
+that come with the engine. Nothing has to be registered, hashed or switched off first.
 
 After the install, the admin panel's **Ruleset** page shows the running ruleset and the other games of its family the server could
-switch to. To try a ruleset you are writing, turn off **Install or switch to only rulesets whose files match a tested
-version** in the admin panel's Settings, or set `rulesets.verify` to `false` in `config/local.php`. Turn it back on
-afterwards.
+switch to, and the same checks decide what it offers.
 
 To upgrade the running ruleset, replace its folder with the new version's files and apply its new migrations on the
 Admin page, between rounds.
@@ -72,14 +72,15 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire), when it is offered. A family without one starts with its
-made-up test ruleset, named in `Rulesets::TEST_RULESETS` (`orderstest` for Orders, until its demo exists), labelled as a test
-game, and only while the family has no package of its own. A family with neither is not offered. Once the server runs the
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire), when it is offered. A family without a demo starts with
+the first of its installed packages by key, and the admin can pick another of them on the Ruleset page afterwards. A family
+with no package at all starts with its made-up test ruleset, named in `Rulesets::TEST_RULESETS` (`orderstest` for Orders,
+until its demo exists), labelled as a test game. A family with none of these is not offered. Once the server runs the
 family, the Ruleset page lists its games, so Orders shows only itself while Empire shows the installed Empire packages and
 never `test`.
 
 Both forms post to the same address (`/admin/ruleset`), with the same form token, the same administrator role, the same
-confirmation box and the same refusals (a round is running, a file is not a tested version). The family form posts a family
+confirmation box and the same refusals (a round is running, or the package does not fit this engine). The family form posts a family
 key, and the server works out the starting game again from it, so what the form says about the game is never used; an
 unknown family, the family that already runs, and a ruleset posted for another family are all refused. The switch runs the
 new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders, and switching back to
@@ -941,8 +942,7 @@ digits, dots, dashes and underscores, no sub-folders, and only the extensions th
 (`text/css`) and the images a theme's background may be, `.png`, `.jpg`, `.jpeg`, `.webp` and `.gif`, each with its own
 image type. Never `.svg`: it is a document that can carry script, which would run on the site's own origin if someone
 opened its address. The engine adds `X-Content-Type-Options: nosniff` to every answer. Any other name, a file that is
-not there and anything that leads out of the folder is a 404. The file is part of the package, so `config/rulesets.php`
-lists its hash with the others (`php scripts/ruleset_hashes.php rulesets/<key>`). Because the policy allows only
+not there and anything that leads out of the folder is a 404. The file is part of the package. Because the policy allows only
 `'self'` styles, a stylesheet works with no inline styles, and it should not use `@import` or `url()` to other sites. A
 theme's stylesheet and background image come through the same route ("Colours and themes" below).
 
@@ -994,7 +994,7 @@ for hours) may keep it; a changed colour is a new version and a new address. Wit
 served and marked `no-cache`, since the admin may change the default, and a name that is not a theme is a 404. The
 stylesheet also holds the swatch class of every theme (`swatch-<key>`, three of its colours side by side) for the
 Preferences page. The background image is written as `url("/ruleset/assets/<file>?v=<version>")`, and the images come
-through the same route as a ruleset's stylesheet, so they are part of the package's hashes in `config/rulesets.php`. The
+through the same route as a ruleset's stylesheet, so they are part of the package. The
 schema refuses a colour that is not a hex colour, a colour or font that is not in the lists, a `default_theme` that is
 not a theme, a file name that is not a plain name with one of the served extensions, and a package that does not hold a
 file a theme names (the package is not offered until it does).
@@ -1098,8 +1098,7 @@ it, so a ruleset with no `images` section looks exactly as before.
   not read it twice. The banner's is the game's name. An `<option>` of a select cannot hold a picture, so the War
   page's attack type and op selects stay text.
 - **Serving and caching.** The files come through the same route as a ruleset's stylesheet
-  (`/ruleset/assets/<file>?v=<hash>`, "Its own stylesheet"), so they are part of the package's hashes in
-  `config/rulesets.php`, and the Content-Security-Policy (`img-src 'self'`) is unchanged. The URL carries the first 12
+  (`/ruleset/assets/<file>?v=<hash>`, "Its own stylesheet"), so they are part of the package, and the Content-Security-Policy (`img-src 'self'`) is unchanged. The URL carries the first 12
   hex digits of the file's SHA-256, so an image is served with `Cache-Control: public, max-age=31536000, immutable`:
   a changed file has a new address. A stylesheet keeps `max-age=86400`.
 - **In a ruleset's own view.** A template of a ruleset's `views/` gets the pictures as `$img`:
@@ -1648,18 +1647,6 @@ recorded as `<key>/NNNN_what`. The Migrator applies the core's, then the shared 
 ruleset's. Name every table `<key>_...` (`glassfalcon_eye_holders`), because the switch drops all of them when the
 server moves to another ruleset. The rules for migration files are in [DEVELOPMENT.md](DEVELOPMENT.md#database-changes).
 
-## Tested versions
-
-`config/rulesets.php` lists the tested ruleset versions, each with the SHA-256 of every file. When a version has been
-tested, print its entry and add it to the list:
-
-```
-php scripts/ruleset_hashes.php rulesets/hearthvale
-```
-
-The tests check that the Hearthvale ruleset matches the list. A ruleset's author publishes the entry with each release, so
-admins can add it after reviewing the package.
-
 ## Testing a ruleset
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
@@ -1672,14 +1659,14 @@ out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test s
 
 A ruleset package is checked by loading it: `new ConfigRuleset($config)` (or the ruleset's own class) lists every
 problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the
-package: the manifest, the engine range and the files. A server whose ruleset's config has problems treats the game
+package: the manifest, the engine range and the files the package says it has (its class, its config and its themes' pictures). A server whose ruleset's config has problems treats the game
 as not playable yet and shows "being forged", the same as a config that holds only `turn_model`.
 
 ## Trust
 
 Rulesets are trusted PHP, like modules: a config file is PHP, and a ruleset's class can do anything the game can. The
-tested-version check makes sure the files are the ones that were reviewed, but it does not make untrusted code safe.
-Install only rulesets you have read or whose author you trust.
+engine cannot tell good code from bad, and it keeps no list of rulesets it has reviewed, so a ruleset you add is yours to
+judge. Install only rulesets you have read or whose author you trust.
 
 The demo ruleset is written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
 own license in its manifest.

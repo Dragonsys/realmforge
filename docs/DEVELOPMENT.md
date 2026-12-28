@@ -26,9 +26,7 @@ realmforge/
 │   ├── config.php         # every server setting and its default (plain array)
 │   ├── families.php       # the engine families this checkout ships (empire, orders; later saga, traders)
 │   ├── features.php       # the shared features and the families that may use them
-│   ├── modules.php        # the tested module versions: every file's SHA-256
-│   ├── local.php          # this server's settings, written by the installer; not in git
-│   └── rulesets.php       # the tested ruleset versions: every file's SHA-256
+│   └── local.php          # this server's settings, written by the installer; not in git
 ├── database/migrations/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
@@ -47,7 +45,7 @@ realmforge/
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   hearthvale ships with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
-├── scripts/               # migrate.php, set_admin_password.php, module_hashes.php, ruleset_hashes.php
+├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
 │   ├── autoload.php       # PSR-4 autoloader for the RealmForge\ namespace
 │   ├── helpers.php        # e(), the HTML escape every view uses, asset(), a public file's URL with its version
@@ -355,8 +353,7 @@ information", which a page always hits on the command line because the runner ha
   with MariaDB 12.3 and with MySQL 9.7). A database test skipped because the server could not be reached fails the
   job.
 - **SonarQube Cloud** (project `Dragonsys_realmforge`), using the `SONAR_TOKEN` repository secret. Automatic analysis
-  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`), and the
-  duplication check leaves out `config/rulesets.php`, the generated list of ruleset hashes (`sonar.cpd.exclusions`).
+  is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`).
   While the secret is missing, the scan is skipped with a notice.
 
 ### Supported versions

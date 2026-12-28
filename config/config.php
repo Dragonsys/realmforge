@@ -37,12 +37,6 @@ return [
         'ruleset' => 'hearthvale',
     ],
 
-    'rulesets' => [
-        // Install or switch to a ruleset only if every file in its package matches a tested version in
-        // config/rulesets.php. Turn this off only while writing a ruleset.
-        'verify' => true,
-    ],
-
     'security' => [
         // bcrypt hash of the admin password; set by the installer or scripts/set_admin_password.php.
         'admin_password' => '',
@@ -121,9 +115,6 @@ return [
     'modules' => [
         // Where modules live; '' means modules/ in the project folder.
         'dir' => '',
-        // Install and switch on a module only if every file matches a tested version in config/modules.php. Turn
-        // this off only while writing a module.
-        'verify' => true,
     ],
     'api' => [
         // Answer the JSON API at /api/v1/ (players sign requests with a personal token).

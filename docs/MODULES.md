@@ -24,7 +24,6 @@ most of the API 1 parts described below (not forms or the admin menu), and from 
 - [Tables](#tables)
 - [Pages](#pages)
 - [Images](#images)
-- [Tested versions](#tested-versions)
 - [Trust](#trust)
 
 ## For admins
@@ -37,11 +36,11 @@ modules do not fit this game, and how many modules are hidden. The columns are:
 
 | Column | What it shows |
 |--------|---------------|
-| Module | The module's title, with its version and name under it, and whether its files match a tested version. |
+| Module | The module's title, with its version and name under it. |
 | Description | The manifest's `description`, and the module's problems or its pictures' warnings. |
 | Status | **Active** (installed, switched on, running), **Inactive** (switched off, or switched on but not running, with the reason), **Off for this ruleset** (with the reason), **Not installed**, or **Folder missing** (installed, but its folder is gone). Each is a word with its own colour. A module that does not fit this game also says why in words under its status (see below). |
 | Family | Yes or No, with the reason: whether the manifest's `families` lists this server's family (or `*`). |
-| Engine | Yes or No, with the reason: whether the module's `api` is one this core offers (1 up to its API version, 2). The manifest has no other engine range. |
+| Engine | Yes or No, with the reason: whether the module's `api` is one this core offers (1 up to its API version, 2). The manifest's `engine` range must take this engine too; if it does not, the column says so. |
 | Author | The manifest's `author`. |
 | Installed | When it was installed (UTC), and the version installed. |
 | Actions | The buttons below. |
@@ -73,11 +72,10 @@ last under "No category". On a narrow screen the table scrolls sideways.
 - To **upgrade**, replace the folder with the new version's files. The page then offers "Upgrade to x.y.z", which
   runs the new version's migrations. Until then the module is not loaded, so old data never meets new code.
 
-A module is installed, upgraded and switched on only when every file in its folder matches a version listed in
-`config/modules.php` (see [Tested versions](#tested-versions)). An edited or added file stops that; a module
-already switched on keeps running until it is switched off. To try a module you are writing, turn off **Install
-only modules whose files match a tested version** in the admin panel's Settings (or set `modules.verify` to `false`
-in `config/local.php`, while the Settings page has never been saved). Turn it back on afterwards.
+The engine keeps no list of modules it approves. A module is installed, upgraded and switched on when its manifest is sound
+and fits this server: its `engine` range takes this engine, it names a module API this core offers, its `families` list this
+server's family, and its `rulesets` list the running ruleset. That is the module's own say, so a module of your own, or one from anybody else, goes in
+`modules/` and installs the same way as the ones that come with the engine. Nothing has to be registered or hashed first.
 
 Switching the server to another ruleset switches off the modules that do not support it.
 
@@ -124,9 +122,10 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
     "name": "chronicle",
     "title": "War chronicle",
     "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
-    "version": "1.1.0",
+    "version": "1.3.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
+    "engine": "^0.7",
     "api": 2,
     "images": {"banner": "banner.webp"},
     "class": "Chronicle",
@@ -154,6 +153,7 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
 | `category` | Optional, 1 to 32 characters. The Modules table groups modules by it. It needs no `api`, since it only labels the module. |
 | `version` | `major.minor.patch`, with an optional `-label`. |
 | `author`, `license` | Who wrote it and its license. |
+| `engine` | Required. The engine versions it works with, written as a ruleset's is: caret ranges as in Composer, `^0.7` taking 0.7.x (before 1.0 a minor release may break), and up to 8 of them joined by `\|\|`, such as `^0.7 \|\| ^0.8`. A module with no `engine`, a malformed one or one that does not take this engine is refused, and the Modules page says why. Modules written before 0.7.0 need this line added. |
 | `api` | The module API version it was written for, 1 or 2. This core offers up to version 2; see [API versions](#api-versions). |
 | `class` | The class in `<class>.php`, which extends `RealmForge\Core\Module`. |
 | `families`, `rulesets` | Where it runs: lists of family and ruleset keys, or `["*"]` for all. |
@@ -619,7 +619,7 @@ it in a `.card` (direct paragraphs and lists in a card stop at 75 characters) or
 A module may show pictures of its own: a banner across the top of its page, an icon, and any others it wants. As with a
 ruleset's pictures ([RULESETS.md](RULESETS.md#images)), a picture sits beside the text and never replaces it, so a
 module with no pictures looks exactly as before. Pictures need module API 2 (`"api": 2`) and RealmForge 0.5 or later;
-the manifest has no engine range, so a module that needs them says so in its README.
+the module's `engine` range says which engine versions it runs on.
 
 ```
 modules/chronicle/
@@ -647,10 +647,8 @@ modules/chronicle/
   Content-Security-Policy (`img-src 'self'`) is unchanged. It serves a file only when the module is installed, switched
   on and running on this server (the same conditions as its pages under `/m/<name>/`, so not while it is [off for this
   ruleset](#off-for-this-ruleset)), when the installed version is the one in the folder, when the name is a valid image
-  name of a file inside `assets/` (a link that leads out of it does not count), and, with the tested-version check on,
-  when the file is listed in the module's tested version with the same SHA-256. Everything else, including an unknown
-  module, a missing file, `..` and any other path trick, is a plain 404 that says nothing about why. Only the requested
-  file is hashed.
+  name of a file inside `assets/` (a link that leads out of it does not count). Everything else, including an unknown
+  module, a missing file, `..` and any other path trick, is a plain 404 that says nothing about why.
 - **In the module's class.** `$this->module->image('banner', 'banner')` returns an `<img>` tag, or an empty string when
   there is nothing to show: no such key, a file that is missing or cannot be read, or a module that is not serving its
   files. The text then stays alone. The arguments are the key, the size (`icon`, the default, `card` or `banner`, the
@@ -661,8 +659,6 @@ modules/chronicle/
 - **In the module's views.** A template gets the module's own pictures as `$modImg`, with the same arguments:
   `<?= $modImg->tag('banner', 'banner') ?>`. `$img` stays the ruleset's pictures, so a module's page can show both.
   Admin pages show no pictures at all, and an admin template of a module gets none.
-- **Tested versions.** The files of `assets/` are part of the module's SHA-256 list like every other file ([Tested
-  versions](#tested-versions)), so an edited, added or missing picture stops an install until the new version is listed.
 - **The menu.** A menu link is a `[path, label]` pair, so a module's icon beside its link is not offered.
 - **Art.** Pictures belong to the module's author and carry the module's license, never an original game's art
   ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The chronicle's banner is a painted campaign table under lamplight, a slim WebP
@@ -671,24 +667,11 @@ modules/chronicle/
 The example module's banner is the first use: `module.json` says `"images": {"banner": "banner.webp"}`, and its template
 starts with `<?= $modImg->tag('banner', 'banner') ?>`.
 
-## Tested versions
-
-`config/modules.php` lists the tested module versions: for each, every file's SHA-256, the pictures in `assets/`
-included. When a version has been tested, print its entry and add it to the list:
-
-```
-php scripts/module_hashes.php modules/chronicle
-```
-
-The tests check that every module shipped in `modules/` matches the list. A third-party module's author should
-publish the entry with each release, so admins can add it after reviewing the module.
-
 ## Trust
 
-Modules are trusted PHP, not sandboxed: a module can do anything the game can. The tested-version check makes sure
-the files are the ones that were reviewed when it was installed or switched on, and the migration check keeps a
-module's tables apart, but neither makes untrusted code safe. Install only modules you have read or whose author you
-trust.
+Modules are trusted PHP, not sandboxed: a module can do anything the game can. The engine keeps no list of modules
+it has reviewed, and the migration check keeps a module's tables apart, but neither makes untrusted code safe. Install only
+modules you have read or whose author you trust.
 
 Modules shipped with RealmForge are written new under its license, CC BY-NC-SA 4.0 or later. A third-party module
 states its own license in its manifest.

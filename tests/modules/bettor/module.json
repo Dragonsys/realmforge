@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
+    "engine": "^0.7",
     "api": 2,
     "class": "Bettor",
     "families": ["empire"],

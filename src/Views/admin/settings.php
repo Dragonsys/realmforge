@@ -8,7 +8,7 @@ include __DIR__ . '/nav.php';
 // a setting left off the form would be sent empty and refused, so nothing could be saved.
 $headings = ['rounds' => 'Rounds', 'messages' => 'Messages', 'turns' => 'Turns', 'targets' => 'War page',
     'themes' => 'Themes', 'reports' => 'Reports', 'scheduler' => 'Scheduler', 'backups' => 'Backups',
-    'modules' => 'Modules', 'rulesets' => 'Rulesets', 'api' => 'JSON API'];
+    'api' => 'JSON API'];
 $sections = [];
 foreach (array_keys($editable) as $name) {
     $prefix = (string)strstr((string)$name, '.', true);

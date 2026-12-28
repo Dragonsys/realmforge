@@ -404,8 +404,5 @@ final class SectionsTest extends TestCase
         $this->assertNotContains('@import', $css);
         $this->assertNotContains('url(', $css, 'no files outside the package');
         $this->assertTrue(RulesetAssets::path('hearthvale', 'style.css') !== null);
-        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/hearthvale')),
-            array_keys(\RealmForge\Core\Rulesets::tested()['hearthvale'][(string)\RealmForge\Core\Rulesets::all()['hearthvale']['version']]),
-            'config/rulesets.php hashes every file of the package, assets included');
     }
 }

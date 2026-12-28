@@ -292,7 +292,7 @@ marks `test => true` so the card can say it is not a real game, else nothing: su
 not offered. The form posts `family=<key>` to `POST /admin/ruleset` (administrator role, form token, the confirmation box)
 with `from=dashboard`, which sends the answer, a refusal or the success note, back to the dashboard. The controller resolves
 the family to its starting game itself (`RulesetSwitch::startingKey()`) and runs the usual `RulesetSwitch::run()`, so a round
-that is running, a package that is not a tested version and a family that is unknown or already running are all refused. The
+that is running, a package whose manifest does not fit this engine and a family that is unknown or already running are all refused. The
 card shows no form while migrations are waiting, while a round runs, or to a role below administrator.
 
 The Ruleset page (`RulesetController`) works within the running family: `Rulesets::switchable()` for that family minus the
@@ -683,8 +683,7 @@ file about itself and, when the admin turns the listing on or off, sends the lis
   `Modules::available()` gives as `warnings` for the admin Modules page. `GET /module/assets/{module}/{file}`
   (`ModuleAssetsController`, added with the module routes) sends `Modules::assetPath()`'s file with
   `AssetFiles::send()`, or a plain 404: the module must be installed, switched on, at the installed version and not off
-  for this server (`offReason()`), the name a valid image name of a file inside `assets/`, and, with `modules.verify`
-  on, the file in the tested version's list with the same SHA-256 (only that file is hashed). `Modules::assetUrl()` adds
+  for this server (`offReason()`), the name a valid image name of a file inside `assets/`. `Modules::assetUrl()` adds
   the content version. `ModuleImages::tag($key, $size, $alt)` builds the tag (`ModuleContext::image()` and `images()`,
   which throw `ModuleError` on API 1; `$modImg` in a module's views through `View::withModuleImages()`, and none in an
   admin template); the alt text is empty unless given, and the `banner`'s default is the module's title.
@@ -1189,8 +1188,10 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
 - What a module keeps between moves is in `module_state` (module, owner key, round, name, JSON value, time), written
   only through `Play::keep()`; names starting with `_` are the engine's (the day's move count). It is deleted with its
   round (`RoundService::end()`, a ruleset switch) and with its module when the admin drops the module's data.
-- With `modules.verify` on, installing and switching on need every file to match a version in `config/modules.php`:
-  no file changed, missing or added.
+- The engine keeps no list of tested modules. A module installs when its own manifest is sound and fits: an `engine` range that takes this engine (required,
+  checked by `EngineRange` as a ruleset's is), a module API this core offers (1 up to `Modules::API`), and `families` and
+  `rulesets` that take this server's. What the module's folder holds
+  is the module's business, so a changed or added file does not stop an install.
 - Module migrations run on install and upgrade, once each, recorded as `module/<name>/<file>`. Every statement is
   checked first: only `CREATE TABLE`, `ALTER TABLE` without `RENAME`, `DROP TABLE`, `CREATE INDEX`, `INSERT`,
   `UPDATE` and `DELETE` on one `mod_<name>_` table.
@@ -1217,7 +1218,7 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
 - The ruleset key may still be an old one. Until 0.7.0 the Empire demo (Hearthvale) had the key `demo`, so
   `Rulesets::canonical()` turns `demo` into `hearthvale` (the list is `Rulesets::LEGACY_KEYS`) wherever a key enters the
   engine: `Settings::serverRuleset()` and the stored `game.ruleset` setting, `Rulesets` itself (`load()`, `exists()`, `path()`,
-  `name()`, `family()`, `fileProblems()`), the `Migrator`'s constructor, `RulesetSwitch` and the Ruleset page's form, a
+  `name()`, `family()`), the `Migrator`'s constructor, `RulesetSwitch` and the Ruleset page's form, a
   module manifest's `rulesets` list, and the ruleset a backup names. A package may not take an old key; its folder is refused
   with a problem that says so. Core migration `0021_hearthvale_key.sql` moves the stored values (the `game.ruleset` setting
   and every round's `ruleset`).

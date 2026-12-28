@@ -121,10 +121,9 @@ class AdminController extends AdminPage
     /** @return array<string,?array<string,mixed>> each engine family's key => the config of the game a switch to it starts with, or null */
     private function familyStarts(): array
     {
-        $verify = (bool)($this->config['rulesets']['verify'] ?? true);
         $out = [];
         foreach (array_keys(GameFamilies::all()) as $family) {
-            $out[(string)$family] = Rulesets::starting((string)$family, $verify);
+            $out[(string)$family] = Rulesets::starting((string)$family);
         }
         return $out;
     }

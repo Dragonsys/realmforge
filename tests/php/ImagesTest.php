@@ -8,7 +8,6 @@ use RealmForge\Core\AssetFiles;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\Images;
 use RealmForge\Core\Lang;
-use RealmForge\Core\Modules;
 use RealmForge\Core\RulesetAssets;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\Session;
@@ -19,7 +18,7 @@ use RealmForge\Rulesets\RulesetSchema;
 /**
  * Images for rulesets (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 1, #70): the `images` section and what the schema
  * refuses, its defaults, the tag (versioned URL, size class, width and height, alt text, no inline style), the fallback to
- * text, the package check's warnings, the shared file rules, and the demo's pictures in the tested-version list.
+ * text, the package check's warnings, the shared file rules.
  * Needs no database; the pages over HTTP are in ImagesPageTest.
  */
 final class ImagesTest extends TestCase
@@ -490,39 +489,17 @@ final class ImagesTest extends TestCase
         $this->assertSame('logo.webp', $peaceful['images']['logo']);
     }
 
-    public function testTheDemoHashListCoversTheImagesAndAChangedImageFailsVerification(): void
+    public function testTheDemoPackageHoldsEveryImageItNames(): void
     {
         $demo = Rulesets::load('hearthvale');
-        $version = (string)$demo['version'];
         $real = dirname(__DIR__, 2) . '/rulesets/hearthvale';
-        $listed = Rulesets::tested()['hearthvale'][$version] ?? [];
-        $this->assertSame(Modules::hashes($real), $listed, 'config/rulesets.php lists every file of the package as it is');
         $files = [];
         array_walk_recursive($demo['images'], static function (string $file) use (&$files): void {
             $files[] = $file;
         });
         $this->assertTrue(count($files) >= 28, 'the demo names its pictures');
         foreach ($files as $file) {
-            $this->assertTrue(isset($listed["assets/$file"]), "assets/$file is in the hash list");
-        }
-        // a package with one image changed is not taken
-        $dir = sys_get_temp_dir() . '/rf_demo_' . bin2hex(random_bytes(4));
-        mkdir("$dir/hearthvale/assets", 0777, true);
-        mkdir("$dir/hearthvale/lang", 0777, true);
-        foreach (array_keys($listed) as $file) {
-            copy("$real/$file", "$dir/hearthvale/$file");
-        }
-        try {
-            $tested = ['hearthvale' => [$version => $listed]];
-            Rulesets::forget();
-            $this->assertSame([], Rulesets::fileProblems('hearthvale', true, $tested, $dir), 'the copy matches');
-            file_put_contents("$dir/hearthvale/assets/logo.webp", self::png(2, 2));
-            Rulesets::forget();
-            $problems = implode('|', Rulesets::fileProblems('hearthvale', true, $tested, $dir));
-            $this->assertContains('assets/logo.webp', $problems, 'a changed image fails verification');
-            $this->assertSame([], Rulesets::fileProblems('hearthvale', false, $tested, $dir), 'unless the check is off');
-        } finally {
-            RulesetPackagesTest::remove($dir);
+            $this->assertTrue(is_file("$real/assets/$file"), "assets/$file is in the package");
         }
     }
 }

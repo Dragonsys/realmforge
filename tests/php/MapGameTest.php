@@ -341,7 +341,7 @@ final class MapGameTest extends DbTestCase
     {
         $this->play(self::config(['width' => 3, 'start' => ['mode' => 'fixed', 'places' => ['1_0']]]));
         $a = $this->newEmpire('ann');
-        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules', 'verify' => false]], 'empire', 'test');
+        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules']], 'empire', 'test');
         $context = new ModuleContext('seer', ['api' => 2], $this->db(), $this->clock, $this->game, $modules);
         $reader = $context->map();
         $this->assertTrue($reader instanceof MapReader);
@@ -362,7 +362,7 @@ final class MapGameTest extends DbTestCase
     public function testAModuleGetsNullWhenTheRulesetHasNoMap(): void
     {
         $this->play(require __DIR__ . '/../rulesets/test.php');
-        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules', 'verify' => false]], 'empire', 'test');
+        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules']], 'empire', 'test');
         $this->assertNull((new ModuleContext('seer', ['api' => 2], $this->db(), $this->clock, $this->game, $modules))->map());
     }
 }

@@ -61,7 +61,7 @@ final class FooterLinksPageTest extends TestCase
             'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
-            'modules' => ['dir' => self::$dir, 'verify' => false],
+            'modules' => ['dir' => self::$dir],
         ]));
     }
 
@@ -85,7 +85,7 @@ final class FooterLinksPageTest extends TestCase
     private function modules(): Modules
     {
         return new Modules(self::$db ?? throw new \LogicException('no database'), new Clock(),
-            ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'hearthvale');
+            ['modules' => ['dir' => self::$dir]], 'empire', 'hearthvale');
     }
 
     /** Post a form from $page with its CSRF token; returns the page the redirect leads to. @param array<string,mixed> $fields */

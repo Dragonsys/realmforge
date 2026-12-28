@@ -300,7 +300,7 @@ final class AdminFlowTest extends TestCase
             $this->adminSignIn($http);
             $page = $http->request('GET', '/admin/modules');
             $this->assertContains('War chronicle', $page['body']);
-            $this->assertContains('Matches a tested version.', $page['body']);
+            $this->assertNotContains('tested version', $page['body'], 'the engine keeps no list of tested modules');
             $this->assertContains('module API 2; this engine offers up to 2', $page['body'], 'chronicle is on API 2 since its banner');
             $this->assertContains('<table class="modules-table">', $page['body'], 'the modules are one table (#179)');
             $this->assertContains('1 more is in the modules folder, not installed.', $page['body']);
@@ -312,7 +312,7 @@ final class AdminFlowTest extends TestCase
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'not there before it is installed');
 
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/install', []);
-            $this->assertContains('Installed chronicle 1.2.0. Switch it on when you are ready.', $page['body']);
+            $this->assertContains('Installed chronicle 1.3.0. Switch it on when you are ready.', $page['body']);
             $this->assertSame(404, $http->request('GET', '/m/chronicle')['status'], 'installed, but off');
             $page = $this->submit($http, '/admin/modules', '/admin/modules/chronicle/enable', []);
             $this->assertContains('chronicle is on.', $page['body']);
