@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
-use RealmForge\Version;
-
 /**
  * The ruleset add-ons in rulesets/<key>/ (docs/RULESETS.md). Each is a package: a ruleset.json manifest, a config.php
  * with the game's rules, and optionally lang/, views/, src/ and migrations/. A server runs exactly one, chosen at
@@ -13,8 +11,8 @@ use RealmForge\Version;
  * (GameFamily::start()).
  *
  * all() lists the packages whose manifest is sound, whose family this engine has and whose engine range takes this
- * version; problems() names what is wrong with the others. Whether a package's files are a tested version is a
- * separate check (fileProblems()), made where a server takes a ruleset on: the installer and the admin's switch.
+ * version; problems() names what is wrong with the others. The engine keeps no list of rulesets it approves: a package's
+ * own manifest says which engines it runs on, so a server owner may add any package that fits.
  *
  * The made-up `test` ruleset (tests/rulesets/test.php) is no package and is never listed, but a test server may run it
  * by setting game.ruleset to "test" (or REALMFORGE_RULESET=test). The Orders family's `orderstest` is the same kind of thing.
@@ -70,9 +68,6 @@ final class Rulesets
     }
 
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
-    private const RANGE_PATTERN = '/^\^(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/';
-    /** The most ranges an engine setting may join with "||". */
-    public const MAX_RANGES = 8;
 
     /** @var array<string,array<string,array{0:?array<string,mixed>,1:list<string>}>> root => folder => [config, problems] */
     private static array $cache = [];
@@ -177,25 +172,14 @@ final class Rulesets
     }
 
     /**
-     * What a server may take on (the installer, the admin's switch): the usable packages whose files are a tested
-     * version, and what is wrong with every other package.
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
+     * What a server may take on (the installer, the admin's switch): the usable packages, and what is wrong with every other
+     * package. A package is usable when its manifest is sound, its family is one this engine has and its engine range takes
+     * this engine (all()); no other list has a say.
      * @return array{0:array<string,array<string,mixed>>,1:array<string,list<string>>}
      */
-    public static function offered(bool $verify = true, ?array $tested = null, ?string $dir = null): array
+    public static function offered(?string $dir = null): array
     {
-        $ok = [];
-        $problems = self::problems($dir);
-        foreach (self::all($dir) as $key => $config) {
-            $files = self::fileProblems($key, $verify, $tested, $dir);
-            if ($files === []) {
-                $ok[$key] = $config;
-            } else {
-                $problems[$key] = $files;
-            }
-        }
-        ksort($problems);
-        return [$ok, $problems];
+        return [self::all($dir), self::problems($dir)];
     }
 
     /**
@@ -203,16 +187,15 @@ final class Rulesets
      * Ruleset page would offer (offered()). A family with none offers its made-up test ruleset instead (TEST_RULESETS), marked
      * `test => true` so it can be labelled as one; a family that has a package never shows it.
      *
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return array<string,array<string,array<string,mixed>>> family key => ruleset key => config
      */
-    public static function switchable(bool $verify = true, ?array $tested = null, ?string $dir = null): array
+    public static function switchable(?string $dir = null): array
     {
         $out = [];
         foreach (array_keys(GameFamilies::all()) as $family) {
             $out[(string)$family] = [];
         }
-        foreach (self::offered($verify, $tested, $dir)[0] as $key => $config) {
+        foreach (self::offered($dir)[0] as $key => $config) {
             $out[(string)$config['family']][(string)$key] = $config;
         }
         foreach ($out as $family => $rulesets) {
@@ -226,116 +209,29 @@ final class Rulesets
 
     /**
      * The game a server starts with when it switches to a family: the family's demo (FAMILY_DEMOS) when it is offered, else
-     * the family's made-up test ruleset (which switchable() offers only while the family has no package), else null: the
-     * family has nothing to start with and cannot be switched to.
+     * the first of the family's other packages by key (an add-on ruleset of a family that has no demo yet), else the family's
+     * made-up test ruleset (which switchable() offers only while the family has no package), else null: the family has
+     * nothing to start with and cannot be switched to. The admin can pick another game of the family on the Ruleset page.
      *
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return ?array<string,mixed> the ruleset's config (`test => true` for a test ruleset)
      */
-    public static function starting(string $family, bool $verify = true, ?array $tested = null, ?string $dir = null): ?array
+    public static function starting(string $family, ?string $dir = null): ?array
     {
-        $games = self::switchable($verify, $tested, $dir)[$family] ?? [];
+        $games = self::switchable($dir)[$family] ?? [];
         $demo = self::FAMILY_DEMOS[$family] ?? null;
         if ($demo !== null && isset($games[$demo]) && empty($games[$demo]['test'])) {
             return $games[$demo];
         }
+        ksort($games);
         foreach ($games as $game) {
-            if (!empty($game['test'])) {
+            if (empty($game['test'])) {
                 return $game;
             }
         }
+        foreach ($games as $game) {
+            return $game;
+        }
         return null;
-    }
-
-    // ------------------------------------------------------------------ tested versions
-
-    /** @return array<string,array<string,array<string,string>>> key => version => file => SHA-256 (config/rulesets.php) */
-    public static function tested(?string $file = null): array
-    {
-        $list = require $file ?? dirname(__DIR__, 2) . '/config/rulesets.php';
-        return is_array($list) ? $list : [];
-    }
-
-    /**
-     * What is wrong with a package's files against its tested version (none when they match, or when $verify is off).
-     * The test ruleset is no package and has nothing to check.
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
-     * @return list<string>
-     */
-    public static function fileProblems(string $key, bool $verify = true, ?array $tested = null, ?string $dir = null): array
-    {
-        $key = self::canonical($key);
-        $path = self::path($key, $dir);
-        if (!$verify || $path === null) {
-            return [];
-        }
-        $version = (string)(self::all($dir)[$key]['version'] ?? '');
-        $expected = ($tested ?? self::tested())[$key][$version] ?? null;
-        if ($expected === null) {
-            return ["$key $version is not on the list of tested rulesets (config/rulesets.php)"];
-        }
-        $actual = Modules::hashes($path);
-        $problems = [];
-        foreach ($expected as $file => $sum) {
-            if (!isset($actual[$file])) {
-                $problems[] = "$file is missing";
-            } elseif (!hash_equals($sum, $actual[$file])) {
-                $problems[] = "$file has been changed";
-            }
-        }
-        foreach (array_diff_key($actual, $expected) as $file => $_) {
-            $problems[] = "$file is not part of the tested version";
-        }
-        return $problems;
-    }
-
-    /**
-     * The ranges in a manifest's engine setting: one caret range (^MAJOR.MINOR or ^MAJOR.MINOR.PATCH, as in Composer) or
-     * up to MAX_RANGES of them joined by "||", for a package tested on several engine versions. Null when it is malformed.
-     *
-     * @return list<string>|null
-     */
-    public static function engineRanges(string $engine): ?array
-    {
-        $ranges = array_map('trim', explode('||', $engine));
-        if (count($ranges) > self::MAX_RANGES) {
-            return null;
-        }
-        foreach ($ranges as $range) {
-            if (preg_match(self::RANGE_PATTERN, $range) !== 1) {
-                return null;
-            }
-        }
-        return $ranges;
-    }
-
-    /** Does the engine setting take this engine version? With several ranges, any one of them is enough. */
-    public static function engineFits(string $engine, string $version = Version::VERSION): bool
-    {
-        foreach (self::engineRanges($engine) ?? [] as $range) {
-            if (self::rangeFits($range, $version)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Does one caret range take this engine version? Before 1.0 a minor release may break, so ^0.1 takes only 0.1.x. */
-    private static function rangeFits(string $range, string $version): bool
-    {
-        if (preg_match(self::RANGE_PATTERN, $range, $r) !== 1
-            || preg_match('/^(\d+)\.(\d+)\.(\d+)/', $version, $v) !== 1) {
-            return false;
-        }
-        [$major, $minor, $patch] = [(int)$r[1], (int)$r[2], (int)($r[3] ?? 0)];
-        [$vMajor, $vMinor, $vPatch] = [(int)$v[1], (int)$v[2], (int)$v[3]];
-        if ($vMajor !== $major) {
-            return false;
-        }
-        if ($major === 0) {
-            return $vMinor === $minor && $vPatch >= $patch;
-        }
-        return $vMinor > $minor || ($vMinor === $minor && $vPatch >= $patch);
     }
 
     // ------------------------------------------------------------------ reading packages
@@ -388,11 +284,8 @@ final class Rulesets
         if (!is_string($family) || !isset(GameFamilies::all()[$family])) {
             $problems[] = 'family must be one this engine has (' . implode(', ', array_keys(GameFamilies::all())) . ')';
         }
-        if (!is_string($m['engine'] ?? null) || self::engineRanges($m['engine']) === null) {
-            $problems[] = 'engine must be a version range such as ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION)
-                . ', or up to ' . self::MAX_RANGES . ' of them joined by ||';
-        } elseif (!self::engineFits($m['engine'])) {
-            $problems[] = "it needs engine {$m['engine']}, and this engine is " . Version::VERSION;
+        if (($engine = EngineRange::problem($m['engine'] ?? null)) !== null) {
+            $problems[] = $engine;
         }
         if (isset($m['class']) && (!is_string($m['class']) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $m['class']) !== 1)) {
             $problems[] = 'class must name a class in the package\'s src/ folder';

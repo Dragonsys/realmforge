@@ -26,7 +26,7 @@ final class RulesetSwitch
     private GameListRegistrar $gameList;
 
     /**
-     * @param array<string,mixed> $config the server settings (rulesets.verify, modules.*)
+     * @param array<string,mixed> $config the server settings (modules.dir)
      * @param ?GameListRegistrar $gameList who tells the game list after a switch (the server's own, built from $config, when null)
      */
     public function __construct(
@@ -42,17 +42,16 @@ final class RulesetSwitch
 
     /**
      * Why the server cannot switch from $from to $to (none when it can).
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return list<string>
      */
-    public function problems(string $from, string $to, ?array $tested = null): array
+    public function problems(string $from, string $to): array
     {
         [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
         if ($to === $from) {
             return ['the server already runs that ruleset'];
         }
-        if (!isset($this->targets($tested)[$to])) {
-            return Rulesets::offered((bool)($this->config['rulesets']['verify'] ?? true), $tested, $this->dir)[1][$to]
+        if (!isset($this->targets()[$to])) {
+            return Rulesets::offered($this->dir)[1][$to]
                 ?? ['there is no ruleset package with that key'];
         }
         $running = $this->db->fetchValue("SELECT name FROM rounds WHERE status = 'active' LIMIT 1");
@@ -66,20 +65,19 @@ final class RulesetSwitch
      * Switch, after problems() found none. $old is the running game's round hooks, which clear each round's play
      * data; null when the old ruleset never ran a game.
      *
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return array{applied:list<string>, dropped:list<string>, modules_off:list<string>}
      * @throws GameError ruleset_switch, with the reason, when the switch is not allowed
      * @throws \RuntimeException when the new ruleset's migrations fail (the old world is cleared by then)
      */
-    public function run(string $from, string $to, ?RoundHooks $old, ?array $tested = null): array
+    public function run(string $from, string $to, ?RoundHooks $old): array
     {
         [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
-        $problems = $this->problems($from, $to, $tested);
+        $problems = $this->problems($from, $to);
         if ($problems !== []) {
             throw new GameError('ruleset_switch', ['reason' => implode('; ', $problems)]);
         }
         // the key used for the folders is the offered ruleset's own, never the text the caller passed
-        $to = $this->targetKey($to, $tested) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
+        $to = $this->targetKey($to) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
         $this->db->transaction(function (Database $db) use ($old): void {
             foreach ($db->fetchAll('SELECT round_id FROM rounds ORDER BY round_id') as $r) {
                 $old?->roundPurge($db, (int)$r['round_id']);
@@ -90,7 +88,7 @@ final class RulesetSwitch
         });
         $dropped = $this->dropTablesOf($from);
 
-        $family = (string)$this->targets($tested)[$to]['family'];
+        $family = (string)$this->targets()[$to]['family'];
         $result = (new Migrator($this->db, $to, $this->root, $family))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException("The $to migrations failed: " . (string)($result['error'] ?? 'unknown error'));
@@ -113,24 +111,22 @@ final class RulesetSwitch
     /**
      * Every ruleset the server may switch to, key => config: the offered packages, and the made-up test ruleset of a family
      * that has no offered package (Rulesets::switchable()).
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return array<string,array<string,mixed>>
      */
-    public function targets(?array $tested = null): array
+    public function targets(): array
     {
         return array_merge(...array_values(
-            Rulesets::switchable((bool)($this->config['rulesets']['verify'] ?? true), $tested, $this->dir)));
+            Rulesets::switchable($this->dir)));
     }
 
     /**
      * The own spelling of $key among the rulesets the server may switch to (targets()), so what reaches a folder path is never
      * the caller's text; null when none matches.
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      */
-    public function targetKey(string $key, ?array $tested = null): ?string
+    public function targetKey(string $key): ?string
     {
         $key = Rulesets::canonical($key);
-        foreach (array_keys($this->targets($tested)) as $target) {
+        foreach (array_keys($this->targets()) as $target) {
             if ((string)$target === $key) {
                 return (string)$target;
             }
@@ -140,23 +136,21 @@ final class RulesetSwitch
 
     /**
      * The key of the game a switch to $family starts with (Rulesets::starting()); null when the family has nothing to start with.
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      */
-    public function startingKey(string $family, ?array $tested = null): ?string
+    public function startingKey(string $family): ?string
     {
-        $start = Rulesets::starting($family, (bool)($this->config['rulesets']['verify'] ?? true), $tested, $this->dir);
+        $start = Rulesets::starting($family, $this->dir);
         return $start === null ? null : (string)$start['key'];
     }
 
     /**
      * The families of two rulesets when they differ, [family of $from, family of $to]; null when they are one family (or the
      * server does not know $to). Moving between families is the Game family card's switch, never the Ruleset page's.
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return ?array{0:string,1:string}
      */
-    public function otherFamily(string $from, string $to, ?array $tested = null): ?array
+    public function otherFamily(string $from, string $to): ?array
     {
-        $target = $this->targets($tested)[$to]['family'] ?? null;
+        $target = $this->targets()[$to]['family'] ?? null;
         try {
             $current = (string)Rulesets::family($from, $this->dir);
         } catch (\RuntimeException) {

@@ -168,8 +168,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `game.ruleset` of `config/local.php`, in the stored setting, in a module's `rulesets` list, in a backup's header and
   wherever a caller names the ruleset (the `Migrator`, `RulesetSwitch`, the Ruleset page's form). `demo` also stays out
   of reach for any ruleset package, so nothing can take its place. The upgrade migration `core/0021_hearthvale_key.sql`
-  moves the stored `game.ruleset` setting and every round's `ruleset` to `hearthvale`, and `config/rulesets.php` lists
-  the new key with its older versions. The game list now sees the key `hearthvale` for this game
+  moves the stored `game.ruleset` setting and every round's `ruleset` to `hearthvale`. The game list now sees the key `hearthvale` for this game
   ([#318](https://github.com/Dragonsys/realmforge/issues/318)).
 - docs/GAME_LIST.md now covers only RealmForge's side of the game list: its admin page, its settings, and how it builds
   and sends its listing. The protocol is in the games-list repository, and the links point at its main branch now that
@@ -186,9 +185,38 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   art no longer comes from it ([#304](https://github.com/Dragonsys/realmforge/issues/304)).
 - The War Chronicle, the engine's example module, has a new painted banner of a campaign table under lamplight, in the
   style and slim 5:1 shape of the add-on modules' banners. It replaces the small shape banner, and the module is version
-  1.2.0, with its tested-version entry added beside the older ones. `scripts/make_module_art.php` and
+  1.2.0. `scripts/make_module_art.php` and
   `scripts/art_canvas.php` are gone, since no art comes from them any more
   ([#307](https://github.com/Dragonsys/realmforge/issues/307)).
+- Rulesets and modules decide for themselves whether they suit the engine ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
+  The engine used to hold a list of tested versions, with a SHA-256 for every file, in `config/rulesets.php` and
+  `config/modules.php`, and the installer, the Ruleset page and the Modules page took only packages that matched it. That
+  list stood in the way of anyone who wanted to add a ruleset or module of their own, so it is gone. A ruleset is now offered
+  when its manifest is sound, its family is one the engine has and its `engine` range takes this version, and a module installs
+  when its manifest names a module API the core offers and its families and rulesets take this server's. Nothing else about
+  the files in a package matters to the engine. The Ruleset page and the Modules page no longer talk about tested versions,
+  and the Modules table no longer says whether a module matches one. `Rulesets::offered()`, `switchable()` and `starting()`,
+  `RulesetSwitch` and `Modules` lose the parameters that carried the list. Core migration `core/0022_drop_verify_settings.sql`
+  deletes the saved `rulesets.verify` and `modules.verify` settings, which are not needed any more.
+- A family that has an add-on ruleset but no engine demo can now be switched to. It used to have nothing to start with, since
+  its package hid the test ruleset and only a demo counted, so a server that left Orders for Empire could not go back once an
+  Orders add-on was installed. `Rulesets::starting()` now picks the family's demo, else the first of its packages by key,
+  else its test ruleset ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
+- Every module's `module.json` must now name an `engine` range, the engine versions it runs on, written as a ruleset's is (`^0.7`,
+  or up to eight ranges joined by `||`). A module with no `engine`, a malformed one or one that does not take this engine is
+  refused, with the same words a ruleset gets, and the Modules page says so in its Engine column. `api` stays as it was. A
+  module written before 0.7.0 needs the line `"engine": "^0.7"` added, or it will not install or run. The range check lives in
+  the new `Core\EngineRange`, shared with rulesets, so `Rulesets::engineRanges()`, `engineFits()` and `MAX_RANGES` are now
+  `EngineRange::ranges()`, `fits()` and `MAX_RANGES`. The `chronicle` module is version 1.3.0, with the line added
+  ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
+
+### Removed
+
+- `config/rulesets.php`, `config/modules.php`, `scripts/ruleset_hashes.php` and `scripts/module_hashes.php`, the lists of
+  tested ruleset and module versions and the scripts that printed their entries, together with the `rulesets.verify` and
+  `modules.verify` settings (config keys and Settings page fields), `Rulesets::tested()` and `fileProblems()`,
+  `Modules::fileProblems()` and `Modules::hashes()`, and SonarQube's duplication exclusion for the generated list
+  ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
 
 ## [0.6.0] - 2026-12-21
 

@@ -1181,8 +1181,7 @@ There is no migration. Where this plan was silent, the choices were these:
   of its SHA-256. The route is built to take more than one file for the themes of the next batch. The name rule
   (letters, digits, dots, dashes, underscores, no `..`, no sub-folders), the extension table `RulesetAssets::TYPES`
   (`css` now; the background image adds its types there) and the version are shared, and the file must resolve inside
-  `assets/`. It sends `Cache-Control: public, max-age=86400`. The hash list in `config/rulesets.php` already covers
-  every file of a package, `assets/` included. Admin templates (under `admin/`) get `w-full` and no ruleset
+  `assets/`. It sends `Cache-Control: public, max-age=86400`. Admin templates (under `admin/`) get `w-full` and no ruleset
   stylesheet.
 - **Add-on rulesets.** A ruleset's own view that replaces a page keeps working but is not arranged by `layout` until it
   wraps its sections the same way; a page that places nothing prints what it has. Nothing changes for one that sets no
@@ -1216,8 +1215,7 @@ choice is the player setting `ui.theme`. Where this plan was silent, the choices
 - **Images.** `RulesetAssets::TYPES` gains `png`, `jpg`, `jpeg`, `webp` and `gif`, each with its own type. SVG stays
   out: it is a document that can carry script, which would run on the site's own origin if its address were opened, and
   the policy should not be the only thing standing in the way. A theme's `background` is written as `url()` through the
-  asset route with the same content version, and covers the window (`cover`, fixed). The package hashes already cover
-  every file of `assets/`.
+  asset route with the same content version, and covers the window (`cover`, fixed).
 - **Files.** The schema checks the names (one plain name, a `.css` for `stylesheet` other than `style.css`, an image for
   `background`); `Rulesets::read()` checks that the files exist, and a package that lacks one is not offered, with the
   file named.
@@ -1280,7 +1278,7 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 - **Serving.** The existing `/ruleset/assets/{file}` route serves them. The shared code moves to `Core\AssetFiles`, so
   modules can use it in batch 2. The URL carries a version taken from the file's content, and an image is served with
   `Cache-Control: public, max-age=31536000, immutable`, since the URL changes with the file (a stylesheet keeps its
-  day). The package hashes already cover every file of `assets/`. The Content-Security-Policy already allows `img-src
+  day). The Content-Security-Policy already allows `img-src
   'self'` and stays as it is.
 - **In the views.** `Core\Images` builds the `<img>` tags, and the views get it as `$img`, the way they get `$ui`. A tag
   has a size class (`img-icon`, `img-card` or `img-banner`, defined in `site.css`), never an inline style, the file's
@@ -1391,9 +1389,7 @@ and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served,
   module's page. `Modules::routes()` became an instance method, since it needs the module's pictures. Admin templates
   get none.
 - *Serving.* A picture is served when the module is installed, switched on, running here (no `offReason()`), at the
-  installed version, and, with `modules.verify` on, the requested file is in the tested version's list with the same
-  SHA-256. Only that file is hashed, not the whole folder, so a module with 300 pictures does not cost 300 hashes a
-  request. With the check off, as for installing, the list does not matter. Only images are served: a module has no
+  installed version. Only images are served: a module has no
   stylesheet route. Every refusal is the same plain 404.
 - *Checks.* `ModuleImages::problems()` is part of the manifest check (a bad key, name, extension or SVG, an `images`
   that is not an object, `images` on API 1); `ModuleImages::warnings()` finds a missing or unreadable file and the
@@ -1402,9 +1398,9 @@ and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served,
   widening it touches the navigation, its admin page and every filter. It can come with a later change.
 - *Art.* The chronicle shows a banner at the top of its page: a small 960 by 120 shape banner in version 1.1.0, and from
   version 1.2.0 a painted campaign table under lamplight (2172 by 434, `assets/banner.webp`). It is on module API 2, with
-  its page showing the banner first and its entry in `config/modules.php` replaced.
+  its page showing the banner first.
 - *Add-on modules.* Nothing has to change. A module that wants pictures says `"api": 2`, adds `images` and an `assets/`
-  folder, shows them with `$modImg` or `image()`, and adds its new tested-version entry (`scripts/module_hashes.php`).
+  folder, shows them with `$modImg` or `image()`.
 
 **Built in batch 3** (the map, [#70](https://github.com/Dragonsys/realmforge/issues/70)). One change, migration
 `core/0013_maps.sql`. The core holds the map: `MapSpec` (the section: defaults and checks, shared by the schema),
@@ -1690,3 +1686,11 @@ Decided 2026-12-11, before the parts that need them:
 4. **Replacing the battle outright (part 3): yes.** `fight()` is offered for what the settings miss; the settings
    cover every listed need, and the engine still checks the result's shape.
 5. **Module API 2 (0.4.0): yes.** The host API raises the module API to version 2, and version 1 modules still load.
+
+Decided 2026-12-27, for 0.7.0 ([#327](https://github.com/Dragonsys/realmforge/issues/327)):
+
+6. **The engine keeps no list of tested rulesets or modules.** `config/rulesets.php`, `config/modules.php`, the two hash
+   scripts and the `rulesets.verify` and `modules.verify` settings are gone. Whether a package suits the engine is the
+   package's own say: a ruleset's manifest names the engine versions it runs on, and a module's names the same, besides its
+   module API, its families and its rulesets. A list kept in the engine would stop anyone from adding a ruleset or module of
+   their own. Both manifests carry the same required `engine` range (`Core\EngineRange`); modules had none before 0.7.0.

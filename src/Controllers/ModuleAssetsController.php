@@ -9,7 +9,7 @@ use RealmForge\Core\Modules;
 
 /**
  * Serves a picture from a module's `assets/` folder: GET /module/assets/{module}/{file}. Only for a module that is
- * installed, switched on, running on this server and whose file matches its tested version (Modules::assetPath()); every
+ * installed, switched on, running on this server (Modules::assetPath()); every
  * other request, and any name that is not a plain image file name, is a plain 404 that says nothing about why.
  */
 final class ModuleAssetsController

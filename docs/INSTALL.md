@@ -38,9 +38,9 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
-   The installer offers every ruleset package in `rulesets/` that can run on this engine and whose files match a
-   tested version in `config/rulesets.php` (a fresh copy has the `hearthvale` ruleset). The admin panel can switch to
-   another later.
+   The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
+   is sound and its engine range takes this version (a fresh copy has the `hearthvale` ruleset). The admin panel can
+   switch to another later.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
 5. It signs you in to **`/admin`** and deletes the `public/setup/` folder. If the web server may not delete it, the
@@ -127,7 +127,7 @@ dashboard shows each task's last run and the latest results.
 `config/config.php` lists every setting with its default. Do not edit it on a server: put your changes in
 `config/local.php` (written by the installer, never overwritten by upgrades). The admin panel's **Settings** page
 changes the round (including the names, modifiers, goal and season of rounds that start on their own), message, turns
-warning, report, target list, theme, scheduler, backup, tested-version (modules and rulesets) and API settings in the
+warning, report, target list, theme, scheduler, backup and API settings in the
 database. Saving that page stores all of them, and from then on they override both files: change those settings there,
 or use **Go back to the config files** to forget the stored values.
 Environment variables override the files:
@@ -270,22 +270,19 @@ A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them.
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). To add one, copy its package into `rulesets/`. The
 admin panel's **Ruleset** page lists it and switches the server to it between rounds. The game world is recreated,
 while accounts, messages and past rounds' Hall of Fame stay, and modules that do not support the new ruleset are
-switched off. Make a backup first. Only versions listed in `config/rulesets.php` as tested are accepted, unless
-`rulesets.verify` is off. Rulesets are trusted PHP, so install only rulesets you trust.
+switched off. Make a backup first. A package is accepted when its own manifest says it runs on this engine, and the engine keeps no list of approved
+rulesets, so rulesets you write or get elsewhere work the same way. Rulesets are trusted PHP, so install only rulesets you trust.
 
 ## Modules
 
 Modules add features to the game; [MODULES.md](MODULES.md) lists what they can do. Copy a module's folder into
-`modules/`, then install it and switch it on from the admin panel's **Modules** page. Only versions listed in
-`config/modules.php` as tested are accepted, unless `modules.verify` is off. Modules are trusted PHP, so install only
-modules you trust.
+`modules/`, then install it and switch it on from the admin panel's **Modules** page. A module is accepted when its own manifest fits this server, and the engine keeps no list of approved
+modules. Modules are trusted PHP, so install only modules you trust.
 
 ## Upgrading
 
 1. Back up the database (Admin, **Backups**, **Start a backup now**, then download it).
 2. Replace the code, keeping `config/local.php` and any rulesets and modules you added to `rulesets/` and `modules/`.
-   Replacing the code also replaces `config/modules.php` and `config/rulesets.php`: add back any entries you added
-   to them for add-ons, or those add-ons fail the tested-version check.
 3. Sign in to **`/admin`** and apply the waiting migrations, or run `php scripts/migrate.php`.
 
 Until the migrations are applied, the game is closed: players see a "being updated" page (HTTP 503), the API answers
@@ -300,5 +297,3 @@ you out. Applying them opens the game again at once.
 | `php bin/scheduler.php` | Runs the due timed tasks (`--list` shows them, `--run=<task>` runs one now) |
 | `php scripts/migrate.php` | Applies waiting migrations (`--status` lists them all) |
 | `php scripts/set_admin_password.php` | Sets a new admin password |
-| `php scripts/module_hashes.php modules/<name>` | Prints a module's entry for the tested list, `config/modules.php` |
-| `php scripts/ruleset_hashes.php rulesets/<key>` | Prints a ruleset's entry for the tested list, `config/rulesets.php` |

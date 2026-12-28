@@ -38,7 +38,7 @@ final class RulesetFamiliesTest extends TestCase
 
         $dir = RulesetPackagesTest::package('arena', ['family' => 'orders']);
         try {
-            $both = Rulesets::switchable(false, null, $dir);
+            $both = Rulesets::switchable($dir);
             $this->assertSame(['arena'], array_keys($both['orders']), "an installed Orders package takes the place of orderstest");
             $this->assertFalse(isset($both['orders']['arena']['test']));
             $this->assertSame(['test'], array_keys($both['empire']), "a folder holding only an Orders package leaves empire to its test ruleset");
@@ -50,10 +50,10 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testAPackageThatIsNotOfferedDoesNotCountAsInstalled(): void
     {
-        $dir = RulesetPackagesTest::package('arena', ['family' => 'orders']);
+        $dir = RulesetPackagesTest::package('arena', ['family' => 'orders', 'engine' => '^9.0']);
         try {
-            // verification is on and the package is not on the tested list, so the Ruleset page would not offer it either
-            $orders = Rulesets::switchable(true, [], $dir)['orders'];
+            // it needs another engine, so the Ruleset page would not offer it either
+            $orders = Rulesets::switchable($dir)['orders'];
             $this->assertSame(['orderstest'], array_keys($orders));
         } finally {
             RulesetPackagesTest::remove($dir);
@@ -80,12 +80,14 @@ final class RulesetFamiliesTest extends TestCase
         $this->assertNull(Rulesets::starting('saga'), 'a family the engine does not ship has nothing to start with');
     }
 
-    public function testAFamilyWithPackagesButNoDemoHasNothingToStartWith(): void
+    public function testAFamilyWithPackagesButNoDemoStartsWithItsPackage(): void
     {
         $dir = RulesetPackagesTest::package('arena', ['family' => 'orders']);
         try {
-            $this->assertNull(Rulesets::starting('orders', false, null, $dir), 'it has a package, so no test ruleset, and no demo');
-            $this->assertSame('test', Rulesets::starting('empire', false, null, $dir)['key'], 'Empire has none at all here, so its test ruleset');
+            $orders = Rulesets::starting('orders', $dir);
+            $this->assertSame('arena', $orders['key'], 'it has no demo, so it starts with its own package, not the test ruleset');
+            $this->assertFalse(isset($orders['test']));
+            $this->assertSame('test', Rulesets::starting('empire', $dir)['key'], 'Empire has none at all here, so its test ruleset');
         } finally {
             RulesetPackagesTest::remove($dir);
         }
@@ -95,8 +97,8 @@ final class RulesetFamiliesTest extends TestCase
     {
         $dir = RulesetPackagesTest::package('hearthvale', ['family' => 'empire']);
         try {
-            $this->assertSame('hearthvale', Rulesets::starting('empire', false, null, $dir)['key']);
-            $this->assertFalse(isset(Rulesets::starting('empire', false, null, $dir)['test']));
+            $this->assertSame('hearthvale', Rulesets::starting('empire', $dir)['key']);
+            $this->assertFalse(isset(Rulesets::starting('empire', $dir)['test']));
         } finally {
             RulesetPackagesTest::remove($dir);
         }
@@ -117,7 +119,6 @@ final class RulesetFamiliesTest extends TestCase
         $this->assertSame('empire', Rulesets::family('demo'));
         $this->assertSame(Rulesets::path('hearthvale'), Rulesets::path('demo'));
         $this->assertTrue(str_ends_with((string)Rulesets::path('demo'), '/rulesets/hearthvale'), 'the folder is hearthvale');
-        $this->assertSame([], Rulesets::fileProblems('demo'), 'the old key checks the same tested files');
         $this->assertFalse(isset(Rulesets::all()['demo']), 'but it is never listed as a ruleset of its own');
     }
 
@@ -128,7 +129,7 @@ final class RulesetFamiliesTest extends TestCase
             $this->assertSame([], Rulesets::all($dir), 'a folder called demo is not a usable package');
             $why = implode(' ', Rulesets::problems($dir)['demo'] ?? []);
             $this->assertContains('old key of hearthvale', $why);
-            $this->assertFalse(isset(Rulesets::switchable(false, null, $dir)['empire']['demo']), 'and it is not offered');
+            $this->assertFalse(isset(Rulesets::switchable($dir)['empire']['demo']), 'and it is not offered');
         } finally {
             RulesetPackagesTest::remove($dir);
         }
@@ -145,7 +146,7 @@ final class RulesetFamiliesTest extends TestCase
     public function testAModuleThatNamesTheOldKeyStillFits(): void
     {
         $modules = new \RealmForge\Core\Modules(new \RealmForge\Core\Database(['database' => []]), new \RealmForge\Core\Clock(),
-            ['modules' => ['verify' => false]], 'empire', 'hearthvale');
+            [], 'empire', 'hearthvale');
         $this->assertSame([], $modules->misfits('x', ['rulesets' => ['demo']]), 'a module made for `demo` works on Hearthvale');
         $this->assertCount(1, $modules->misfits('x', ['rulesets' => ['baronies']]));
     }

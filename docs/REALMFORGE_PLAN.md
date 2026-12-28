@@ -79,7 +79,7 @@ rulesets or realms on one server at once (designed for, built later as a feature
 public/            index.php (front controller), router.php, setup/ (installer), assets/, favicon.ico, site.webmanifest
 bin/scheduler.php  the cron runner (or cron calls /webcron.php?key=)
 bin/computer_players.php  the computer players' worker, run by cron every minute (the only caller of the language model)
-scripts/           migrate, module_hashes, ruleset_hashes, set_admin_password
+scripts/           migrate, set_admin_password
 src/Core/          Router, Database, Session, Scheduler, Config, View, Csrf, RateLimiter, Players, Messages,
                    NewsService, RoundService (with the Hall of Fame and RoundNames), modules, Navigation, Themes,
                    Sections, PrivacyPolicy, Images, the map, backups and their restore, the admin's roles and player
@@ -114,7 +114,7 @@ src/Rulesets/     RulesetInterface, the contract each game implements; ConfigRul
                   RoundSeasons
 src/Controllers/, src/Views/   web pages for every engine feature; a ruleset may override any view
 config/config.php              server settings (database, cron key, ruleset name)
-config/families.php, features.php, modules.php, rulesets.php   game families, shared features, tested add-ons
+config/families.php, features.php   game families, shared features
 database/migrations/           core/, then shared/ (the shared features' tables), then the family's (empire/); a
                                ruleset's own migrations/ run last
 lang/engine/en.php             the engine's player-facing text
@@ -216,7 +216,7 @@ Decided 2026-12-10: the core has a module system, like LotGD's, for every family
 changing the engine: a new place, event, item type, game mode, admin page or rule tweak.
 
 - **Shape:** a folder `modules/<name>/` with a `module.json` manifest (name, version, author, license, family and
-  rulesets it supports, the core module API version it needs, settings, player preferences, hooks) and a PHP class.
+  rulesets it supports, the engine range it runs on, the core module API version it needs, settings, player preferences, hooks) and a PHP class.
 - **Hooks:** the engines call named hooks at fixed points. A hook either listens (gets an event) or filters (gets a
   value and returns it, maybe changed), and has a priority. Each family defines its own hooks: Empire has tick steps,
   attack resolved and round end, Saga has new day, village and forest navigation, battle rounds, death and dragon kill,
@@ -228,8 +228,8 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
   `mod_<name>_`. Uninstalling asks whether to keep or drop them.
 - **Pages:** a module can add pages under `/m/<name>/...`, using the core router, CSRF, sessions and views.
 - **Install and trust:** modules are trusted PHP, not sandboxed. The admin panel installs, enables, disables and removes
-  them, and a module is installed only if every file matches the SHA-256 list of a tested version (the same idea as
-  Resurrection Enhanced's compatible-module list), unless the admin turns that check off for development.
+  them, and a module is installed when its own manifest fits this server (the module API, family and ruleset it names).
+  The engine keeps no list of approved modules, so anyone may add their own (decided 2026-12-27).
 - **License:** modules shipped with RealmForge are written new under its license, and third-party modules state their
   own.
 
@@ -238,10 +238,9 @@ ruleset needs it most.
 
 **As built in phase 8, part 3** (decided 2026-12-11): the manifest is `module.json`, which lists hooks by point,
 method and priority, and a handler that throws is logged and skipped. A module migration may only create, change,
-fill or drop `mod_<name>_` tables, and it is checked before any statement runs. The tested-version list is
-`config/modules.php` (file => SHA-256, printed by `scripts/module_hashes.php`), and `modules.verify` turns the check
-off. A new install starts switched off, and a module whose files are a newer version than the one installed is not
-loaded until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent`,
+fill or drop `mod_<name>_` tables, and it is checked before any statement runs. Until 0.7.0 a list of tested versions
+(`config/modules.php`, file => SHA-256) decided what could install; the module's own manifest decides now. A new install
+starts switched off, and a module whose files are a newer version than the one installed is not loaded until the admin upgrades it. The empire family's points are `empire.founded`, `empire.turns_spent`,
 `empire.attack_resolved`, `empire.defeated` and `empire.turn_ended`, and more are added as rulesets need them. The
 example module is `chronicle`. See [MODULES.md](MODULES.md).
 
@@ -346,7 +345,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 - **Ruleset add-ons** are self-contained packages in `rulesets/<key>/` (see [Architecture](#architecture)). The
   installer reads the folder and offers every ruleset whose manifest is valid, whose family this engine has and whose
   engine version matches, and it names the problems of any other. A ruleset is trusted PHP, like a module, and where
-  it fits the same tested-version check (every file's SHA-256) applies.
+  the engine keeps no list of approved rulesets either (decided 2026-12-27): the manifest's engine range is the whole check.
 - **Switching rulesets.** An admin option moves the server to another ruleset and recreates the game world, the way
   BlackNova Traders recreates its universe. It asks for confirmation and suggests a backup first.
   - Kept: player accounts, messages, admin settings, announcements, API tokens, and the Hall of Fame and results of past
@@ -360,8 +359,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 - **The add-ons repository** is [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
   (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) and the extra modules live there, each
   package versioned and released on its own with the engine version it needs. The five identity-only rulesets moved
-  there in phase 8b, each on its own branch until it is built. Ruleset add-ons use a tested-version list like the
-  modules', `config/rulesets.php` (decided 2026-12-11).
+  there in phase 8b, each on its own branch until it is built. Ruleset add-ons were first to use a tested-version list like
+  the modules' (decided 2026-12-11); 0.7.0 dropped both lists, because the engine keeping them stopped anyone from adding a
+  ruleset or module of their own (decided 2026-12-27).
 - **Versions.** The engine follows Semantic Versioning, and a ruleset's or module's manifest names the engine (or
   module API) version it needs, so a breaking engine change shows up as a refused add-on, not a broken game. A ruleset
   tested on several engine versions names them all (`^0.1 || ^0.2`, decided 2026-12-11), so a minor engine release

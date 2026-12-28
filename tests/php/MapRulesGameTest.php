@@ -512,7 +512,7 @@ final class MapRulesGameTest extends DbTestCase
     {
         $this->play(self::config(['fog' => ['mode' => 'radius', 'radius' => 1]]));
         [$ann, , $cat] = $this->trio();
-        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules', 'verify' => false]], 'empire', 'test');
+        $modules = new Modules($this->db(), $this->clock, ['modules' => ['dir' => sys_get_temp_dir() . '/rf-map-no-modules']], 'empire', 'test');
         $reader = (new ModuleContext('seer', ['api' => 2], $this->db(), $this->clock, $this->game, $modules))->map();
         $this->assertTrue($reader instanceof MapReader);
         $this->assertSame([], $reader->places(), 'with fog, a reader of nobody sees nothing');

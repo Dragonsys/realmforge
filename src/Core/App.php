@@ -299,7 +299,7 @@ final class App
         $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
         $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
         $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config, gameList: $gameList),
-            $backups, $this->config, $ruleset,
+            $backups, $ruleset,
             $game instanceof RoundHooks ? $game : null);
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);
         $router->post('/admin/ruleset', [$rulesetPage, 'switch']);

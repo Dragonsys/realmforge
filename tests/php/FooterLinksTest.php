@@ -57,7 +57,7 @@ final class FooterLinksTest extends DbTestCase
 
     private function modules(): Modules
     {
-        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'test');
+        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir]], 'empire', 'test');
     }
 
     private function game(): Game

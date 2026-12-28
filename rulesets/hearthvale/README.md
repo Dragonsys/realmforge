@@ -148,7 +148,7 @@ game.
 ## Installing
 
 It comes with the engine: the installer offers it, and the admin panel's **Ruleset** page can switch to it between
-rounds. Its tested-version entry is in `config/rulesets.php`.
+rounds.
 
 RealmForge's [RULESETS.md](../../docs/RULESETS.md) describes the package format and every config section.
 

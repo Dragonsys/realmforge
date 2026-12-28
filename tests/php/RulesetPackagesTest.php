@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\EngineRange;
 use RealmForge\Core\Lang;
-use RealmForge\Core\Modules;
 use RealmForge\Core\Rulesets;
 use RealmForge\Engine\EmpireFamily;
 use RealmForge\Version;
 
 /**
  * Ruleset add-ons (docs/RULESETS.md): reading packages and naming what is wrong with them, the engine-version range,
- * the tested-version check, the keys a ruleset may not take, the package's own wording and classes, and the demo
- * ruleset that ships with the engine.
+ * the packages a server may take on (any whose own manifest fits), the keys a ruleset may not take, the package's own
+ * wording and classes, and the demo ruleset that ships with the engine.
  */
 final class RulesetPackagesTest extends TestCase
 {
@@ -117,29 +117,29 @@ final class RulesetPackagesTest extends TestCase
 
     public function testTheEngineRangeWorksLikeComposersCaret(): void
     {
-        $this->assertTrue(Rulesets::engineFits('^0.1', '0.1.0'));
-        $this->assertTrue(Rulesets::engineFits('^0.1', '0.1.7-dev'));
-        $this->assertFalse(Rulesets::engineFits('^0.1', '0.2.0'), 'before 1.0 a minor release may break');
-        $this->assertFalse(Rulesets::engineFits('^0.1.2', '0.1.1'));
-        $this->assertTrue(Rulesets::engineFits('^1.2', '1.9.0'));
-        $this->assertFalse(Rulesets::engineFits('^1.2', '1.1.9'));
-        $this->assertFalse(Rulesets::engineFits('^1.2', '2.0.0'));
-        $this->assertFalse(Rulesets::engineFits('1.2', '1.2.0'));
+        $this->assertTrue(EngineRange::fits('^0.1', '0.1.0'));
+        $this->assertTrue(EngineRange::fits('^0.1', '0.1.7-dev'));
+        $this->assertFalse(EngineRange::fits('^0.1', '0.2.0'), 'before 1.0 a minor release may break');
+        $this->assertFalse(EngineRange::fits('^0.1.2', '0.1.1'));
+        $this->assertTrue(EngineRange::fits('^1.2', '1.9.0'));
+        $this->assertFalse(EngineRange::fits('^1.2', '1.1.9'));
+        $this->assertFalse(EngineRange::fits('^1.2', '2.0.0'));
+        $this->assertFalse(EngineRange::fits('1.2', '1.2.0'));
     }
 
     public function testAManifestMayNameSeveralEngineRanges(): void
     {
-        $this->assertTrue(Rulesets::engineFits('^0.1 || ^0.2', '0.1.4'));
-        $this->assertTrue(Rulesets::engineFits('^0.1 || ^0.2', '0.2.0-dev'), 'any one range is enough');
-        $this->assertTrue(Rulesets::engineFits('^0.1||^0.2', '0.2.3'), 'spaces are optional');
-        $this->assertFalse(Rulesets::engineFits('^0.1 || ^0.2', '0.3.0'));
-        $this->assertTrue(Rulesets::engineFits('^0.9 || ^1.0', '1.4.0'));
-        $this->assertSame(['^0.1', '^0.2'], Rulesets::engineRanges(' ^0.1 || ^0.2 '));
+        $this->assertTrue(EngineRange::fits('^0.1 || ^0.2', '0.1.4'));
+        $this->assertTrue(EngineRange::fits('^0.1 || ^0.2', '0.2.0-dev'), 'any one range is enough');
+        $this->assertTrue(EngineRange::fits('^0.1||^0.2', '0.2.3'), 'spaces are optional');
+        $this->assertFalse(EngineRange::fits('^0.1 || ^0.2', '0.3.0'));
+        $this->assertTrue(EngineRange::fits('^0.9 || ^1.0', '1.4.0'));
+        $this->assertSame(['^0.1', '^0.2'], EngineRange::ranges(' ^0.1 || ^0.2 '));
         foreach (['^0.1 ||', '|| ^0.1', '^0.1 | ^0.2', '^0.1 || >=0.2', '^0.1 or ^0.2', ''] as $bad) {
-            $this->assertNull(Rulesets::engineRanges($bad), $bad);
-            $this->assertFalse(Rulesets::engineFits($bad, '0.1.0'), $bad);
+            $this->assertNull(EngineRange::ranges($bad), $bad);
+            $this->assertFalse(EngineRange::fits($bad, '0.1.0'), $bad);
         }
-        $this->assertNull(Rulesets::engineRanges(implode(' || ', array_fill(0, Rulesets::MAX_RANGES + 1, '^0.1'))));
+        $this->assertNull(EngineRange::ranges(implode(' || ', array_fill(0, EngineRange::MAX_RANGES + 1, '^0.1'))));
         $dir = self::package('plain', ['engine' => '^0.1 || ^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION)]);
         try {
             $this->assertSame([], Rulesets::problems($dir));
@@ -152,29 +152,33 @@ final class RulesetPackagesTest extends TestCase
             implode('|', $this->problemsOf('plain', ['engine' => '^8.0 || ^9.0'])));
     }
 
-    public function testOnlyATestedVersionIsOffered(): void
+    public function testAPackageTheEngineHasNeverHeardOfIsOfferedWhenItsRangeFits(): void
     {
-        $dir = self::package('plain', [], ['turn_model' => 'DailyTurns']);
+        $dir = self::package('homebrew', ['name' => 'Homebrew Realm'], ['turn_model' => 'DailyTurns']);
         try {
-            $tested = ['plain' => ['1.0.0' => Modules::hashes("$dir/plain")]];
-            $this->assertSame([], Rulesets::fileProblems('plain', true, $tested, $dir));
-            [$ok] = Rulesets::offered(true, $tested, $dir);
-            $this->assertSame(['plain'], array_keys($ok));
+            [$ok, $why] = Rulesets::offered($dir);
+            $this->assertSame(['homebrew'], array_keys($ok), 'no list of approved rulesets stands in its way');
+            $this->assertSame([], $why);
+            $this->assertSame(['homebrew'], array_keys(Rulesets::switchable($dir)['empire']));
 
-            file_put_contents("$dir/plain/config.php", "<?php return ['turn_model' => 'WorldCalendar'];\n");
-            file_put_contents("$dir/plain/extra.php", "<?php\n");
-            unlink("$dir/plain/ruleset.json");
-            file_put_contents("$dir/plain/ruleset.json", (string)json_encode(['key' => 'plain', 'name' => 'Plain', 'tagline' => 'Flat.', 'version' => '1.0.0',
-                'engine' => '^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION), 'author' => 'A', 'license' => 'B']));
+            // what is in the folder is the package's own business: changing a file does not make the engine refuse it
+            file_put_contents("$dir/homebrew/config.php", "<?php return ['turn_model' => 'WorldCalendar'];\n");
+            file_put_contents("$dir/homebrew/notes.txt", "mine\n");
             Rulesets::forget();
-            $problems = Rulesets::fileProblems('plain', true, $tested, $dir);
-            $this->assertContains('config.php has been changed', implode('|', $problems));
-            $this->assertContains('extra.php is not part of the tested version', implode('|', $problems));
-            [$ok, $why] = Rulesets::offered(true, $tested, $dir);
+            $this->assertSame(['homebrew'], array_keys(Rulesets::offered($dir)[0]));
+        } finally {
+            self::remove($dir);
+        }
+    }
+
+    public function testAPackageWhoseEngineRangeDoesNotFitIsRefusedWithItsReason(): void
+    {
+        $dir = self::package('homebrew', ['engine' => '^9.0']);
+        try {
+            [$ok, $why] = Rulesets::offered($dir);
             $this->assertSame([], $ok);
-            $this->assertContains('has been changed', implode('|', $why['plain']));
-            $this->assertSame(['plain'], array_keys(Rulesets::offered(false, $tested, $dir)[0]), 'unless the check is off');
-            $this->assertContains('not on the list of tested rulesets', implode('|', Rulesets::fileProblems('plain', true, [], $dir)));
+            $this->assertContains('it needs engine ^9.0, and this engine is ' . Version::VERSION, implode('|', $why['homebrew']));
+            $this->assertFalse(isset(Rulesets::switchable($dir)['empire']['homebrew']), 'a package that does not fit is not a switch target');
         } finally {
             self::remove($dir);
         }
@@ -217,14 +221,12 @@ final class RulesetPackagesTest extends TestCase
         }
     }
 
-    public function testTheDemoRulesetIsATestedWholeGame(): void
+    public function testTheDemoRulesetIsAWholeGame(): void
     {
-        $this->assertSame([], Rulesets::fileProblems('hearthvale'), 'config/rulesets.php lists the demo files as they are');
         $this->assertSame(['hearthvale'], array_keys(Rulesets::offered()[0]));
         $demo = EmpireFamily::ruleset('hearthvale');
         $this->assertSame('Hearthvale', $demo->name());
         $this->assertTrue($demo->units() !== [] && $demo->ops() !== [] && $demo->treaties() !== []);
         $this->assertNull(Rulesets::path('test'), 'the test ruleset is no package');
-        $this->assertSame([], Rulesets::fileProblems('test'));
     }
 }

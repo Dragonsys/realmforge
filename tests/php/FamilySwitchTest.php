@@ -29,7 +29,7 @@ final class FamilySwitchTest extends DbTestCase
     {
         $db = $this->db();
         $clock = new Clock(1_800_000_000);
-        return new RulesetSwitch($db, $clock, ['rulesets' => ['verify' => false]], null, null,
+        return new RulesetSwitch($db, $clock, [], null, null,
             new GameListRegistrar($db, $clock, new ProbeListTransport($db), new GameListSettings($db, $clock), 'https://rf.dragonroost.org'));
     }
 

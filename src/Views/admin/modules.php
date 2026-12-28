@@ -4,12 +4,11 @@
  * @var array<string,array{version:string, enabled:bool, installed_at?:?int}> $orphans installed modules whose folder is gone
  * @var string $sort @var string $dir the column the table sorts by and its direction (the page's ?sort= and ?dir=)
  * @var bool $show_all list the modules that do not fit the running game too (the page's ?show=all)
- * @var array $config @var \RealmForge\Core\Csrf $csrf
+ * @var \RealmForge\Core\Csrf $csrf
  */
 use RealmForge\Core\ModuleList;
 
 include __DIR__ . '/nav.php';
-$verify = (bool)($config['modules']['verify'] ?? true);
 $table = ModuleList::build($modules, $orphans, $sort ?? 'title', $dir ?? 'asc', $show_all ?? false);
 /** The page's address with this sort, and with the list of every module when $all. */
 $link = static fn(string $by, string $way, bool $all): string => '/admin/modules?sort=' . e($by) . '&amp;dir=' . e($way)
@@ -21,9 +20,7 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
 ?>
 <h1>Modules</h1>
 <p class="muted">A module adds a feature without changing the engine. Modules are trusted PHP code, so install only ones you
-    trust. Put their folders in <code>modules/</code>; see docs/MODULES.md.
-    <?php if ($verify): ?>A module is installed only when every file matches a tested version.
-    <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed files are installed as they are.<?php endif; ?></p>
+    trust. Put their folders in <code>modules/</code>; see docs/MODULES.md.</p>
 
 <?php if ($table['rows'] === [] && $table['hidden'] === 0): ?>
     <p>There are no modules in the modules folder.</p>
@@ -67,9 +64,6 @@ $when = static fn(?int $t): string => $t === null || $t <= 0 ? '' : e(gmdate('Y-
                     <th scope="row" class="module-title">
                         <strong><?= e($row['title']) ?></strong>
                         <span class="muted small-note block"><?= $row['version'] !== null ? e($row['version']) . ', ' : '' ?><?= e($name) ?></span>
-                        <?php if ($man !== null): ?>
-                            <span class="muted small-note block"><?= e($m['verified'] ? 'Matches a tested version.' : 'Not a tested version.') ?></span>
-                        <?php endif; ?>
                     </th>
                     <td>
                         <?php if ($row['description'] !== null): ?><?= e($row['description']) ?><?php endif; ?>

@@ -8,7 +8,7 @@ namespace RealmForge\Core;
  * The pictures of one module (its `images` section in module.json, docs/MODULES.md#images) as <img> tags, for the module's
  * class (`ModuleContext::image()`) and its views (`$modImg->tag('banner', 'banner')`). A picture is a file in the
  * module's own `assets/` folder, served by `/module/assets/{module}/{file}` for a module that is installed, switched on,
- * running on this server and whose file matches the tested version (Modules::assetPath()). The tag itself is Images'
+ * running on this server (Modules::assetPath()). The tag itself is Images'
  * (the same size classes, width and height, lazy loading and escaping as a ruleset's pictures).
  *
  * A tag comes with the text it goes with, never instead of it: a key the module has no picture for, a file that is missing

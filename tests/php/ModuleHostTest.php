@@ -66,7 +66,7 @@ final class ModuleHostTest extends DbTestCase
 
     private function modules(): Modules
     {
-        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'test');
+        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir]], 'empire', 'test');
     }
 
     /**
@@ -139,7 +139,7 @@ final class ModuleHostTest extends DbTestCase
                 return '';
             }
         };
-        return (new View(['config' => ['modules' => ['verify' => false]], 'csrf' => $csrf]))
+        return (new View(['config' => [], 'csrf' => $csrf]))
             ->render('admin/modules', ['title' => 'Modules', 'modules' => $m->available(), 'orphans' => []], null);
     }
 

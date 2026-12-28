@@ -434,7 +434,5 @@ final class ThemesTest extends TestCase
         foreach (Themes::files($demo) as $file) {
             $this->assertTrue(RulesetAssets::path('hearthvale', $file) !== null, "$file is served");
         }
-        $this->assertSame(array_keys(\RealmForge\Core\Modules::hashes(__DIR__ . '/../../rulesets/hearthvale')),
-            array_keys(Rulesets::tested()['hearthvale'][(string)$demo['version']]), 'config/rulesets.php hashes every file, the image included');
     }
 }

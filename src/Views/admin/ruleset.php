@@ -7,16 +7,14 @@
  * @var list<string> $ownProblems what is wrong with the running ruleset's package now
  * @var list<string> $imageWarnings what is amiss with its pictures (missing, unreadable or over the limits); it still runs
  * @var bool $roundRunning @var ?array{name:string, size:int, created_at:int} $lastBackup
- * @var array $config @var \RealmForge\Core\Csrf $csrf
+ * @var \RealmForge\Core\Csrf $csrf
  */
 include __DIR__ . '/nav.php';
-$verify = (bool)($config['rulesets']['verify'] ?? true);
 ?>
 <h1>Ruleset</h1>
 <p class="muted">A ruleset is the game the server runs. Ruleset packages go in <code>rulesets/</code>; see
-    docs/RULESETS.md. They are trusted PHP code, so add only packages you trust.
-    <?php if ($verify): ?>The server takes a ruleset only when every file matches a tested version.
-    <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed packages are taken as they are.<?php endif; ?></p>
+    docs/RULESETS.md. They are trusted PHP code, so add only packages you trust. A package says itself which
+    engine versions it runs on, and the server takes it when that includes this one.</p>
 
 <section class="card">
     <h2><?= e($running['name']) ?> <span class="muted small-note"><?= e($current) ?> <?= e($running['version'] ?? '') ?></span></h2>

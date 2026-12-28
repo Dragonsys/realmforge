@@ -36,8 +36,6 @@ final class Settings
         'backups.enabled' => ['bool', 0, 1, 'Make backups in the background'],
         'backups.interval_hours' => ['int', 1, 720, 'Hours between backups'],
         'backups.keep' => ['int', 1, 100, 'Finished backups to keep'],
-        'modules.verify' => ['bool', 0, 1, 'Install only modules whose files match a tested version'],
-        'rulesets.verify' => ['bool', 0, 1, 'Install or switch to only rulesets whose files match a tested version'],
         'api.enabled' => ['bool', 0, 1, 'Answer the JSON API'],
         'api.per_minute' => ['int', 1, 10000, 'API requests one token may make in a minute'],
     ];

@@ -23,7 +23,6 @@ final class RulesetController extends AdminPage
     private string $current;
 
     /**
-     * @param array<string,mixed> $config the server settings
      * @param array<string,mixed> $ruleset the running ruleset's config
      */
     public function __construct(
@@ -33,7 +32,6 @@ final class RulesetController extends AdminPage
         Session $session,
         private RulesetSwitch $switch,
         private BackupService $backups,
-        private array $config,
         private array $ruleset,
         private ?RoundHooks $game,
     ) {
@@ -55,8 +53,8 @@ final class RulesetController extends AdminPage
         }
         // only the games of the family the server runs: another family is the Game family card's switch
         $family = (string)($this->ruleset['family'] ?? Rulesets::DEFAULT_FAMILY);
-        [, $problems] = Rulesets::offered((bool)($this->config['rulesets']['verify'] ?? true));
-        $others = array_diff_key(Rulesets::switchable((bool)($this->config['rulesets']['verify'] ?? true))[$family] ?? [], [$this->current => true]);
+        [, $problems] = Rulesets::offered();
+        $others = array_diff_key(Rulesets::switchable()[$family] ?? [], [$this->current => true]);
         $blocked = $others === [] ? [] : $this->switch->problems($this->current, (string)array_key_first($others));
         return $this->view->render('admin/ruleset', [
             'title' => 'Ruleset',
