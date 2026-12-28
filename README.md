@@ -21,7 +21,7 @@ small realm that uses every feature of the empire family, and `reedmere`, Reedme
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
 RealmForge is also the base for three more engine families on the same core: **Orders** (sealed orders settled
-together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); sealed orders, settlement and turn reports are in, and
+together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); sealed orders, settlement, turn reports and computer players are in, and
 Reedmere is its demo), **Saga** (character RPGs,
 [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
 [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).

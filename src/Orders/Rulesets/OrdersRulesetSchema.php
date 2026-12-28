@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace RealmForge\Orders\Rulesets;
 
+use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\GamePaths;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Rulesets;
 use RealmForge\Orders\OrdersFamily;
+use RealmForge\Orders\Computer\OrdersStrategy;
 use RealmForge\Orders\OrdersPaths;
+use RealmForge\Orders\SideService;
 
 /**
  * The shape of an Orders ruleset's config (rulesets/<key>/config.php), and the checks that catch a bad file before a game runs on
@@ -27,7 +30,7 @@ final class OrdersRulesetSchema
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'turns', 'sides', 'units', 'orders', 'resolution',
         'idle', 'reports', 'score', 'rankings', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme',
-        'images', 'modules'];
+        'images', 'modules', 'computer'];
 
     /** The sections that make it a game and not only an identity. */
     public const GAME_SECTIONS = ['turns', 'sides', 'units', 'orders', 'resolution', 'idle', 'reports', 'score', 'map'];
@@ -98,6 +101,7 @@ final class OrdersRulesetSchema
         $this->checkScore($c['score'] ?? null);
         $this->checkRankings($c['rankings'] ?? null);
         $this->checkCore($c);
+        $this->checkComputer($c['computer'] ?? null, $map, $c['orders'] ?? null);
         return $this->errors;
     }
 
@@ -476,6 +480,160 @@ final class OrdersRulesetSchema
         }
         if (array_key_exists('tiebreak', $rankings) && !in_array($rankings['tiebreak'], self::TIEBREAK, true)) {
             $this->error('rankings.tiebreak', 'must be one of ' . implode(', ', self::TIEBREAK));
+        }
+    }
+
+    // ------------------------------------------------------------------ computer players
+
+    /**
+     * The optional `computer` section: how the engine's computer players play this game (docs/RULESETS.md#computer-players-orders). Every key
+     * is optional: `strategy` (the name of a class in the ruleset's src/), `aggression` (0 to 3), `personalities` (each with its own
+     * `aggression`), `values` (`terrain` and `places`, each a map to a number from 0 to 10), `orders` (a hint for each extra order type: `weight`
+     * from 0 to 10, `never`, `place` and fixed `extra` values) and `names` (`players` and `sides`).
+     * @param ?array<string,mixed> $map the normalised map, or null when it is not usable
+     */
+    private function checkComputer(mixed $c, ?array $map, mixed $orders): void
+    {
+        if ($c === null) {
+            return;
+        }
+        if (!is_array($c) || ($c !== [] && array_is_list($c))) {
+            $this->error('computer', 'must be a list of settings');
+            return;
+        }
+        foreach (array_keys($c) as $key) {
+            if (!in_array($key, ['strategy', 'aggression', 'personalities', 'values', 'orders', 'names'], true)) {
+                $this->error("computer.$key", 'is not a known setting (strategy, aggression, personalities, values, orders, names)');
+            }
+        }
+        if (array_key_exists('strategy', $c) && (!is_string($c['strategy']) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $c['strategy']) !== 1)) {
+            $this->error('computer.strategy', 'must be the name of a class in the ruleset\'s src/ folder (letters and digits, starting with a capital)');
+        }
+        $this->aggression($c, 'computer');
+        if (array_key_exists('personalities', $c)) {
+            if (!is_array($c['personalities']) || ($c['personalities'] !== [] && array_is_list($c['personalities']))) {
+                $this->error('computer.personalities', 'must map personalities to settings');
+            } else {
+                foreach ($c['personalities'] as $name => $p) {
+                    if (!in_array($name, ComputerSettings::PERSONALITIES, true)) {
+                        $this->error("computer.personalities.$name", 'is not a personality (' . implode(', ', ComputerSettings::PERSONALITIES) . ')');
+                    } elseif ($this->settings($p, "computer.personalities.$name", ['aggression'], true)) {
+                        $this->aggression($p, "computer.personalities.$name");
+                    }
+                }
+            }
+        }
+        if (array_key_exists('values', $c)) {
+            $this->checkComputerValues($c['values'], $map);
+        }
+        if (array_key_exists('orders', $c)) {
+            $this->checkComputerOrders($c['orders'], $orders);
+        }
+        if (array_key_exists('names', $c)) {
+            $this->checkComputerNames($c['names']);
+        }
+    }
+
+    /** @param array<mixed> $a */
+    private function aggression(array $a, string $path): void
+    {
+        if (array_key_exists('aggression', $a) && ((!is_int($a['aggression']) && !is_float($a['aggression'])) || $a['aggression'] < 0 || $a['aggression'] > 3)) {
+            $this->error("$path.aggression", 'must be a number from 0 to 3');
+        }
+    }
+
+    /** @param ?array<string,mixed> $map */
+    private function checkComputerValues(mixed $values, ?array $map): void
+    {
+        if (!$this->settings($values, 'computer.values', ['terrain', 'places'], true)) {
+            return;
+        }
+        $terrain = $map === null ? null : array_keys($map['terrain']);
+        $places = $map === null ? null : self::places($map)['keys'];
+        foreach (['terrain' => $terrain, 'places' => $places] as $kind => $known) {
+            if (!array_key_exists($kind, $values)) {
+                continue;
+            }
+            if (!is_array($values[$kind]) || ($values[$kind] !== [] && array_is_list($values[$kind]))) {
+                $this->error("computer.values.$kind", 'must map ' . ($kind === 'terrain' ? 'terrain' : 'place') . ' keys to a number from 0 to 10');
+                continue;
+            }
+            foreach ($values[$kind] as $key => $worth) {
+                if ($known !== null && !in_array((string)$key, array_map('strval', $known), true)) {
+                    $this->error("computer.values.$kind.$key", 'is not ' . ($kind === 'terrain' ? 'terrain' : 'a place') . ' of the map');
+                } elseif (!is_int($worth) || $worth < 0 || $worth > 10) {
+                    $this->error("computer.values.$kind.$key", 'must be a whole number from 0 to 10');
+                }
+            }
+        }
+    }
+
+    /** @param mixed $orders the config's `orders` section, for the extra types it declares */
+    private function checkComputerOrders(mixed $hints, mixed $orders): void
+    {
+        if (!is_array($hints) || ($hints !== [] && array_is_list($hints))) {
+            $this->error('computer.orders', 'must map the ruleset\'s extra order types to hints (weight, never, place, extra)');
+            return;
+        }
+        $types = [];
+        foreach (is_array($orders) && is_array($orders['extra'] ?? null) ? $orders['extra'] : [] as $entry) {
+            $type = is_array($entry) ? ($entry['type'] ?? null) : $entry;
+            if (is_string($type)) {
+                $types[] = $type;
+            }
+        }
+        foreach ($hints as $type => $hint) {
+            $p = "computer.orders.$type";
+            if (!in_array((string)$type, $types, true)) {
+                $this->error($p, 'is not one of the ruleset\'s extra order types' . ($types === [] ? ' (it has none)' : ' (' . implode(', ', $types) . ')'));
+                continue;
+            }
+            if (!$this->settings($hint, $p, ['weight', 'never', 'place', 'extra'], true)) {
+                continue;
+            }
+            $this->int($hint, 'weight', $p, 0, false, 10);
+            if (array_key_exists('never', $hint) && !is_bool($hint['never'])) {
+                $this->error("$p.never", 'must be true or false');
+            }
+            if (array_key_exists('place', $hint) && !in_array($hint['place'], OrdersStrategy::PLACE_HINTS, true)) {
+                $this->error("$p.place", 'must be one of ' . implode(', ', OrdersStrategy::PLACE_HINTS));
+            }
+            if (array_key_exists('extra', $hint)) {
+                if (!is_array($hint['extra']) || ($hint['extra'] !== [] && array_is_list($hint['extra']))) {
+                    $this->error("$p.extra", 'must map names to whole numbers or short text');
+                } else {
+                    foreach ($hint['extra'] as $name => $value) {
+                        if (preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', (string)$name) !== 1 || (!is_int($value) && !(is_string($value) && $value !== '' && strlen($value) <= 64))) {
+                            $this->error("$p.extra.$name", 'must be a whole number or text of at most 64 characters, under a name of letters, digits and _.:-');
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private function checkComputerNames(mixed $names): void
+    {
+        if (!is_array($names) || ($names !== [] && array_is_list($names))) {
+            $this->error('computer.names', 'must list `players` and `sides` words');
+            return;
+        }
+        foreach ($names as $kind => $words) {
+            $rule = $kind === 'players' ? '/^[A-Za-z0-9]{2,12}$/' : ($kind === 'sides' ? SideService::NAME_PATTERN : null);
+            if ($rule === null) {
+                $this->error("computer.names.$kind", 'is not a known list (players, sides)');
+                continue;
+            }
+            if (!is_array($words) || !array_is_list($words)) {
+                $this->error("computer.names.$kind", 'must be a list of words');
+                continue;
+            }
+            foreach ($words as $i => $w) {
+                if (!is_string($w) || preg_match($rule, $w) !== 1 || str_contains($w, '  ')) {
+                    $this->error("computer.names.$kind.$i", $kind === 'players' ? 'must be 2 to 12 letters or digits'
+                        : 'must be a name a side may have (3 to 32 letters, digits, spaces, dots, dashes or apostrophes)');
+                }
+            }
         }
     }
 

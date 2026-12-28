@@ -62,7 +62,7 @@ final class ReedmereRulesetTest extends OrdersGameCase
         $this->assertTrue(Rulesets::exists('reedmere'));
         $this->assertSame('orders', Rulesets::family('reedmere'));
         $this->assertSame('Reedmere', Rulesets::name('reedmere'));
-        $this->assertSame('1.1.0', Rulesets::load('reedmere')['version']);
+        $this->assertSame('1.2.0', Rulesets::load('reedmere')['version']);
         $this->assertTrue(is_dir((string)Rulesets::path('reedmere')));
         $this->assertTrue(OrdersFamily::playable(Rulesets::load('reedmere')) instanceof ConfigOrdersRuleset, 'a whole game from its config alone');
         $this->assertSame([], (new OrdersRulesetSchema())->validate(Rulesets::load('reedmere')));

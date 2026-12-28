@@ -221,6 +221,37 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return $this->config['modules'] ?? null;
     }
 
+    public function computer(): array
+    {
+        $c = is_array($this->config['computer'] ?? null) ? $this->config['computer'] : [];
+        $personalities = [];
+        foreach (is_array($c['personalities'] ?? null) ? $c['personalities'] : [] as $key => $p) {
+            $personalities[(string)$key] = ['aggression' => is_array($p) && isset($p['aggression']) ? (float)$p['aggression'] : null];
+        }
+        $values = is_array($c['values'] ?? null) ? $c['values'] : [];
+        $orders = [];
+        foreach (is_array($c['orders'] ?? null) ? $c['orders'] : [] as $type => $hint) {
+            $hint = is_array($hint) ? $hint : [];
+            $extra = [];
+            foreach (is_array($hint['extra'] ?? null) ? $hint['extra'] : [] as $name => $value) {
+                $extra[(string)$name] = is_int($value) ? $value : (string)$value;
+            }
+            $orders[(string)$type] = ['weight' => isset($hint['weight']) ? (int)$hint['weight'] : null, 'never' => (bool)($hint['never'] ?? false),
+                'place' => isset($hint['place']) ? (string)$hint['place'] : null, 'extra' => $extra];
+        }
+        $names = is_array($c['names'] ?? null) ? $c['names'] : [];
+        return [
+            'strategy' => is_string($c['strategy'] ?? null) ? $c['strategy'] : null,
+            'aggression' => (float)($c['aggression'] ?? 1.0),
+            'personalities' => $personalities,
+            'values' => ['terrain' => array_map('intval', is_array($values['terrain'] ?? null) ? $values['terrain'] : []),
+                'places' => array_map('intval', is_array($values['places'] ?? null) ? $values['places'] : [])],
+            'orders' => $orders,
+            'names' => ['players' => array_values(array_map('strval', is_array($names['players'] ?? null) ? $names['players'] : [])),
+                'sides' => array_values(array_map('strval', is_array($names['sides'] ?? null) ? $names['sides'] : []))],
+        ];
+    }
+
     // ------------------------------------------------------------------ hooks
 
     public function startSide(SideSeat $seat, array $choices): SideStart

@@ -221,7 +221,7 @@ final class OrdersTurnsTest extends DbTestCase
         $round = $this->round();
         $scheduler = new Scheduler($this->db());
         $this->game->schedule($scheduler);
-        $this->assertSame(['turns'], $scheduler->taskNames());
+        $this->assertSame(['turns', 'computer_orders', 'computer_players'], $scheduler->taskNames());
         $this->clock->set(self::at(0, 20, 1));
         $done = $scheduler->forceRun('turns');
         $this->assertSame(['success', 'settled 1 turn(s)'], [$done['status'] ?? null, $done['result'] ?? null]);

@@ -242,6 +242,53 @@ final class OrdersRulesetTest extends TestCase
         $this->assertProblem('orders.extra must be a list of settings', self::config(['orders' => ['extra' => [['muster', 'side']]]]));
     }
 
+    public function testTheComputerHintsAreCheckedAndRead(): void
+    {
+        $hints = [
+            'strategy' => 'FenStrategy', 'aggression' => 1.5,
+            'personalities' => ['raider' => ['aggression' => 2], 'turtle' => ['aggression' => 0]],
+            'values' => ['terrain' => ['hills' => 3], 'places' => ['3_1' => 9]],
+            'orders' => ['raise' => ['weight' => 4, 'place' => 'frontier', 'extra' => ['gold' => 2, 'kind' => 'levy']], 'muster' => ['never' => true]],
+            'names' => ['players' => ['Reedwick', 'Eel9'], 'sides' => ['Ash Marches', "O'Neill Hold"]],
+        ];
+        $with = static fn(array $computer): array => self::config(['orders' => ['support' => ['enabled' => true, 'foreign' => true],
+            'extra' => ['raise', ['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2]]], 'computer' => $computer]);
+        $this->assertSame([], self::problems($with($hints)), 'a full set of hints is good');
+        $this->assertSame([], self::problems($with([])), 'and so is an empty one');
+        $this->assertSame([], self::problems(self::config()), 'a ruleset without the section is good');
+
+        $read = (new ConfigOrdersRuleset($with($hints)))->computer();
+        $this->assertSame('FenStrategy', $read['strategy']);
+        $this->assertSame(1.5, $read['aggression']);
+        $this->assertSame(['raider' => ['aggression' => 2.0], 'turtle' => ['aggression' => 0.0]], $read['personalities']);
+        $this->assertSame(['terrain' => ['hills' => 3], 'places' => ['3_1' => 9]], $read['values']);
+        $this->assertSame(['weight' => 4, 'never' => false, 'place' => 'frontier', 'extra' => ['gold' => 2, 'kind' => 'levy']], $read['orders']['raise']);
+        $this->assertTrue($read['orders']['muster']['never']);
+        $this->assertSame(['Reedwick', 'Eel9'], $read['names']['players']);
+        $none = (new ConfigOrdersRuleset(self::config()))->computer();
+        $this->assertSame([null, 1.0, [], []], [$none['strategy'], $none['aggression'], $none['personalities'], $none['orders']], 'the defaults are neutral');
+
+        $this->assertProblem('computer.speed is not a known setting', $with(['speed' => 3]));
+        $this->assertProblem('computer.strategy must be the name of a class', $with(['strategy' => 'not a class']));
+        $this->assertProblem('computer.aggression must be a number from 0 to 3', $with(['aggression' => 4]));
+        $this->assertProblem('computer.aggression must be a number from 0 to 3', $with(['aggression' => 'high']));
+        $this->assertProblem('computer.personalities.pirate is not a personality', $with(['personalities' => ['pirate' => ['aggression' => 1]]]));
+        $this->assertProblem('computer.personalities.raider.aggression must be a number from 0 to 3', $with(['personalities' => ['raider' => ['aggression' => -1]]]));
+        $this->assertProblem('computer.values.terrain.marsh is not terrain of the map', $with(['values' => ['terrain' => ['marsh' => 1]]]));
+        $this->assertProblem('computer.values.places.9_9 is not a place of the map', $with(['values' => ['places' => ['9_9' => 1]]]));
+        $this->assertProblem('computer.values.places.3_1 must be a whole number from 0 to 10', $with(['values' => ['places' => ['3_1' => 11]]]));
+        $this->assertProblem("computer.orders.tithe is not one of the ruleset's extra order types", $with(['orders' => ['tithe' => ['weight' => 1]]]));
+        $this->assertProblem('computer.orders.raise.weight must be a whole number from 0 to 10', $with(['orders' => ['raise' => ['weight' => 11]]]));
+        $this->assertProblem('computer.orders.raise.never must be true or false', $with(['orders' => ['raise' => ['never' => 'no']]]));
+        $this->assertProblem('computer.orders.raise.place must be one of none, own, frontier, valued, rival', $with(['orders' => ['raise' => ['place' => 'sea']]]));
+        $this->assertProblem('computer.orders.raise.extra.x y must be a whole number or text', $with(['orders' => ['raise' => ['extra' => ['x y' => 1]]]]));
+        $this->assertProblem('computer.orders.raise.extra.gold must be a whole number or text', $with(['orders' => ['raise' => ['extra' => ['gold' => 1.5]]]]));
+        $this->assertProblem('computer.names.players.0 must be 2 to 12 letters or digits', $with(['names' => ['players' => ['a b']]]));
+        $this->assertProblem('computer.names.sides.0 must be a name a side may have', $with(['names' => ['sides' => ['x']]]));
+        $this->assertProblem('computer.names.towns is not a known list', $with(['names' => ['towns' => ['Ash']]]));
+        $this->assertProblem('computer must be a list of settings', self::config(['computer' => 'smart']));
+    }
+
     public function testTheCoreSectionsAndPathsAreChecked(): void
     {
         $this->assertProblem('messages must be a list of settings', self::config(['messages' => 'on']));

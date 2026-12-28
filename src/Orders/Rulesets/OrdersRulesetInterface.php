@@ -132,6 +132,20 @@ interface OrdersRulesetInterface
     /** The names the ruleset offers its rounds (the `round.names` list). @return list<string> */
     public function roundNames(): array;
 
+    /**
+     * How the engine's computer players play this ruleset (the optional `computer` section, docs/RULESETS.md#computer-players-orders), with
+     * the defaults filled in. `strategy` names a class in the ruleset's src/ that plays instead of the built-in one; `aggression` (0 to 3)
+     * scales how readily a computer attacks, and a personality may have its own; `values` says which ground is worth taking (a number from
+     * 0 to 10 for a terrain or for a single place); `orders` says how to play the ruleset's own order types (`weight` from 0 to 10, `never`,
+     * the `place` an order names and the fixed `extra` values it carries); `names` are words for made-up account names and, in a game whose
+     * sides are spawned, for the sides themselves.
+     * @return array{strategy:?string, aggression:float, personalities:array<string,array{aggression:?float}>,
+     *     values:array{terrain:array<string,int>, places:array<string,int>},
+     *     orders:array<string,array{weight:?int, never:bool, place:?string, extra:array<string,int|string>}>,
+     *     names:array{players:list<string>, sides:list<string>}}
+     */
+    public function computer(): array;
+
     /** What the ruleset lets modules do: its `modules` section as given (ModuleLimits::of() reads it). */
     public function modules(): mixed;
 

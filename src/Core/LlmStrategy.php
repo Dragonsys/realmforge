@@ -73,8 +73,8 @@ final class LlmStrategy implements ComputerStrategy
 
     public function decide(ComputerContext $c): array
     {
-        $empire = $c->view['empire'] ?? null;
-        if (!is_array($empire) || ($empire['status'] ?? 'active') !== 'active' || $this->fellBack) {
+        $empire = $c->view['empire'] ?? $c->view['side'] ?? null;   // the empire games' state, or an Orders side's
+        if (!is_array($empire) || !in_array($empire['status'] ?? 'active', ['active', 'dormant'], true) || $this->fellBack) {
             return $this->fallback->decide($c);
         }
         if ($this->ended) {
@@ -91,7 +91,7 @@ final class LlmStrategy implements ComputerStrategy
         }
         $messages = [
             ['role' => 'system', 'content' => $this->prompts->system(false, ['player' => $this->player, 'empire' => (string)($empire['name'] ?? ''),
-                'game' => $this->game, 'personality' => $c->personality, 'personality_note' => self::PERSONALITIES[$c->personality] ?? self::PERSONALITIES['builder'],
+                'game' => $this->game, 'personality' => $c->personality, 'personality_note' => $this->prompts->personality($c->personality),
                 'difficulty' => $c->difficulty, 'difficulty_note' => self::DIFFICULTIES[$c->difficulty] ?? self::DIFFICULTIES['normal'],
                 'max_calls' => self::MOVES_PER_STEP])],
             ['role' => 'user', 'content' => $this->situation($c, $s['steps'])],
@@ -163,8 +163,8 @@ final class LlmStrategy implements ComputerStrategy
     /** The user message: what is going on, and the data inside its markers. */
     private function situation(ComputerContext $c, int $steps): string
     {
-        $parts = ['Step ' . ($this->calls + 1) . ' of at most ' . $steps . ' this session. You may spend about ' . max(0, $c->turnBudget) . ' turns now.',
-            'Your empire as the game shows it:', LlmText::wrap('state', $this->state($c->view, $c->extra), self::VIEW_CHARS)];
+        $parts = ['Step ' . ($this->calls + 1) . ' of at most ' . $steps . ' this session.' . ($this->prompts->spendsTurns() ? ' You may spend about ' . max(0, $c->turnBudget) . ' turns now.' : ''),
+            'Your ' . $this->prompts->thing() . ' as the game shows it:', LlmText::wrap('state', $this->state($c->view, $c->extra), self::VIEW_CHARS)];
         $others = $this->others($c);
         if ($others !== []) {
             $parts[] = 'Other players you may act on:';
@@ -192,10 +192,15 @@ final class LlmStrategy implements ComputerStrategy
         if ($extra !== []) {
             $view['own_extra'] = $extra;
         }
-        if (is_array($view['empire'] ?? null)) {
-            foreach (self::SKIP as $key) {
-                unset($view['empire'][$key]);
+        foreach (['empire', 'side'] as $own) {
+            if (is_array($view[$own] ?? null)) {
+                foreach (self::SKIP as $key) {
+                    unset($view[$own][$key]);
+                }
             }
+        }
+        if (is_array($view['map'] ?? null)) {
+            unset($view['map']['adjacent']);   // an Orders side's units already list the places they reach
         }
         $json = '';
         foreach ([[20, 80], [12, 60], [6, 40], [3, 30]] as [$list, $text]) {

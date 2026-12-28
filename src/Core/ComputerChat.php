@@ -150,7 +150,7 @@ final class ComputerChat
         $personality = (string)$row['personality'];
         $difficulty = (string)$row['difficulty'];
         $system = $this->prompts->system(true, ['player' => $this->llm->username($userId), 'empire' => $place, 'game' => $this->host->computerGameName(),
-            'personality' => $personality, 'personality_note' => LlmStrategy::PERSONALITIES[$personality] ?? LlmStrategy::PERSONALITIES['builder'],
+            'personality' => $personality, 'personality_note' => $this->prompts->personality($personality),
             'difficulty' => $difficulty, 'difficulty_note' => LlmStrategy::DIFFICULTIES[$difficulty] ?? LlmStrategy::DIFFICULTIES['normal'],
             'max_chars' => LlmText::REPLY_MAX]);
         $user = 'A player named ' . LlmText::clean((string)$row['sender'], 40) . " wrote to you.\n"

@@ -214,7 +214,7 @@ shows "being forged" and no game pages until the whole game is there. A whole ga
 | `networth` | Optional weights for what an empire is worth: `land` (every acre), `land_types` (more per acre of a type), `population`, and per key for `resources`, `units`, `buildings` and `workers`. Net worth is worked out with the score, ranked like it, and shown once it is above 0; without the section it is 0 |
 | `ranking_columns` | Optional extra columns for the rankings, key => source: `land`, `population`, `networth`, a field's total (`units`, `buildings`, `workers`), or one item as `<field>.<key>` (`resources.gold`, `land.plains`, `units.soldier`, `buildings.house`, `workers.miner`, `meters.morale`). Each is labelled by lang `ranking.<key>`, saved with the empire, shown on the rankings, the empire page and the API, and the rankings can sort by it |
 | `rankings` | Optional settings of the rankings table (the front page's Top list and the Rankings page): `hide`, a list of the engine's own columns to leave out, any of `land`, `population`, `networth` and `title_points` (each once; nothing else is allowed, and `score` always stays). For a game whose score is not about land and people (followers, a daily profit), so the table does not print columns of zeros. Default: nothing hidden, every column the table always had. A hidden column has no heading, no cell and no sort link, and a request for `/rankings?sort=` on it gets the default order. The API's rankings still list every field, and a ranking column of the ruleset's own (`ranking_columns`) is not hidden by this. The headings are the lang keys `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` and, in the fallen table, `ranking.fallen.fate`, `ranking.fallen.cause` and `ranking.fallen.when` (see "Names for things and pages"); the Land heading is `term.land` |
-| `computer` | Optional: how the engine's computer players play in this ruleset (see "Computer players" below): `aggression`, `tax`, `settings`, `personalities`, `build_order`, `unit_order`, `actions` (hints for single actions), `names` and `strategy` (a class of the ruleset's own). Nothing set: the built-in strategy plays with its defaults |
+| `computer` | Optional: how the engine's computer players play in this ruleset (see "Computer players" below): `aggression`, `tax`, `settings`, `personalities`, `build_order`, `unit_order`, `actions` (hints for single actions), `names` and `strategy` (a class of the ruleset's own). Nothing set: the built-in strategy plays with its defaults. An Orders ruleset has a `computer` section of its own, with other keys: see [Computer players (Orders)](#computer-players-orders) |
 
 ### The daily clock
 
@@ -1269,7 +1269,7 @@ A template links to a game page with `$paths->url('/empire/bank')`, never with a
 
 ## Computer players
 
-The engine can run computer players in any ruleset of the empire family ([CORE_SPEC.md](CORE_SPEC.md#computer-players)).
+The engine can run computer players in any ruleset of the empire family ([CORE_SPEC.md](CORE_SPEC.md#computer-players)); an Orders ruleset has its own hints, described [below](#computer-players-orders).
 The built-in strategy reads the ruleset's own config (resources, buildings, units, land types, focus actions, ops,
 treaties, attack types, the world market) and plays only through the game's own actions, so a ruleset needs nothing to
 get them. An optional `computer` section tunes them. Every key in it is optional, and `RulesetSchema` refuses a key it
@@ -1379,6 +1379,66 @@ does not know:
   buildings, units, people and upkeep use more of than it holds and sells a surplus (above one and a half times what it keeps) of every good
   the market takes.
 - **Left alone.** The `hearthvale` ruleset sets no section, and a ruleset with none works with the defaults.
+
+### Computer players (Orders)
+
+An Orders ruleset gets computer players with no work: the built-in strategy (`Orders\Computer\OrdersStrategy`) plays any Orders game from its config alone,
+and the admin's Computer players page works as it does for an Empire game ([CORE_SPEC.md](CORE_SPEC.md#computer-players),
+[ORDERS_PLAN.md](ORDERS_PLAN.md#computer-players)). A computer takes a free seat the way a person does and writes the orders still missing for the open
+turn before the lock. An optional `computer` section tells it what is worth having and how to play the ruleset's own orders; every key is optional, and
+`OrdersRulesetSchema` refuses a key it does not know:
+
+```php
+'computer' => [
+    'aggression' => 1.0,                  // 0 to 3: how readily it attacks and chases rivals; 0 never attacks (default 1.0)
+    'personalities' => [                  // builder, raider, trader, turtle
+        'raider' => ['aggression' => 1.5],    // this personality's own aggression (default: the one above)
+    ],
+    'values' => [                         // what holding ground is worth to it, 0 to 10 (default: nothing)
+        'terrain' => ['staithe' => 4],        // by the terrain keys of the map
+        'places' => ['3_2' => 9],             // by the place keys of the map
+    ],
+    'orders' => [                         // hints for the ruleset's own order types (the keys of `orders.extra`)
+        'muster' => ['weight' => 5, 'place' => 'frontier'],
+        'tax' => ['never' => true],
+    ],
+    'names' => [
+        'players' => ['Reedwick', 'Eelcatcher'],   // account names, 2 to 12 letters or digits
+        'sides' => ['Ash Marches'],                // side names that pass the side name rule, for a game whose sides are spawned
+    ],
+    'strategy' => 'MyStrategy',           // a class in the ruleset's src/ (below)
+],
+```
+
+- **What it plays without hints.** Each unit gets an order: it attacks a place a visible rival holds when its own strength and the backing of neighbours whose
+  support could not be cut beat what the rival holds with; it moves toward ground it values, the middle of a grid or hex map, or, for a player who
+  chases, a rival it can see, as long as no rival could push it out of the place it moves to; it supports a neighbour that rivals could push out
+  (and, where `orders.support.foreign` is on, backs the weaker side against the leader of the rankings); and it lists places to fall back to where
+  `resolution.dislodged` is `retreat`. It sees only what its side is shown, so a unit out of sight does not exist for it. With no `values` it
+  still holds, backs and attacks, and heads for the middle of the map.
+- **`aggression`.** A multiplier on the chance that a personality attacks and goes after rivals (the personalities already differ: a raider attacks readily,
+  a turtle seldom). `computer.personalities.<name>.aggression` replaces it for one personality. 0 means it never attacks, however strong it is.
+- **`values`.** A whole number from 0 to 10 on a terrain or a place; the larger of the two counts for a place. Units head for valued ground that their
+  type may enter and is not held by one of their own, so a ruleset that scores or rewards ground (in a class's `settle()`) can make the computers
+  fight for it. The schema refuses a terrain or a place the map does not have.
+- **`orders`.** The built-in strategy never invents the ruleset's own order types. A hint with a `weight` above 0 lets it give that type: for a
+  type given to units, a unit that would only hold carries it with a chance of `weight` in 10 each turn; for a side order (`scope: side`), the side gives
+  up to `per_turn` of it, each with the same chance. `place` says where one that needs a place is aimed: `own` (a place of one of its units), `frontier`
+  (the place of its units that rivals press hardest), `valued` (the best place by `values`, else the middle of the map, else a place of its own; the default for a side order),
+  `rival` (the nearest place where it sees a rival) or `none` (the default for an order given to a unit). `extra` is a map of fixed values (whole numbers or short texts) sent with each order.
+  `never` (true) keeps it from ever giving the type, and so does a weight of 0. A type with no hint is not given. The orders still go through the
+  ruleset's `checkOrder()`, so a refusal is counted and not retried that session.
+- **`strategy`.** As for Empire games: a class in `rulesets/<key>/src/<Name>.php`, in the namespace `RealmForge\Rulesets\<Key>`, that implements
+  `RealmForge\Core\ComputerStrategy`, built with the ruleset (`new MyStrategy(OrdersRulesetInterface $ruleset)`). Its `decide(ComputerContext $c)`
+  returns `ComputerMove`s of the actions `set_order`, `clear_order`, `set_side_order` and `clear_side_order`. `$c->view` holds `round`, `turn` (with
+  `orders_open`), `side`, `map`, `rankings` and `last_report` (the shape is in `OrdersHost::computerView()`), and `$c->random` is the game's dice.
+  A missing or wrong class is logged and the built-in strategy plays.
+- **Names.** `names.players` are mixed into the made-up account names. `names.sides` matters only for a ruleset whose `sides.mode` is `spawn`; in a
+  seats game a computer takes its seat's own name.
+- **Timing.** In the last stretch before orders lock (a twelfth of the turn's length, between five minutes and two hours) the engine wakes every computer
+  that still has orders to write, whatever its own hours say. A ruleset needs nothing for it.
+- **Reedmere** sets `values.terrain.staithe` and a harder raider and a gentler turtle (its `config.php`).
+
 
 ## Own rules
 
