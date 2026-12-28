@@ -39,8 +39,8 @@ final class RulesetSchemaTest extends TestCase
 
     public function testTheShippedRulesetsAreWholeGames(): void
     {
-        $all = Rulesets::all();
-        $this->assertSame(['hearthvale'], array_keys($all));
+        $all = array_filter(Rulesets::all(), static fn(array $c): bool => $c['family'] === 'empire');
+        $this->assertSame(['hearthvale'], array_keys($all), 'the Empire demo (Reedmere is an Orders game, checked by ReedmereRulesetTest)');
         foreach ($all as $key => $config) {
             $this->assertSame([], (new RulesetSchema())->validate($config), $key);
             $this->assertSame($key, EmpireFamily::ruleset($key)->key());

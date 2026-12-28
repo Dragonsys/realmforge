@@ -22,11 +22,26 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testAFamilyWithoutAPackageOffersItsTestRulesetAndSaysSo(): void
     {
-        $orders = Rulesets::switchable()['orders'];
-        $this->assertSame(['orderstest'], array_keys($orders), 'no Orders package is installed, so the made-up one is offered');
+        $none = sys_get_temp_dir() . '/rf_rulesets_' . bin2hex(random_bytes(4));
+        mkdir($none);
+        try {
+            $orders = Rulesets::switchable($none)['orders'];
+        } finally {
+            rmdir($none);
+            Rulesets::forget();
+        }
+        $this->assertSame(['orderstest'], array_keys($orders), 'no Orders package is installed in that folder, so the made-up one is offered');
         $this->assertTrue($orders['orderstest']['test'], 'and it is marked as a test ruleset');
         $this->assertSame('orders', $orders['orderstest']['family']);
         $this->assertSame('Orders Test', $orders['orderstest']['name']);
+    }
+
+    public function testOrdersShipsItsDemoSoItsTestRulesetIsNotOffered(): void
+    {
+        $orders = Rulesets::switchable()['orders'];
+        $this->assertSame(['reedmere'], array_keys($orders), 'Reedmere ships with the engine, so the made-up test ruleset stays out');
+        $this->assertFalse(isset($orders['reedmere']['test']));
+        $this->assertSame('Reedmere', $orders['reedmere']['name']);
     }
 
     public function testAFamilyWithPackagesNeverShowsItsTestRuleset(): void
@@ -74,9 +89,10 @@ final class RulesetFamiliesTest extends TestCase
         $this->assertSame('hearthvale', Rulesets::FAMILY_DEMOS['empire']);
         $this->assertSame('hearthvale', Rulesets::starting('empire')['key'], 'Empire starts with the demo, Hearthvale');
         $this->assertFalse(isset(Rulesets::starting('empire')['test']));
+        $this->assertSame('reedmere', Rulesets::FAMILY_DEMOS['orders']);
         $orders = Rulesets::starting('orders');
-        $this->assertSame('orderstest', $orders['key'], 'Orders has no demo yet, so it starts with its test ruleset');
-        $this->assertTrue($orders['test']);
+        $this->assertSame('reedmere', $orders['key'], 'Orders starts with its demo, Reedmere');
+        $this->assertFalse(isset($orders['test']));
         $this->assertNull(Rulesets::starting('saga'), 'a family the engine does not ship has nothing to start with');
     }
 
@@ -101,6 +117,20 @@ final class RulesetFamiliesTest extends TestCase
             $this->assertFalse(isset(Rulesets::starting('empire', $dir)['test']));
         } finally {
             RulesetPackagesTest::remove($dir);
+        }
+    }
+
+    public function testAnOrdersFamilyWithNoPackageAtAllStartsWithItsTestRuleset(): void
+    {
+        $none = sys_get_temp_dir() . '/rf_rulesets_' . bin2hex(random_bytes(4));
+        mkdir($none);
+        try {
+            $orders = Rulesets::starting('orders', $none);
+            $this->assertSame('orderstest', $orders['key'], 'with nothing installed, Orders runs on its test ruleset');
+            $this->assertTrue($orders['test']);
+        } finally {
+            rmdir($none);
+            Rulesets::forget();
         }
     }
 

@@ -72,19 +72,20 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire), when it is offered. A family without a demo starts with
-the first of its installed packages by key, and the admin can pick another of them on the Ruleset page afterwards. A family
-with no package at all starts with its made-up test ruleset, named in `Rulesets::TEST_RULESETS` (`orderstest` for Orders,
-until its demo exists), labelled as a test game. A family with none of these is not offered. Once the server runs the
-family, the Ruleset page lists its games, so Orders shows only itself while Empire shows the installed Empire packages and
-never `test`.
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire and `reedmere`, Reedmere, for Orders), when it is offered. A
+family without a demo starts with the first of its installed packages by key, and the admin can pick another of them on the
+Ruleset page afterwards. A family with no package at all starts with its made-up test ruleset, named in
+`Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders), labelled as a test game; both families ship a demo, so
+this only happens on a server where the demo package has been removed. A family with none of these is not offered. Once the
+server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed,
+and Empire shows the installed Empire packages and never `test`.
 
 Both forms post to the same address (`/admin/ruleset`), with the same form token, the same administrator role, the same
 confirmation box and the same refusals (a round is running, or the package does not fit this engine). The family form posts a family
 key, and the server works out the starting game again from it, so what the form says about the game is never used; an
 unknown family, the family that already runs, and a ruleset posted for another family are all refused. The switch runs the
 new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders, and switching back to
-Empire lands on Hearthvale.
+Empire lands on Hearthvale and a switch to Orders lands on Reedmere.
 
 ## A ruleset's package
 
@@ -1605,7 +1606,7 @@ final class KingsRuleset extends ConfigRuleset
 
 ### Own rules of an Orders game
 
-An Orders ruleset (`"family": "orders"`) names its class in the manifest the same way and extends `Orders\Rulesets\ConfigOrdersRuleset`, in the
+Most Orders games need no class at all: `rulesets/reedmere`, the family's demo, is a config file, its wording and a README. A game with rules of its own adds a class: it names it in the manifest the same way an Empire ruleset does and extends `Orders\Rulesets\ConfigOrdersRuleset`, in the
 namespace `RealmForge\Rulesets\<Key>`. Its hooks are pure calculations that run inside the settlement's transaction: they return what
 should change and never write. The ones that make a game of its own:
 

@@ -106,14 +106,25 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [#239](https://github.com/Dragonsys/realmforge/issues/239)).
 - A **Game family** card on the admin dashboard. It lists every family the engine ships under a readable name, marks the one
   the server runs, and has one drop-down of the other families. Choosing one starts that family's first game: its demo
-  (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
-  `orderstest` for Orders), labelled as a test game and used only while the family has no package of its own; a family with
+  (`Rulesets::FAMILY_DEMOS`, `hearthvale` for Empire and, since [#313](https://github.com/Dragonsys/realmforge/issues/313), `reedmere` for Orders) when it is offered, else its made-up test ruleset (`Rulesets::TEST_RULESETS`,
+  `test` for Empire, `orderstest` for Orders), labelled as a test game and used only while the family has no package of its own; a family with
   neither is listed but not offered. The Ruleset page now lists only the games of the family the server runs, so Orders shows
   just itself and Empire never shows `test`, and it refuses a ruleset of another family with a note that points to the card.
   Both forms post to the same switch, with the same form token, role, confirmation and refusals, and the server works the
   starting game out from the family again. `RulesetSwitch` takes the offered test ruleset as well as installed packages, and
   the new family's migrations run on the switch, so the `ord_` tables exist after a switch to Orders, and switching back lands
   on Hearthvale ([#312](https://github.com/Dragonsys/realmforge/issues/312)).
+- Reedmere, a small playable demo of the Orders family, ships in `rulesets/reedmere` the way Hearthvale ships for the Empire family, and
+  a server that switches to Orders now starts with it instead of the made-up `orderstest`. It is a river delta on a grid of eight
+  columns by six rows, with reed beds, fen, low hills, a channel and four staithes at the one place the river can be crossed on
+  foot, and four fen-houses (alder, heron, otter and sedge) that each begin with a watchtower, a warband and a reed barge. It is a
+  whole game from its config alone, with no class of its own: turns settle once a day at 20:00 UTC with orders closing ten minutes
+  before, support may help a rival's unit, a unit that is pushed out retreats to one of up to three places it listed, a house
+  that stays silent goes dormant after three turns and drops out after one more, a side sees what lies within two steps of its units
+  and keeps what it has seen, and each unit standing is worth ten points. The terrain is drawn from colours alone, since the
+  ruleset has no pictures, and every place, unit, house and piece of ground is worded in `lang/en.php`. `orderstest` stays under
+  `tests/` for the engine's own Orders tests and is still the fallback for an Orders family with no package, so the made-up game
+  never shows on a server that has Reedmere ([#313](https://github.com/Dragonsys/realmforge/issues/313)).
 - The rows a computer player's strategy gets from `ComputerContext::targets()` now carry `uid`, the id of the player who
   owns the empire. Rulesets keep named enemies and allies as player ids in an empire's own state, but a row held only the
   empire id, so a strategy had no way to tell which row was the one it meant. The id is the one the message directory

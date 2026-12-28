@@ -286,8 +286,8 @@ The dashboard's **Game family** card lists every family in `config/families.php`
 `lang/engine/en.php`, with `family.<key>.about` for a sentence on what its games are like; a family without a line is shown
 under its key), marks the one the server runs (`ruleset.family`) and offers the other families, not their games. A switch to
 a family starts its first game, which `Rulesets::starting()` works out: the family's demo from `Rulesets::FAMILY_DEMOS`
-(`hearthvale` for Empire) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
-names for it (`orderstest` for Orders), which `Rulesets::switchable()` gives only to a family with no offered package and
+(`hearthvale` for Empire, `reedmere` for Orders) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
+names for it (`test` for Empire, `orderstest` for Orders), which `Rulesets::switchable()` gives only to a family with no offered package and
 marks `test => true` so the card can say it is not a real game, else nothing: such a family is listed with a note and is
 not offered. The form posts `family=<key>` to `POST /admin/ruleset` (administrator role, form token, the confirmation box)
 with `from=dashboard`, which sends the answer, a refusal or the success note, back to the dashboard. The controller resolves
