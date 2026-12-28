@@ -121,8 +121,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   whole game from its config alone, with no class of its own: turns settle once a day at 20:00 UTC with orders closing ten minutes
   before, support may help a rival's unit, a unit that is pushed out retreats to one of up to three places it listed, a house
   that stays silent goes dormant after three turns and drops out after one more, a side sees what lies within two steps of its units
-  and keeps what it has seen, and each unit standing is worth ten points. The terrain is drawn from colours alone, since the
-  ruleset has no pictures, and every place, unit, house and piece of ground is worded in `lang/en.php`. `orderstest` stays under
+  and keeps what it has seen, and each unit standing is worth ten points. Every place, unit, house and piece of
+  ground is worded in `lang/en.php`, and its painted art is listed below. `orderstest` stays under
   `tests/` for the engine's own Orders tests and is still the fallback for an Orders family with no package, so the made-up game
   never shows on a server that has Reedmere ([#313](https://github.com/Dragonsys/realmforge/issues/313)).
 - The rows a computer player's strategy gets from `ComputerContext::targets()` now carry `uid`, the id of the player who
@@ -194,6 +194,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every attack type now has a picture of its own, where only three ops and two attacks had one before. The pictures are
   WebP files on transparent backgrounds (only the favicon stays a PNG), and `scripts/make_demo_art.php` is gone, since the
   art no longer comes from it ([#304](https://github.com/Dragonsys/realmforge/issues/304)).
+- Reedmere is version 1.1.0 and has painted art in the same style as Hearthvale's: a heron medallion for the header and
+  the tab icon, a banner of the delta at golden hour, a top-down tile for each of the five terrains, which now fill the
+  map's squares instead of flat colours, and a portrait of the warband, the reed barge and the watchtower, ready for when
+  the Orders pages show units. The pictures are WebP files (the favicon is a PNG), with the logo and the units on
+  transparent backgrounds ([#331](https://github.com/Dragonsys/realmforge/issues/331)).
 - The War Chronicle, the engine's example module, has a new painted banner of a campaign table under lamplight, in the
   style and slim 5:1 shape of the add-on modules' banners. It replaces the small shape banner, and the module is version
   1.2.0. `scripts/make_module_art.php` and

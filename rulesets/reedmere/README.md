@@ -15,8 +15,9 @@
 
 Reedmere is the example ruleset of the Orders family, the way Hearthvale is for the Empire family. It is a small game
 you can play from the first evening, and a short config file (no class, no extra tables) that shows an author how a
-sealed-orders game is put together. It has no pictures of its own: the map is drawn from the terrain colours in
-`config.php`.
+sealed-orders game is put together. Its pictures live in `assets/`: a heron medallion for the header and the tab
+icon, a banner of the delta, a painted tile for each terrain on the map and a portrait of each unit, all listed in
+the `images` section of `config.php`.
 
 **The delta.** The map is eight columns by six rows, mirrored left to right and top to bottom. A wide channel runs
 down the middle, with reed beds, fen and low hills on both banks. On foot the channel can be crossed in one place only,
