@@ -79,7 +79,18 @@ return [
         'names' => ['The Reed Flood', 'The Heron Spring', 'The Low Water', 'The Eel Run', 'The Long Mist', 'The Sedge Harvest'],
     ],
 
-    // a cool, green-grey look, with no pictures: the colours are all there is to it
+    // the pictures in assets/: the heron medallion in the header (and, smaller, as the tab icon), the delta at golden hour on
+    // the front page, a painted tile for each terrain on the map, and a portrait of each unit
+    'images' => [
+        'logo' => 'logo.webp',
+        'banner' => 'banner.webp',
+        'favicon' => 'favicon.png',
+        'terrain' => ['reeds' => 'terrain-reeds.webp', 'fen' => 'terrain-fen.webp', 'hills' => 'terrain-hills.webp',
+            'staithe' => 'terrain-staithe.webp', 'channel' => 'terrain-channel.webp'],
+        'units' => ['warband' => 'unit-warband.webp', 'barge' => 'unit-barge.webp', 'tower' => 'unit-tower.webp'],
+    ],
+
+    // a cool, green-grey look that sits well with the pictures
     'theme' => [
         'font' => 'humanist',
         'colors' => ['bg' => '#13191a', 'panel' => '#1c2527', 'line' => '#34444a', 'text' => '#e4eae3', 'muted' => '#9aaba5',

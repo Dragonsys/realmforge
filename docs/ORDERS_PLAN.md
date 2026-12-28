@@ -678,7 +678,7 @@ It lives in the add-ons repository, [Dragonsys/rf-modules](https://github.com/Dr
 and `ComputerStrategy`) can fill empty seats and play a simulated month before a real round, but the family answers `null`
 from `computers()` in version 1 and a strategy for sealed orders is later work.
 
-The engine ships its own small game for the family, **Reedmere** (`rulesets/reedmere`, no class and no pictures), the way Hearthvale is the Empire
+The engine ships its own small game for the family, **Reedmere** (`rulesets/reedmere`, a config with painted pictures and no class), the way Hearthvale is the Empire
 family's demo, and a server that switches to the family starts with it (`Rulesets::FAMILY_DEMOS`). It is a river delta of eight columns by six
 rows, with reed beds, fen, low hills, a wide channel and four staithes (landing stages) where the stream is shallow, and four fen-houses
 that each begin with a watchtower, a warband and a reed barge. Warbands walk the land and the staithes, barges pole the channel and the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Core\Images;
 use RealmForge\Core\Lang;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Rulesets;
@@ -61,11 +62,10 @@ final class ReedmereRulesetTest extends OrdersGameCase
         $this->assertTrue(Rulesets::exists('reedmere'));
         $this->assertSame('orders', Rulesets::family('reedmere'));
         $this->assertSame('Reedmere', Rulesets::name('reedmere'));
-        $this->assertSame('1.0.0', Rulesets::load('reedmere')['version']);
+        $this->assertSame('1.1.0', Rulesets::load('reedmere')['version']);
         $this->assertTrue(is_dir((string)Rulesets::path('reedmere')));
         $this->assertTrue(OrdersFamily::playable(Rulesets::load('reedmere')) instanceof ConfigOrdersRuleset, 'a whole game from its config alone');
         $this->assertSame([], (new OrdersRulesetSchema())->validate(Rulesets::load('reedmere')));
-        $this->assertFalse(is_dir((string)Rulesets::path('reedmere') . '/assets'), 'it has no pictures of its own');
     }
 
     public function testItIsWhatTheOrdersFamilyStartsWith(): void
@@ -247,7 +247,7 @@ final class ReedmereRulesetTest extends OrdersGameCase
         $this->assertSame(4, count($this->game->rankings($this->round, 10)));
     }
 
-    public function testTheMapPageNamesEveryPlaceAndColoursTheTerrainWithNoPictures(): void
+    public function testTheMapPageNamesEveryPlaceAndColoursTheTerrain(): void
     {
         $read = $this->game->map->read($this->round, null, null, true)['map'];
         $this->assertSame(48, count($read['places']));
@@ -255,6 +255,21 @@ final class ReedmereRulesetTest extends OrdersGameCase
         $this->assertSame(['Alder Staithe', 'Staithe'], [$byKey['2_1']['name'], $byKey['2_1']['terrain_name']]);
         $this->assertSame(['Northwest Ford', 'staithe'], [$byKey['3_2']['name'], $byKey['3_2']['terrain']]);
         $this->assertSame(['Channel', '#5b86a7'], [$read['terrain']['channel']['name'], $read['terrain']['channel']['color']]);
+    }
+
+    public function testEveryPictureItNamesIsThereAndInsideTheLimits(): void
+    {
+        $config = Rulesets::load('reedmere');
+        $images = (new ConfigOrdersRuleset($config))->images();
+        $this->assertSame([], Images::warnings('reedmere', $images), 'every file is there, readable and small');
+        $this->assertSame(['logo.webp', 'banner.webp', 'favicon.png'], [$images['logo'], $images['banner'], $images['favicon']]);
+        $this->assertSame(array_keys($config['map']['terrain']), array_keys($images['terrain']), 'each terrain has a tile');
+        $this->assertSame(array_keys($config['units']), array_keys($images['units']), 'each unit has a portrait');
+        $real = dirname(__DIR__, 2) . '/rulesets/reedmere/assets';
+        foreach ([$images['logo'], $images['banner'], $images['favicon'], ...array_values($images['terrain']), ...array_values($images['units'])] as $file) {
+            $this->assertTrue(is_file("$real/$file"), "assets/$file is in the package");
+            $this->assertTrue(filesize("$real/$file") < Images::MAX_BYTES, "$file is inside the size limit");
+        }
     }
 
     public function testTheLandAndTheWaterKeepEachUnitInItsPlace(): void
