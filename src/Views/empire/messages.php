@@ -15,14 +15,14 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 
 <?php $ui->open('messages.list'); ?>
     <?php if ($threads === []): ?>
-        <p><?= $canWrite ? 'No messages yet.' : 'Nothing has come from the realm yet.' ?></p>
+        <p><?= $canWrite ? 'No messages yet.' : $lang->t('messages.empty_notices') ?></p>
     <?php else: ?>
         <table class="threads">
             <thead><tr><th>With</th><th>Subject</th><th class="num"><?= e($lang->page('messages')) ?></th><th>Last</th></tr></thead>
             <tbody>
             <?php foreach ($threads as $t): ?>
                 <?php
-                $with = $t['notices'] ? 'The realm' : ($names[$t['other_id']] ?? null);
+                $with = $t['notices'] ? $lang->t('messages.realm') : ($names[$t['other_id']] ?? null);
                 $with = $with === null ? $t['other'] : ($t['notices'] ? $with : $with . ' (' . $t['other'] . ')');
                 $subject = '<a href="' . e($paths->url('/messages/' . $t['thread_id'])) . '">' . e($t['notices'] ? 'Notices' : $t['subject']) . '</a>';
                 ?>
@@ -64,7 +64,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
 <?php $ui->close(); ?>
 <?php else: ?>
 <?php $ui->open('messages.new', ''); ?>
-    <p class="muted">Players cannot write to each other in this game; what the realm tells you comes here.</p>
+    <p class="muted"><?= e($lang->t('messages.notices_only')) ?></p>
 <?php $ui->close(); ?>
 <?php endif; ?>
 <?= $ui->place('messages') ?>

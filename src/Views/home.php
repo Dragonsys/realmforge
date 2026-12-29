@@ -10,7 +10,7 @@
     <h1><?= e($gameName) ?></h1>
     <p class="lead"><?= e($ruleset['tagline'] ?? '') ?></p>
     <?php if (!$playable): ?>
-        <p class="muted">This realm is being forged. Sign-up opens once the first round is ready.</p>
+        <p class="muted"><?= e($lang->t('home.forging')) ?></p>
     <?php elseif ($round === null): ?>
         <p class="muted">No round is running right now. Check back soon.</p>
     <?php else: ?>
@@ -21,7 +21,7 @@
             <p><?= e($round['name']) ?> ends at <?= e(gmdate('j M Y, H:i', $round['ends_at'])) ?> UTC.</p>
         <?php endif; ?>
         <?php if ($player === null): ?>
-            <p><a class="button" href="/signup">Sign up and found <?= e($lang->aTerm('empire')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>
+            <p><a class="button" href="/signup"><?= e($lang->t('home.signup')) ?></a> <a class="button secondary" href="/login">Sign in</a></p>
         <?php else: ?>
             <p><a class="button" href="<?= e($paths->url('/empire')) ?>">Go to your <?= e($lang->term('empire')) ?></a></p>
         <?php endif; ?>
