@@ -14,7 +14,11 @@ $attrs = static function (array $values): string {
     return $out;
 };
 $used = [];
+$holders = [];   // who holds a place in sight of this map, by tone, for the key
 foreach ($view['places'] as $p) {
+    if (is_array($p['holder'] ?? null)) {
+        $holders[$p['holder']['tone']] = $p['holder'];
+    }
     foreach ($p['occupants'] as $o) {
         $used[$o['kind']] = true;
     }
@@ -33,6 +37,9 @@ foreach ($view['places'] as $p) {
 <?php $picture = $img->source('terrain', $cell['terrain']); if ($picture !== null): ?>
         <image href="<?= e($picture[0]) ?>"<?= $attrs(['x' => round($cell['cx'] - $cell['box'] / 2, 1), 'y' => round($cell['cy'] - $cell['box'] / 2, 1),
             'width' => $cell['box'], 'height' => $cell['box']]) ?> preserveAspectRatio="xMidYMid meet"/>
+<?php endif; ?>
+<?php if ($cell['held'] !== null): ?>
+        <<?= $cell['shape'] ?> class="map-held" fill="<?= e($cell['held']) ?>" stroke="<?= e($cell['held']) ?>"<?= $attrs($cell['attrs']) ?>/>
 <?php endif; ?>
 <?php foreach ($cell['marks'] as $m): ?>
 <?php   $class = 'map-mark map-' . $m['kind'] . ($m['mine'] ? ' map-mine' : ''); ?>
@@ -56,5 +63,8 @@ foreach ($view['places'] as $p) {
 <?php endforeach; ?>
 <?php foreach (array_keys($used) as $kind): ?>
     <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><circle class="map-mark map-<?= e($kind) ?>" cx="7" cy="7" r="5"/></svg><?= e($lang->t('map.occupant.' . $kind)) ?></li>
+<?php endforeach; ?>
+<?php ksort($holders); foreach ($holders as $h): ?>
+    <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect class="map-held" x="1" y="1" width="12" height="12" fill="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>" stroke="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>"/></svg><?= e($lang->t('map.held_key', ['name' => $h['name']])) ?><?= $h['mine'] ? ' ' . e($lang->t('map.mine')) : '' ?></li>
 <?php endforeach; ?>
 </ul>

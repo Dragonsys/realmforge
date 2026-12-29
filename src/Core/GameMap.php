@@ -265,7 +265,8 @@ final class GameMap
 
     /**
      * The map as a viewer reads it: `kind`, `width`, `height`, `neighbours`, the `terrain` (name and colour), the `places` the
-     * viewer may see (key, name, x, y, terrain, terrain name, `visible` and what stands on it), the graph's `links` between
+     * viewer may see (key, name, x, y, terrain, terrain name, `visible`, what stands on it and, in a game whose family gives a `holders` hook, `holder`: who holds the place,
+     * or null, see holders()), the graph's `links` between
      * them (each pair once), `you` (the key of the place the viewer stands on), the `fog` (`mode`, and its `radius`) and the
      * `counts`. Null when the round has no map. $viewer is the one looking (sight() has its two shapes), or null for anyone: as
      * {kind, ref} (`empire` and its id) it is one thing, and an occupant is `mine` when it is that thing; with `things` (a side
@@ -306,13 +307,16 @@ final class GameMap
             $on[$o['place']][] = ['kind' => $o['kind'], 'ref' => $o['ref'], 'name' => (string)($names[$o['kind'] . ':' . $o['ref']] ?? ''),
                 'mine' => isset($own[$o['kind'] . ':' . $o['ref']]), 'owner' => $o['owner_kind'] === null ? null : ['kind' => $o['owner_kind'], 'ref' => (int)$o['owner_ref']]];
         }
+        $stored = $this->store->places($roundId);
+        $held = $this->holders($roundId, $viewer, $own, $stored);
         $places = [];
-        foreach ($this->store->places($roundId) as $p) {
+        foreach ($stored as $p) {
             if ($sight !== null && !isset($sight['known'][$p['key']])) {
                 continue;
             }
             $places[] = $p + ['name' => $this->placeName($p), 'terrain_name' => $this->lang->name($p['terrain'], 'terrain'),
-                'visible' => $shows($p['key']), 'occupants' => $on[$p['key']] ?? []];
+                'visible' => $shows($p['key']), 'occupants' => $on[$p['key']] ?? []]
+                + ($held === null ? [] : ['holder' => $held[$p['key']] ?? null]);
         }
         $terrain = [];
         foreach ($this->spec['terrain'] as $key => $t) {
@@ -326,6 +330,50 @@ final class GameMap
             'you' => $you, 'fog' => ['mode' => $sight['mode'] ?? 'none', 'radius' => $sight['radius'] ?? null],
             'counts' => ['places' => count($places), 'occupants' => count($seen)]];
     }
+
+    /**
+     * Who holds each place, as the family's `holders` hook says (MapHooks): place key => `kind`, `ref`, `name`, `mine` (the holder is the
+     * viewer, or one of its things), `tone` (a small number that tells the holders of the round apart, the same for every viewer: the
+     * holder's rank by `ref` among all of them) and `label` ("held by <name>"). Null when the game has no such hook. Holding is public, so
+     * it is not cut by the fog; a place the viewer does not know is not in the view at all. The hook is the family's own code: one that fails
+     * or answers nonsense is logged and leaves the map as if nobody held anything, and a key that is not a place or a holder with no
+     * name is dropped.
+     * @param ?array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer
+     * @param array<string,true> $own the viewer's things as "kind:ref"
+     * @param list<array{key:string}> $stored the round's places
+     * @return ?array<string,array{kind:string, ref:int, name:string, mine:bool, tone:int, label:string}>
+     */
+    private function holders(int $roundId, ?array $viewer, array $own, array $stored): ?array
+    {
+        if ($this->hooks->holders === null) {
+            return null;
+        }
+        try {
+            $answer = ($this->hooks->holders)($roundId);
+        } catch (\Throwable $e) {
+            error_log('RealmForge: the map\'s holders hook failed: ' . $e->getMessage());
+            return [];
+        }
+        $places = array_column($stored, 'key', 'key');
+        $valid = [];
+        foreach (is_array($answer) ? $answer : [] as $key => $h) {
+            $key = (string)$key;
+            if (isset($places[$key]) && is_array($h) && is_string($h['kind'] ?? null) && is_int($h['ref'] ?? null) && is_string($h['name'] ?? null)
+                && $h['name'] !== '') {
+                $valid[$key] = $h;
+            }
+        }
+        $refs = array_values(array_unique(array_column($valid, 'ref')));
+        sort($refs);
+        $out = [];
+        foreach ($valid as $key => $h) {
+            $mine = isset($own[$h['kind'] . ':' . $h['ref']]) || ($viewer !== null && $viewer['kind'] === $h['kind'] && $viewer['ref'] === $h['ref']);
+            $out[$key] = ['kind' => $h['kind'], 'ref' => $h['ref'], 'name' => $h['name'], 'mine' => $mine,
+                'tone' => (int)array_search($h['ref'], $refs, true), 'label' => $this->lang->t($mine ? 'map.held_by_you' : 'map.held_by', ['name' => $h['name']])];
+        }
+        return $out;
+    }
+
     /**
      * A place's name: the ruleset's `place.<key>` wording when it has one (a fixed map), otherwise a graph place's key made
      * readable, or the `name` template of a generated map with {terrain}, {n} (its number), {x} and {y} (its column and row).

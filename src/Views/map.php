@@ -32,6 +32,10 @@
                     <dt><?= e($lang->t('map.position')) ?></dt>
                     <dd><?= e($lang->t('map.position_cell', ['x' => explode('_', $detail['place']['key'])[0], 'y' => explode('_', $detail['place']['key'])[1]])) ?></dd>
                 <?php endif; ?>
+                <?php if (is_array($detail['place']['holder'] ?? null)): ?>
+                    <dt><?= e($lang->t('map.holder')) ?></dt>
+                    <dd><?= e($detail['place']['holder']['name']) ?><?= $detail['place']['holder']['mine'] ? ' ' . e($lang->t('map.mine')) : '' ?></dd>
+                <?php endif; ?>
                 <dt><?= e($lang->t('map.here')) ?></dt>
                 <dd><?php if ($detail['place']['occupants'] === []): ?><span class="muted"><?= e($lang->t('map.nobody')) ?></span><?php else: ?>
                     <?= e(implode(', ', array_map(static fn(array $o): string => ($o['name'] !== '' ? $o['name'] : $lang->t('map.occupant.' . $o['kind']))

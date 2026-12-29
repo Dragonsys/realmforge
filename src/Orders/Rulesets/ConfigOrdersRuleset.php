@@ -286,6 +286,11 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return SettleResult::none();
     }
 
+    public function placeOwners(Board $board, array $sides): array
+    {
+        return [];
+    }
+
     public function score(SideState $side): int
     {
         return $side->units * $this->scoring()['unit'];

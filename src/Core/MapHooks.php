@@ -25,6 +25,9 @@ final class MapHooks
      *     `rules` say), or null for the `rules`
      * @param ?\Closure $sight (viewer, distances): the keys of the places the viewer sees (`viewer` is one thing: `kind`, `ref` and its
      *     `place` (asked once for each of a viewer's things when it is made of several); `distances` is place key => distance from it), or null for the `rules`
+     * @param ?\Closure $holders (round id): who holds each place whose standing the family keeps itself, as place key => `kind`, `ref` and
+     *     `name` of the holder (a side, in an Orders game). The view marks those places and ignores a key it does not have; the answer is
+     *     public, so it shows on every place the viewer knows, in sight or not. Null for a game with no such holding
      */
     public function __construct(
         public readonly ?\Closure $generate = null,
@@ -35,5 +38,6 @@ final class MapHooks
         public readonly ?\Closure $reach = null,
         public readonly ?\Closure $travel = null,
         public readonly ?\Closure $sight = null,
+        public readonly ?\Closure $holders = null,
     ) {}
 }

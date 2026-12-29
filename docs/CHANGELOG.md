@@ -189,6 +189,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   named; the `round.ended` hook then carries `winner` null and the names that share it as `shared`. For this the core's `RoundHooks` may give
   a `rank` with each standing and honour, and the core's migration `0023_shared_places` lets `round_results` hold two subjects on one rank.
   `rankings.tiebreak: none` now leaves equal scores level rather than ranking them by who joined first.
+- An Orders ruleset can now show who holds a place after its units have moved on ([#338](https://github.com/Dragonsys/realmforge/issues/338)).
+  The map only knew terrain and the units standing on it, so a game that keeps claims in its own side values had no way to draw them. A
+  ruleset's class may override the new optional hook `placeOwners(Board $board, array $sides)` and answer `place key => side id`; a game that
+  leaves it alone is drawn exactly as before. The answer is checked first (a place the map does not have, a side that is not in the round or is
+  out, and a value that is not a side's id are dropped, and a hook that throws counts as no answer), so a mistake in a ruleset never breaks the
+  page. On the Map page a held place gets a tint and an outline in its holder's colour, and the holder is named in the place's title, its
+  details, a "Held by" column in the list of places and the key, so the colour is never the only cue; holding is public like the rankings, so
+  it shows on every place a player knows, in sight or not. `GET /api/v1/map` gives each place a `holder`, a computer player's view gives each
+  place an `owner`, and `Picture::$owners` reads it for a strategy to use later. The core's `MapHooks` has a matching `holders` closure.
+  [docs/RULESETS.md](RULESETS.md#own-rules-of-an-orders-game) and [docs/ORDERS_PLAN.md](ORDERS_PLAN.md#who-holds-a-place) describe it.
 
 ### Changed
 

@@ -41,6 +41,7 @@ use RealmForge\Core\Web;
 use RealmForge\Orders\Computer\LastCall;
 use RealmForge\Orders\Computer\OrdersHost;
 use RealmForge\Orders\Computer\OrdersStrategy;
+use RealmForge\Orders\Rulesets\ConfigOrdersRuleset;
 use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 /**
@@ -74,6 +75,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
     public readonly SideService $joiner;
     public readonly GameMap $map;
     private readonly RoundRules $rules;
+    private ?PlaceOwners $owners = null;
     private readonly GamePaths $paths;
     private readonly Lang $lang;
     private readonly OrdersApi $api;
@@ -97,7 +99,8 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $this->players = new Players($db, $clock,
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->sides = new SideStore($db, $ruleset->rankings()['tiebreak']);
-        $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang, new MapHooks(describe: $this->describeUnits(...)));
+        $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang,
+            new MapHooks(describe: $this->describeUnits(...), holders: $this->ownsPlaces() ? $this->holders(...) : null));
         $this->facts = new RoundMap($db);
         $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
@@ -105,8 +108,10 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $turnClock = TurnClock::fromTurns($ruleset->turns());
         $this->book = new OrderBook($db, $clock, $turnClock, $ruleset, $this->facts, $this->units, $this->sides, $this->hooks, $this->map);
         $this->reports = new ReportService($db, $ruleset, $this->book, $this->sides, $this->news);
-        $this->turns = new TurnService($db, $clock, $turnClock, $this->news, $this->hooks, $ruleset->key(), $this->sides,
-            new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports, $this->sides, $this->units), $this->rounds, $ruleset->idle());
+        $settlement = new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports, $this->sides, $this->units);
+        $this->owners = new PlaceOwners($ruleset, $settlement, $this->sides);
+        $this->turns = new TurnService($db, $clock, $turnClock, $this->news, $this->hooks, $ruleset->key(), $this->sides, $settlement,
+            $this->rounds, $ruleset->idle());
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
@@ -409,6 +414,21 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
             $out['unit:' . $r['unit_id']] = $r['name'] !== null && $r['name'] !== '' ? (string)$r['name'] : $this->lang->name((string)$r['type'], 'unit');
         }
         return $out;
+    }
+
+    /** Whether the ruleset's class has a `placeOwners()` of its own: the map asks the hook only then, so a game without one pays nothing for it. */
+    private function ownsPlaces(): bool
+    {
+        return (new \ReflectionMethod($this->ruleset, 'placeOwners'))->getDeclaringClass()->getName() !== ConfigOrdersRuleset::class;
+    }
+
+    /**
+     * Who holds each place of the round, for the map (MapHooks::holders): the ruleset's `placeOwners()`, checked.
+     * @return array<string,array{kind:string, ref:int, name:string}>
+     */
+    private function holders(int $roundId): array
+    {
+        return $this->owners?->of($roundId) ?? [];
     }
 
     // ------------------------------------------------------------------ the task

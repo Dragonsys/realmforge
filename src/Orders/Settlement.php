@@ -116,8 +116,8 @@ final class Settlement
 
     // ------------------------------------------------------------------ reading
 
-    /** Every unit in play with where it stands (the core's map), and the round's places. */
-    private function board(int $roundId): Board
+    /** Every unit in play with where it stands (the core's map), and the round's places: what a turn is settled on, and what `placeOwners()` reads. */
+    public function board(int $roundId): Board
     {
         $facts = $this->facts->of($roundId);
         $types = $this->ruleset->unitTypes();
