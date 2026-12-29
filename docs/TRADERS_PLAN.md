@@ -23,8 +23,9 @@ CC BY-NC-SA 4.0 or later, on MariaDB/MySQL.
    0.4.0 the core also gives the Round settings page, round modifiers, goals and seasons, navigation, layout and
    themes, names for things and the Privacy Policy page. Since 0.5.0 it adds pictures (the `images` section), the map,
    the admin's player editor and admin roles, and since 0.6.0 names for rounds, the paths a ruleset gives its pages
-   and the computer players' framework. Each of these has a family side that Traders answers (`FamilyGame`, including
-   `paths()` and `computers()`).
+   and the computer players' framework. Since 0.7.0 it also has a game family switch on the admin dashboard, a family's own admin pages
+   (`FamilyAdminPages`), a map viewer made of several things and a demo game per family (`Rulesets::FAMILY_DEMOS`; #316 is
+   Traders'). Each of these has a family side that Traders answers (`FamilyGame`, including `paths()` and `computers()`).
 4. Same stack and rules as the rest of RealmForge: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework.
 
 ## Rulesets
@@ -143,8 +144,9 @@ reaches parity.
 10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
 
 Phase 4b, which Traders needed, is done, so Traders can start at any time and will run alongside the Empire and Saga
-work. On GitHub the work is filed as the milestone 0.10.0 Traders (#242, #259-#267), after 0.7.0 Orders, 0.8.0 Tabletop
-and 0.9.0 Saga base, and before 0.11.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
+work. On GitHub the work is filed as the milestone 0.10.0 Traders (#242, #259-#267, and #316 for its demo game), after 0.8.0 Tabletop
+and 0.9.0 Saga base, and before 0.11.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). Orders, released in 0.7.0, is the
+working example of a second family on the core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
 ## Open questions
 

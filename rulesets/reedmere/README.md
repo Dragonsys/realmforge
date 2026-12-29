@@ -45,14 +45,25 @@ places it has seen, and its report tells what happened in the places it could se
 which are the only ground both a warband and a barge can enter, and a raider presses its attacks harder than a turtle does.
 The hints are the `computer` section of `config.php`.
 
-**Idle houses.** A house that writes no orders for three turns in a row is marked dormant, and one more silent turn drops
-it out of the round.
+**Idle houses.** A house that writes no orders for three turns in a row is marked dormant, and four more silent turns after that
+drop it out of the round.
 
-**The goal.** When the round ends, the house with the most units still standing leads: each is worth ten points, and
-a tie goes to the house with more units in play. The engine's family scoring counts units only, so the game has no
-points for ground held; the fighting is over who can keep the Ford and the river.
+**The goal.** A round ends when its time is up or the admin ends it, and the house with the most units still standing
+leads. Each unit is worth ten points, so houses with the same number of units share the rank, and a round that ends with
+the top level shows in the Hall of Fame as a shared first place. The engine's family scoring counts units only, so the game has no points for ground held; the fighting is over who can keep the Ford and the river.
+
+## State
+
+Version 1.0.0 was the first Reedmere and needs RealmForge 0.7. Version 1.1.0 added its painted pictures, and version
+1.2.0 the `computer` hints for computer players.
+
+## Installing
+
+It comes with the engine. The installer offers it, and a server that is switched to the Orders family on the admin
+dashboard's **Game family** card starts with it.
 
 ## Wording
 
 All names, places and text are in `lang/en.php`: the houses, the three unit types, the terrain, every place of the map
-and a few lines of the Orders pages and reports.
+and a few lines of the Orders pages and reports. A player's side is a `house` (`term.side` and `term.sides`), and the
+engine's own pages, such as the front page and the Rankings, follow it, so nothing in Reedmere is called an empire.

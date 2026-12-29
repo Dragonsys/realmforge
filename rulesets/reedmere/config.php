@@ -63,14 +63,14 @@ return [
     'orders' => ['support' => ['enabled' => true, 'foreign' => true]],
     'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
 
-    // A house that writes no orders for three turns in a row is marked dormant, and one more silent turn than that drops it out.
+    // A house that writes no orders for three turns in a row is marked dormant, and four more silent turns after that drop it out.
     'idle' => ['dormant_after' => 3, 'out_after' => 4],
 
     // A house's report tells what it saw happen, and the orders behind what it saw of the others
     'reports' => ['reveal' => 'seen', 'keep' => 'round'],
 
-    // The goal: when the round ends, the house with the most units still standing leads. Each is worth ten points, and a
-    // tie goes to the house with more units in play.
+    // The goal: when the round ends, the house with the most units still standing leads. Each is worth ten points, so
+    // houses with as many units share their place.
     'score' => ['unit' => 10],
     'rankings' => ['tiebreak' => 'units'],
 

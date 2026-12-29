@@ -20,16 +20,17 @@ small realm that uses every feature of the empire family, and `reedmere`, Reedme
 | `cornerkings` | Corner Kings | Optional: rival street-food vendors in one city, a smaller business war |
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
-RealmForge is also the base for three more engine families on the same core: **Orders** (sealed orders settled
-together at a fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md); sealed orders, settlement, turn reports and computer players are in, and
-Reedmere is its demo), **Saga** (character RPGs,
-[docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
-[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)).
+RealmForge is also the base for more engine families on the same core. **Orders** (sealed orders settled together at a
+fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and ships in 0.7.0, with Reedmere as its demo. **Saga**
+(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
+[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) are still plans, and Tabletop (board and card games) and Manager (running
+a sports club) are filed too.
 
-**Status:** version 0.6.0. The engine is complete for the empire family and playable on the Hearthvale ruleset. It has
-accounts, empires, land, units, buildings, all three turn models, combat, spells and covert ops, diplomacy and
-alliances, messages, markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a
-JSON API, and modules that add features without changing the engine.
+**Status:** version 0.7.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
+Orders family is complete and playable on Reedmere. It has accounts, empires or sides, land, units, buildings, all three
+turn models of the empire family, sealed orders, combat, spells and covert ops, diplomacy and alliances, messages,
+markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API, and
+modules that add features without changing the engine.
 
 Version 0.2.0 added the hooks the game rulesets need: meters and bonuses, a ruleset's own actions, pages and nightly
 run, more kinds of attack and battle, spell books and tiers for ops, empire settings, and land that changes type or
@@ -60,7 +61,18 @@ go to war and sign treaties with each other, and allies can pool their armies in
 a ruleset can give the game's own pages their own web paths, and the game list shows each player count on its own and
 learns of a new round at once.
 
-The game rulesets come next, one at a time, in the add-ons repository, following
+Version 0.7.0 added the Orders family. In an Orders game every player writes sealed orders for their units, and the
+server settles all of them together at a fixed hour, so logging in first gains nothing. The family has the orders and
+their settlement (moves, clashes and support), a report of each turn for every side, computer players, a map that can
+show who holds each place, and Reedmere, a small demo game. A round is no longer won by a lone side, sides that tie
+share a rank (the Hall of Fame then shows a shared first place instead of one winner), and a ruleset can declare a side
+beaten. The engine's own pages, the Hall of Fame and the admin pages included, call a side what the ruleset calls it, and
+every table scrolls in a box of its own on a phone. The admin dashboard has a Game family card that switches the
+server between the empire and orders families. The empire demo is now called Hearthvale, and `demo` still works as its
+old key. Rulesets and modules now say in their own manifests which engine versions they run on, so the engine keeps no
+list of tested ones, and every module has to name an `engine` range.
+
+More game rulesets follow, one at a time, in the add-ons repository, and the plan for the engine is in
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Requirements
