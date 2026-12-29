@@ -296,4 +296,13 @@ final class OrdersSidesTest extends OrdersGameCase
         $this->settle();
         $this->assertSame(['dormant', 1], $this->state($ann['side']), 'last turn\'s order did not stand in for this turn\'s');
     }
+    /** The admin may make an Orders map again only until the first side joins, since its units stand on the places (#374). */
+    public function testTheAdminMayMakeTheMapAgainOnlyBeforeTheFirstSideJoins(): void
+    {
+        $this->assertFalse($this->game->map()->locked($this->round), 'no side yet');
+        $this->game->map()->regenerate($this->round);
+        $this->join('north');
+        $this->assertTrue($this->game->map()->locked($this->round), 'a side has joined');
+        $this->assertSame('map_locked', $this->refusal(fn() => $this->game->map()->regenerate($this->round)));
+    }
 }

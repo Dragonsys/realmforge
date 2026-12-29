@@ -100,7 +100,9 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
             (int)($config['security']['password_min_length'] ?? 8), (int)($config['security']['password_max_length'] ?? 72));
         $this->sides = new SideStore($db, $ruleset->rankings()['tiebreak']);
         $this->map = new GameMap($db, $clock, $this->random, $ruleset->map(), $this->lang,
-            new MapHooks(describe: $this->describeUnits(...), holders: $this->ownsPlaces() ? $this->holders(...) : null));
+            new MapHooks(describe: $this->describeUnits(...), holders: $this->ownsPlaces() ? $this->holders(...) : null,
+                // the map is the round's once a side has joined: its units and holdings stand on the places
+                locked: fn(int $roundId): bool => $this->sides->countAll($roundId) > 0));
         $this->facts = new RoundMap($db);
         $this->units = new UnitService($db, $this->map, $ruleset, $this->facts);
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
