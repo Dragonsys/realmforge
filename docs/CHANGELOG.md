@@ -362,6 +362,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   wording is unchanged. Removing a computer player, the Computer players page, the Map page, the Navigation page's audience and the
   line about signing up before a round starts name the ruleset's own word for a side as well (`family.<family>.thing` and
   `.things`, read through `Lang::thing()`; the Empire family keeps its plain "empire").
+- CI starts the test database in a step of its own instead of as a job service, which failed the whole job whenever one
+  image pull failed. The step tries the AWS mirror, Google's mirror and Docker Hub in turn over a few rounds, then waits for
+  the server to report healthy ([#377](https://github.com/Dragonsys/realmforge/issues/377)).
 
 ## [0.6.0] - 2026-12-21
 
