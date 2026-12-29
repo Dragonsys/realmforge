@@ -320,6 +320,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ruleset's `term.side` and `term.sides` (capital letters and "a"/"an" follow), unless the ruleset sets them itself. The fallback is
   data, in `lang/family/orders.php`, and `Lang` applies it, so no core view names a family. The Orders lines that said "side"
   outright (the reports, the standings note, the Turn page's count and the rest) now use `{term.side}` too.
+- The `/orders` page never offered a person the extra orders a ruleset declares for its units, so only the computer players could give
+  them ([#351](https://github.com/Dragonsys/realmforge/issues/351)). Each unit's Order list now has its ruleset's own types after hold,
+  move and the supports, worded from the lang key `order.<type>` (or the key made readable), and the order shows with its place in the
+  unit's summary and in the reports. To say where such an order may aim, a unit-scoped type in `orders.extra` takes `place`: `none`, `adjacent`
+  (a place next to the unit that its type may enter) or `any` (any place of the map). The engine checks it before the ruleset's own check
+  is asked, with the refusals a move or a side order gives (`place_needed`, `bad_place`, `not_adjacent`, `blocked_terrain`), and the page
+  gives an `any` type its own list of every place. A type that says nothing is checked by the ruleset alone, as before. A ruleset with no
+  class now accepts a unit's order that has a `place` setting, as it does a side order. Computer players never write a place a type does not
+  take: a `none` type gets none, and a type that needs a place is given only where one can be named.
 
 ## [0.6.0] - 2026-12-21
 

@@ -10,7 +10,9 @@ declare(strict_types=1);
  * Two seats face each other across a small grid of plains, hills and one lake. A footman walks the plains and the hills, a ship
  * sails the lake, and a tower stays on the hills it was built on. Turns are settled at 20:00 UTC, the first one twelve hours after
  * the round starts, and orders close five minutes before. A side scores 10 for each unit it still has, and a player may give a
- * unit a name. A side may also give up to two `muster` orders a turn, each naming a place, which no unit carries.
+ * unit a name. A side may also give up to two `muster` orders a turn, each naming a place, which no unit carries. A unit may be given
+ * three orders of its own too, one for each place an order of a unit may name: `rally` (a place next to it), `recall` (any place of the
+ * map) and `disband` (no place).
  */
 return [
     'key' => 'orderstest',
@@ -50,9 +52,15 @@ return [
         ],
     ],
 
-    // a `muster` is an order a side gives as a whole, at a place, up to twice in a turn; units take only the core orders
+    // a `muster` is an order a side gives as a whole, at a place, up to twice in a turn; a unit may also be given a `rally` (at a place next
+    // to it), a `recall` (at any place of the map) or a `disband` (no place)
     'orders' => ['support' => ['enabled' => true, 'foreign' => true],
-        'extra' => [['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2]]],
+        'extra' => [
+            ['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2],
+            ['type' => 'rally', 'place' => 'adjacent'],
+            ['type' => 'recall', 'scope' => 'unit', 'place' => 'any'],
+            ['type' => 'disband', 'place' => 'none'],
+        ]],
     'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
     'idle' => ['dormant_after' => 3, 'out_after' => 6],
     'reports' => ['reveal' => 'seen', 'keep' => 'round'],

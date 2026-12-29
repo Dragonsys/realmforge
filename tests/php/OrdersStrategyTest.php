@@ -478,6 +478,35 @@ final class OrdersStrategyTest extends TestCase
             'a weight of 0 does too');
     }
 
+    public function testAnOrderOfAUnitIsGivenOnlyWithAPlaceItsTypeTakes(): void
+    {
+        $own = [[91, 'footman', '2_2'], [92, 'footman', '3_2']];
+        $foes = [['3_1', 'footman', 2]];
+        $given = function (array $hint) use ($own, $foes): array {
+            [$strategy, $c] = $this->board($own, $foes, 'turtle', 'hard', new FixedRandom([], 0.0), ['computer' => ['orders' => $hint]]);
+            return self::orders($strategy->decide($c));
+        };
+
+        // `disband` takes no place, so the hint's place is left out of what is written
+        foreach ($given(['disband' => ['weight' => 10, 'place' => 'frontier']]) as $o) {
+            $this->assertSame('disband', $o['type']);
+            $this->assertFalse(isset($o['to']), 'a place the type does not take is never written');
+        }
+        // `recall` may name any place, and has to name one: with no place to aim at, it is not given
+        foreach ($given(['recall' => ['weight' => 10, 'place' => 'own']]) as $id => $o) {
+            $this->assertSame(['recall', $own[$id === 91 ? 0 : 1][2]], [$o['type'], $o['to']]);
+        }
+        foreach ($given(['recall' => ['weight' => 10, 'place' => 'none']]) as $o) {
+            $this->assertTrue($o['type'] !== 'recall', 'a type that needs a place is not given with none to name');
+        }
+        // `rally` names a place next to the unit: the unit's own place is no such place, and a rival next to one unit is
+        foreach ($given(['rally' => ['weight' => 10, 'place' => 'own']]) as $o) {
+            $this->assertTrue($o['type'] !== 'rally', 'a place that is not next to the unit is not written');
+        }
+        $rally = $given(['rally' => ['weight' => 10, 'place' => 'rival']]);
+        $this->assertSame(['rally', '3_1'], [$rally[92]['type'], $rally[92]['to'] ?? null], 'the unit beside the rival aims at it');
+        $this->assertTrue($rally[91]['type'] !== 'rally', 'the one two steps away cannot');
+    }
     // ------------------------------------------------------------------ personality, difficulty, the dice
 
     public function testThePersonalityChangesWhatItDoes(): void

@@ -75,6 +75,16 @@ interface OrdersRulesetInterface
     public function sideOrders(): array;
 
     /**
+     * The extra order types given to a unit (`scope: unit`, or no scope, in `orders.extra`), each with where its place may be: `none` (the
+     * order names no place), `adjacent` (a place next to the unit that its type may enter, as a move names one) or `any` (any place of the
+     * map). A type that does not say is null: the engine checks nothing of its place and offers the places next to the unit, and the
+     * ruleset's `checkOrder()` decides, as it did before the setting existed. A type declared only by a ruleset class's `orderTypes()` is
+     * not listed here, and is treated the same way.
+     * @return array<string,array{place:?string}>
+     */
+    public function unitOrders(): array;
+
+    /**
      * What happens to a unit that is pushed out: `dislodged` is `destroy` or `retreat`, and `retreat_choices` is how many places a
      * retreating unit may list.
      * @return array{dislodged:string, retreat_choices:int}

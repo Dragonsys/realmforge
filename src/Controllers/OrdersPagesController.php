@@ -68,7 +68,8 @@ final class OrdersPagesController
             $units[] = $u + ['label' => $u['name'] ?? $this->lang->name($u['type'], 'unit'), 'where' => $places[$u['place']] ?? $u['place'],
                 'order' => $order, 'summary' => $order === null ? $this->lang->t('orders.no_order') : (new OrderWords($this->lang))->summary($order, $places),
                 'reach_labels' => array_combine($u['reach'], array_map($placeLabel, $u['reach'])),
-                'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places)];
+                'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places),
+                'extras' => $this->extrasOf($u['reach'])];
         }
         $words = new OrderWords($this->lang);
         $gave = array_map(static fn(array $o): array => $o + ['summary' => $words->side($o, $places)], $side['side_orders']);
@@ -106,17 +107,25 @@ final class OrdersPagesController
         if (($_POST['do'] ?? '') === 'clear') {
             return $this->act('clear_order', static fn(array $f): array => ['unit' => $f['unit'] ?? null]);
         }
-        return $this->act('set_order', static function (array $f): array {
+        $extras = $this->game->ruleset->unitOrders();
+        return $this->act('set_order', static function (array $f) use ($extras): array {
             $place = $f['place'] ?? null;
             $retreat = array_values(array_filter(array_map(static fn(mixed $x): string => is_string($x) ? trim($x) : '',
                 is_array($f['retreat'] ?? null) ? $f['retreat'] : []), static fn(string $x): bool => $x !== ''));
             $base = ['unit' => $f['unit'] ?? null, 'retreat' => $retreat];
-            return match ($f['type'] ?? '') {
-                'hold' => $base + ['type' => 'hold'],
-                'move' => $base + ['type' => 'move', 'to' => $place],
-                'support_hold' => $base + ['type' => 'support', 'at' => $place],
-                'support_move' => $base + ['type' => 'support', 'to' => $place, 'from' => $f['from'] ?? null],
-                default => $base + ['type' => (string)($f['type'] ?? '')],
+            $type = (string)($f['type'] ?? '');
+            return match (true) {
+                $type === 'hold' => $base + ['type' => 'hold'],
+                $type === 'move' => $base + ['type' => 'move', 'to' => $place],
+                $type === 'support_hold' => $base + ['type' => 'support', 'at' => $place],
+                $type === 'support_move' => $base + ['type' => 'support', 'to' => $place, 'from' => $f['from'] ?? null],
+                // an order of the ruleset's own type reads only the place select that is for it, and none when it takes no place
+                isset($extras[$type]) => $base + ['type' => $type] + match ($extras[$type]['place']) {
+                    'none' => [],
+                    'any' => ['to' => $f['place_any'] ?? null],
+                    default => ['to' => $place],
+                },
+                default => $base + ['type' => $type],
             };
         });
     }
@@ -176,6 +185,25 @@ final class OrdersPagesController
             'clear_order' => ['n' => (int)($result['cleared'] ?? 0)],
             default => [],
         };
+    }
+
+    /**
+     * The extra order types a unit may be given on the page, each with the place it takes: `none`, `adjacent` (the places the unit may
+     * reach, which is also what a type that does not say is offered) or `any` (every place of the map). A type that needs a neighbour is
+     * left out for a unit that has none.
+     * @param list<string> $reach the places the unit may reach
+     * @return list<array{type:string, label:string, place:string}>
+     */
+    private function extrasOf(array $reach): array
+    {
+        $out = [];
+        foreach ($this->game->ruleset->unitOrders() as $type => $rule) {
+            $place = $rule['place'] ?? 'adjacent';
+            if ($place !== 'adjacent' || $reach !== []) {
+                $out[] = ['type' => (string)$type, 'label' => $this->lang->name((string)$type, 'order'), 'place' => $place];
+            }
+        }
+        return $out;
     }
 
     /**

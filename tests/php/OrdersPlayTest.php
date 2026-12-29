@@ -181,7 +181,9 @@ final class OrdersPlayTest extends TestCase
             $this->assertContains('<option value="support_move"', $page);
             $this->assertContains('<option value="1_0"', $page);
             $this->assertContains('<option value="0_1"', $page);
-            $this->assertNotContains('<option value="2_1"', substr($page, (int)strpos($page, 'name="unit" value="')), 'a place two steps away is not on offer for a unit (the form of the side\'s own orders lists them all)');
+            $forms = substr($page, (int)strpos($page, 'name="unit" value="'));
+            $near = substr($forms, (int)strpos($forms, 'name="place"'));
+            $this->assertNotContains('<option value="2_1"', substr($near, 0, (int)strpos($near, '</select>')), 'a place two steps away is not on offer in the unit\'s place list (the lists of the side\'s own orders and of an order that may name any place have them all)');
             $this->assertContains('<option value="2_0"', $page, 'a hill the footman may enter, as the place the supported unit starts from');
             // each unit has its own form, and the retreat choices come with a ruleset whose units fall back
             $this->assertContains('name="retreat[]"', $page);
@@ -286,6 +288,69 @@ final class OrdersPlayTest extends TestCase
             $this->assertNotContains('action="/orders/side-order"', $page);
             $this->assertContains('Muster at', $page, 'but what the side gave is still shown');
             $this->assertSame('1', (string)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_side_orders WHERE side_id = :s', ['s' => $side]));
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testAPlayerGivesAUnitAnOrderOfTheRulesetsOwnFromAPlainForm(): void
+    {
+        $http = $this->server();
+        try {
+            $this->signUp($http, 'ann');
+            $page = $this->joinSeat($http, 'north', 'Ann Banner');
+            [$footman, $tower] = $this->units('Ann Banner');
+
+            // the select of each unit lists the ruleset's own orders, worded as lang `order.<type>` or else from the key
+            $this->assertContains('<option value="rally" >Rally</option>', $page);
+            $this->assertContains('<option value="recall" >Recall</option>', $page);
+            $this->assertContains('<option value="disband" >Disband</option>', $page);
+            $this->assertNotContains('<option value="muster"', $page, 'an order of the side as a whole is not one of a unit\'s');
+            $this->assertContains('Place anywhere on the map, for: Recall', $page);
+            $this->assertContains('name="place_any"', $page);
+            $this->assertNotContains('<script', substr($page, (int)strpos($page, 'name="type"')), 'the forms need no script');
+            // the tower has no neighbour it may reach, so nothing that needs one is on offer for it
+            $towerForm = substr($page, (int)strpos($page, 'name="unit" value="' . $tower . '"'));
+            $towerForm = substr($towerForm, 0, (int)strpos($towerForm, '</form>'));
+            $this->assertNotContains('value="rally"', $towerForm);
+            $this->assertContains('value="recall"', $towerForm);
+            $this->assertContains('value="disband"', $towerForm);
+
+            // a place next to the unit, chosen from its own list
+            $page = $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'rally', 'place' => '1_0', 'place_any' => '3_2']);
+            $this->assertContains('Order saved.', $page);
+            $this->assertContains('Rally at Plain 2.', $page);
+            $row = $this->stored($footman);
+            $this->assertSame(['rally', '1_0', null], [$row['type'], $row['place'], $row['from_place']], 'the list for an order that may name any place is not read for this one');
+            $this->assertContains('<option value="rally" selected>Rally</option>', $page);
+            $page = $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'rally', 'place' => '2_1']);
+            $this->assertContains('Plain 7 is not next to the unit.', $page);
+            $this->assertSame('1_0', $this->stored($footman)['place'], 'a refusal changes nothing');
+            $this->assertContains('This order needs a place.', $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'rally', 'place' => '']));
+
+            // any place of the map, from the full list
+            $page = $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'recall', 'place' => '1_0', 'place_any' => '3_2']);
+            $this->assertContains('Order saved.', $page);
+            $this->assertContains('Recall at ', $page);
+            $row = $this->stored($footman);
+            $this->assertSame(['recall', '3_2', '2'], [$row['type'], $row['place'], (string)$row['revision']], 'the list of places next to the unit is not read for this one');
+            $this->assertContains('<option value="3_2" selected>', $page);
+            $this->assertContains('This order needs a place.', $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'recall', 'place_any' => '']));
+            $this->assertContains('is not a place this order can name.', $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'recall', 'place_any' => '9_9']));
+            $this->assertSame('3_2', $this->stored($footman)['place']);
+            $this->post($http, '/orders/order', ['unit' => $tower, 'type' => 'recall', 'place_any' => '0_2']);
+            $this->assertSame(['recall', '0_2'], [$this->stored($tower)['type'], $this->stored($tower)['place']], 'a unit with no neighbour to reach may still name a far place');
+
+            // an order that takes no place is saved without the one chosen for another order
+            $page = $this->post($http, '/orders/order', ['unit' => $footman, 'type' => 'disband', 'place' => '1_0', 'place_any' => '3_2']);
+            $this->assertContains('Order saved.', $page);
+            $row = $this->stored($footman);
+            $this->assertSame(['disband', null], [$row['type'], $row['place']]);
+            $this->assertContains('<option value="disband" selected>Disband</option>', $page);
+
+            // taking it back works as for any order
+            $this->post($http, '/orders/order', ['unit' => $footman, 'do' => 'clear']);
+            $this->assertSame([], $this->stored($footman));
         } finally {
             $http->stop();
         }

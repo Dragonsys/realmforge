@@ -378,9 +378,10 @@ settings in place of the plain key, and gives it a **scope**:
 
 - `scope` is `unit` (the default: the order is given to a unit, as every extra type was) or `side`. The core types `hold`, `move` and
   `support` are always a unit's, and the schema refuses a side scope on them.
-- `place` (side scope only) says whether the order names a place of the map: `required` (the default), `optional` or `none`.
+- `place` says whether the order names a place of the map. For side scope it is `required` (the default), `optional` or `none`; a unit's
+  order has its own three values, described under [Orders given to a unit that the ruleset adds](#orders-given-to-a-unit-that-the-ruleset-adds).
 - `per_turn` (side scope only, a whole number from 1 to 20, default 1) is how many orders of that type a side may give in one turn.
-  Putting `place` or `per_turn` on a unit-scoped type is an error.
+  Putting `per_turn` on a unit-scoped type is an error, since a unit has one order a turn.
 
 A side's orders of this kind are stored in `ord_side_orders` and numbered by **slot**: 1, 2 and so on, in one series for all of the
 side's orders of this kind in the turn (a ruleset with `muster` twice and `tithe` once has slots 1 to 3). `per_turn` limits each type,
@@ -406,6 +407,38 @@ name, with nothing else.
 At settlement they reach the ruleset in `TurnOutcome::$orders`, after the orders given to units, with `unit` null and `slot` set, in
 order of side id and then slot. The engine does nothing else with them, so what they do is the `settle` hook's. A side's report lists
 its own (`side_orders`) and no one else's.
+
+### Orders given to a unit that the ruleset adds
+
+An extra type with no `scope`, or with `scope` `unit`, is an order a unit carries in place of a hold or a move: raising a new unit at a
+home place, disbanding the unit that carries it, and the like. It takes the unit's one order a turn, so it replaces whatever the unit was
+given. A ruleset says where such an order may name its place with `place`:
+
+```php
+'orders' => ['extra' => [
+    ['type' => 'rally',   'place' => 'adjacent'],   // a place next to the unit, as a move names one
+    ['type' => 'recall',  'place' => 'any'],        // any place of the map
+    ['type' => 'disband', 'place' => 'none'],       // no place at all
+    'dig',                                          // says nothing: the ruleset's own check decides
+]],
+```
+
+- `none`: the order names no place. One that arrives with a `to` or an `at` is refused with `bad_place`, as a side order with no place is.
+- `adjacent`: the order needs a place (`place_needed` when there is none), and it is checked as a move's is: it exists and is not the unit's
+  own (`bad_place`), is next to the unit (`not_adjacent`) and is terrain the unit's type may enter (`blocked_terrain`).
+- `any`: the order needs a place, and any place of the map will do, the unit's own and terrain it cannot enter included, as for a side
+  order (`bad_place` for one the map does not have).
+- With no `place`, the engine checks no place and the order goes to the ruleset's `checkOrder()` as it always did; the order page offers the
+  places next to the unit. The ruleset's class decides what is refused, so a class that lets such an order name a place far away needs no change.
+
+The place is written as `to` or `at` (the same place; naming both is `bad_order`) and stored as the order's `place`. These checks come first,
+and a refusal there never reaches the ruleset. A ruleset with no class accepts a unit's order that has a `place` setting and no values of its
+own, as it does a side order; with no setting, or with values in `extra`, `ConfigOrdersRuleset` still refuses it until a class checks it.
+The accessor is `OrdersRulesetInterface::unitOrders()`, `type => {place}` with `place` null for a type that does not say.
+
+The order page lists a unit's extra types after hold, move and the supports, worded from the lang key `order.<type>` or else from the type's
+key made readable. A type that takes a place next to the unit uses the unit's place list, one that may name any place has a second list of
+every place of the map, and one that takes none needs neither; a plain form post sends it, with no script.
 
 ### Transport (later)
 
@@ -724,7 +757,7 @@ map is the core's `GET /api/v1/map`, with the units as occupants, under the fog 
 | Action | Parameters | Does |
 |--------|------------|------|
 | `join` | `name`, `seat` (when the ruleset has seats) or `choices` | Join the running round as a new side; the ruleset's `startSide()` makes its units, and the side is scored with `score()` at once, so it never shows 0 for want of a settled turn. Refused with `join_closed`, `seat_taken`, `no_such_seat` or `already_joined`. |
-| `set_order` | `unit`, `type`, and as the type reads them: `to`, `at`, `from`, `retreat` | Write or replace one order. Answers the order as stored. |
+| `set_order` | `unit`, `type`, and as the type reads them: `to`, `at`, `from`, `retreat` | Write or replace one order. Answers the order as stored. An order of a ruleset's own type names its place in `to` or `at` as its `place` setting says (see [Orders given to a unit that the ruleset adds](#orders-given-to-a-unit-that-the-ruleset-adds)). |
 | `set_orders` | `orders` (a list of the objects above) | Write or replace several in one transaction: all of them or none. Units not named keep their current orders. |
 | `clear_order` | `unit` | Take a unit's order back, so it holds |
 | `clear_orders` | none | Clear every order of the open turn, those of its units and those it gave as a whole |
@@ -876,7 +909,7 @@ issues are the milestone's feature issues, each marked "Part of #239".
      the rankings and the news. Joining checks the name first and answers `side_name_taken` or `bad_side_name`.
    - `join` refuses in this order: `already_joined`, `no_such_seat`, `bad_side_name`, `join_closed` (the round is over or
      has no open turn, or `why: full` at `sides.max`), `seat_taken`, `side_name_taken`. A late joiner's units are created for the open turn.
-   - The page form offers hold, move, support hold and support move; an extra order type of a ruleset is API-only until it brings its own form.
+   - The page form offers hold, move, support hold and support move; an extra order type of a ruleset was API-only at this point (the page offers a unit's extra types since [#351](https://github.com/Dragonsys/realmforge/issues/351), see [Orders given to a unit that the ruleset adds](#orders-given-to-a-unit-that-the-ruleset-adds)).
    - The core's `GameMap` gained `placeNames()`, so the order page can name places without opening the whole map view.
    - For the admin, this phase gives the numbers only (`Game::turnProgress()`: sides, how many have written, and the names of those
      who have not); the admin's turn page itself is phase 4.
@@ -1022,7 +1055,7 @@ Built for [#326](https://github.com/Dragonsys/realmforge/issues/326); the design
 - The slot numbers are shared by all of a side's orders of this kind (the key is `(round_id, turn_no, side_id, slot)`), while `per_turn`
   counts each type on its own.
 - `ConfigOrdersRuleset::checkOrder()` accepts a side order with no values of its own, so a ruleset with no class can use the feature; every
-  other extra order is still refused until a class checks it.
+  other extra order was still refused until a class checked it (a unit's order with a `place` setting is accepted too since [#351](https://github.com/Dragonsys/realmforge/issues/351)).
 - `orderstest` declares `muster` (a place is needed, two a turn).
 
 ### After phase 4: computer players
@@ -1067,6 +1100,20 @@ Built for [#343](https://github.com/Dragonsys/realmforge/issues/343); the design
   in, puts a side it names out through `SideStore::retire()` and posts `news.orders_beaten`, and adds a `beaten` note to the side's report
   notes (`report.note.beaten`), all before the scores are kept and before `min_to_win` and `roundEnd()` are looked at. No migration: a beaten
   side has the status `out`.
+
+### After phase 4: orders of a unit that name a place
+
+Built for [#351](https://github.com/Dragonsys/realmforge/issues/351); the design is under
+[Orders given to a unit that the ruleset adds](#orders-given-to-a-unit-that-the-ruleset-adds).
+
+- A unit-scoped extra type takes `place`: `none`, `adjacent` or `any`. `OrdersRulesetInterface` gains `unitOrders()`, and the `OrderBook` checks
+  the place of an order of such a type before the ruleset's `checkOrder()` is asked.
+- The order page offers each unit's extra types in its Order select, with a second place list for the types that may name any place. The
+  form's `place_any` field is read for those and `place` for the types that take a neighbour. A unit's order of a ruleset's own type is worded
+  with its place (`orders.is_side_at`), in the page and in the reports.
+- A computer player never writes a place a type does not take, and gives a type that needs a place only when it has one to aim at (for
+  `adjacent`, one next to the unit).
+- `orderstest` declares `rally` (adjacent), `recall` (any) and `disband` (none) for its units.
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.
