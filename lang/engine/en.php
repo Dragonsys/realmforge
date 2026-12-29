@@ -632,6 +632,7 @@ return [
     'orders.no_order' => 'None yet, so it holds.',
     'orders.order' => 'Order',
     'orders.place' => 'Place',
+    'orders.place_any' => 'Place anywhere on the map, for: {orders}',
     'orders.from' => 'The supported unit starts at',
     'orders.no_place' => '(none)',
     'orders.retreat_choice' => 'If it is pushed out, fall back to (choice {n})',

@@ -2,7 +2,7 @@
 /**
  * @var ?array $round @var bool $open @var ?array $turn @var ?array $side @var ?array $flash
  * @var ?array $join the join form: `mode` and the `seats` (key, name, taken); only for a player with no side
- * @var ?list<array> $units the side's units, each with its places and its order in words; only for a side
+ * @var ?list<array> $units the side's units, each with its places, its order in words and its `extras`, the ruleset's own order types it may be given, each with the `place` it takes (`none`, `adjacent` or `any`); only for a side
  * @var ?list<array{type:string, label:string, place:string, per_turn:int, used:int}> $side_kinds the kinds of order the side gives as a whole
  * @var ?list<array> $side_gave the orders the side gave as a whole for this turn, each with its `slot`, `type` and `summary` in words
  * @var ?array<string,string> $side_places every place of the map, key => label, for those that name one
@@ -123,6 +123,18 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                 if ($support && $u['reach'] !== []) {
                     array_push($types, 'support_hold', 'support_move');
                 }
+                // the ruleset's own orders of a unit: each takes no place, one next to the unit, or one anywhere on the map
+                $usesReach = count($types) > 1;
+                $anyOf = [];
+                $anyType = false;
+                foreach ($u['extras'] as $x) {
+                    $types[] = $x['type'];
+                    $usesReach = $usesReach || $x['place'] === 'adjacent';
+                    if ($x['place'] === 'any') {
+                        $anyOf[] = $x['label'];
+                        $anyType = $anyType || $x['type'] === $current;
+                    }
+                }
                 $chosen = $u['order']['to'] ?? $u['order']['at'] ?? null;
                 ?>
                 <form method="post" action="<?= e($paths->url('/orders/order')) ?>">
@@ -134,12 +146,12 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                             <option value="<?= e($type) ?>" <?= $type === $current ? 'selected' : '' ?>><?= e($lang->name($type, 'order')) ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <?php if (count($types) > 1): ?>
+                    <?php if ($usesReach): ?>
                         <label for="<?= e($field($id, 'place')) ?>"><?= e($lang->t('orders.place')) ?></label>
                         <select id="<?= e($field($id, 'place')) ?>" name="place">
                             <option value=""><?= e($lang->t('orders.no_place')) ?></option>
                             <?php foreach ($u['reach_labels'] as $key => $label): ?>
-                                <option value="<?= e($key) ?>" <?= (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <option value="<?= e($key) ?>" <?= !$anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <?php if (in_array('support_move', $types, true)): ?>
@@ -151,6 +163,15 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                                 <?php endforeach; ?>
                             </select>
                         <?php endif; ?>
+                    <?php endif; ?>
+                    <?php if ($anyOf !== []): ?>
+                        <label for="<?= e($field($id, 'place_any')) ?>"><?= e($lang->t('orders.place_any', ['orders' => implode(', ', $anyOf)])) ?></label>
+                        <select id="<?= e($field($id, 'place_any')) ?>" name="place_any">
+                            <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                            <?php foreach ($side_places as $key => $label): ?>
+                                <option value="<?= e((string)$key) ?>" <?= $anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     <?php endif; ?>
                     <?php for ($i = 0; $i < $retreats && $u['reach'] !== []; $i++): ?>
                         <label for="<?= e($field($id, 'retreat' . $i)) ?>"><?= e($lang->t('orders.retreat_choice', ['n' => $i + 1])) ?></label>

@@ -57,7 +57,8 @@ final class OrderBook
      * @param list<OrderDraft> $drafts
      * @return list<array<string,mixed>> the orders as stored, one for each draft, in the order given
      * @throws GameError no_side, side_out, turn_closed, not_your_unit, unit_gone, bad_order, bad_place, not_adjacent, blocked_terrain,
-     *     cannot_move, support_off, too_many_choices, or the key the ruleset's checkOrder() gives
+     *     cannot_move, support_off, too_many_choices, place_needed (an extra order that takes a place and names none), or the key the
+     *     ruleset's checkOrder() gives
      */
     public function set(int $roundId, int $sideId, array $drafts): array
     {
@@ -225,6 +226,7 @@ final class OrderBook
             if (isset($this->ruleset->sideOrders()[$d->type])) {
                 throw new GameError('bad_order');   // an order a side gives as a whole is not carried by a unit
             }
+            $this->unitExtra($roundId, $facts, $unit, $type['terrain'], $d);
             $refusal = $this->ruleset->checkOrder($d, $this->viewOf($roundId, $sideId, $facts, $own));
             if ($refusal !== null) {
                 throw $this->refusal($roundId, $refusal, $d->to ?? $d->at);
@@ -267,6 +269,41 @@ final class OrderBook
             $row['retreat'] = $this->retreat($roundId, $facts, $unit['place'], $type['terrain'], $d->retreat);
         }
         return $row;
+    }
+
+    /**
+     * What the engine can check of the place of an extra order given to a unit, as the ruleset's `orders.extra` says it takes one
+     * (`unitOrders()`): `none` takes no place, `adjacent` needs one next to the unit that its type may enter (as a move does), `any` needs
+     * one on the map. A type that does not say is left entirely to the ruleset's `checkOrder()`.
+     * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts
+     * @param array{type:string, status:string, place:?string} $unit
+     * @param list<string> $enter the terrain the unit's type may enter
+     * @throws GameError bad_order, bad_place, place_needed, not_adjacent, blocked_terrain
+     */
+    private function unitExtra(int $roundId, array $facts, array $unit, array $enter, OrderDraft $d): void
+    {
+        $mode = $this->ruleset->unitOrders()[$d->type]['place'] ?? null;
+        if ($mode === null) {
+            return;
+        }
+        if ($d->to !== null && $d->at !== null) {
+            throw new GameError('bad_order');
+        }
+        $place = $d->to ?? $d->at;
+        if ($mode === 'none') {
+            if ($place !== null) {
+                throw $this->refusal($roundId, 'bad_place', $place);
+            }
+            return;
+        }
+        if ($place === null) {
+            throw new GameError('place_needed');
+        }
+        if ($mode === 'adjacent') {
+            $this->nearby($roundId, $facts, (string)$unit['place'], $enter, $place);
+        } elseif (!isset($facts['terrain'][$place])) {
+            throw $this->refusal($roundId, 'bad_place', $place);
+        }
     }
 
     /**

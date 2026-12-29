@@ -24,12 +24,25 @@ final class OrderWords
             $o['type'] === 'move' => $this->lang->t('orders.is_move', ['to' => $name($o['to'] ?? null)]),
             $o['type'] === 'support' && isset($o['at']) => $this->lang->t('orders.is_support_hold', ['at' => $name($o['at'])]),
             $o['type'] === 'support' => $this->lang->t('orders.is_support_move', ['from' => $name($o['from'] ?? null), 'to' => $name($o['to'] ?? null)]),
-            default => $this->lang->name((string)$o['type'], 'order'),
+            default => $this->extra($o, $name),
         };
         if (($o['retreat'] ?? []) !== []) {
             $text .= ' ' . $this->lang->t('orders.is_retreat', ['places' => implode(', ', array_map($name, $o['retreat']))]);
         }
         return $text;
+    }
+
+    /**
+     * A unit's order of the ruleset's own type in words: the type's name as the ruleset words it (lang `order.<type>`, else the key made
+     * readable, as for the orders a side gives as a whole), and the place it names, if any.
+     * @param array<string,mixed> $o
+     * @param callable(?string):string $name a place key as the map names it
+     */
+    private function extra(array $o, callable $name): string
+    {
+        $order = $this->lang->name((string)$o['type'], 'order');
+        $place = $o['to'] ?? $o['at'] ?? null;
+        return $place === null ? $order : $this->lang->t('orders.is_side_at', ['order' => $order, 'place' => $name((string)$place)]);
     }
 
     /**

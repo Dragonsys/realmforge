@@ -557,16 +557,23 @@ final class OrdersPlan
             return;
         }
         $side = array_keys($this->ruleset->sideOrders());
+        $own = $this->ruleset->unitOrders();
         foreach ($this->hints['orders'] as $type => $hint) {
             if ($hint['never'] || ($hint['weight'] ?? 0) <= 0 || in_array($type, $side, true)) {
                 continue;
             }
+            // where the ruleset lets the order aim wins over the hint: none takes no place, adjacent only one the unit may reach
+            $mode = $own[$type]['place'] ?? null;
             foreach ($this->idle() as $u) {
                 if ($this->roll() * 10 >= (int)$hint['weight']) {
                     continue;
                 }
-                $to = $this->placeFor($hint['place'] ?? 'none', $u['place']);
-                if (($hint['place'] ?? 'none') !== 'none' && $to === null) {
+                $kind = $mode === 'none' ? 'none' : ($hint['place'] ?? 'none');
+                $to = $this->placeFor($kind, $u['place']);
+                if (($kind !== 'none' || in_array($mode, ['adjacent', 'any'], true)) && $to === null) {
+                    continue;
+                }
+                if ($mode === 'adjacent' && !in_array($to, $u['reach'], true)) {
                     continue;
                 }
                 $this->intent[$u['id']] = self::intent('extra', to: $to, note: "carry out $type", type: $type, extra: $hint['extra']);

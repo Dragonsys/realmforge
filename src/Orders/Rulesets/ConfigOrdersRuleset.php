@@ -26,8 +26,9 @@ use RealmForge\Rulesets\InvalidRulesetException;
  *
  * The config is checked by OrdersRulesetSchema when the ruleset is built, so every accessor can trust what it reads and only has
  * to fill in the defaults. The default hooks are the plain game: a seat starts with the units its config lists, an order of a type
- * the ruleset declared as extra is refused until the ruleset's class checks it (but one a side gives as a whole is accepted when it
- * carries no values of its own, since the config says all there is to check), a turn adds nothing of its own, a side scores a
+ * the ruleset declared as extra is refused until the ruleset's class checks it (but one a side gives as a whole, or one given to a unit
+ * whose type says its `place`, is accepted when it carries no values of its own, since the config says all there is to check), a turn
+ * adds nothing of its own, a side scores a
  * set number of points for each unit it has, and the round goes on until the admin or the clock ends it.
  */
 class ConfigOrdersRuleset implements OrdersRulesetInterface
@@ -111,6 +112,19 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         foreach ($this->config['orders']['extra'] ?? [] as $e) {
             if (is_array($e) && ($e['scope'] ?? 'unit') === 'side') {
                 $out[(string)$e['type']] = ['place' => (string)($e['place'] ?? 'required'), 'per_turn' => (int)($e['per_turn'] ?? 1)];
+            }
+        }
+        return $out;
+    }
+
+    public function unitOrders(): array
+    {
+        $out = [];
+        foreach ($this->config['orders']['extra'] ?? [] as $e) {
+            if (!is_array($e)) {
+                $out[(string)$e] = ['place' => null];
+            } elseif (($e['scope'] ?? 'unit') === 'unit') {
+                $out[(string)$e['type']] = ['place' => isset($e['place']) ? (string)$e['place'] : null];
             }
         }
         return $out;
@@ -276,9 +290,11 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
 
     public function checkOrder(OrderDraft $order, BoardView $board): ?string
     {
-        // an order a side gives as a whole is accepted as the engine checked it (its type, its place and its count), but not with values of its
-        // own, whose meaning only the ruleset's class can know
-        return $order->isForSide() && $order->extra === [] ? null : 'bad_order';
+        // an order a side gives as a whole is accepted as the engine checked it (its type, its place and its count), and so is an order given to
+        // a unit whose type says where its place may be (`place` in `orders.extra`), but neither with values of its own, whose meaning only the
+        // ruleset's class can know
+        $declared = $order->isForSide() || ($this->unitOrders()[$order->type]['place'] ?? null) !== null;
+        return $declared && $order->extra === [] ? null : 'bad_order';
     }
 
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult

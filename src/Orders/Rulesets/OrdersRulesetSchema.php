@@ -47,6 +47,9 @@ final class OrdersRulesetSchema
     /** Whether an order a side gives without a unit names a place. */
     public const SIDE_PLACES = ['required', 'optional', 'none'];
 
+    /** Where an order given to a unit may aim: no place, a place next to the unit, or any place of the map. */
+    public const UNIT_PLACES = ['none', 'adjacent', 'any'];
+
     public const MODES = ['seats', 'spawn'];
     public const DISLODGED = ['destroy', 'retreat'];
     public const REVEAL = ['all', 'seen', 'none'];
@@ -404,8 +407,9 @@ final class OrdersRulesetSchema
     }
 
     /**
-     * One extra order type written as a list of settings: its `type`, and for an order a side gives without a unit (`scope` side) the
-     * `place` it takes (`required`, `optional` or `none`) and how many of it a side may give in a turn (`per_turn`).
+     * One extra order type written as a list of settings: its `type`, the `place` it takes and, for an order a side gives without a unit
+     * (`scope` side), how many of it a side may give in a turn (`per_turn`). A side's order takes its place as `required`, `optional` or
+     * `none`; an order given to a unit as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map).
      * @param array<mixed> $entry
      * @return mixed the type's key as written, for the checks every key gets
      */
@@ -418,10 +422,11 @@ final class OrdersRulesetSchema
         if (!in_array($scope, self::SCOPES, true)) {
             $this->error('orders.extra.scope', 'must be one of ' . implode(', ', self::SCOPES));
         } elseif ($scope === 'unit') {
-            foreach (['place', 'per_turn'] as $k) {
-                if (array_key_exists($k, $entry)) {
-                    $this->error("orders.extra.$k", 'is only for an order with side scope; an order given to a unit names places as the unit\'s own orders do');
-                }
+            if (array_key_exists('place', $entry) && !in_array($entry['place'], self::UNIT_PLACES, true)) {
+                $this->error('orders.extra.place', 'must be one of ' . implode(', ', self::UNIT_PLACES) . ' for an order given to a unit');
+            }
+            if (array_key_exists('per_turn', $entry)) {
+                $this->error('orders.extra.per_turn', 'is only for an order with side scope; a unit has one order a turn');
             }
         } else {
             if (array_key_exists('place', $entry) && !in_array($entry['place'], self::SIDE_PLACES, true)) {

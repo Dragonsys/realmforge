@@ -222,6 +222,25 @@ final class OrdersRulesetTest extends TestCase
         $this->assertSame([], (new ConfigOrdersRuleset(self::config(['orders' => ['extra' => ['raise']]])))->sideOrders());
     }
 
+    public function testAnOrderGivenToAUnitSaysWhereItsPlaceMayBe(): void
+    {
+        $extra = static fn(mixed ...$types): array => self::config(['orders' => ['extra' => $types]]);
+        foreach (['none', 'adjacent', 'any'] as $place) {
+            $this->assertSame([], self::problems($extra(['type' => 'raise', 'place' => $place])), "$place is allowed on a unit's order");
+            $this->assertSame([], self::problems($extra(['type' => 'raise', 'scope' => 'unit', 'place' => $place])), "$place with the scope written out");
+        }
+        $this->assertProblem('orders.extra.place must be one of none, adjacent, any for an order given to a unit', $extra(['type' => 'raise', 'place' => 'optional']));
+        $this->assertProblem('orders.extra.place must be one of none, adjacent, any for an order given to a unit', $extra(['type' => 'raise', 'place' => true]));
+        $this->assertProblem('orders.extra.place must be one of none, adjacent, any for an order given to a unit', $extra(['type' => 'raise', 'place' => null]));
+
+        $ruleset = new ConfigOrdersRuleset($extra('dig', ['type' => 'rally', 'place' => 'adjacent'], ['type' => 'recall', 'scope' => 'unit', 'place' => 'any'],
+            ['type' => 'disband', 'place' => 'none'], ['type' => 'muster', 'scope' => 'side']));
+        $this->assertSame(['dig' => ['place' => null], 'rally' => ['place' => 'adjacent'], 'recall' => ['place' => 'any'], 'disband' => ['place' => 'none']],
+            $ruleset->unitOrders(), 'a unit\'s types, with a type that does not say its place left null, and no side type');
+        $this->assertSame(['rally' => ['place' => 'adjacent'], 'recall' => ['place' => 'any'], 'disband' => ['place' => 'none']],
+            (new ConfigOrdersRuleset(self::config()))->unitOrders());
+    }
+
     public function testTheSideScopeOfAnExtraOrderTypeIsChecked(): void
     {
         $extra = static fn(array ...$types): array => self::config(['orders' => ['extra' => $types]]);
@@ -232,7 +251,9 @@ final class OrdersRulesetTest extends TestCase
         $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => 0]));
         $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => 21]));
         $this->assertProblem('orders.extra.per_turn must be a whole number from 1 to 20', $extra(['type' => 'muster', 'scope' => 'side', 'per_turn' => '2']));
-        $this->assertProblem('orders.extra.place is only for an order with side scope', $extra(['type' => 'raise', 'place' => 'none']));
+        $this->assertProblem('orders.extra.place must be one of none, adjacent, any for an order given to a unit', $extra(['type' => 'raise', 'place' => 'required']));
+        $this->assertProblem('orders.extra.place must be one of none, adjacent, any for an order given to a unit', $extra(['type' => 'raise', 'scope' => 'unit', 'place' => 'maybe']));
+        $this->assertProblem('orders.extra.place must be one of required, optional, none', $extra(['type' => 'muster', 'scope' => 'side', 'place' => 'any']));
         $this->assertProblem('orders.extra.per_turn is only for an order with side scope', $extra(['type' => 'raise', 'scope' => 'unit', 'per_turn' => 2]));
         $this->assertProblem("orders.extra names 'move', which every Orders game has already, so it cannot be given side scope", $extra(['type' => 'move', 'scope' => 'side']));
         $this->assertProblem("orders.extra names 'hold', which every Orders game has already", $extra(['type' => 'hold']));
