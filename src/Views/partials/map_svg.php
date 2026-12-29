@@ -24,6 +24,7 @@ foreach ($view['places'] as $p) {
     }
 }
 ?>
+<div class="map-scroll<?= (int)$drawing['width'] > 576 ? ' map-scroll-wide' : '' ?>">
 <svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 <?= (int)$drawing['width'] ?> <?= (int)$drawing['height'] ?>"
      width="<?= (int)$drawing['width'] ?>" height="<?= (int)$drawing['height'] ?>" role="group"
      aria-label="<?= e($lang->t('map.label', ['places' => $view['counts']['places']])) ?>">
@@ -58,6 +59,7 @@ foreach ($view['places'] as $p) {
     </a>
 <?php endforeach; ?>
 </svg>
+</div>
 <ul class="map-legend" aria-label="<?= e($lang->t('map.key')) ?>">
 <?php foreach ($view['terrain'] as $terrain): ?>
     <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect width="14" height="14" fill="<?= e($terrain['color']) ?>"/></svg><?= e($terrain['name']) ?></li>
