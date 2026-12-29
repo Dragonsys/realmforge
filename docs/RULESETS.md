@@ -1705,7 +1705,7 @@ should change and never write. The ones that make a game of its own:
   mistake in a class never leaves a turn half applied. New units can be ordered at once in the next turn, and a report tells the side
   about them (`changes`) and other sides who saw the place (`create` and `remove` events), worded from `report.change.*` and
   `report.event.create` and `report.event.remove`, which the ruleset may reword.
-- `score(SideState $side)` and `roundEnd(array $sides, Board $board)` read the sides and the board as `settle()` left them.
+- `score(SideState $side)` and `roundEnd(array $sides, Board $board)` read the sides and the board as `settle()` left them. The settlement scores every side each turn, a side is also scored as it joins (after `startSide()` has put its units down), and a round that ends before any turn has settled scores its sides first, so the rankings and the results never rest on a 0 that nobody worked out. A `score()` that throws while a side joins or a round ends is logged and the side keeps the score it has; inside a settlement it rolls the turn back.
   `roundEnd()` is asked only while at least `sides.min_to_win` sides are in play (not `out`; a side `beaten()` has put out is not in play). The default is 2, because with a single
   side on the board the round would be won by whoever joined first, with nobody to play against; a game that wants a larger field before
   it can end sets a larger number (the schema refuses more than the seats of a seat game, or more than `sides.max`), and one that really

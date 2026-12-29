@@ -723,7 +723,7 @@ map is the core's `GET /api/v1/map`, with the units as occupants, under the fog 
 
 | Action | Parameters | Does |
 |--------|------------|------|
-| `join` | `name`, `seat` (when the ruleset has seats) or `choices` | Join the running round as a new side; the ruleset's `startSide()` makes its units. Refused with `join_closed`, `seat_taken`, `no_such_seat` or `already_joined`. |
+| `join` | `name`, `seat` (when the ruleset has seats) or `choices` | Join the running round as a new side; the ruleset's `startSide()` makes its units, and the side is scored with `score()` at once, so it never shows 0 for want of a settled turn. Refused with `join_closed`, `seat_taken`, `no_such_seat` or `already_joined`. |
 | `set_order` | `unit`, `type`, and as the type reads them: `to`, `at`, `from`, `retreat` | Write or replace one order. Answers the order as stored. |
 | `set_orders` | `orders` (a list of the objects above) | Write or replace several in one transaction: all of them or none. Units not named keep their current orders. |
 | `clear_order` | `unit` | Take a unit's order back, so it holds |
@@ -905,7 +905,7 @@ issues are the milestone's feature issues, each marked "Part of #239".
      moment.
    - A unit that falls back counts in `TurnOutcome::$moved` (its place before the turn and the one it fell back to), and
      `settle()` and `roundEnd()` get the board as it stands after the moves, with the destroyed units gone. After `settle()`,
-     each side's score is worked out with the ruleset's `score()` and stored, so the rankings follow the game.
+     each side's score is worked out with the ruleset's `score()` and stored, so the rankings follow the game (a side is scored once already when it joins, and a round that ends before its first settlement scores its sides before the results are cut).
    - The settlement is `Settlement`, called from `TurnService::settle()` inside its one transaction: it reads the board and the
      turn's orders, resolves them, writes one `ord_results` row for each unit (`applied` is the order after normalising, and
      `detail` holds the reason, the strengths, the support state and whether a unit was pushed out and by whom), moves the

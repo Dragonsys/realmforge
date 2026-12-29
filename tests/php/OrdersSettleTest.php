@@ -155,7 +155,8 @@ final class OrdersSettleTest extends OrdersGameCase
         $this->assertSame(['3_0', '3_1'], [$this->placeOf($north['units'][0]), $this->placeOf($south['units'][0])], 'nothing moved');
         $this->assertSame(0, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM ord_results WHERE round_id = :r', ['r' => $this->round]));
         $this->assertSame(0, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM ord_units WHERE round_id = :r AND status = 'destroyed'", ['r' => $this->round]));
-        $this->assertSame([0, 'open', 1], [(int)$this->side($north['side'])['score'], $this->turn(1)['status'], $this->game->turns->open($this->round)['turn_no']]);
+        // the score north was given on joining stays; the turn's own scoring was rolled back with it
+        $this->assertSame([20, 'open', 1], [(int)$this->side($north['side'])['score'], $this->turn(1)['status'], $this->game->turns->open($this->round)['turn_no']]);
         $this->assertSame(0, (int)$this->db()->fetchValue("SELECT COUNT(*) FROM news WHERE event = 'orders_turn_settled'"), 'no news of the turn');
         $this->rules?->failWith(null);
         $this->assertSame(1, $this->game->turns->run(), 'the next run settles it');

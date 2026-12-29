@@ -20,6 +20,7 @@ final class RoundRules implements RoundHooks
         private GameMap $map,
         private TurnService $turns,
         private SideStore $sides,
+        private SideScorer $scorer,
         private int $hallOfFameSize = 10,
     ) {}
 
@@ -50,6 +51,7 @@ final class RoundRules implements RoundHooks
 
     public function finalStandings(Database $db, int $roundId): array
     {
+        $this->scorer->beforeResults($roundId); // a round that ends before its first settlement has not been scored since the sides joined
         return array_map(static fn(array $s): array => ['subject_id' => $s['side_id'], 'name' => $s['name'], 'player' => $s['username'],
             'score' => $s['score'], 'rank' => $s['rank'], 'details' => ['units' => $s['units']]
                 + ($s['status'] === 'active' ? [] : ['status' => $s['status']])], $this->sides->standings($db, $roundId));

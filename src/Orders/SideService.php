@@ -13,7 +13,7 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
 
 /**
  * Joining a round (docs/ORDERS_PLAN.md#api, the `join` action): a player becomes a side, takes a seat when the ruleset has seats,
- * and the ruleset's `startSide()` says which units the side begins with and where they stand. All of it happens in one transaction,
+ * and the ruleset's `startSide()` says which units the side begins with and where they stand. The side is scored as it joins, so the rankings never show it at 0 for want of a settled turn. All of it happens in one transaction,
  * so a side is never left without its units.
  */
 final class SideService
@@ -29,6 +29,7 @@ final class SideService
         private UnitService $units,
         private NewsService $news,
         private Lang $lang,
+        private SideScorer $scorer,
     ) {}
 
     /**
@@ -83,6 +84,7 @@ final class SideService
             foreach ($start->units as $unit) {
                 $ids[] = $this->units->create($roundId, $sideId, $unit['type'], $unit['place'], (int)$turn['turn_no']);
             }
+            $this->scorer->joined($roundId, $sideId); // the rankings show the ruleset's score from the start, not 0 until a turn settles
             $this->news->post($roundId, $sideId, 'orders_joined', ['name' => $name], true, $name);
             return ['side_id' => $sideId, 'name' => $name, 'seat' => $seat, 'units' => $ids];
         });

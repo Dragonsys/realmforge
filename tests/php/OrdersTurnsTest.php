@@ -340,6 +340,8 @@ final class OrdersTurnsTest extends DbTestCase
             $this->db()->execute("INSERT INTO ord_sides (round_id, user_id, name, status, joined_at, score, state) VALUES (:r, :u, :n, :st, 0, :s, '{}')",
                 ['r' => $round, 'u' => $this->db()->lastInsertId(), 'n' => ucfirst($name), 'st' => $name === 'cat' ? 'out' : 'active', 's' => $score]);
         }
+        // the scores above stand for a round that has run: a round whose first turn has not settled is scored again when it ends
+        $this->db()->execute("UPDATE ord_turns SET status = 'resolved' WHERE round_id = :r", ['r' => $round]);
         $rows = $this->game->rankings($round, 10);
         $this->assertSame(['Bob', 'Ann'], array_column($rows, 'name'), 'best first, and a side that is out is left out');
         $this->assertSame([1, 2], array_column($rows, 'rank'));

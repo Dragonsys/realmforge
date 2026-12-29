@@ -302,6 +302,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and adds no refusal. A refused order also stays refused when the places it lists to fall back to change from one pass to the next
   (`ComputerMove` takes a list of `loose` parameters that its signature leaves out), and only a hold, a move and a support carry those
   places, not an order of the ruleset's own type.
+- A side of an Orders game showed a score of 0 until its round's first turn had settled, and a round that ended before then put
+  every side in the results and the Hall of Fame with 0
+  ([#348](https://github.com/Dragonsys/realmforge/issues/348)). A side is now scored with the ruleset's `score()` as it joins,
+  in the same transaction as its units, so the Rankings page and the API show the real figure from the start. A round that ends
+  with no turn settled scores its sides once more before the results are cut. A `score()` hook that fails is logged and leaves
+  the side on 0 instead of refusing the join; a turn's settlement still treats a failing hook as it always has.
 
 ## [0.6.0] - 2026-12-21
 
