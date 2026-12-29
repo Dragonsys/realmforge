@@ -677,6 +677,16 @@ final class RoundService
     }
 
     /**
+     * The subjects that finished an ended round in first place: one when somebody was ahead (or was declared the winner), several
+     * when a family that ranks ties left the top level. They come by id, which is only a stable order and gives no place.
+     * @return list<array{rank:int, subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>}>
+     */
+    public function leaders(int $roundId, int $limit = 100): array
+    {
+        return array_values(array_filter($this->results($roundId, $limit), static fn(array $r): bool => $r['rank'] === 1));
+    }
+
+    /**
      * An ended round's Hall of Fame by category, each best first.
      * @return array<string,list<array{rank:int, name:string, player:?string, value:int, details:array<string,mixed>}>>
      */

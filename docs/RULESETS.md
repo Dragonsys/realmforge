@@ -404,7 +404,7 @@ anything else the state holds.
 
 **Wording.** A round's end needs a `reason.<key>` line for each reason, plus `news.round_ended` (with `placed.declared`,
 `placed.first`, `placed.shared` and `placed.none`), `error.join_closed` with `why.few`, `why.days_left` and `why.started`, and
-`hall.winner`.
+`hall.winner`, and (for a family that ranks ties) `hall.shared`.
 
 **The Round page.** `/round` and `GET /api/v1/round` show the running round's settings, built from your config, so a
 ruleset writes nothing for them beyond wording. A section is shown only when the ruleset uses its feature: `round` and

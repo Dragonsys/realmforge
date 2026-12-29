@@ -280,7 +280,9 @@ that way with nobody ahead is recorded in the same fair way.
 When a round ends and the sides at the top are level, and no winner was declared (the clock ran out, an admin ended it, or `roundEnd()`
 answered a reason and no winner), the core records first place as **shared**: every side at the top has rank 1 in the results and the
 Hall of Fame, nobody is named the winner, and the news reads "X and 2 more share first place." (`placed.shared`). A winner the ruleset
-names stays first, and a side level with it is second. Whether sides that are level should end a round at all is the ruleset's call,
+names stays first, and a side level with it is second. The Hall of Fame's list of past rounds follows the same rule: its winner column names a
+single winner only when one side holds rank 1, and otherwise lists the sides that share it with "shared first place" (`hall.shared`). Whether sides
+that are level should end a round at all is the ruleset's call,
 made in `roundEnd()`.
 
 ### Beaten sides

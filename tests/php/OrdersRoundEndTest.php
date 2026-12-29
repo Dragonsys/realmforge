@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace RealmForge\Tests;
 
+use RealmForge\Controllers\HomeController;
+use RealmForge\Core\Csrf;
 use RealmForge\Core\Lang;
 use RealmForge\Core\Rulesets;
+use RealmForge\Core\Session;
+use RealmForge\Core\View;
 use RealmForge\Orders\Board;
 use RealmForge\Orders\RoundOutcome;
 use RealmForge\Orders\Rulesets\ConfigOrdersRuleset;
@@ -292,6 +296,87 @@ final class OrdersRoundEndTest extends OrdersGameCase
         $this->assertSame(1, $this->game->rounds->endDue());
         $this->assertSame([1, 1], array_column($this->game->rounds->results($this->round), 'rank'));
         $this->assertSame('shared', $this->endedNews()[0]['params']['placed']);
+    }
+
+    // ------------------------------------------------------------------ the Hall of Fame names no winner for a shared first place
+
+    /** The Hall of Fame page as a visitor sees it. */
+    private function hallPage(): string
+    {
+        $lang = new Lang('test');
+        $view = new View(['config' => static::$config, 'csrf' => new Csrf(new Session()), 'gameName' => 'Test', 'admin' => false,
+            'lang' => $lang, 'player' => null, 'gameOpen' => true, 'announcements' => [], 'moduleLinks' => [], 'adminLinks' => []]);
+        return (new HomeController($view, $this->game, $lang))->hallOfFame();
+    }
+
+    /** The winner cell and the score cell of the first row of the list of past rounds. @return array{string, string} */
+    private function pastRow(): array
+    {
+        $page = $this->hallPage();
+        $table = substr($page, (int)strpos($page, 'Past rounds'));
+        $this->assertSame(1, preg_match('~<td><a href="/hall-of-fame/\d+">.*?</td>\s*<td>.*?</td>\s*<td>.*?</td>\s*<td>(.*?)</td>\s*<td class="num">(.*?)</td>~s', $table, $m), $table);
+        return [$m[1], $m[2]];
+    }
+
+    public function testAnAdminEndedRoundWithThreeLeadersLevelHasNoSingleWinner(): void
+    {
+        $this->three();
+        $this->spawn('Ann');
+        $this->spawn('Bob');
+        $this->spawn('Cat');
+        $this->assertTrue($this->game->rounds->end($this->round), 'the admin ends it');
+        $this->assertSame(['Ann', 'Bob', 'Cat'], array_column($this->game->rounds->leaders($this->round), 'name'));
+        $this->assertSame([1, 1, 1], array_column($this->game->rounds->results($this->round), 'rank'));
+        [$winner, $score] = $this->pastRow();
+        $this->assertContains('Ann, Bob and Cat', $winner, 'the shared first place names every side at the top');
+        $this->assertContains('shared first place', $winner);
+        $this->assertNotContains('nobody', $winner);
+        $this->assertNotContains('(', $winner, 'and no one player is credited');
+        $this->assertSame('0', $score);
+    }
+
+    public function testTwoSidesLevelAtTheTopShareTheRowEvenWhenAThirdIsBehind(): void
+    {
+        $this->three(['score' => ['unit' => 10]]);
+        $this->spawn('Ann');
+        $this->spawn('Bob');
+        $cat = $this->spawn('Cat');
+        $this->db()->execute("UPDATE ord_units SET status = 'destroyed' WHERE unit_id = :u", ['u' => $cat['units'][0]]);
+        $this->assertTrue($this->game->rounds->end($this->round));
+        $this->assertSame(['Ann', 'Bob'], array_column($this->game->rounds->leaders($this->round), 'name'));
+        [$winner] = $this->pastRow();
+        $this->assertContains('Ann and Bob', $winner);
+        $this->assertNotContains('Cat', $winner);
+    }
+
+    public function testAClearLeaderStillWinsTheRowOfTheHallOfFame(): void
+    {
+        $this->start(['score' => ['unit' => 10]]);
+        $this->join('north', 'Ash');
+        $south = $this->join('south', 'Bram');
+        $this->db()->execute("UPDATE ord_units SET status = 'destroyed' WHERE unit_id = :u", ['u' => $south['units'][0]]);
+        $this->assertTrue($this->game->rounds->end($this->round));
+        $this->assertSame(['Ash'], array_column($this->game->rounds->leaders($this->round), 'name'));
+        [$winner, $score] = $this->pastRow();
+        $this->assertContains('Ash', $winner);
+        $this->assertNotContains('shared', $winner);
+        $this->assertNotContains('Bram', $winner);
+        $this->assertSame('20', $score);
+    }
+
+    public function testACrownWinNamesItsWinnerEvenWhenTheScoresAreLevel(): void
+    {
+        $this->start();
+        $this->join('north', 'Ash');
+        $south = $this->join('south', 'Bram');
+        $this->end($south['side'], 'conquest');
+        $this->settle();
+        $this->assertSame(['Bram'], array_column($this->game->rounds->leaders($this->round), 'name'));
+        $this->assertSame('Bram', $this->game->rounds->hallOfFame($this->round)['winner'][0]['name'], 'the Hall of Fame has a winner entry');
+        [$winner] = $this->pastRow();
+        $this->assertContains('Bram', $winner);
+        $this->assertNotContains('Ash', $winner);
+        $this->assertNotContains('shared', $winner);
     }
 }
 
