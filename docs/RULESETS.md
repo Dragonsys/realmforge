@@ -723,6 +723,14 @@ pact`, `name.fealty` => `Oath of fealty`. Where a sentence names the treaty on i
 still says `{term.treaty}`. A ruleset that overrode those sentences to stop the name and the word doubling can drop its
 overrides.
 
+**Sides in an Orders game.** An Orders ruleset names its players' side with `term.side` and `term.sides`, and the core's
+pages (the front page's "Go to your ..." button and Top list, the Rankings table, the sign-up and refusal texts) still
+speak of `term.empire` and `term.empires`. So in the Orders family those two read as `term.side` and `term.sides`
+unless the ruleset's own `lang/en.php` sets them: a house game that says `term.side` => `house` is not told "your
+empire" by the core, and the capital letter and the article follow ("A house", "a house"). A ruleset that does set
+`term.empire` keeps its word. The fallback is a data file, `lang/family/<family>.php` (term key => the key it reads as; the
+Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family.
+
 The engine's wording is English, so a language with different grammar words its own sentences in its own file. The names
 of the ruleset's own items (`name.<key>`) are worded as before, and the words the engine does not rename (round, turn,
 score) stay the engine's.

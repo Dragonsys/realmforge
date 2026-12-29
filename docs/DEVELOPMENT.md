@@ -38,7 +38,8 @@ realmforge/
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
 ├── lang/
-│   └── engine/en.php      # the engine's player-facing text: turn reports, news, refusals, names, the Round page
+│   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals, names, the Round page
+│   └── family/            # a family's term fallbacks (orders.php: term.empire reads as term.side), see RULESETS.md
 ├── resources/
 │   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
