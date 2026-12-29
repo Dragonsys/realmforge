@@ -22,6 +22,7 @@ $order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance
 <?php foreach ($order as $category): ?>
     <section>
         <h3><?= e($label($category)) ?></h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>#</th><th>Name</th><th class="num"><?= match (true) {
                 str_starts_with($category, 'honour.') => 'Amount',
@@ -44,6 +45,7 @@ $order = array_unique(array_merge(array_intersect(['winner', 'empire', 'alliance
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </section>
 <?php endforeach; ?>
 </div>

@@ -15,6 +15,7 @@ $link = static fn(int $p): string => '/admin/players?' . http_build_query(array_
     </form>
     <p class="muted"><?= e($total) ?> player(s)<?= $search !== '' ? ' found' : '' ?>.</p>
     <?php if ($rows !== []): ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Player</th><th>Email</th><th>Joined (UTC)</th><th>Last sign-in</th><th>Admin role</th><th>Ban</th></tr></thead>
         <tbody>
@@ -50,6 +51,7 @@ $link = static fn(int $p): string => '/admin/players?' . http_build_query(array_
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
     <?php if ($pages > 1): ?>
         <p>Page <?= e($page) ?> of <?= e($pages) ?>

@@ -11,6 +11,7 @@
     <?php $ui->close(); ?>
     <?php $ui->open('hall_of_fame.past'); ?>
         <h2>Past rounds</h2>
+        <div class="table-wrap">
         <table>
             <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num"><?= e($lang->name('score', 'ranking')) ?></th></tr></thead>
             <tbody>
@@ -28,6 +29,7 @@
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php $ui->close(); ?>
 <?php endif; ?>
 <?= $ui->place('hall_of_fame') ?>

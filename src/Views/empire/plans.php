@@ -59,6 +59,7 @@ $names = array_column($others, 'name', 'empire_id');
     <?php if ($plans === []): ?>
         <p>Nothing is planned yet.</p>
     <?php else: ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Day</th><th>Slot</th><th>Action</th><th>Forces</th><th>Target</th><th></th></tr></thead>
             <tbody>
@@ -86,6 +87,7 @@ $names = array_column($others, 'name', 'empire_id');
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 

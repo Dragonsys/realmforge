@@ -17,6 +17,7 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
     <?php if ($results === []): ?>
         <p class="muted">No <?= e($words->term('empires')) ?> took part.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>#</th><th><?= e($words->term('empire', true)) ?></th><th>Player</th><?php if ($allied): ?><th><?= e($words->term('alliance', true)) ?></th><?php endif; ?><?php if ($landed): ?><th class="num"><?= e($words->term('land', true)) ?></th><?php endif; ?><?php if ($pointed): ?><th class="num"><?= e($words->name('title_points', 'ranking')) ?></th><?php endif; ?><th class="num"><?= e($words->name('score', 'ranking')) ?></th></tr></thead>
         <tbody>
@@ -33,6 +34,7 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 <?= $ui->place('past_round') ?>
