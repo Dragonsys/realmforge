@@ -291,6 +291,11 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return [];
     }
 
+    public function beaten(SideState $side, Board $board): bool
+    {
+        return false;
+    }
+
     public function score(SideState $side): int
     {
         return $side->units * $this->scoring()['unit'];

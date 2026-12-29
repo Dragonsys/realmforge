@@ -696,9 +696,12 @@ return [
     'news.orders_turn_settled' => 'Turn {turn} has been settled. Turn {next} is open.',
     'news.orders_joined' => '{name} has joined the round.',
     'news.orders_report' => 'The report for turn {turn} is ready.',
+    'news.orders_beaten' => '{name} has been beaten and is out of the round.',
 
     // the turn reports (docs/ORDERS_PLAN.md#the-turn-report): /reports and /reports/{turn}. A ruleset may word any of these in its own lang file;
-    // report.note.<key> words the notes its settle hook leaves for a side.
+    // report.note.<key> words the notes its settle hook leaves for a side; the engine adds report.note.beaten itself, to the report of a side the
+    // ruleset's beaten() hook put out.
+    'report.note.beaten' => 'Your {term.side} has been beaten and is out of the round. It can give no more orders.',
     'orders.reports_link' => 'Reports of the turns already settled',
     'reports.none' => 'No round is running right now.',
     'reports.no_side' => 'You do not have a side in this round, so there is no report for you.',

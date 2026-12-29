@@ -205,6 +205,7 @@ interface OrdersRulesetInterface
     public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult; // after movement
     public function placeOwners(Board $board, array $sides): array;           // optional: place key => id of the side that holds it
+    public function beaten(SideState $side, Board $board): bool;              // optional: can this side never act again? default false
     public function score(SideState $side): int;
     public function roundEnd(array $sides, Board $board): ?RoundOutcome;      // a winner, or null to go on
 }
@@ -229,6 +230,10 @@ interface OrdersRulesetInterface
 - **`placeOwners`** is optional, and only a ruleset's class that overrides it is ever asked. A game that keeps track of who holds a place
   in its own side values (a claim that stays after the units have moved on) answers `place key => side id` for the places it cares about,
   and the map shows it: see [Who holds a place](#who-holds-a-place).
+- **`beaten`** is optional too, and answers `false` for every side unless a ruleset's class overrides it. A side with no units left that
+  nothing in the ruleset could ever give new ones can never act again, yet it is only an idle side to the engine: it writes no orders, drifts
+  to dormant and goes out many turns later, and until then it counts as in play. A game that knows better answers `true` for such a side, and
+  the settlement puts it out at once: see [Beaten sides](#beaten-sides).
 - **`roundEnd`** is asked after `settle`. A non-null answer ends the round through `RoundService::close()` with a reason
   and an optional winner; the task then calls `RoundService::endDue()` after its transaction commits, because ending a
   round clears play data (the core spec's note on `close()`). It is asked only while at least `sides.min_to_win` sides are in play (not
@@ -277,6 +282,28 @@ answered a reason and no winner), the core records first place as **shared**: ev
 Hall of Fame, nobody is named the winner, and the news reads "X and 2 more share first place." (`placed.shared`). A winner the ruleset
 names stays first, and a side level with it is second. Whether sides that are level should end a round at all is the ruleset's call,
 made in `roundEnd()`.
+
+### Beaten sides
+
+A side that has no units and no way to get any can never act again, but the engine cannot know that from the outside: a ruleset may raise
+units from a stored value, a claim or an order, and only its class can tell whether any of that is still possible. Left alone, such a side
+writes nothing, is marked dormant after `idle.dormant_after` turns and drops out `idle.out_after` turns after that (if the ruleset sets
+them at all). Until then the standings show it as dormant rather than beaten, and it still counts as in play, so it can keep a round from
+being held back by `sides.min_to_win` or from being won.
+
+The optional hook `beaten(SideState $side, Board $board): bool` closes that gap. It is a hook of its own, and not a field of `SettleResult`,
+because it has to be answered about the round as the turn leaves it: `settle()` runs before its own `create` and `remove` are applied, so a
+side whose last unit it removes, or that it gives a fresh one, could not be judged there. The settlement asks it once the changes are made
+and the settle hook's news is posted, for every side that is not out, and before the scores are worked out and `roundEnd()` is asked. A side
+it answers `true` for is put out at once (`SideStore::retire()`), so it no longer counts towards `sides.min_to_win` in that same turn, and
+the round's win is held back or allowed accordingly. The side gets a public news item (`news.orders_beaten`) and a note in its own report
+for the turn (`report.note.beaten`); both are lang keys a ruleset may reword. Its units, if any are left, stay where they stand, exactly as
+for a side that went out by staying silent. A side is asked every turn until it is beaten, a side already out is never asked, and an out
+side is not brought back. A hook that throws is logged and counts as `false` for that side, so a fault in a ruleset never rolls a turn back.
+
+A beaten side has the status `out`, the same as a side that went idle: the rankings leave it out and the final standings put it below all
+the others. The engine does not record why a side is out, so the news and the report note are where "beaten" is said. A computer player
+needs nothing more, since the existing handling of an `out` side already stops its wakes.
 
 ## Units and orders
 
@@ -426,7 +453,8 @@ longer open and is refused with `turn_closed`; nothing is half-saved.
 order at all. With `idle.dormant_after` set, a side that reaches the count is marked `dormant` (shown so in the rankings and
 the report); the first order it writes makes it active again. With
 `idle.out_after` set, a dormant side that stays silent that much longer is out of play and its units are removed or left as
-the ruleset's `settle` decides. Both are off by default, in which case an idle side simply holds for ever.
+the ruleset's `settle` decides. Both are off by default, in which case an idle side simply holds for ever. A side that can never act
+again need not wait for the idle count: the ruleset's optional `beaten()` hook puts it out at once ([Beaten sides](#beaten-sides)).
 
 **Early settlement.** Not in version 1. The tempting rule is "settle as soon as every side has said it is done", and it has
 real costs: one forgotten side holds everyone up unless dormant sides are skipped, an early settlement leaks that everyone
@@ -1029,6 +1057,16 @@ Built for [#338](https://github.com/Dragonsys/realmforge/issues/338); the design
   each place a `holder` when it is there, and the Map page's drawing, list, details and key show it (`MapDrawing` cells have `held`, the colour
   of the holder). The engine's lang file has the four new `map.held_*` and `map.holder` keys, and `site.css` the `.map-held` rule.
 - `OrdersHost::mapOf()` passes each place's `owner`, and `Picture` keeps them in `$owners`. Reedmere has nothing to hold, so it does not use the hook.
+
+### After phase 4: beaten sides
+
+Built for [#343](https://github.com/Dragonsys/realmforge/issues/343); the design is under [Beaten sides](#beaten-sides).
+
+- `OrdersRulesetInterface` gains `beaten(SideState $side, Board $board): bool`; `ConfigOrdersRuleset` answers `false`, so a ruleset that does not
+  override it is settled exactly as before. `Settlement::conclude()` asks it for each side not out once the settle hook's changes and news are
+  in, puts a side it names out through `SideStore::retire()` and posts `news.orders_beaten`, and adds a `beaten` note to the side's report
+  notes (`report.note.beaten`), all before the scores are kept and before `min_to_win` and `roundEnd()` are looked at. No migration: a beaten
+  side has the status `out`.
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.

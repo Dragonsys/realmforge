@@ -143,8 +143,8 @@ final class SideStore
     }
 
     /**
-     * A side steps out of play at its player's own wish (a computer player that retires): its status becomes `out`, as when it had been
-     * silent for long enough. Its units stay where they stand and its seat stays taken for the rest of the round. Inside the caller's transaction.
+     * A side steps out of play, at its player's own wish (a computer player that retires) or because the ruleset says it is beaten: its
+     * status becomes `out`, as when it had been silent for long enough. Its units stay where they stand and its seat stays taken for the rest of the round. Inside the caller's transaction.
      * @return bool false when the side was out already or does not exist
      */
     public function retire(int $roundId, int $sideId): bool

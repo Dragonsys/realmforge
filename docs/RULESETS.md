@@ -1706,13 +1706,32 @@ should change and never write. The ones that make a game of its own:
   about them (`changes`) and other sides who saw the place (`create` and `remove` events), worded from `report.change.*` and
   `report.event.create` and `report.event.remove`, which the ruleset may reword.
 - `score(SideState $side)` and `roundEnd(array $sides, Board $board)` read the sides and the board as `settle()` left them.
-  `roundEnd()` is asked only while at least `sides.min_to_win` sides are in play (not `out`). The default is 2, because with a single
+  `roundEnd()` is asked only while at least `sides.min_to_win` sides are in play (not `out`; a side `beaten()` has put out is not in play). The default is 2, because with a single
   side on the board the round would be won by whoever joined first, with nobody to play against; a game that wants a larger field before
   it can end sets a larger number (the schema refuses more than the seats of a seat game, or more than `sides.max`), and one that really
   is meant for a lone player sets 1. Below the minimum the turns go on as usual, sides are scored and rank, and only the win is held back;
   the round's own time and an admin ending it work as always. `roundEnd()` names a winner by its own rule, so it is also where a game
   decides what a tie means: answer a winner only when one side is really ahead, and answer `new RoundOutcome(null, 'reason')` to end a
   round with no winner when sides are level, which the engine then records as a shared first place.
+- `beaten(SideState $side, Board $board)` is optional. It answers whether a side can never act again, and the settlement asks it about every
+  side that is not out once the turn's moves are made and everything `settle()` asked for is applied, so `$side` has the units and values that
+  left it and `$board` is the round as it now stands. A side it answers `true` for goes out at once, before the scores are kept and before
+  `sides.min_to_win` is counted, so it stops counting towards a win in that same turn. Its news item (`news.orders_beaten`, with the side's `name`)
+  and a note in its own report (`report.note.beaten`) say it was beaten, and a ruleset may reword both in its lang file. Any units it still has
+  stay where they stand, and a side that is out stays out and is never asked again. Without the hook (the default answers `false` for everyone)
+  a side that has lost everything just goes quiet, drifts to dormant through `idle` and is out only `idle.out_after` turns after that. A hook
+  that throws is logged and counts as `false` for that side, and it must not write. Answer `true` only when nothing in the game could ever give
+  the side a unit again, since there is no way back.
+
+  ```php
+  public function beaten(SideState $side, Board $board): bool
+  {
+      return $side->units === 0 && (int)($side->state['reserves'] ?? 0) === 0;
+  }
+  ```
+
+  A beaten side has the status `out`, like one that stayed silent, so the rankings leave it out, the final standings put it below the others and
+  its computer player stops waking; the news and the report note are where it is called beaten.
 - `placeOwners(Board $board, array $sides)` is optional. A game that keeps track of who holds a place in its own side values (a claim that
   stays when the units move on) answers `place key => side id`, and the map shows it. `$board` is the round as it stands and `$sides` is every
   side with its `state`, so the answer is a calculation on what `settle()` stored; the hook runs whenever a page or the API draws the map and

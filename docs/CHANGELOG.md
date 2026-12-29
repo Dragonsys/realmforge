@@ -199,6 +199,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it shows on every place a player knows, in sight or not. `GET /api/v1/map` gives each place a `holder`, a computer player's view gives each
   place an `owner`, and `Picture::$owners` reads it for a strategy to use later. The core's `MapHooks` has a matching `holders` closure.
   [docs/RULESETS.md](RULESETS.md#own-rules-of-an-orders-game) and [docs/ORDERS_PLAN.md](ORDERS_PLAN.md#who-holds-a-place) describe it.
+- An Orders ruleset can now declare a side beaten ([#343](https://github.com/Dragonsys/realmforge/issues/343)). A side with no units left and
+  nothing in its ruleset that could ever give it new ones can never act again, but the engine only saw a silent side: it went dormant through
+  the `idle` counts, went out many turns later, and counted as in play for `sides.min_to_win` until then. A ruleset's class may now override the
+  new optional hook `beaten(SideState $side, Board $board)`. It is asked about every side still in play once a turn's moves and the settle
+  hook's changes are made, and a side it answers `true` for goes out at once, before the scores are kept and before the round's end is looked
+  at, so it no longer counts towards a win that same turn. The side gets a news item (`news.orders_beaten`) and a note in its own report
+  (`report.note.beaten`), and its units, if it has any left, stay where they stand. A game that leaves the hook alone is settled exactly as
+  before, and a hook that throws is logged and counts as "not beaten". A beaten side shows as out, the same as one that went idle.
+  [docs/RULESETS.md](RULESETS.md#own-rules-of-an-orders-game) and [docs/ORDERS_PLAN.md](ORDERS_PLAN.md#beaten-sides) describe it.
 
 ### Changed
 

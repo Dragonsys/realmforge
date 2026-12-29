@@ -191,6 +191,19 @@ interface OrdersRulesetInterface
      */
     public function placeOwners(Board $board, array $sides): array;
 
+    /**
+     * Whether a side can never act again and is beaten. It is optional: the default is false for every side, so a ruleset that leaves it
+     * alone is settled exactly as before, and a side that has lost everything simply goes quiet until the idle settings put it out. The
+     * settlement asks it for each side still in play (not `out`) once the turn's moves are made and everything `settle()` asked for is
+     * applied, so $side has its units and its own values as that left them and $board is the round as it now stands. A side it answers
+     * true for is put out at once, before the scores are worked out and before `sides()['min_to_win']` is counted, so it counts towards
+     * neither a win nor a held-back one that same turn; the news and a note in the side's own report say it was beaten. Its units, if it has
+     * any, stay where they stand, as those of a side that went out for staying silent do. It is asked again every turn until it says yes,
+     * a side that is out is never asked, and an out side does not come back. A hook that throws is logged and counts as false for that side.
+     * Answer true only when nothing in the ruleset could ever give the side a unit again.
+     */
+    public function beaten(SideState $side, Board $board): bool;
+
     /** A side's score. */
     public function score(SideState $side): int;
 
