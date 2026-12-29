@@ -141,6 +141,7 @@ return [
     'report.no_focus' => 'No focus ({turns} turns).',
 
     'word.none' => 'nothing',
+    'word.and' => 'and',
 
     // ---------------------------------------------------------------- lengths of time (Lang::span(), Lang::ago(), Lang::duration())
     'time.moment' => 'under a minute',

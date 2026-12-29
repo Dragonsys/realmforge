@@ -59,6 +59,17 @@ final class LangTest extends TestCase
             $lang->t('error.treaty_binding', ['until' => 1_800_000_000]), 'a time is a date');
     }
 
+    public function testNamesAreJoinedWithAFinalAnd(): void
+    {
+        $lang = new Lang('hearthvale');
+        $this->assertSame('', $lang->andList([]));
+        $this->assertSame('North', $lang->andList(['North']));
+        $this->assertSame('North and South', $lang->andList(['North', 'South']), 'two names take "and", no comma');
+        $this->assertSame('North, South and East', $lang->andList(['North', 'South', 'East']), 'more take commas and a final "and"');
+        $this->assertSame('North, South and East', (new Lang('other', 'en', self::$dir))->andList(['North', 'South', 'East']),
+            'a language file without word.and still reads');
+    }
+
     public function testUnknownKeysAndNames(): void
     {
         $lang = new Lang('hearthvale', 'en', self::$dir);
