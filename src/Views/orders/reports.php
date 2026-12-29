@@ -17,6 +17,7 @@
         <?php if ($rows === []): ?>
             <p><?= e($lang->t('reports.empty')) ?></p>
         <?php else: ?>
+            <div class="table-wrap">
             <table>
                 <thead><tr>
                     <th><?= e($lang->t('reports.col.turn')) ?></th>
@@ -41,6 +42,7 @@
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         <?php endif; ?>
     <?php endif; ?>
     <p><a href="<?= e($paths->url('/orders')) ?>"><?= e($lang->page('orders')) ?></a></p>

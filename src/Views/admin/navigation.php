@@ -23,6 +23,7 @@ $who = ['all' => 'Everyone', 'players' => 'Signed-in players', 'empire' => 'Play
 <section class="card">
     <form method="post" action="/admin/navigation" class="stack wide">
         <?= $csrf->field() ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Link</th><th>Key</th><th>Comes from</th><th>Seen by</th><th>Show</th><th>Position</th></tr></thead>
             <tbody>
@@ -48,11 +49,13 @@ $who = ['all' => 'Everyone', 'players' => 'Signed-in players', 'empire' => 'Play
             </tr>
             </tbody>
         </table>
+        </div>
         <?php if ($footerRows !== []): ?>
         <h2>Footer links</h2>
         <p>Modules can add links to the footer, after Privacy. They are hidden and ordered here the same way: untick a
             module to hide its footer links, and number the modules to put them in order. They share the keys of the module's
             links in the bar, but the two lists are kept apart.</p>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Link</th><th>Key</th><th>Comes from</th><th>Show</th><th>Position</th></tr></thead>
             <tbody>
@@ -69,6 +72,7 @@ $who = ['all' => 'Everyone', 'players' => 'Signed-in players', 'empire' => 'Play
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
         <?php endif; ?>
         <p class="muted">A module's links share one key, <code>module:</code> and the module's name; hiding it hides them
             all. The sign-up form keeps its link to the Privacy Policy whatever you choose here.</p>

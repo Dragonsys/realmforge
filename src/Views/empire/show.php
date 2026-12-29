@@ -164,6 +164,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 
 <?php $ui->open('empire.stores'); ?>
     <h2>Stores</h2>
+    <div class="table-wrap">
     <table>
         <tbody>
         <?php foreach ($rules->resources() as $k => $def): ?>
@@ -171,10 +172,12 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php if ($pools !== null): ?>
 <?php $ui->open('empire.pools'); ?>
     <h2><?= e($lang->page('round')) ?> pools</h2>
+    <div class="table-wrap">
     <table>
         <tbody>
         <?php foreach ($pools as $k => $n): ?>
@@ -183,6 +186,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
@@ -228,6 +232,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 
 <?php $ui->open('empire.land'); ?>
     <h2><?= e($lang->term('land', true)) ?></h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Type</th><th class="num"><?= e($lang->term('acres', true)) ?></th></tr></thead>
         <tbody>
@@ -236,6 +241,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($market !== null): ?>
         <h3><?= e($lang->term('land', true)) ?> market</h3>
         <p>
@@ -279,6 +285,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             $typed = array_intersect_key($freeLand['types'], array_flip(array_column($rules->buildings(), 'land')));
             ?><?= $typed === [] ? '' : ' (' . e(implode(', ', array_map(static fn(string $t, int $n): string => $lang->number($n) . ' ' . $lang->name($t, 'land_type'), array_keys($typed), $typed))) . ')' ?>.</p>
     <?php endif; ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Building</th><th class="num">Owned</th><?= $queued === [] ? '' : '<th class="num">Under way</th>' ?><th>Cost each</th><th></th></tr></thead>
         <tbody>
@@ -317,8 +324,10 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($s->queue !== []): $slots = $rules->construction()['slots']; ?>
         <h3>Under way<?= $slots !== null ? ' (' . e($lang->number(array_sum($queued))) . ' of ' . e($lang->number($slots)) . ' at once)' : '' ?></h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Building</th><th class="num">Count</th><th class="num">Turns left</th><th></th></tr></thead>
             <tbody>
@@ -339,6 +348,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 <?php endif; ?>
@@ -351,6 +361,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
     <?php if ($s->debt === []): ?>
         <p>You owe nothing.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Resource</th><th class="num">Owed</th><th></th></tr></thead>
         <tbody>
@@ -371,6 +382,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
     <form method="post" action="<?= e($paths->url('/empire/act/auto_pay')) ?>" class="row">
         <?= $csrf->field() ?>
@@ -386,6 +398,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
 <?php $ui->open('empire.workers'); ?>
     <h2>Workers</h2>
     <?php if ($people): ?><p><?= e($lang->number($idle)) ?> of your <?= e($lang->number($s->population)) ?> people are free to work.</p><?php endif; ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Job</th><th class="num">Workers</th><th class="num">Skill</th><th>Makes each</th><th>Wage each</th><th></th></tr></thead>
         <tbody>
@@ -420,11 +433,13 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
 <?php $ui->open('empire.forces'); ?>
     <h2>Forces</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Unit</th><th class="num">Owned</th><th class="num">Attack / defence</th><th>Cost each</th><th></th></tr></thead>
         <tbody>
@@ -457,6 +472,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 
 <?php if ($news !== []): ?>

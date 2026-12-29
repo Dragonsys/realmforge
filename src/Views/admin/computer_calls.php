@@ -12,6 +12,7 @@ include __DIR__ . '/nav.php';
     <?php if ($calls === []): ?>
         <p>There are no calls yet.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>When (UTC)</th><th>Kind</th><th>Model</th><th>Result</th><th>Tokens in / out</th><th>Cost</th><th>Moves kept / dropped</th><th>Excerpt</th></tr></thead>
         <tbody>
@@ -29,5 +30,6 @@ include __DIR__ . '/nav.php';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
 </section>

@@ -234,6 +234,8 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .map-svg { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; }
 /* On a narrow screen a large drawing keeps a width its names can be read at, and it and the list of places each scroll sideways in their own box. */
 .map-scroll, .map-places { overflow-x: auto; max-width: 100%; }
+/* A table that may be wider than a phone scrolls inside its own box, so the page keeps the screen's width. */
+.table-wrap { overflow-x: auto; max-width: 100%; }
 .map-scroll-wide .map-svg { min-width: 36rem; }
 .map-shape { stroke: var(--bg); stroke-width: 1; }
 .map-cell:hover .map-shape, .map-cell:focus .map-shape { stroke: var(--text); stroke-width: 2; }

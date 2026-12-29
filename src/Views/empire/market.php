@@ -63,6 +63,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
 <?php $ui->open('market.world'); ?>
     <h2>World market</h2>
     <p class="muted">Prices are in <?= e($moneyName) ?> a unit. They rise as stock runs low and fall as it refills.</p>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Goods</th><th class="num">In stock</th><th class="num">You have</th><th class="num">Buy at</th><th class="num">Sell at</th><th></th></tr></thead>
         <tbody>
@@ -99,6 +100,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
@@ -110,6 +112,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
     <?php if ($listings === []): ?>
         <p>Nothing is for sale.</p>
     <?php else: ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Seller</th><th>Goods</th><th class="num">Amount</th><th class="num">Price each</th><th>Until</th><th></th></tr></thead>
             <tbody>
@@ -135,6 +138,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
     <?php if ($tradeable !== []): ?>
         <form method="post" action="<?= e($paths->url('/empire/act/list_goods')) ?>" class="row">
@@ -160,6 +164,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
     <?php $sent = array_filter($deals, static fn(array $d): bool => $d['mine']); ?>
     <?php if ($sent !== []): ?>
         <h3>Your offers</h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>To</th><th>You give</th><th>You get</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -174,6 +179,7 @@ $button = static function (string $action, array $fields, string $label, bool $s
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
     <?php if ($others !== []): ?>
         <form method="post" action="<?= e($paths->url('/empire/act/offer_deal')) ?>" class="stack">

@@ -135,6 +135,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php if ($targets === []): ?>
         <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><?php if (!empty($hasMap)): ?><th><?= e($lang->t('map.distance')) ?></th><?php endif; ?><th></th></tr></thead>
         <tbody>
@@ -149,6 +150,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
     <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 ' . e($lang->term('empire')) . ' is' : e($hidden) . ' ' . e($lang->term('empires')) . ' are' ?> hidden by your filters.</p><?php endif; ?>
 <?php $ui->close(); ?>
@@ -294,6 +296,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($outgoing !== []): ?>
 <?php $ui->open('war.outgoing'); ?>
     <h2>Attacks on their way</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Attack</th><th>Target</th><th>Forces</th><th>Strikes</th></tr></thead>
         <tbody>
@@ -304,6 +307,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
@@ -311,6 +315,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php $ui->open('war.camps'); ?>
     <h2>Raider camps</h2>
     <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th><?= e($lang->term('land', true)) ?></th><th>Seen</th></tr></thead>
         <tbody>
@@ -323,6 +328,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($raidTypes !== [] && $owned !== []): ?>
     <h3>Raid a camp</h3>
     <form method="post" action="<?= e($paths->url('/empire/act/raid')) ?>" class="stack">

@@ -21,6 +21,7 @@ $head = static function (string $key, string $label) use ($sort): string {
     return '<a href="/rankings?sort=' . e(rawurlencode($key)) . '"' . $mark . '>' . e($label) . '</a>' . ($sort === $key ? ' ▼' : '');
 };
 ?>
+<div class="table-wrap">
 <table>
     <thead><tr><th>#</th><th><?= e($lang->term('empire', true)) ?></th>
         <?php if ($shows('land')): ?><th class="num"><?= $head('land', $lang->term('land', true)) ?></th><?php endif; ?>
@@ -44,3 +45,4 @@ $head = static function (string $key, string $label) use ($sort): string {
     <?php endforeach; ?>
     </tbody>
 </table>
+</div>

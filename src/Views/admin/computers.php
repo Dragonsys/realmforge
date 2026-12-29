@@ -16,6 +16,7 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
     <?php if ($rows === []): ?>
         <p>There are no computer players yet.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Player</th><th>In this round</th><th>Personality</th><th>Difficulty</th><th>Last woke (UTC)</th><th>Next wake (UTC)</th>
             <th>Plan (its own time)</th><th>Today</th><th>Language model</th><th>Actions</th></tr></thead>
@@ -72,6 +73,7 @@ $when = static fn(?int $t): string => $t === null ? 'never' : gmdate('Y-m-d H:i'
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <p class="muted"><?= (($thing ?? 'empire') === 'empire') ? 'Removing one makes its empire abdicate, the way a person\'s may; the name stays in the standings and the history.' : 'Removing one takes its ' . e($word ?? $thing) . ' out of play, the way a long silence does; its units stay and its seat stays taken, and the name stays in the standings and the history.' ?>
         Wake now plays a session at once, whatever its hours.</p>
     <?php endif; ?>

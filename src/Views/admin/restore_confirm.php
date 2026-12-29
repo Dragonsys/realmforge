@@ -18,6 +18,7 @@ $made = $info['created'] === null ? 'at an unknown time' : $info['created'] . ' 
 <h1>Restore a backup</h1>
 <section class="card">
     <h2><?= $source === 'listed' ? e($id) : 'The uploaded file' ?></h2>
+    <div class="table-wrap">
     <table>
         <tbody>
         <tr><th scope="row">Made</th><td><?= e($made) ?></td></tr>
@@ -33,6 +34,7 @@ $made = $info['created'] === null ? 'at an unknown time' : $info['created'] . ' 
             <?= e(count($info['pending'])) ?> newer one(s) will be applied after the restore<?php endif; ?></td></tr>
         </tbody>
     </table>
+    </div>
 </section>
 
 <?php if ($problems !== []): ?>

@@ -15,6 +15,7 @@
     <?php if ($mineOnly): ?>
         <p class="muted">Only your empire's battles are shown. <a href="/account/preferences">Change this</a>.</p>
     <?php endif; ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th scope="col">When</th><th scope="col">Attacker</th><th scope="col">Defender</th><th scope="col">Attack</th><th scope="col">Outcome</th></tr></thead>
         <tbody>
@@ -29,4 +30,5 @@
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php endif; ?>

@@ -16,6 +16,7 @@
     <?php if ($rows === []): ?>
         <p class="muted">None yet.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Message</th><th>Posted (UTC)</th><th>Shown until</th><th></th></tr></thead>
         <tbody>
@@ -34,5 +35,6 @@
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
 </section>

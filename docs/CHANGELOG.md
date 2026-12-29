@@ -365,6 +365,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI starts the test database in a step of its own instead of as a job service, which failed the whole job whenever one
   image pull failed. The step tries the AWS mirror, Google's mirror and Docker Hub in turn over a few rounds, then waits for
   the server to report healthy ([#377](https://github.com/Dragonsys/realmforge/issues/377)).
+- Every page with a table now fits a phone. Many tables were wider than a 375px screen and pushed the whole page sideways, as
+  the Map page did before #360: the reports list, the front page, the Rankings and the Hall of Fame, the empire's own, war,
+  market and bank pages, and the admin home, players, navigation and computer players pages among them. Every table in the
+  engine's views and its bundled modules now scrolls inside a box of its own (`.table-wrap`), so the page keeps the screen's
+  width, and a test makes sure no table is left outside one ([#367](https://github.com/Dragonsys/realmforge/issues/367)).
 
 ## [0.6.0] - 2026-12-21
 

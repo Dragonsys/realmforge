@@ -238,6 +238,7 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
     <?php if ($changed !== []): ?>
         <p class="notice error">Changed since they were applied: <?= e(implode(', ', array_column($changed, 'name'))) ?>.</p>
     <?php endif; ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Migration</th><th>What it does</th><th>Applied</th></tr></thead>
         <tbody>
@@ -250,10 +251,12 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </section>
 
 <section class="card">
     <h2>Scheduler</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Task</th><th>Every</th><th>Last run (UTC)</th><th>Next</th><th></th></tr></thead>
         <tbody>
@@ -275,8 +278,10 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($log !== []): ?>
         <h3>Recent runs</h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>When (UTC)</th><th>Task</th><th>Result</th><th>ms</th></tr></thead>
             <tbody>
@@ -290,5 +295,6 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 </section>

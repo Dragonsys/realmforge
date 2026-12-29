@@ -18,6 +18,7 @@
     <?php if ($tokens === []): ?>
         <p class="muted">You have no tokens.</p>
     <?php else: ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Name</th><th>Made (UTC)</th><th>Last used (UTC)</th><th></th></tr></thead>
             <tbody>
@@ -36,6 +37,7 @@
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
     <?php if (count($tokens) < $max): ?>
         <form method="post" action="/account/tokens" class="row">

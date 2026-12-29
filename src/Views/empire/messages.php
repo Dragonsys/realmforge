@@ -17,6 +17,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
     <?php if ($threads === []): ?>
         <p><?= $canWrite ? 'No messages yet.' : $lang->t('messages.empty_notices') ?></p>
     <?php else: ?>
+        <div class="table-wrap">
         <table class="threads">
             <thead><tr><th>With</th><th>Subject</th><th class="num"><?= e($lang->page('messages')) ?></th><th>Last</th></tr></thead>
             <tbody>
@@ -35,6 +36,7 @@ $when = static fn(int $t): string => gmdate('j M H:i', $t) . ' UTC';
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 
