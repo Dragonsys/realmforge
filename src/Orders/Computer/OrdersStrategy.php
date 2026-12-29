@@ -31,14 +31,14 @@ final class OrdersStrategy implements ComputerStrategy
     /**
      * How each personality plays: the chance to take an attack that looks good (`attack`), to move toward ground it wants (`expand`), the
      * force of rivals it is willing to face on a place it moves to beyond what the unit holds with (`risk`), how often it backs a unit that
-     * could be pushed out (`backing`), how often it backs a weaker side against the leader (`balance`) and how much it goes after rivals
-     * it sees (`chase`).
+     * could be pushed out (`backing`), how often it backs a weaker side against the leader (`balance`), how much it goes after rivals
+     * it sees (`chase`) and how readily a unit with nothing to fear lends its support to an attack of its side (`rally`).
      */
     private const TEMPER = [
-        'builder' => ['attack' => 0.45, 'expand' => 0.9, 'risk' => 0, 'backing' => 0.8, 'balance' => 0.2, 'chase' => 0.0],
-        'raider' => ['attack' => 1.0, 'expand' => 0.9, 'risk' => 1, 'backing' => 0.5, 'balance' => 0.0, 'chase' => 1.0],
-        'trader' => ['attack' => 0.6, 'expand' => 0.7, 'risk' => 0, 'backing' => 0.7, 'balance' => 0.8, 'chase' => 0.3],
-        'turtle' => ['attack' => 0.25, 'expand' => 0.4, 'risk' => 0, 'backing' => 1.0, 'balance' => 0.5, 'chase' => 0.0],
+        'builder' => ['attack' => 0.45, 'expand' => 0.9, 'risk' => 0, 'backing' => 0.8, 'balance' => 0.2, 'chase' => 0.0, 'rally' => 0.8],
+        'raider' => ['attack' => 1.0, 'expand' => 0.9, 'risk' => 1, 'backing' => 0.5, 'balance' => 0.0, 'chase' => 1.0, 'rally' => 1.0],
+        'trader' => ['attack' => 0.6, 'expand' => 0.7, 'risk' => 0, 'backing' => 0.7, 'balance' => 0.8, 'chase' => 0.3, 'rally' => 0.7],
+        'turtle' => ['attack' => 0.25, 'expand' => 0.4, 'risk' => 0, 'backing' => 1.0, 'balance' => 0.5, 'chase' => 0.0, 'rally' => 0.5],
     ];
 
     /** How often a player of each difficulty judges soundly; the rest of the time a unit holds or goes where it can. */

@@ -260,6 +260,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `EngineRange::ranges()`, `fits()` and `MAX_RANGES`. The `chronicle` module is version 1.3.0, with the line added
   ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
 
+- Orders computer players leave home on a graph map, stop standing on ground they already hold, and back their attacks
+  ([#336](https://github.com/Dragonsys/realmforge/issues/336)). Long runs of computer-only rounds on a graph map showed three things
+  the built-in strategy did badly. With no values in the ruleset it headed for the middle of the map, and a graph has none, so only the
+  players who chase rivals moved at all; it now heads for the graph's most connected place (the known place with the fewest steps to
+  the rest, for the terrain the unit may enter), and where the map shows who holds what (`Picture::$owners`) every place the side does
+  not hold yet pulls a little, so units spread outward from home. A valued place the side already holds is no longer somewhere to go,
+  which had frozen units on their home places; it is defended instead when a rival could take it (a unit standing on it stays, and
+  another may step in), while valued ground that is unheld or held by a rival remains a goal. And attacks won only a quarter of the time
+  because spare units seldom backed them: the strategy now weighs the attacks it could make together and mounts the best one it can win
+  first, valued ground first and then the most to spare, with a spare backer for a player who judges soundly. It no longer adds a
+  second, short-handed attack once a better one is going (only a player's lone gamble goes in short-handed), and units that would only
+  hold and have nothing to fear lend their support to the attack that most needs it. A new personality value, `rally`, says how readily a
+  unit does that (a raider always, a turtle half the time), and a careless player still does it less. A move has to beat staying put by
+  0.005 where it was 0.02, so a goal far away on a big map still pulls. No ruleset needs to change, and there are no new `computer`
+  hints. [docs/RULESETS.md](RULESETS.md#computer-players-orders) and [docs/ORDERS_PLAN.md](ORDERS_PLAN.md#computer-players) describe it.
+
 ### Removed
 
 - `config/rulesets.php`, `config/modules.php`, `scripts/ruleset_hashes.php` and `scripts/module_hashes.php`, the lists of

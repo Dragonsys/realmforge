@@ -45,10 +45,12 @@ final class OrdersStrategyTest extends TestCase
      * @param list<array<string,mixed>> $orders the orders already written for the turn
      * @param list<string> $refused
      * @param list<array<string,mixed>> $rankings
+     * @param array<string,int> $owners the side that holds each held place, as the map shows it
+     * @param bool $graph whether the map is a graph: the same places and neighbours, but no middle to head for
      * @return array{0:OrdersStrategy, 1:ComputerContext}
      */
     private function board(array $own, array $foes = [], string $personality = 'builder', string $difficulty = 'normal', ?Random $random = null,
-        array $changes = [], array $orders = [], array $refused = [], array $rankings = []): array
+        array $changes = [], array $orders = [], array $refused = [], array $rankings = [], array $owners = [], bool $graph = false): array
     {
         $config = array_replace($this->config, $changes);
         $ruleset = new ConfigOrdersRuleset($config);
@@ -80,12 +82,12 @@ final class OrdersStrategyTest extends TestCase
         $places = [];
         foreach ($terrain as $key => $t) {
             [$c, $r] = array_map('intval', explode('_', (string)$key));
-            $places[(string)$key] = ['terrain' => $t, 'x' => $c, 'y' => $r, 'visible' => true, 'units' => $on[$key] ?? []];
+            $places[(string)$key] = ['terrain' => $t, 'x' => $c, 'y' => $r, 'visible' => true, 'units' => $on[$key] ?? [], 'owner' => $owners[$key] ?? null];
         }
         $view = ['round' => ['round_id' => 1], 'turn' => ['turn_no' => 1, 'orders_open' => true, 'deadline' => 100000],
             'side' => ['side_id' => 1, 'name' => 'North', 'seat' => 'north', 'status' => 'active', 'score' => 0, 'rank' => 1, 'units' => $units,
                 'orders' => $orders, 'side_orders' => []],
-            'map' => ['kind' => 'grid', 'width' => 4, 'height' => 3, 'places' => $places, 'adjacent' => $adjacent], 'rankings' => $rankings];
+            'map' => ['kind' => $graph ? 'graph' : 'grid', 'width' => 4, 'height' => 3, 'places' => $places, 'adjacent' => $adjacent], 'rankings' => $rankings];
         $actions = ['join' => ['name', 'seat'], 'set_order' => ['unit', 'type', 'to', 'at', 'from', 'retreat'], 'clear_order' => ['unit'],
             'set_side_order' => ['type', 'place', 'extra', 'slot'], 'clear_side_order' => ['slot']];
         $context = new ComputerContext(7, $personality, $difficulty, $view, $actions, 1000, 0, 0, $refused, $random ?? new FixedRandom([], 0.0),
@@ -235,6 +237,114 @@ final class OrdersStrategyTest extends TestCase
         [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'turtle', 'hard', new FixedRandom([], 0.7));
         $orders = self::orders($strategy->decide($c));
         $this->assertTrue(($orders[71]['retreat'][0] ?? '') !== ($orders[72]['retreat'][0] ?? ''), 'the first choices are spread');
+    }
+
+    // ------------------------------------------------------------------ graph maps, held ground, and backing an attack
+
+    public function testOnAGraphWithNoValuesEveryPersonalityStillLeavesHome(): void
+    {
+        foreach (['builder', 'trader', 'turtle', 'raider'] as $personality) {
+            [$strategy, $c] = $this->board([[41, 'footman', '0_0']], [], $personality, 'normal', new FixedRandom([], 0.0), graph: true);
+            $order = self::orders($strategy->decide($c))[41];
+            $this->assertSame('move', $order['type'], "$personality heads for the most connected place of the graph");
+            $this->assertTrue(in_array($order['to'], ['0_1', '1_0'], true), "$personality takes a step toward it");
+        }
+        // the most connected place of this board for a footman is 2_1 (the lake is closed to it), so a unit on it has nowhere better to go
+        [$strategy, $c] = $this->board([[42, 'footman', '2_1']], [], 'builder', 'normal', new FixedRandom([], 0.0), graph: true);
+        $this->assertSame('hold', self::orders($strategy->decide($c))[42]['type'], 'a unit already on it stays');
+        // a grid has a middle of its own and keeps using it: here it is the lake, which a footman cannot enter, so nothing pulls the unit
+        [$strategy, $c] = $this->board([[41, 'footman', '0_0']], [], 'builder', 'normal', new FixedRandom([], 0.0));
+        $this->assertSame('hold', self::orders($strategy->decide($c))[41]['type'], 'a grid is walked as before');
+    }
+
+    public function testWhereHoldersAreShownTheNearestPlaceNobodyOfTheSideHoldsIsAGoal(): void
+    {
+        // it holds 0_0, 1_0 and 0_1 and stands on 1_0: the places around it that it does not hold pull it outward
+        $owners = ['0_0' => 1, '1_0' => 1, '0_1' => 1];
+        [$strategy, $c] = $this->board([[43, 'footman', '1_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), owners: $owners, graph: true);
+        $order = self::orders($strategy->decide($c))[43];
+        $this->assertSame(['move', '2_0'], [$order['type'], $order['to'] ?? null], 'the only way on from where it stands that it does not hold');
+    }
+
+    public function testAHeldValuedPlaceIsNotSomewhereToGoButAnUnheldOneIs(): void
+    {
+        $hint = ['computer' => ['values' => ['places' => ['0_0' => 8, '3_2' => 8]]]];
+        // the unit is next to its own valued place and far from the other, which nobody holds: it heads for the other
+        [$strategy, $c] = $this->board([[44, 'footman', '1_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 1]);
+        $order = self::orders($strategy->decide($c))[44];
+        $this->assertSame(['move', '2_0'], [$order['type'], $order['to'] ?? null], 'it does not step onto ground it holds already');
+
+        // the same board with nobody holding 0_0 (and no holders shown at all) is the old one: it goes and stands on it
+        [$strategy, $c] = $this->board([[44, 'footman', '1_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint);
+        $order = self::orders($strategy->decide($c))[44];
+        $this->assertSame(['move', '0_0'], [$order['type'], $order['to'] ?? null], 'unheld valued ground is a goal');
+        [$strategy, $c] = $this->board([[44, 'footman', '1_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 2]);
+        $this->assertSame('0_0', self::orders($strategy->decide($c))[44]['to'] ?? null, 'and so is valued ground a rival holds');
+
+        // a unit standing on valued ground it holds is not frozen there by it
+        [$strategy, $c] = $this->board([[45, 'footman', '0_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 1]);
+        $this->assertSame('move', self::orders($strategy->decide($c))[45]['type'], 'a unit on its own valued place goes for the one it does not hold');
+        // while one standing on valued ground nobody holds yet stays to take it
+        [$strategy, $c] = $this->board([[45, 'footman', '0_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['1_0' => 1]);
+        $this->assertSame('hold', self::orders($strategy->decide($c))[45]['type'], 'a unit on valued ground that is not held yet stays on it');
+    }
+
+    public function testAHeldValuedPlaceUnderThreatIsDefended(): void
+    {
+        $hint = ['computer' => ['values' => ['places' => ['0_0' => 8, '3_2' => 8]]]];
+        // a rival footman beside 0_0: the unit standing on it stays, though the other valued place is free to take
+        [$strategy, $c] = $this->board([[46, 'footman', '0_0']], [['0_1', 'footman', 2]], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 1]);
+        $this->assertSame('hold', self::orders($strategy->decide($c))[46]['type'], 'it stays on the place it holds while a rival is beside it');
+
+        // an empty place it holds, with a rival beside it: the unit next to it goes in to hold it
+        [$strategy, $c] = $this->board([[46, 'footman', '1_0']], [['0_1', 'footman', 2]], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 1]);
+        $order = self::orders($strategy->decide($c))[46];
+        $this->assertSame(['move', '0_0'], [$order['type'], $order['to'] ?? null], 'it goes to defend the held place');
+
+        // with no rival near, the same place is left alone
+        [$strategy, $c] = $this->board([[46, 'footman', '1_0']], [], 'builder', 'normal', new FixedRandom([], 0.0), $hint, owners: ['0_0' => 1]);
+        $this->assertSame('2_0', self::orders($strategy->decide($c))[46]['to'] ?? null, 'and it heads for the other valued place');
+    }
+
+    public function testUnitsThatOnlyHoldBackTheAttackOfTheirSide(): void
+    {
+        // two footmen beside the rival on 3_1 besides the striker; one is enough for the attack, and the other has nothing to do
+        $own = [[11, 'footman', '2_1'], [12, 'footman', '3_0'], [14, 'footman', '3_2']];
+        [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'raider', 'easy', new FixedRandom([], 0.0));
+        $orders = self::orders($strategy->decide($c));
+        $this->assertSame(['move', '3_1'], [$orders[11]['type'], $orders[11]['to'] ?? null], 'the attack goes in');
+        foreach ([12, 14] as $unit) {
+            $this->assertSame(['support', '3_1', '2_1'], [$orders[$unit]['type'], $orders[$unit]['to'] ?? null, $orders[$unit]['from'] ?? null], "unit $unit backs it");
+        }
+
+        // a unit with a rival beside it that could cut its support stays out (a careful player)
+        [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2], ['2_2', 'footman', 3]], 'raider', 'hard', new FixedRandom([], 0.0));
+        $orders = self::orders($strategy->decide($c));
+        $this->assertTrue(($orders[14]['to'] ?? null) !== '3_1' || $orders[14]['type'] !== 'support', 'a unit another rival could attack does not lend its support');
+
+        // a player of the personality that seldom rallies, with the dice against it (the first die lets the attack go in), leaves the spare unit holding
+        [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'turtle', 'easy', new FixedRandom([0.0], 0.3));
+        $orders = self::orders($strategy->decide($c));
+        $this->assertSame('hold', $orders[14]['type'], 'a unit that does not feel like it holds');
+    }
+
+    public function testItMountsOneStrongAttackAndBacksItWithTheRest(): void
+    {
+        // three footmen next to two rivals: two of them can win one attack, and the third cannot win another by itself
+        $own = [[11, 'footman', '2_1'], [12, 'footman', '3_2'], [13, 'footman', '3_0']];
+        $foes = [['3_1', 'footman', 2], ['2_2', 'footman', 3]];
+        $foeAt = ['3_1', '2_2'];
+        $mounted = 0;
+        foreach (['easy', 'normal', 'hard'] as $difficulty) {
+            for ($seed = 1; $seed <= 40; $seed++) {
+                [$strategy, $c] = $this->board($own, $foes, 'raider', $difficulty, new SeededRandom($seed));
+                $orders = self::orders($strategy->decide($c));
+                $attacks = array_filter($orders, static fn(array $o): bool => $o['type'] === 'move' && in_array($o['to'], $foeAt, true));
+                $this->assertTrue(count($attacks) <= 1, "$difficulty/$seed: one attack at a time, not several short-handed ones");
+                $mounted += count($attacks);
+            }
+        }
+        $this->assertTrue($mounted > 0, 'and it does attack');
     }
 
     // ------------------------------------------------------------------ what it sees, and what it keeps

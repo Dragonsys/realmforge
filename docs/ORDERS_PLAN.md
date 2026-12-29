@@ -167,7 +167,8 @@ as before (`Orders\Game` checks which class declares the method, as the empire f
   place's title, in a "Held by" column of the list of places, in the place's details and in the key. Words come from
   `map.held_by`, `map.held_by_you`, `map.holder` and `map.held_key`, which a ruleset may reword.
 - **Computer players.** `OrdersHost::computerView()` gives each place an `owner` (the side's id, or null) and `Picture::$owners` holds
-  them, so a strategy can use them. The built-in strategy does not yet; that is [#336](https://github.com/Dragonsys/realmforge/issues/336).
+  them, so a strategy can use them. The built-in strategy does: it does not walk onto a valued place it holds already, defends one that a rival
+  could take, and treats every place the side does not hold as ground to spread to ([#336](https://github.com/Dragonsys/realmforge/issues/336); see [Computer players](#computer-players)).
 
 ## The family contract
 
@@ -772,15 +773,30 @@ or hidden state is anywhere in it, and a test checks that the view does not chan
 
 **The strategy** (`Orders\Computer\OrdersStrategy`, planned by `OrdersPlan` on a `Picture` of the board). Each wake writes the orders still missing
 for the open turn, one call to `set_order` for every unit, and never changes an order already written, so a second wake the same turn only fills
-gaps. The plan runs in this order: attacks (a unit that can enter a place a visible rival holds, when its strength with the backing of
-neighbours that cannot be cut beats what the rival holds with and what could join it), moves toward ground (the ruleset's valued terrain and
-places, a rival it chases, the middle of the map, never onto a place a rival could push it out of unless the player is careless, and never into
-a place of its own side that stays held), supports for its own holds that rivals could push out, backing the weaker side against the leader where
-the ruleset lets a unit support another side's, the ruleset's own orders where its hints give a weight, and the fall-back list for every order
-where `resolution.dislodged` is `retreat` (safest first, the first choices spread over its units). The personality sets how willing it is to attack,
-spread, back and balance; the difficulty sets how often it misjudges (a unit then holds or goes anywhere it can), how many fall-back places it lists
-and how carefully it counts what rivals could bring. All of it is dice from the context's random source, so the same board and dice give the same
-orders. A refused order is not asked for again in the session: its unit holds and the units that were to back its move hold with it.
+gaps. The plan runs in this order:
+
+1. Attacks: a unit that can enter a place a visible rival holds, when its strength with the backing of neighbours that cannot be cut beats what the
+   rival holds with and what could join it. The attacks possible are weighed together and the one the units can win goes first (valued ground first
+   among those, then the one with most to spare), with a spare backer for a player who judges soundly. Once one is mounted, a second is added only
+   if the units left can win it as well, so the force is not split into several weak attacks (a player who misjudges still gambles on a short-handed
+   attack, but only when nothing better was mounted).
+2. Moves toward ground: where the ruleset says who holds a place (`Picture::$owners`), a valued place the side holds is not a destination, and is
+   defended instead (a unit standing on it stays, and another may step in) when a rival next to it could take it; valued ground that is unheld or
+   held by a rival is a goal. Every place the side does not hold yet pulls a little, so units spread outward from home. A rival it chases and the
+   middle of the map pull as well: a grid or hex map has a middle, a graph has none, so there the goal is its most connected place (the known place
+   with the fewest steps to the rest, for the terrain the unit may enter). A unit never moves onto a place a rival could push it out of unless the
+   player is careless, and never into a place of its own side that stays held.
+3. Supports for its own holds that rivals could push out. Then units that only hold, with nothing threatened where they stand, lend their support to
+   an attack of their side that they stand next to (one that still needs backers first, then the more valued ground): the personality's `rally` says
+   how readily. Then, where the ruleset lets a unit support another side's, a unit backs the weaker side against the leader.
+4. The ruleset's own orders where its hints give a weight, and the fall-back list for every order where `resolution.dislodged` is `retreat` (safest
+   first, the first choices spread over its units).
+
+The personality sets how willing it is to attack, spread, back, rally and balance; the difficulty sets how often it misjudges (a unit then holds or
+goes anywhere it can, and lends less often), how many fall-back places it lists and how carefully it counts what rivals could bring. All of it is dice
+from the context's random source, so the same board and dice give the same orders. A refused order is not asked for again in the session: its unit
+holds and the units that were to back its move hold with it. These goals and weights are the strategy's own (`OrdersPlan`'s constants and
+`OrdersStrategy::TEMPER`); a ruleset steers them through `computer.values` and `computer.aggression`.
 
 **Timing** (`Orders\Computer\LastCall`, the task `computer_orders`). The core's daily rhythm knows nothing of a deadline, but a side that is silent
 at the lock loses its turn and drifts toward dormant. So in the last stretch before orders lock (`turns.lock_seconds` before the deadline: a

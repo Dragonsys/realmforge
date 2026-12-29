@@ -13,8 +13,9 @@ namespace RealmForge\Orders\Computer;
  * looking at the map page would.
  *
  * The rest is arithmetic on that: how much force the units of other sides next to a place could bring against it (`threat()`), what a
- * unit standing on a place holds with (`defence()`) and how many steps lie between two places for a unit that may enter only some terrain
- * (`distances()`).
+ * unit standing on a place holds with (`defence()`), how many steps lie between two places for a unit that may enter only some terrain
+ * (`distances()`), whether the side holds a place (`holds()`) and which known place is the best connected to the rest (`hub()`, the
+ * middle of a map that has none of its own).
  *
  * A unit of another side shows only its name, and a name that was given to it hides its kind, so its power is a guess: the power of its
  * type when the name is the type's own, else 1 (`known` says which). A careful player adds `$doubt` to what it does not know.
@@ -56,6 +57,9 @@ final class Picture
 
     /** @var array<string,array<string,int>> steps from a place to every other, by "place|terrain" */
     private array $steps = [];
+
+    /** @var array<string,?string> the best connected place for each set of terrain, by the terrain */
+    private array $hubs = [];
 
     /**
      * @param array<string,mixed> $view the computer's view (see OrdersHost::computerView())
@@ -234,6 +238,48 @@ final class Picture
             }
         }
         return $this->steps[$key] = $dist;
+    }
+
+    /** Whether the ruleset says this side holds the place (a place with no holder, or one that a rival holds, is not held). */
+    public function holds(string $place): bool
+    {
+        return ($this->owners[$place] ?? null) === $this->sideId;
+    }
+
+    /**
+     * The known place from which a unit that may enter only the terrain in $enter reaches the others in the fewest steps on average: the
+     * most connected place of a graph, which has no middle to head for. A place that reaches more of the known map beats one that sits
+     * close to only a few places, and a tie goes to the lower key, so the same board always gives the same place.
+     * @param list<string> $enter
+     */
+    public function hub(array $enter): ?string
+    {
+        $key = implode(',', $enter);
+        if (array_key_exists($key, $this->hubs)) {
+            return $this->hubs[$key];
+        }
+        $places = [];
+        foreach ($this->terrain as $place => $terrain) {
+            if (in_array($terrain, $enter, true)) {
+                $places[] = (string)$place;
+            }
+        }
+        sort($places, SORT_STRING);
+        $best = null;
+        $most = 0.0;
+        foreach ($places as $place) {
+            $steps = $this->distances($place, $enter);
+            $others = count($steps) - 1;
+            $total = array_sum($steps);
+            if ($others < 1) {
+                continue;
+            }
+            $closeness = ($others / $total) * ($others / max(1, count($places) - 1));
+            if ($closeness > $most) {
+                [$best, $most] = [$place, $closeness];
+            }
+        }
+        return $this->hubs[$key] = $best;
     }
 
     /** The known place nearest the middle of a grid or hex map, or null on a graph (which has no middle). */
