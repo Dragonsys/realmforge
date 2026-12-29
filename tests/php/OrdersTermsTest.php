@@ -26,7 +26,7 @@ final class OrdersTermsTest extends TestCase
         copy("$root/engine/en.php", self::$dir . '/engine/en.php');
         copy("$root/family/orders.php", self::$dir . '/family/orders.php');
         // a game whose sides are orders of knights, so the article reads "an order"
-        file_put_contents(self::$dir . '/wardens/en.php', "<?php return ['term.side' => 'order', 'term.sides' => 'orders'];");
+        file_put_contents(self::$dir . '/wardens/en.php', "<?php return ['term.side' => 'order', 'term.sides' => 'orders', 'ranking.score' => 'Renown'];");
         // a game that sets the empire term itself, and keeps it
         file_put_contents(self::$dir . '/realm/en.php', "<?php return ['term.side' => 'house', 'term.sides' => 'houses',"
             . " 'term.empire' => 'realm', 'term.empires' => 'realms'];");
@@ -97,6 +97,93 @@ final class OrdersTermsTest extends TestCase
         $this->assertSame('Your house has no report for that turn.', $reedmere->t('reports.missing'));
         $this->assertSame('the round is not taking new houses', $reedmere->t('why.over'));
         $this->assertSame('Your house has 30 points and stands in place 1.', $reedmere->t('report.standing', ['score' => 30, 'rank' => 1]));
+    }
+
+    /** @param array<string,list<array<string,mixed>>> $fame */
+    private function renderFame(array $fame, Lang $lang, ?Lang $fameLang = null): string
+    {
+        $show = static function () use ($fame, $lang, $fameLang): void {
+            include dirname(__DIR__, 2) . '/src/Views/partials/fame.php';
+        };
+        ob_start();
+        try {
+            $show();
+        } finally {
+            $out = (string)ob_get_clean();
+        }
+        return $out;
+    }
+
+    public function testTheHallOfFameHeadsAnOrdersRoundInTheRulesetsWords(): void
+    {
+        $fame = ['side' => [['rank' => 1, 'name' => 'Ash', 'player' => 'ann', 'value' => 30, 'details' => []]]];
+        $wardens = $this->renderFame($fame, new Lang('wardens', 'en', self::$dir, 'orders'));
+        $this->assertContains('<h3>Top orders</h3>', $wardens, 'the list is headed with the ruleset\'s plural side');
+        $this->assertContains('<th class="num">Renown</th>', $wardens, 'and its score column has the Rankings page\'s name');
+        $this->assertNotContains('Score', $wardens);
+        $this->assertNotContains('Top sides', $wardens);
+        $house = $this->renderFame($fame, new Lang('reedmere'));
+        $this->assertContains('<h3>Top houses</h3>', $house);
+        $this->assertContains('<th class="num">Score</th>', $house, 'a ruleset that names no score keeps the engine\'s word');
+        $plain = $this->renderFame($fame, new Lang('plain', 'en', self::$dir, 'orders'));
+        $this->assertContains('<h3>Top sides</h3>', $plain, 'the engine\'s word when the ruleset names none');
+    }
+
+    public function testARoundIsWordedInTheRulesetItWasPlayedWith(): void
+    {
+        $fame = ['side' => [['rank' => 1, 'name' => 'Ash', 'player' => null, 'value' => 30, 'details' => []]]];
+        $running = new Lang('plain', 'en', self::$dir, 'empire');
+        $past = $this->renderFame($fame, $running, new Lang('wardens', 'en', self::$dir, 'orders'));
+        $this->assertContains('<h3>Top orders</h3>', $past, 'an Orders round on a server that now runs an Empire game');
+        $this->assertContains('Renown', $past);
+    }
+
+    public function testTheEmpireHallOfFameReadsAsItAlwaysDid(): void
+    {
+        $fame = [
+            'winner' => [['rank' => 1, 'name' => 'Malland', 'player' => 'mal', 'value' => 500, 'details' => []]],
+            'empire' => [['rank' => 1, 'name' => 'Malland', 'player' => 'mal', 'value' => 500, 'details' => []]],
+            'alliance' => [['rank' => 1, 'name' => 'Pact', 'player' => null, 'value' => 500, 'details' => []]],
+        ];
+        $html = $this->renderFame($fame, new Lang('plain', 'en', self::$dir, 'empire'));
+        foreach (['<h3>Winner</h3>', '<h3>Top empires</h3>', '<h3>Top alliances</h3>'] as $heading) {
+            $this->assertContains($heading, $html);
+        }
+        $this->assertSame(3, substr_count($html, '<th class="num">Score</th>'));
+        $this->assertContains('<h3>Top realms</h3>', $this->renderFame(['empire' => $fame['empire']], new Lang('hearthvale')), 'a game that renames its empires still does');
+    }
+
+    public function testTheAdminsRoundBoxSaysWhatEachFamilyClears(): void
+    {
+        $orders = new Lang('wardens', 'en', self::$dir, 'orders');
+        $this->assertSame(
+            'Ending a round keeps its final standings and Hall of Fame. Every order of the round goes, with its units, orders and reports, and so does the map, for the next round.',
+            $orders->t('family.orders.round_clears')
+        );
+        $this->assertSame(
+            'Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and market for the next round.',
+            (new Lang('plain', 'en', self::$dir, 'empire'))->t('family.empire.round_clears')
+        );
+        // the admin pages' word for a player's place: the ruleset's side in an Orders game, the plain "empire" in an Empire game
+        $this->assertSame(['order', 'orders'], [$orders->thing('orders'), $orders->thing('orders', true)]);
+        $hearthvale = new Lang('hearthvale');
+        $this->assertSame(['empire', 'empires'], [$hearthvale->thing('empire'), $hearthvale->thing('empire', true)], 'a game that renames its empires keeps this wording');
+        $this->assertSame(['realm', 'realms'], [$hearthvale->thing(null), $hearthvale->thing('saga', true)], 'a family with no line reads the empire term');
+    }
+
+    public function testAComputerPlayerIsCalledByTheRulesetsSideWord(): void
+    {
+        $call = static function (string $thing, Lang $lang): string {
+            $controller = (new \ReflectionClass(\RealmForge\Controllers\AdminComputerController::class))->newInstanceWithoutConstructor();
+            foreach (['thing' => $thing, 'lang' => $lang] as $name => $value) {
+                $property = new \ReflectionProperty(\RealmForge\Controllers\AdminComputerController::class, $name);
+                $property->setValue($controller, $value);
+            }
+            return (new \ReflectionMethod($controller, 'word'))->invoke($controller);
+        };
+        $this->assertSame('house', $call('side', new Lang('reedmere')));
+        $this->assertSame('order', $call('side', new Lang('wardens', 'en', self::$dir, 'orders')));
+        $this->assertSame('empire', $call('empire', new Lang('hearthvale')), 'an Empire game keeps its wording');
     }
 
     public function testAFallbackThatLoopsStopsInsteadOfRunningAway(): void

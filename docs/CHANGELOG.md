@@ -352,6 +352,16 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the "left in the realm today" note on the unit table and the front page's "being forged" and sign-up lines are now language keys
   (`done.found`, `found.*`, `messages.*`, `supply.left`, `home.*`) that read as before until a ruleset words them its own way
   ([#369](https://github.com/Dragonsys/realmforge/issues/369)).
+- A few more pages still spoke of "empires" and "Score" in an Orders game ([#365](https://github.com/Dragonsys/realmforge/issues/365)).
+  The Hall of Fame headed its list "Side" and its score column "Score" whatever the ruleset called them: it now reads "Top houses"
+  (or whatever `term.sides` is) with the same score heading as the Rankings page (`ranking.score`), through a new `hall.side` line. A
+  past round is worded with the ruleset it was played with, so an old Empire round still reads as one after the server has switched
+  to an Orders game, and the round's final standings leave out the Land column when no side has any. The admin dashboard's round box
+  said ending a round "clears every empire, alliance and market"; it now says what the running family clears, from the lang key
+  `family.<family>.round_clears` (the Orders one names the sides, their units, orders and reports, and the map), and the Empire
+  wording is unchanged. Removing a computer player, the Computer players page, the Map page, the Navigation page's audience and the
+  line about signing up before a round starts name the ruleset's own word for a side as well (`family.<family>.thing` and
+  `.things`, read through `Lang::thing()`; the Empire family keeps its plain "empire").
 
 ## [0.6.0] - 2026-12-21
 

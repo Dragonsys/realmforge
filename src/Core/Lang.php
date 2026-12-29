@@ -53,7 +53,7 @@ final class Lang
      * @param ?string $dir a folder laid out as lang/ (engine/, <ruleset>/, family/), for tests; null reads the checkout's own
      * @param ?string $family the ruleset's family, for tests; null looks it up from the ruleset's manifest
      */
-    public function __construct(string $ruleset, private string $locale = 'en', ?string $dir = null, ?string $family = null)
+    public function __construct(private string $ruleset, private string $locale = 'en', private ?string $dir = null, ?string $family = null)
     {
         $root = $dir ?? dirname(__DIR__, 2) . '/lang';
         $files = $dir === null
@@ -72,6 +72,15 @@ final class Lang
             }
         }
         $this->fallBack($root, $family ?? self::familyOf($ruleset), $own);
+    }
+
+    /**
+     * The words of another ruleset in the same locale and from the same folder, such as a past round's on the Hall of Fame;
+     * this Lang itself when it is the same ruleset.
+     */
+    public function forRuleset(string $ruleset): self
+    {
+        return $ruleset === $this->ruleset ? $this : new self($ruleset, $this->locale, $this->dir);
     }
 
     /** The key of the ruleset's family, or null for a ruleset this checkout does not know. */
@@ -150,6 +159,16 @@ final class Lang
     {
         $text = $this->termText("term.$name") ?? str_replace('_', ' ', $name);
         return $capital ? self::capital($text) : $text;
+    }
+
+    /**
+     * What an admin page calls a player's place in the running round: the family's `family.<family>.thing` and `.things` (an Orders game's side,
+     * in the ruleset's own word), else the empire term. An Empire game's page keeps its plain "empire".
+     */
+    public function thing(?string $family, bool $plural = false): string
+    {
+        $key = "family.$family.thing" . ($plural ? 's' : '');
+        return $family !== null && $this->has($key) ? $this->t($key) : $this->term($plural ? 'empires' : 'empire');
     }
 
     /**
