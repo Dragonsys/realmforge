@@ -117,6 +117,7 @@ return [
     'reason.remaining' => 'too few {term.empires} were left in play',
     'reason.goal' => '{a_term.empire} reached the goal',
     'hall.winner' => 'Winner',
+    'hall.shared' => 'shared first place',
     'news.title_won' => '{empire} now holds the title of {title}.',
     'news.title_vacant' => 'Nobody holds the title of {title} today: no {term.empire} qualifies.',
     'news.daily_prize' => 'You took place {rank} today and won the daily prize.',

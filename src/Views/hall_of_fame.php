@@ -19,10 +19,11 @@
                     <td><a href="/hall-of-fame/<?= e($r['round_id']) ?>"><?= e((string)$r['name']) ?></a></td>
                     <td><?= e($r['ruleset_name']) ?></td>
                     <td><?= e(gmdate('Y-m-d', $r['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $r['ended_at'])) ?></td>
-                    <td><?= $r['winner'] === null ? '<span class="muted">nobody</span>' : e($r['winner']['name'])
+                    <td><?= $r['shared'] !== [] ? e($lang->andList(array_column($r['shared'], 'name'))) . ' <span class="title-badge">' . e($lang->t('hall.shared')) . '</span>'
+                        : ($r['winner'] === null ? '<span class="muted">nobody</span>' : e($r['winner']['name'])
                         . (isset($r['winner']['details']['note']) ? ' <span class="title-badge">' . e($lang->t((string)$r['winner']['details']['note'])) . '</span>' : '')
-                        . ($r['winner']['player'] !== null ? ' <span class="muted">(' . e($r['winner']['player']) . ')</span>' : '') ?></td>
-                    <td class="num"><?= $r['winner'] === null ? '' : e($lang->number($r['winner']['score'])) ?></td>
+                        . ($r['winner']['player'] !== null ? ' <span class="muted">(' . e($r['winner']['player']) . ')</span>' : '')) ?></td>
+                    <td class="num"><?= $r['shared'] !== [] ? e($lang->number($r['shared'][0]['score'])) : ($r['winner'] === null ? '' : e($lang->number($r['winner']['score']))) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

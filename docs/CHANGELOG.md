@@ -340,6 +340,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   instead of naming the orders it serves. An order that takes no place now ends in a full stop in the summary and the reports ("Disband."),
   never doubled when the ruleset's own wording has one, and the page says "1 of 4 units has an order" for one unit
   (`orders.ordered_one`, which a ruleset that rewords `orders.ordered` can reword too).
+- The Hall of Fame still named a winner for a round that ended with the leaders level. The core had recorded first place as shared since
+  #337, but the "Winner" column of the list of past rounds simply took the first row of the final standings, so an admin ending a round
+  with three sides level on 5 holdfasts showed one of them as its winner. The column now names the sides that share first place, joined
+  with "and", with a "shared first place" tag and no player beside them (a new `hall.shared` line); a round with a clear leader, or a
+  winner a ruleset declared, shows that one as before, and an empire round, which never shares a rank, is unchanged. For this
+  `RoundService::leaders()` gives the subjects that finished in first place ([#364](https://github.com/Dragonsys/realmforge/issues/364)).
 
 ## [0.6.0] - 2026-12-21
 
