@@ -6,6 +6,7 @@
  */
 $held = array_filter($view['places'], static fn(array $p): bool => is_array($p['holder'] ?? null)) !== [];
 ?>
+<div class="map-places">
 <table>
     <thead><tr><th><?= e($lang->t('map.place')) ?></th><th><?= e($lang->t('map.terrain')) ?></th><?php if ($held): ?><th><?= e($lang->t('map.holder')) ?></th><?php endif; ?><th><?= e($lang->t('map.here')) ?></th></tr></thead>
     <tbody>
@@ -23,3 +24,4 @@ $held = array_filter($view['places'], static fn(array $p): bool => is_array($p['
 <?php endforeach; ?>
     </tbody>
 </table>
+</div>

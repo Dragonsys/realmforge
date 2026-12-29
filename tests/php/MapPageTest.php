@@ -103,6 +103,9 @@ final class MapPageTest extends TestCase
         $this->assertNotContains('style=', $html, "$where has no style attribute");
         $this->assertSame(0, preg_match('/<script(?![^>]*\bsrc=)/', $html), "$where has no inline script");
         $this->assertSame(1, preg_match_all('/<svg class="map-svg"[^>]* viewBox="0 0 \d+ \d+"[^>]*\s+role="group"\s+aria-label="[^"]+">/', $html), "$where: one map");
+        // the drawing and the plain list each scroll inside their own box, so a phone never scrolls the whole page sideways
+        $this->assertSame(1, preg_match('/<div class="map-scroll(?: map-scroll-wide)?">\s*<svg class="map-svg"/', $html), "$where: the map scrolls in its own box");
+        $this->assertSame(1, preg_match('/<div class="map-places">\s*<table>\s*<thead><tr><th>/', $html), "$where: the list of places scrolls in its own box");
         $this->assertSame($places, preg_match_all('/<a href="\/map\?place=[a-z0-9_]+" class="map-cell/', $html), "$where: a link for each place");
         $this->assertSame($places, preg_match_all('/<polygon class="map-shape" fill="#[0-9a-f]{6}" points="[0-9.,\- ]+"\/>/', $html), "$where: a hexagon for each place");
         $this->assertSame($places, preg_match_all('/<title>[^<]+\([^<]+\)[^<]*<\/title>/', $html), "$where: a title for each place");

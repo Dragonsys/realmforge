@@ -329,6 +329,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gives an `any` type its own list of every place. A type that says nothing is checked by the ruleset alone, as before. A ruleset with no
   class now accepts a unit's order that has a `place` setting, as it does a side order. Computer players never write a place a type does not
   take: a `none` type gets none, and a type that needs a place is given only where one can be named.
+- The Map page fits a phone. Its list of places was wider than a 375px screen and pushed the whole page sideways, and the
+  drawing shrank until its names could not be read. The list now scrolls inside its own box, and a large drawing keeps a
+  readable width and scrolls sideways in a box of its own ([#360](https://github.com/Dragonsys/realmforge/issues/360)).
 
 ## [0.6.0] - 2026-12-21
 
