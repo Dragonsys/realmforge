@@ -32,7 +32,7 @@ include __DIR__ . '/nav.php';
     </section>
     <section class="card">
         <h2>Orders so far</h2>
-        <p><?= (int)$progress['written'] ?> of <?= (int)$progress['sides'] ?> sides have written orders for this turn.</p>
+        <p><?= (int)$progress['written'] ?> of <?= (int)$progress['sides'] ?> <?= e($lang->term('sides')) ?> have written orders for this turn.</p>
         <?php if ($progress['waiting'] !== []): ?>
             <p>Not yet: <?= e(implode(', ', $progress['waiting'])) ?>.</p>
         <?php endif; ?>

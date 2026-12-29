@@ -314,6 +314,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A turn report names the sides in a standoff as a sentence would, "your barge and the barge of House Alder", instead of
   joining them with bare commas. `Lang::andList()` joins names with commas and a final `word.and`, which a language file can
   word its own way ([#353](https://github.com/Dragonsys/realmforge/issues/353)).
+- The core's pages still said "empire" in an Orders game, whatever the ruleset calls a side: the front page's "Go to your empire"
+  button, the Top list's heading and the first column of the Rankings table, and the refusals and news the core words
+  ([#349](https://github.com/Dragonsys/realmforge/issues/349)). In the Orders family, `term.empire` and `term.empires` now read as the
+  ruleset's `term.side` and `term.sides` (capital letters and "a"/"an" follow), unless the ruleset sets them itself. The fallback is
+  data, in `lang/family/orders.php`, and `Lang` applies it, so no core view names a family. The Orders lines that said "side"
+  outright (the reports, the standings note, the Turn page's count and the rest) now use `{term.side}` too.
 
 ## [0.6.0] - 2026-12-21
 

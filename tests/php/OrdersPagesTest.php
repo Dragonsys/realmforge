@@ -143,4 +143,24 @@ final class OrdersPagesTest extends TestCase
             $http->stop();
         }
     }
+
+    public function testTheCorePagesCallAPlayersSideBySideNotEmpire(): void
+    {
+        $http = $this->server();
+        try {
+            $this->signUp($http, 'bea');
+            $user = (int)self::$db?->fetchValue("SELECT user_id FROM users WHERE username = 'bea'");
+            self::$db?->execute("INSERT INTO ord_sides (round_id, user_id, seat, name, joined_at, state) VALUES (:r, :u, 'south', 'Southern', 0, '{}')", ['r' => self::$round, 'u' => $user]);
+            $home = $http->request('GET', '/')['body'];
+            $this->assertContains('Go to your side', $home, 'the front page button names the ruleset\'s side term');
+            $this->assertNotContains('Go to your empire', $home);
+            $this->assertContains('Top sides', $home);
+            $this->assertNotContains('Top empires', $home);
+            $rankings = $http->request('GET', '/rankings')['body'];
+            $this->assertContains('<th>Side</th>', $rankings, 'the first column of the Rankings table');
+            $this->assertNotContains('<th>Empire</th>', $rankings);
+        } finally {
+            $http->stop();
+        }
+    }
 }
