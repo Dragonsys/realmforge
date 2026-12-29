@@ -14,8 +14,8 @@ use RealmForge\Orders\Rulesets\OrdersRulesetSchema;
  * What settling a turn does to the database (docs/ORDERS_PLAN.md#data-model), always inside the transaction of TurnService::settle():
  * it reads the board and the turn's orders, runs the Resolver, writes a row of `ord_results` and the events for every unit, moves the
  * survivors and removes the destroyed on the core's map, and then, once the moves are made, hands the turn to the ruleset's `settle()`
- * hook, applies what that asks for (new values for the sides, units added and units taken away), keeps the sides' scores and asks its
- * `roundEnd()` hook whether the round is over. Once the next turn is open, it has the reports of the turn built and stored (ReportService).
+ * hook, applies what that asks for (new values for the sides, units added and units taken away), asks its `beaten()` hook which of the
+ * sides still in play can fight no more and puts those out, keeps the sides' scores and asks its `roundEnd()` hook whether the round is over. Once the next turn is open, it has the reports of the turn built and stored (ReportService).
  *
  * The turn's orders stay in `ord_orders`, under their turn number, and `ord_results` keeps the order each unit was given as it was applied.
  */
@@ -63,8 +63,8 @@ final class Settlement
 
     /**
      * What the ruleset does with a turn whose moves are made: its `settle()` hook (seeded from the round and the turn number, given every
-     * side of the round), the changes it asks for, its news, then every side's score and its `roundEnd()` hook, which read the sides and the
-     * board as the changes left them.
+     * side of the round), the changes it asks for, its news, the sides its `beaten()` hook puts out, then every side's score and its
+     * `roundEnd()` hook, which read the sides and the board as the changes left them (a side that was beaten no longer counts as in play).
      * @throws InvalidSettleResult when the hook asks for something that cannot be done; the turn is then rolled back
      */
     public function conclude(int $roundId, int $turnNo, Moved $moved): Concluded
@@ -76,10 +76,14 @@ final class Settlement
             $this->news->post($roundId, $item['side'], $item['event'], $item['params'], $item['public']);
         }
         $board = $applied->none() ? $moved->board : $this->board($roundId);
+        $notes = $result->notes;
+        foreach ($this->beat($roundId, $board) as $side) {
+            $notes[$side][] = ['key' => 'beaten', 'params' => []];
+        }
         // turns keep running while too few sides are in play; only the win is held back (the round's time and an admin still end it)
         $scored = $this->scoreSides($roundId);
         $ended = $this->sides->countInPlay($roundId) < $this->ruleset->sides()['min_to_win'] ? null : $this->ruleset->roundEnd($scored, $board);
-        return new Concluded($ended, $result->notes, $applied);
+        return new Concluded($ended, $notes, $applied);
     }
 
     /**
@@ -347,6 +351,33 @@ final class Settlement
     private function refused(string $why, ?\Throwable $previous = null): InvalidSettleResult
     {
         return new InvalidSettleResult("The settle hook of '{$this->ruleset->key()}' asked for something that cannot be done: $why", 0, $previous);
+    }
+
+    /**
+     * Ask the ruleset's `beaten()` hook about every side still in play, once the turn's changes are made, and put the ones it names out of
+     * play (SideStore::retire()) with a news item each. A side that is out already is not asked, and a hook that throws is logged and counts as
+     * "not beaten" for that side, so a fault in the ruleset never rolls a turn back. Units a beaten side still has stay where they stand.
+     * @return list<int> the ids of the sides that were beaten, lowest first
+     */
+    private function beat(int $roundId, Board $board): array
+    {
+        $out = [];
+        foreach ($this->sides->states($roundId) as $side) {
+            if ($side->status === 'out') {
+                continue;
+            }
+            try {
+                $beaten = $this->ruleset->beaten($side, $board);
+            } catch (\Throwable $e) {
+                error_log("RealmForge: the beaten hook of '{$this->ruleset->key()}' failed for side {$side->sideId}: " . $e->getMessage());
+                continue;
+            }
+            if ($beaten && $this->sides->retire($roundId, $side->sideId)) {
+                $this->news->post($roundId, $side->sideId, 'orders_beaten', ['name' => $side->name], true, $side->name);
+                $out[] = $side->sideId;
+            }
+        }
+        return $out;
     }
 
     /**
