@@ -438,7 +438,7 @@ The accessor is `OrdersRulesetInterface::unitOrders()`, `type => {place}` with `
 
 The order page lists a unit's extra types after hold, move and the supports, worded from the lang key `order.<type>` or else from the type's
 key made readable. A type that takes a place next to the unit uses the unit's place list, one that may name any place has a second list of
-every place of the map, and one that takes none needs neither; a plain form post sends it, with no script.
+every place of the map, and one that takes none needs neither. Each order type on the page lists the fields it reads in a `data-fields` attribute on its option (a place, where a supported unit starts, a place anywhere on the map, and the fall-back places), and a little of `site.js` shows only those and disables the rest, so the browser checks and sends nothing that is hidden. A plain form post still works with no script: every field shows, and the server reads only the ones that belong to the chosen type.
 
 ### Transport (later)
 

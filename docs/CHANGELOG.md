@@ -332,6 +332,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Map page fits a phone. Its list of places was wider than a 375px screen and pushed the whole page sideways, and the
   drawing shrank until its names could not be read. The list now scrolls inside its own box, and a large drawing keeps a
   readable width and scrolls sideways in a box of its own ([#360](https://github.com/Dragonsys/realmforge/issues/360)).
+- Each unit's card on the `/orders` page showed every field whatever order was picked: the place, where a supported unit starts, the
+  list of any place on the map and the fall-back places, all at once ([#358](https://github.com/Dragonsys/realmforge/issues/358)).
+  Each order type now lists the fields it reads in a `data-fields` attribute on its option, and a few lines of `site.js` show only those
+  when the type changes, and disable the rest so the browser neither checks nor sends them. With scripts off every field still shows and the
+  server reads only the ones that belong to the chosen type, as before. The list of any place is now labelled "Place (anywhere on the map)"
+  instead of naming the orders it serves. An order that takes no place now ends in a full stop in the summary and the reports ("Disband."),
+  never doubled when the ruleset's own wording has one, and the page says "1 of 4 units has an order" for one unit
+  (`orders.ordered_one`, which a ruleset that rewords `orders.ordered` can reword too).
 
 ## [0.6.0] - 2026-12-21
 

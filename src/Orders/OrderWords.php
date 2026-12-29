@@ -26,10 +26,18 @@ final class OrderWords
             $o['type'] === 'support' => $this->lang->t('orders.is_support_move', ['from' => $name($o['from'] ?? null), 'to' => $name($o['to'] ?? null)]),
             default => $this->extra($o, $name),
         };
+        $text = self::sentence($text);
         if (($o['retreat'] ?? []) !== []) {
             $text .= ' ' . $this->lang->t('orders.is_retreat', ['places' => implode(', ', array_map($name, $o['retreat']))]);
         }
-        return $text;
+        return self::sentence($text);
+    }
+
+    /** The text as a sentence: it ends in a full stop, unless it already ends in one (or in a mark that stands in for it). */
+    private static function sentence(string $text): string
+    {
+        $text = rtrim($text);
+        return $text === '' || preg_match('/[.!?]$/u', $text) === 1 ? $text : $text . '.';
     }
 
     /**

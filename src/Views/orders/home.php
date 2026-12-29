@@ -44,7 +44,7 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
             <p><?= e($lang->t('orders.side_out', ['name' => $side['name']])) ?></p>
         <?php else: ?>
             <p><?= e($lang->t('orders.side', ['name' => $side['name'], 'units' => count($units)])) ?>
-                <?= e($lang->t('orders.ordered', ['ordered' => $turn['ordered'], 'units' => $turn['units']])) ?></p>
+                <?= e($lang->t($turn['ordered'] === 1 ? 'orders.ordered_one' : 'orders.ordered', ['ordered' => $turn['ordered'], 'units' => $turn['units']])) ?></p>
             <?php if ($side['status'] === 'dormant'): ?><p class="notice error" role="status"><?= e($lang->t('orders.dormant')) ?></p><?php endif; ?>
             <?php if (!$turn['orders_open']): ?><p class="notice error" role="status"><?= e($lang->t('orders.locked')) ?></p><?php endif; ?>
             <p class="muted"><?= e($lang->t('orders.hint')) ?></p>
@@ -123,18 +123,28 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                 if ($support && $u['reach'] !== []) {
                     array_push($types, 'support_hold', 'support_move');
                 }
+                // the fields each order type reads, written on its option for the page's script to show and hide (the server reads only
+                // these too): the place for a move or a support, where the supported unit starts for a support of a move, and the fall-back
+                // places for any order
+                $fields = ['hold' => [], 'move' => ['place'], 'support_hold' => ['place'], 'support_move' => ['place', 'from']];
                 // the ruleset's own orders of a unit: each takes no place, one next to the unit, or one anywhere on the map
                 $usesReach = count($types) > 1;
-                $anyOf = [];
+                $usesAny = false;
                 $anyType = false;
                 foreach ($u['extras'] as $x) {
                     $types[] = $x['type'];
+                    $fields[$x['type']] = match ($x['place']) {
+                        'none' => [],
+                        'any' => ['place_any'],
+                        default => ['place'],
+                    };
                     $usesReach = $usesReach || $x['place'] === 'adjacent';
                     if ($x['place'] === 'any') {
-                        $anyOf[] = $x['label'];
+                        $usesAny = true;
                         $anyType = $anyType || $x['type'] === $current;
                     }
                 }
+                $retreatFields = $retreats > 0 && $u['reach'] !== [] ? ['fallback'] : [];
                 $chosen = $u['order']['to'] ?? $u['order']['at'] ?? null;
                 ?>
                 <form method="post" action="<?= e($paths->url('/orders/order')) ?>">
@@ -143,44 +153,52 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                     <label for="<?= e($field($id, 'type')) ?>"><?= e($lang->t('orders.order')) ?></label>
                     <select id="<?= e($field($id, 'type')) ?>" name="type">
                         <?php foreach ($types as $type): ?>
-                            <option value="<?= e($type) ?>" <?= $type === $current ? 'selected' : '' ?>><?= e($lang->name($type, 'order')) ?></option>
+                            <option value="<?= e($type) ?>" data-fields="<?= e(implode(' ', array_merge($fields[$type] ?? [], $retreatFields))) ?>" <?= $type === $current ? 'selected' : '' ?>><?= e($lang->name($type, 'order')) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <?php if ($usesReach): ?>
-                        <label for="<?= e($field($id, 'place')) ?>"><?= e($lang->t('orders.place')) ?></label>
-                        <select id="<?= e($field($id, 'place')) ?>" name="place">
-                            <option value=""><?= e($lang->t('orders.no_place')) ?></option>
-                            <?php foreach ($u['reach_labels'] as $key => $label): ?>
-                                <option value="<?= e($key) ?>" <?= !$anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?php if (in_array('support_move', $types, true)): ?>
-                            <label for="<?= e($field($id, 'from')) ?>"><?= e($lang->t('orders.from')) ?></label>
-                            <select id="<?= e($field($id, 'from')) ?>" name="from">
+                        <div class="order-field" data-field="place">
+                            <label for="<?= e($field($id, 'place')) ?>"><?= e($lang->t('orders.place')) ?></label>
+                            <select id="<?= e($field($id, 'place')) ?>" name="place">
                                 <option value=""><?= e($lang->t('orders.no_place')) ?></option>
-                                <?php foreach ($u['next_to_reach'] as $key => $label): ?>
-                                    <option value="<?= e($key) ?>" <?= (string)$key === ($u['order']['from'] ?? null) ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php foreach ($u['reach_labels'] as $key => $label): ?>
+                                    <option value="<?= e($key) ?>" <?= !$anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
                                 <?php endforeach; ?>
                             </select>
+                        </div>
+                        <?php if (in_array('support_move', $types, true)): ?>
+                            <div class="order-field" data-field="from">
+                                <label for="<?= e($field($id, 'from')) ?>"><?= e($lang->t('orders.from')) ?></label>
+                                <select id="<?= e($field($id, 'from')) ?>" name="from">
+                                    <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                                    <?php foreach ($u['next_to_reach'] as $key => $label): ?>
+                                        <option value="<?= e($key) ?>" <?= (string)$key === ($u['order']['from'] ?? null) ? 'selected' : '' ?>><?= e($label) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         <?php endif; ?>
                     <?php endif; ?>
-                    <?php if ($anyOf !== []): ?>
-                        <label for="<?= e($field($id, 'place_any')) ?>"><?= e($lang->t('orders.place_any', ['orders' => implode(', ', $anyOf)])) ?></label>
-                        <select id="<?= e($field($id, 'place_any')) ?>" name="place_any">
-                            <option value=""><?= e($lang->t('orders.no_place')) ?></option>
-                            <?php foreach ($side_places as $key => $label): ?>
-                                <option value="<?= e((string)$key) ?>" <?= $anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                    <?php if ($usesAny): ?>
+                        <div class="order-field" data-field="place_any">
+                            <label for="<?= e($field($id, 'place_any')) ?>"><?= e($lang->t('orders.place_any')) ?></label>
+                            <select id="<?= e($field($id, 'place_any')) ?>" name="place_any">
+                                <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                                <?php foreach ($side_places as $key => $label): ?>
+                                    <option value="<?= e((string)$key) ?>" <?= $anyType && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                     <?php endif; ?>
                     <?php for ($i = 0; $i < $retreats && $u['reach'] !== []; $i++): ?>
-                        <label for="<?= e($field($id, 'retreat' . $i)) ?>"><?= e($lang->t('orders.retreat_choice', ['n' => $i + 1])) ?></label>
-                        <select id="<?= e($field($id, 'retreat' . $i)) ?>" name="retreat[]">
-                            <option value=""><?= e($lang->t('orders.no_place')) ?></option>
-                            <?php foreach ($u['reach_labels'] as $key => $label): ?>
-                                <option value="<?= e($key) ?>" <?= (string)$key === ($u['order']['retreat'][$i] ?? null) ? 'selected' : '' ?>><?= e($label) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <div class="order-field" data-field="fallback">
+                            <label for="<?= e($field($id, 'retreat' . $i)) ?>"><?= e($lang->t('orders.retreat_choice', ['n' => $i + 1])) ?></label>
+                            <select id="<?= e($field($id, 'retreat' . $i)) ?>" name="retreat[]">
+                                <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                                <?php foreach ($u['reach_labels'] as $key => $label): ?>
+                                    <option value="<?= e($key) ?>" <?= (string)$key === ($u['order']['retreat'][$i] ?? null) ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                     <?php endfor; ?>
                     <button type="submit" name="do" value="save"><?= e($lang->t('orders.save')) ?></button>
                     <?php if ($u['order'] !== null): ?>
