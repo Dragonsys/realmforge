@@ -51,7 +51,7 @@ final class RoundRules implements RoundHooks
     public function finalStandings(Database $db, int $roundId): array
     {
         return array_map(static fn(array $s): array => ['subject_id' => $s['side_id'], 'name' => $s['name'], 'player' => $s['username'],
-            'score' => $s['score'], 'details' => ['units' => $s['units']]
+            'score' => $s['score'], 'rank' => $s['rank'], 'details' => ['units' => $s['units']]
                 + ($s['status'] === 'active' ? [] : ['status' => $s['status']])], $this->sides->standings($db, $roundId));
     }
 
@@ -59,7 +59,7 @@ final class RoundRules implements RoundHooks
     {
         $out = [];
         foreach (array_slice($this->finalStandings($db, $roundId), 0, $this->hallOfFameSize) as $s) {
-            $out[] = ['category' => 'side', 'name' => $s['name'], 'player' => $s['player'], 'value' => $s['score'], 'details' => $s['details']];
+            $out[] = ['category' => 'side', 'name' => $s['name'], 'player' => $s['player'], 'value' => $s['score'], 'details' => $s['details'], 'rank' => $s['rank']];
         }
         return $out;
     }

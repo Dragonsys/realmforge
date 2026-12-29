@@ -40,14 +40,17 @@ interface RoundHooks
     public function roundStarted(Database $db, int $roundId, int $now): void;
 
     /**
-     * Every subject's final place, best first; the core stores it as the round's archive.
-     * @return list<array{subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>}>
+     * Every subject's final place, best first; the core stores it as the round's archive. A family that lets subjects tie gives each its
+     * `rank` (subjects that are level share one, and the next place is skipped: 1, 1, 3); without it a subject's place is its position.
+     * When the first two share rank 1 and nobody was declared the winner, the round's news says first place was shared.
+     * @return list<array{subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>, rank?:int}>
      */
     public function finalStandings(Database $db, int $roundId): array;
 
     /**
-     * The round's honours, by category (empire, alliance, honour.<key>, ...), each category best first.
-     * @return list<array{category:string, name:string, player:?string, value:int, details:array<string,mixed>}>
+     * The round's honours, by category (empire, alliance, honour.<key>, ...), each category best first. An honour may carry its `rank`
+     * where subjects tie; without it the place is its position in its category.
+     * @return list<array{category:string, name:string, player:?string, value:int, details:array<string,mixed>, rank?:int}>
      */
     public function hallOfFame(Database $db, int $roundId): array;
 

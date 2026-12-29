@@ -418,14 +418,15 @@ final class OrdersSettleHookTest extends OrdersGameCase
         return [$north, $south];
     }
 
-    public function testTheNoneTiebreakRanksSidesWithTheSameScoreByWhoJoinedFirst(): void
+    public function testTheNoneTiebreakLeavesSidesWithTheSameScoreLevelAndListsThemInJoiningOrder(): void
     {
         [$north, $south] = $this->tied(['tiebreak' => 'none']);
         $this->assertSame(['none'], [$this->game->ruleset->rankings()['tiebreak']]);
-        $this->assertSame([$south['side'], $north['side']], array_column($this->game->rankings($this->round, 10), 'side_id'));
-        $this->assertSame([1, 2], [$this->game->sides->rank($this->round, $south['side']), $this->game->sides->rank($this->round, $north['side'])]);
+        $this->assertSame([$south['side'], $north['side']], array_column($this->game->rankings($this->round, 10), 'side_id'), 'a stable order, nothing more');
+        $this->assertSame([1, 1], [$this->game->sides->rank($this->round, $south['side']), $this->game->sides->rank($this->round, $north['side'])],
+            'joining first is no place of its own');
         $this->settle();
-        $this->assertSame([1, 2], [$this->report($south['side'])['rank'], $this->report($north['side'])['rank']]);
+        $this->assertSame([1, 1], [$this->report($south['side'])['rank'], $this->report($north['side'])['rank']]);
     }
 
     public function testTheUnitsTiebreakPutsTheSideWithMoreUnitsInPlayFirst(): void
@@ -433,7 +434,7 @@ final class OrdersSettleHookTest extends OrdersGameCase
         [$north, $south] = $this->tied([]);
         $this->assertSame(['units'], [$this->game->ruleset->rankings()['tiebreak']], 'units is the default');
         $this->assertSame([$north['side'], $south['side']], array_column($this->game->rankings($this->round, 10), 'side_id'));
-        $this->assertSame([1, 2], array_column($this->game->rankings($this->round, 10), 'rank'));
+        $this->assertSame([1, 2], array_column($this->game->rankings($this->round, 10), 'rank'), 'more units is a better place, not a shared one');
         $this->settle();
         $this->assertSame([2, 1], [$this->report($south['side'])['rank'], $this->report($north['side'])['rank']], 'the report says the same');
         $final = $this->game->sides->standings($this->db(), $this->round);

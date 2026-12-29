@@ -222,7 +222,7 @@ Core points, in every family:
 | `player.signup` | listen | `user_id`, `username` |
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
-| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave) |
+| `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null; also null when first place was shared), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave), and `shared` (the names that share first place) only when it was shared |
 | `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. It fires outside any transaction; a module changes each empire with `host()->forEmpire()` |
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |

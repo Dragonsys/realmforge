@@ -45,8 +45,10 @@ interface OrdersRulesetInterface
      * How a player gets a side: `mode` (`seats`: the config names each seat and what it starts with; `spawn`: the core's
      * placement picks the places), the `seats` (key => the seat's `start`, place key => unit type), the units a spawned side
      * `spawn`s with, and the most sides a round takes (`max`, null for any number)
-     * and whether a player may give their units names (`rename_units`, off by default).
-     * @return array{mode:string, seats:array<string,array{start:array<string,string>}>, spawn:list<string>, max:?int, rename_units:bool}
+     * and whether a player may give their units names (`rename_units`, off by default). `min_to_win` is the fewest sides in play (not
+     * `out`) before a round can be won: while fewer are, the settlement does not ask `roundEnd()` at all, and the round runs on until its
+     * time is up or an admin ends it (2 unless the ruleset says otherwise, which keeps a lone player from winning an empty board).
+     * @return array{mode:string, seats:array<string,array{start:array<string,string>}>, spawn:list<string>, max:?int, rename_units:bool, min_to_win:int}
      */
     public function sides(): array;
 
@@ -98,7 +100,7 @@ interface OrdersRulesetInterface
 
     /**
      * How the rankings treat sides with the same score: `tiebreak` is `units` (the default: the side with more units in
-     * play ranks higher) or `none` (the side that joined first does).
+     * play ranks higher) or `none` (sides with the same score are level). Sides still level share a rank; the order among them is only the order they joined in.
      * @return array{tiebreak:string}
      */
     public function rankings(): array;
@@ -178,7 +180,8 @@ interface OrdersRulesetInterface
     public function score(SideState $side): int;
 
     /**
-     * Whether the round ends now: a winner or a reason, or null to go on.
+     * Whether the round ends now: a winner or a reason, or null to go on. It is asked only while at least `sides()['min_to_win']` sides
+     * are in play.
      * @param list<SideState> $sides
      */
     public function roundEnd(array $sides, Board $board): ?RoundOutcome;

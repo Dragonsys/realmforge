@@ -166,7 +166,7 @@ interface OrdersRulesetInterface
     public function idle(): array;                       // when a silent side goes dormant, and when it drops out
     public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
     public function scoring(): array;                    // points for each unit a side has (the default score())
-    public function rankings(): array;                   // tiebreak: none or units, for sides with the same score
+    public function rankings(): array;                   // tiebreak: none or units, for sides with the same score; sides still level share a rank
     public function map(): array;                        // the core's map section (kind, terrain, fog)
     public function computer(): array;                   // hints for the computer players (docs/RULESETS.md#computer-players-orders)
 
@@ -200,8 +200,10 @@ interface OrdersRulesetInterface
   turn again gives the same answer. The details are under [After phase 4](#after-phase-4-the-settle-hook-can-act).
 - **`roundEnd`** is asked after `settle`. A non-null answer ends the round through `RoundService::close()` with a reason
   and an optional winner; the task then calls `RoundService::endDue()` after its transaction commits, because ending a
-  round clears play data (the core spec's note on `close()`).
-- **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
+  round clears play data (the core spec's note on `close()`). It is asked only while at least `sides.min_to_win` sides are in play (not
+  `out`), 2 unless the ruleset sets it: with fewer the turns go on and the sides are scored, but no win is possible, so a lone player cannot
+  take an empty board. The round's own time and an admin ending it are not held back. A ruleset that finds its sides level should answer
+  `RoundOutcome(null, <reason>)` rather than pick one; see [Ties](#ties-and-shared-places).- **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
   `orders.set` (a side wrote or changed an order) and `orders.resolved` (a turn was settled, with its round and number).
   Both are declared and came in module API 2; `orders.resolved` fires from phase 1 and `orders.set` from phase 2. `orders.set`
   tells a module that a side's orders changed and never what they say, so the payload is `round_id`, `turn_no`, `side_id`,
@@ -216,14 +218,34 @@ interface OrdersRulesetInterface
 
 ```php
 'turns' => ['hour' => 20, 'length_hours' => 24, 'first_window_hours' => 12, 'lock_seconds' => 0],
-'sides' => ['mode' => 'seats', 'rename_units' => false, 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
+'sides' => ['mode' => 'seats', 'rename_units' => false, 'min_to_win' => 2, 'seats' => ['north' => ['start' => ['p01' => 'footsoldier', 'p02' => 'footsoldier']]]],
 'units' => ['footsoldier' => ['power' => 1, 'moves' => true, 'terrain' => ['plain', 'forest', 'hill']]],
 'orders' => ['support' => ['enabled' => true, 'foreign' => true], 'extra' => ['raise', ['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2]]],
 'resolution' => ['dislodged' => 'retreat', 'retreat' => ['max_choices' => 3]],
 'idle' => ['dormant_after' => 3, 'out_after' => null],
 'reports' => ['reveal' => 'seen', 'keep' => 'round'],
-'rankings' => ['tiebreak' => 'units'],   // the default; or 'none': with the same score, the side that joined first ranks higher
+'rankings' => ['tiebreak' => 'units'],   // the default; or 'none': sides with the same score are level (either way, sides still level share a rank)
 ```
+
+## Ties and shared places
+
+Nothing in an Orders round may be decided by who joined first. Sides are ranked by score, then, with `rankings.tiebreak` `units` (the
+default), by the units each still has in play. Sides still level after that **share a rank**: two sides on 40 points with the same
+units are both rank 1 and the next side is rank 3. The same rule gives the rank in the rankings, the API and the turn reports, and the
+`rank` of the final standings and the Hall of Fame's `side` category. Among sides that share a rank the pages keep the order they joined
+in, which is only a stable order for the page and gives no place. Sides that are out of play rank below all the others, sharing among
+themselves in the same way.
+
+A round has a **minimum of sides** before it can be won, `sides.min_to_win`, 2 by default. A lone side on an empty board has nobody to
+beat, and it would win by waiting out the clock, so the settlement does not ask `roundEnd()` while fewer sides are in play; later turns
+ask it again as soon as enough sides are back. A round's time limit or an admin ending it still end it as before, and a round that ends
+that way with nobody ahead is recorded in the same fair way.
+
+When a round ends and the sides at the top are level, and no winner was declared (the clock ran out, an admin ended it, or `roundEnd()`
+answered a reason and no winner), the core records first place as **shared**: every side at the top has rank 1 in the results and the
+Hall of Fame, nobody is named the winner, and the news reads "X and 2 more share first place." (`placed.shared`). A winner the ruleset
+names stays first, and a side level with it is second. Whether sides that are level should end a round at all is the ruleset's call,
+made in `roundEnd()`.
 
 ## Units and orders
 
@@ -897,7 +919,7 @@ like that, so the contract now reads as follows. The family is unreleased, so th
   changed, so a new unit sees around it.
 - `checkOrder()`'s `BoardView` now says who is writing: `side`, `seat` and `state` of the writer's own side.
 - New ruleset key `rankings.tiebreak`: `units` (the default, as the rankings always were) puts the side with more units in play first among equal
-  scores, and `none` ranks them by who joined first. It decides the rankings page, the API, the rank in the reports and the order of the final standings.
+  scores, and `none` ranks them by who joined first (since [#337](https://github.com/Dragonsys/realmforge/issues/337) equal sides share a rank instead). It decides the rankings page, the API, the rank in the reports and the order of the final standings.
 - Refusals of an order that name a place (`bad_place`, `not_adjacent`, `blocked_terrain`) are worded with the place's name, as
   the map shows it, and not its key. The refusal's parameters keep `place` (the key as the player wrote it) and add `place_name`
   (the name; the key itself for a place the map does not have), so the API's `error` and `message` are unchanged in shape. The language
@@ -938,6 +960,18 @@ Built for [#333](https://github.com/Dragonsys/realmforge/issues/333); the design
 - The core's `LlmPrompts` takes a prompt folder, personality notes and a name for what the player runs per family, `LlmStrategy` reads a `side` view as it
   reads an `empire`, and `LlmTools` takes lists (`retreat`) and maps (`extra`). The admin page and the disclosure line say "side" for an Orders game.
 - Reedmere has a `computer` section and is version 1.2.0.
+
+### After phase 4: ties and the fewest sides
+
+Built for [#337](https://github.com/Dragonsys/realmforge/issues/337); the design is under [Ties and shared places](#ties-and-shared-places).
+
+- `sides.min_to_win` (default 2, `ConfigOrdersRuleset::MIN_TO_WIN`) is part of `OrdersRulesetInterface::sides()`; `Settlement::conclude()` skips
+  `roundEnd()` while `SideStore::countInPlay()` is below it. `OrdersRulesetSchema` checks it against the seats and `sides.max`. Reedmere keeps the
+  default.
+- `SideStore::rankings()` and `standings()` give sides that are level the same `rank`; `RoundRules` hands that rank to the core.
+- The core's `RoundHooks` standings and honours may carry `rank`; `RoundService::end()` stores it (migration `core/0023_shared_places` widens the
+  key of `round_results`), news says `placed.shared` with `others`, and `round.ended` carries `shared`.
+- `rankings.tiebreak: none` now means equal scores are level; it used to rank them by who joined first.
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.

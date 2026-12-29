@@ -178,6 +178,17 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its ground is worth and how to play its own order types (`OrdersRulesetSchema` checks it; [docs/RULESETS.md](RULESETS.md#computer-players-orders)),
   and Reedmere does (version 1.2.0). The core's prompts for the language model take a family's own wording, and the admin page and the disclosure
   line say "side" for an Orders game.
+- Orders rounds are no longer won by a lone side or by whoever joined first ([#337](https://github.com/Dragonsys/realmforge/issues/337)).
+  A new setting, `sides.min_to_win`, is the fewest sides in play (not out) before the ruleset's `roundEnd()` is asked; it is 2 unless the
+  ruleset says otherwise, so a single player can no longer walk an empty board to a win in a week. Below the minimum the turns run and sides
+  are scored as usual and only the win is held back, and the round's time or an admin ending it work as before. The schema checks it (1 to
+  200, and not more than the seats of a seat game or than `sides.max`). Sides that are level on score, and on units when `rankings.tiebreak`
+  is `units`, now share a rank (1, 1, 3) in the rankings, the reports, the final standings and the Hall of Fame, and are listed among
+  themselves in the order they joined only to keep the page steady. A round that ends with the leaders level and no declared winner is
+  recorded and told as a shared first place (a new `placed.shared` line, and `others` in the news), where the earliest joiner used to be
+  named; the `round.ended` hook then carries `winner` null and the names that share it as `shared`. For this the core's `RoundHooks` may give
+  a `rank` with each standing and honour, and the core's migration `0023_shared_places` lets `round_results` hold two subjects on one rank.
+  `rankings.tiebreak: none` now leaves equal scores level rather than ranking them by who joined first.
 
 ### Changed
 

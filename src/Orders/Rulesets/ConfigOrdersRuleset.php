@@ -32,6 +32,9 @@ use RealmForge\Rulesets\InvalidRulesetException;
  */
 class ConfigOrdersRuleset implements OrdersRulesetInterface
 {
+    /** How many sides must be in play before a round can be won, when `sides.min_to_win` is not set. */
+    public const MIN_TO_WIN = 2;
+
     /** @var array<string,mixed> */
     protected readonly array $config;
 
@@ -78,7 +81,8 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
             $seats[(string)$key] = ['start' => array_map('strval', $def['start'])];
         }
         return ['mode' => (string)$s['mode'], 'seats' => $seats, 'spawn' => array_map('strval', $s['spawn'] ?? []),
-            'max' => isset($s['max']) ? (int)$s['max'] : null, 'rename_units' => (bool)($s['rename_units'] ?? false)];
+            'max' => isset($s['max']) ? (int)$s['max'] : null, 'rename_units' => (bool)($s['rename_units'] ?? false),
+            'min_to_win' => (int)($s['min_to_win'] ?? self::MIN_TO_WIN)];
     }
 
     public function unitTypes(): array
