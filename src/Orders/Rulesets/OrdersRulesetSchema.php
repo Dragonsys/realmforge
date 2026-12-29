@@ -247,12 +247,13 @@ final class OrdersRulesetSchema
      */
     private function checkSides(mixed $sides, array $units, ?array $map): void
     {
-        if (!$this->settings($sides, 'sides', ['mode', 'seats', 'spawn', 'max', 'rename_units'], true)) {
+        if (!$this->settings($sides, 'sides', ['mode', 'seats', 'spawn', 'max', 'rename_units', 'min_to_win'], true)) {
             return;
         }
         if (array_key_exists('rename_units', $sides) && !is_bool($sides['rename_units'])) {
             $this->error('sides.rename_units', 'must be true or false');
         }
+        $this->int($sides, 'min_to_win', 'sides', 1, false, self::MAX_SIDES);
         $mode = $sides['mode'] ?? null;
         if (!in_array($mode, self::MODES, true)) {
             $this->error('sides.mode', 'must be one of ' . implode(', ', self::MODES));
@@ -266,6 +267,9 @@ final class OrdersRulesetSchema
                 }
             }
             $this->checkSeats($sides['seats'] ?? null, $units, $where, $map !== null);
+            if (is_int($sides['min_to_win'] ?? null) && is_array($sides['seats'] ?? null) && $sides['min_to_win'] > count($sides['seats'])) {
+                $this->error('sides.min_to_win', 'asks for more sides than the ' . count($sides['seats']) . ' seats, so no round could ever be won');
+            }
             return;
         }
         if (array_key_exists('seats', $sides)) {
@@ -294,6 +298,9 @@ final class OrdersRulesetSchema
             if (is_int($sides['max'] ?? null) && is_array($spawn) && $map !== null && $where['keys'] !== []
                 && $sides['max'] * count($spawn) > count($where['keys'])) {
                 $this->error('sides.max', 'sides of ' . count($spawn) . ' units would not fit on the ' . count($where['keys']) . ' places of the map');
+            }
+            if (is_int($sides['max'] ?? null) && is_int($sides['min_to_win'] ?? null) && $sides['min_to_win'] > $sides['max']) {
+                $this->error('sides.min_to_win', 'asks for more sides than sides.max allows, so no round could ever be won');
             }
         }
     }

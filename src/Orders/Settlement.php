@@ -76,7 +76,10 @@ final class Settlement
             $this->news->post($roundId, $item['side'], $item['event'], $item['params'], $item['public']);
         }
         $board = $applied->none() ? $moved->board : $this->board($roundId);
-        return new Concluded($this->ruleset->roundEnd($this->scoreSides($roundId), $board), $result->notes, $applied);
+        // turns keep running while too few sides are in play; only the win is held back (the round's time and an admin still end it)
+        $scored = $this->scoreSides($roundId);
+        $ended = $this->sides->countInPlay($roundId) < $this->ruleset->sides()['min_to_win'] ? null : $this->ruleset->roundEnd($scored, $board);
+        return new Concluded($ended, $result->notes, $applied);
     }
 
     /**

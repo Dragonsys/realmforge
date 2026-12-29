@@ -110,6 +110,7 @@ return [
     'news.round_ended' => '{round} has ended: {reason}.{placed}',
     'placed.declared' => ' {winner} wins.',
     'placed.first' => ' {winner} takes first place.',
+    'placed.shared' => ' {winner} and {others} more share first place.',
     'placed.none' => '',
     'reason.time' => 'its time was up',
     'reason.admin' => 'the administrator ended it',

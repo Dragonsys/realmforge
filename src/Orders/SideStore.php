@@ -170,7 +170,9 @@ final class SideStore
      * The round's sides, best first, as the rankings table reads them: `rank`, `name`, `score`, the `units` each has (also a column of
      * the table), and the side's `side_id` and `status`. A side that is out of play is left out, as the fallen of the empire family are.
      * $sort `units` orders by the number of units; anything else by score, and sides with the same score by the number of units when the
-     * ruleset's `rankings.tiebreak` is `units`, and by when they joined (the lower side id) when it is `none`.
+     * ruleset's `rankings.tiebreak` is `units`. Sides still level after that share a rank (two sides on 40 points with the same units are
+     * both rank 1 and the next is rank 3), and are listed among themselves by when they joined (the lower side id), which is only a stable
+     * order for the page and never a place.
      * @return list<array<string,mixed>>
      */
     public function rankings(int $roundId, int $limit, string $sort = 'score'): array
@@ -180,9 +182,10 @@ final class SideStore
             "SELECT s.side_id, s.name, s.status, s.score, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
              FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY $order, s.side_id LIMIT " . max(1, min(1000, $limit)),
             ['r' => $roundId]);
+        $ranks = self::sharedRanks($rows, $sort === 'units' ? ['units', 'score'] : ($this->tiebreak === 'units' ? ['score', 'units'] : ['score']));
         $out = [];
         foreach ($rows as $i => $r) {
-            $out[] = ['rank' => $i + 1, 'side_id' => (int)$r['side_id'], 'name' => (string)$r['name'], 'race' => null, 'land' => 0,
+            $out[] = ['rank' => $ranks[$i], 'side_id' => (int)$r['side_id'], 'name' => (string)$r['name'], 'race' => null, 'land' => 0,
                 'population' => 0, 'status' => (string)$r['status'], 'score' => (int)$r['score'],
                 'columns' => ['units' => (int)$r['units']]];
         }
@@ -190,8 +193,9 @@ final class SideStore
     }
 
     /**
-     * Every side of a round with its player's name, best first (the round's archive, RoundHooks::finalStandings()).
-     * @return list<array{side_id:int, name:string, username:string, score:int, status:string, units:int}>
+     * Every side of a round with its player's name, best first (the round's archive, RoundHooks::finalStandings()). `rank` is shared by
+     * sides that are level on score (and on units when the tiebreak is `units`); sides that are out of play rank below all the others.
+     * @return list<array{side_id:int, name:string, username:string, score:int, status:string, units:int, rank:int}>
      */
     public function standings(Database $db, int $roundId): array
     {
@@ -200,8 +204,31 @@ final class SideStore
                     (SELECT COUNT(*) FROM ord_units o WHERE o.side_id = s.side_id AND o.status = 'active') AS units
              FROM ord_sides s JOIN users u ON u.user_id = s.user_id WHERE s.round_id = :r
              ORDER BY (s.status = 'out'), s.score DESC" . ($this->tiebreak === 'units' ? ', units DESC' : '') . ", s.side_id", ['r' => $roundId]);
-        return array_map(static fn(array $r): array => ['side_id' => (int)$r['side_id'], 'name' => (string)$r['name'],
-            'username' => (string)$r['username'], 'score' => (int)$r['score'], 'status' => (string)$r['status'], 'units' => (int)$r['units']], $rows);
+        $rows = array_map(static fn(array $r): array => $r + ['gone' => $r['status'] === 'out' ? 1 : 0], $rows);
+        $ranks = self::sharedRanks($rows, ['gone', 'score', ...($this->tiebreak === 'units' ? ['units'] : [])]);
+        return array_map(static fn(array $r, int $rank): array => ['side_id' => (int)$r['side_id'], 'name' => (string)$r['name'],
+            'username' => (string)$r['username'], 'score' => (int)$r['score'], 'status' => (string)$r['status'], 'units' => (int)$r['units'],
+            'rank' => $rank], $rows, $ranks);
+    }
+
+    /**
+     * The places of rows already in order: a row takes the place of the one before it when it matches that row in every one of $columns,
+     * and otherwise its own position, so a tie leaves a gap (1, 1, 3).
+     * @param list<array<string,mixed>> $rows
+     * @param list<string> $columns
+     * @return list<int>
+     */
+    private static function sharedRanks(array $rows, array $columns): array
+    {
+        $ranks = [];
+        foreach ($rows as $i => $row) {
+            $level = $i > 0;
+            foreach ($columns as $column) {
+                $level = $level && (int)$row[$column] === (int)$rows[$i - 1][$column];
+            }
+            $ranks[] = $level ? $ranks[$i - 1] : $i + 1;
+        }
+        return $ranks;
     }
 
     /** The ids of the round's sides that are not out of play, lowest first. @return list<int> */
