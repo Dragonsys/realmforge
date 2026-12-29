@@ -434,7 +434,7 @@ $settleable = array_keys(array_filter($rules->landTypes(), static fn(array $t): 
                 <td><?= $img->tag('units', $k) ?><?= e($lang->name($k, 'unit')) ?></td>
                 <td class="num"><?= e($lang->number($s->units[$k] ?? 0)) ?></td>
                 <td class="num"><?= e($def['attack']) ?> / <?= e($def['defence']) ?></td>
-                <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->number($supply[$k])) ?> left in the realm today</span><?php endif; ?></td>
+                <td><?= e($cost($afford['units'][$k]['each'])) ?><?php if (isset($supply[$k])): ?><br><span class="muted"><?= e($lang->t('supply.left', ['left' => $supply[$k]])) ?></span><?php endif; ?></td>
                 <td>
                     <?php if ($trainable[$k]): ?>
                         <form method="post" action="<?= e($paths->url('/empire/train')) ?>" class="row">

@@ -731,6 +731,18 @@ empire" by the core, and the capital letter and the article follow ("A house", "
 `term.empire` keeps its word. The fallback is a data file, `lang/family/<family>.php` (term key => the key it reads as; the
 Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family.
 
+**Founding, notices and the front page.** A few sentences of the Empire pages and the front page are lines a ruleset can reword
+when "realm" is not its word for what a player runs. `done.found` is the flash after founding (`{name}`), `found.intro` the line
+above the founding form (`{round}`), `found.name_label` the label of the name field, `found.submit` the button,
+`found.tournament` the notice above the form while a tournament's sign-up is open (`{round}` and `{starts}`, a date with its
+time zone) and `found.waiting` the waiting page's paragraph (`{round}`, `{starts}` and `{wait}`, how long until the start).
+`messages.realm` is who the game's notices come from, `messages.empty_notices` the line on the Messages page while a game
+without player messages has sent none, `messages.notices_only` the note that players cannot write to each other, and
+`supply.left` (`{left}`) the note under a unit's cost when its daily supply is limited. `home.forging` is the front page's
+line for a ruleset that is not a whole game yet (any family), and `home.signup` the Empire front page's sign-up button. The
+engine's lines say "realm" by default, so a game whose empires are something else rewords these, and `news.founded` that
+announces a new empire, to match.
+
 The engine's wording is English, so a language with different grammar words its own sentences in its own file. The names
 of the ruleset's own items (`name.<key>`) are worded as before, and the words the engine does not rename (round, turn,
 score) stay the engine's.

@@ -602,6 +602,23 @@ return [
     'done.reply_message' => 'Your reply is sent.',
     'done.delete_thread' => 'The conversation is deleted.',
 
+    // ---------------------------------------------------------------- founding, the realm's notices and the front page
+    // Texts the Empire pages show around founding a first empire and reading the game's notices. A game whose empires are
+    // not realms (a food stand, a house) words them in its own lang file; {round} is the round's name, {name} the new
+    // empire's, and {starts} a date with its time zone, ready to print.
+    'done.found' => 'The realm of {name} is founded. Spend your turns well.',
+    'found.intro' => 'Choose a name for your realm in {round}. You cannot change it later in this round.',
+    'found.name_label' => '{Term.empire} name',
+    'found.submit' => 'Found my {term.empire}',
+    'found.tournament' => '{round} is a tournament and starts {starts}. Found your {term.empire} now: nobody joins after the start, and everyone starts equal.',
+    'found.waiting' => 'Your realm is founded in {round}, a tournament. It starts {starts}, in {wait}. Until then nothing runs: your turns, protection and clocks begin with the round, and every {term.empire} starts equal.',
+    'messages.realm' => 'The realm',
+    'messages.empty_notices' => 'Nothing has come from the realm yet.',
+    'messages.notices_only' => 'Players cannot write to each other in this game; what the realm tells you comes here.',
+    'supply.left' => '{left} left in the realm today',
+    'home.forging' => 'This realm is being forged. Sign-up opens once the first round is ready.',
+    'home.signup' => 'Sign up and found {a_term.empire}',
+
     // ---------------------------------------------------------------- the game families (the admin dashboard's family switch)
     // family.<key> names an engine family, and family.<key>.about says in a sentence what its games are like. A family this
     // checkout ships without a line here is shown under its key.

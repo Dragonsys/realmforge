@@ -346,6 +346,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with "and", with a "shared first place" tag and no player beside them (a new `hall.shared` line); a round with a clear leader, or a
   winner a ruleset declared, shows that one as before, and an empire round, which never shares a rank, is unchanged. For this
   `RoundService::leaders()` gives the subjects that finished in first place ([#364](https://github.com/Dragonsys/realmforge/issues/364)).
+- The Empire pages worded some of their sentences with text written straight into the templates, so a game whose empires are not
+  realms still said "Choose a name for your realm" on the founding page, with no way to change it. The founding page, the flash that
+  follows it, the tournament sign-up notice and the waiting page, the notices' sender and the empty and read-only lines on the Messages pages,
+  the "left in the realm today" note on the unit table and the front page's "being forged" and sign-up lines are now language keys
+  (`done.found`, `found.*`, `messages.*`, `supply.left`, `home.*`) that read as before until a ruleset words them its own way
+  ([#369](https://github.com/Dragonsys/realmforge/issues/369)).
 
 ## [0.6.0] - 2026-12-21
 
