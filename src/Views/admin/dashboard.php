@@ -132,10 +132,10 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
             <button type="submit" class="secondary">End the round now</button>
         </form>
         <?php endif; ?>
-        <p class="muted">Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and
-            market for the next round.</p>
+        <p class="muted"><?= isset($lang) && $lang->has("family.$runningFamily.round_clears") ? e($lang->t("family.$runningFamily.round_clears"))
+            : 'Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and market for the next round.' ?></p>
     <?php else: ?>
-        <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
+        <p>No round is running. Players can sign up, but they found their <?= e(isset($lang) ? $lang->thing($runningFamily, true) : 'empires') ?> once a round starts.</p>
         <?php if ($adminCan('/admin/rounds')): ?>
         <form method="post" action="/admin/rounds">
             <?= $csrf->field() ?>

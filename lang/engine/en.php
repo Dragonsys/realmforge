@@ -390,6 +390,8 @@ return [
     'error.too_many_tokens' => 'You may have {max} tokens at a time. Delete one first.',
     'hall.empire' => 'Top {term.empires}',
     'hall.alliance' => 'Top {term.alliances}',
+    // the Hall of Fame's list of an Orders game, whose standings are filed under the category `side`
+    'hall.side' => 'Top {term.sides}',
     'error.form_expired' => 'The form expired. Please try again.',
 
     // ---------------------------------------------------------------- what an action on the game pages did (done.<action>)
@@ -624,8 +626,16 @@ return [
     // checkout ships without a line here is shown under its key.
     'family.empire' => 'Empire',
     'family.empire.about' => 'Build up an empire turn by turn, trade and fight with the other players, and see who stands highest when the round ends.',
+    // family.<key>.round_clears is what the admin dashboard says ending a round clears, for the family that is running
+    // family.<key>.thing and .things are what the admin pages call a player's place in the round, one and many
+    'family.empire.thing' => 'empire',
+    'family.empire.things' => 'empires',
+    'family.empire.round_clears' => 'Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and market for the next round.',
     'family.orders' => 'Orders',
     'family.orders.about' => 'Every {term.side} writes its orders for the turn in secret, and all of them are carried out together when the turn is settled.',
+    'family.orders.thing' => '{term.side}',
+    'family.orders.things' => '{term.sides}',
+    'family.orders.round_clears' => 'Ending a round keeps its final standings and Hall of Fame. Every {term.side} of the round goes, with its units, orders and reports, and so does the map, for the next round.',
 
     // ---------------------------------------------------------------- the Orders family (docs/ORDERS_PLAN.md)
     // A ruleset renames the nouns with term.* and words its own sides, units and places in its lang file. The page is named

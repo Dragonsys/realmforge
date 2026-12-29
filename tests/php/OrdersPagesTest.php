@@ -163,4 +163,43 @@ final class OrdersPagesTest extends TestCase
             $http->stop();
         }
     }
+
+    public function testTheAdminsRoundBoxSpeaksOfSidesAndWhatAnOrdersRoundClears(): void
+    {
+        $http = $this->server();
+        try {
+            $csrf = HttpServer::csrf($http->request('GET', '/admin/login')['body']);
+            $http->request('POST', '/admin/login', ['csrf_token' => $csrf, 'password' => 'admin-pass-123']);
+            $dash = $http->request('GET', '/admin')['body'];
+            $this->assertContains('Every side of the round goes, with its units, orders and reports, and so does the map', $dash);
+            $this->assertNotContains('clears every empire', $dash);
+            $map = $http->request('GET', '/admin/map')['body'];
+            $this->assertNotContains('empire has been founded', $map, 'the Map page names no empire');
+            $this->assertContains('side has been founded in this round', $map);
+            $this->assertNotContains('Players with an empire', $http->request('GET', '/admin/navigation')['body']);
+        } finally {
+            $http->stop();
+        }
+    }
+
+    /** Runs last: it ends the round the other tests share. */
+    public function testAnEndedOrdersRoundIsListedInTheSidesWords(): void
+    {
+        self::$game?->rounds->end(self::$round);
+        $http = $this->server();
+        try {
+            $fame = $http->request('GET', '/hall-of-fame');
+            $this->assertSame(200, $fame['status']);
+            $this->assertContains('<h3>Top sides</h3>', $fame['body']);
+            $this->assertContains('<th class="num">Score</th>', $fame['body']);
+            $this->assertNotContains('Top empires', $fame['body']);
+            $past = $http->request('GET', '/hall-of-fame/' . self::$round);
+            $this->assertSame(200, $past['status']);
+            $this->assertContains('<th>Side</th>', $past['body'], 'the final standings name the side');
+            $this->assertNotContains('<th>Empire</th>', $past['body']);
+            $this->assertNotContains('<th class="num">Land</th>', $past['body'], 'an Orders round has no land');
+        } finally {
+            $http->stop();
+        }
+    }
 }

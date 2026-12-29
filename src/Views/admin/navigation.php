@@ -7,7 +7,7 @@
  */
 include __DIR__ . '/nav.php';
 $footerRows ??= [];
-$who = ['all' => 'Everyone', 'players' => 'Signed-in players', 'empire' => 'Players with an empire', 'admin' => 'The admin'];
+$who = ['all' => 'Everyone', 'players' => 'Signed-in players', 'empire' => 'Players with ' . (isset($lang) ? \RealmForge\Core\Lang::article($lang->thing($ruleset['family'] ?? null)) : 'an empire'), 'admin' => 'The admin'];
 ?>
 <h1>Navigation</h1>
 <section class="card">

@@ -731,6 +731,13 @@ empire" by the core, and the capital letter and the article follow ("A house", "
 `term.empire` keeps its word. The fallback is a data file, `lang/family/<family>.php` (term key => the key it reads as; the
 Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family.
 
+The Hall of Fame follows the same words: an Orders round's list is headed `hall.side` ("Top {term.sides}", so "Top houses"), its
+score column carries `ranking.score` like the Rankings page, and a past round is worded with the ruleset it was played with. The
+admin dashboard's round box reads `family.<family>.round_clears` (`family.orders.round_clears` names the sides, their units,
+orders and reports, and the map; `family.empire.round_clears` keeps the Empire wording).
+The Map, Navigation and Computer players pages of the admin call a player's place `family.<family>.thing` (and `.things`): the
+ruleset's side term in an Orders game, a plain "empire" in an Empire game.
+
 **Founding, notices and the front page.** A few sentences of the Empire pages and the front page are lines a ruleset can reword
 when "realm" is not its word for what a player runs. `done.found` is the flash after founding (`{name}`), `found.intro` the line
 above the founding form (`{round}`), `found.name_label` the label of the name field, `found.submit` the button,

@@ -52,7 +52,7 @@ final class AdminComputerController extends AdminPage
             'title' => 'Computer players', 'flash' => $this->session->takeFlash(), 'rows' => $rows,
             'settings' => $this->computers->settings()->get(), 'personalities' => ComputerSettings::PERSONALITIES,
             'difficulties' => ComputerSettings::DIFFICULTIES, 'canSettings' => $this->auth->canOpen('/admin/computer-players/settings'),
-            'thing' => $this->thing, 'now' => time(), 'llm' => $settings->get(), 'key' => $settings->keyState(), 'beat' => $settings->lastBeat(),
+            'thing' => $this->thing, 'word' => $this->word(), 'now' => time(), 'llm' => $settings->get(), 'key' => $settings->keyState(), 'beat' => $settings->lastBeat(),
             'workerHealthy' => $settings->workerHealthy(), 'spentToday' => $llm->log()->globalToday(),
             'noModel' => count(array_filter($rows, static fn(array $r): bool => $r['llm'] && $r['llm_blocked'] === 'no_model')),
         ]);
@@ -113,7 +113,7 @@ final class AdminComputerController extends AdminPage
                 $this->computers->settings()->setTarget($this->computers->settings()->get()['target'] - 1);
             }
             $this->record($userId, 'computer.remove', ['retired' => ['from' => false, 'to' => true]]);
-            $this->session->flash('The computer player was removed, and its ' . $this->thing . ' ' . ($this->thing === 'empire' ? 'gave itself up' : 'stepped out of play') . '.');
+            $this->session->flash('The computer player was removed, and its ' . $this->word() . ' ' . ($this->thing === 'empire' ? 'gave itself up' : 'stepped out of play') . '.');
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
         } catch (\Throwable $e) {
@@ -256,10 +256,16 @@ final class AdminComputerController extends AdminPage
         $this->session->flash($what . ' (' . get_class($e) . ': ' . $e->getMessage() . '). The error was logged.', 'error');
     }
 
+    /** What the game calls a computer player's place in the round: an Empire game's 'empire', an Orders game's own word for a side. */
+    private function word(): string
+    {
+        return $this->thing === 'empire' ? 'empire' : $this->lang->term($this->thing);
+    }
+
     private function skipped(string $why): string
     {
         return match ($why) {
-            'banned' => 'its account is banned', 'locked' => 'its account is locked', 'no_empire' => 'it has no ' . $this->thing . ' in the running round and could not ' . ($this->thing === 'empire' ? 'found one' : 'join') . ' now',
+            'banned' => 'its account is banned', 'locked' => 'its account is locked', 'no_empire' => 'it has no ' . $this->word() . ' in the running round and could not ' . ($this->thing === 'empire' ? 'found one' : 'join') . ' now',
             'asleep' => 'it is outside its play hours', 'no_turns' => 'it has no turns to spend',
             'worker' => 'the language-model worker plays it', 'not_llm' => 'the language model may not play it now', default => $why,
         };

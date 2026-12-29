@@ -1,4 +1,4 @@
-<?php /** @var array $past @var ?array $latest @var array $fame @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var array $past @var ?array $latest @var array $fame @var ?\RealmForge\Core\Lang $fameLang the latest round's own words @var \RealmForge\Core\Lang $lang */ ?>
 <h1><?= e($lang->page('hall_of_fame')) ?></h1>
 <?php if ($past === []): ?>
     <p class="muted">No round has ended yet. The best <?= e($lang->term('empires')) ?> of each round are remembered here.</p>
@@ -12,7 +12,7 @@
     <?php $ui->open('hall_of_fame.past'); ?>
         <h2>Past rounds</h2>
         <table>
-            <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num">Score</th></tr></thead>
+            <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num"><?= e($lang->name('score', 'ranking')) ?></th></tr></thead>
             <tbody>
             <?php foreach ($past as $r): ?>
                 <tr>
