@@ -605,11 +605,13 @@ final class OrdersPlan
             default:
                 $p += ['type' => 'hold'];
         }
-        $retreat = $this->fallbacks($u, $i);
+        // only a hold, a move and a support take fall-back places; the game drops them from an order of the ruleset's own type
+        $retreat = $i['kind'] === 'extra' ? [] : $this->fallbacks($u, $i);
         if ($retreat !== []) {
             $p['retreat'] = $retreat;
         }
-        return new ComputerMove('set_order', $p, $i['note']);
+        // the places change as the other units take their orders, so they are no part of which order a refusal was for
+        return new ComputerMove('set_order', $p, $i['note'], ['retreat']);
     }
 
     /**
