@@ -247,6 +247,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Modules::fileProblems()` and `Modules::hashes()`, and SonarQube's duplication exclusion for the generated list
   ([#327](https://github.com/Dragonsys/realmforge/issues/327)).
 
+### Fixed
+
+- Orders computer players that had every order refused wrote nothing at all, and an Orders game could then count the side as idle
+  ([#335](https://github.com/Dragonsys/realmforge/issues/335)). A session now goes on to another pass whenever the last one was
+  refused something new, so the strategy is shown the refusal and falls back to a hold; it still ends as soon as a pass plays nothing
+  and adds no refusal. A refused order also stays refused when the places it lists to fall back to change from one pass to the next
+  (`ComputerMove` takes a list of `loose` parameters that its signature leaves out), and only a hold, a move and a support carry those
+  places, not an order of the ruleset's own type.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

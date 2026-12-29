@@ -288,9 +288,10 @@ final class OrdersStrategyTest extends TestCase
     public function testAMoveRefusedEarlierInTheSessionIsNotAskedForAgain(): void
     {
         [$strategy, $c] = $this->board(self::attackers(), [['3_1', 'footman', 2]]);
-        $first = self::orders($strategy->decide($c));
+        $moves = $strategy->decide($c);
+        $first = self::orders($moves);
         $this->assertSame('move', $first[11]['type']);
-        $refused = (new ComputerMove('set_order', $first[11]))->signature();
+        $refused = array_values(array_filter($moves, static fn(ComputerMove $m): bool => $m->params['unit'] === 11))[0]->signature();
         [$strategy, $again] = $this->board(self::attackers(), [['3_1', 'footman', 2]], refused: [$refused]);
         $second = self::orders($strategy->decide($again));
         $this->assertSame('hold', $second[11]['type'], 'the refused footman holds instead');
@@ -298,6 +299,47 @@ final class OrdersStrategyTest extends TestCase
         foreach ($strategy->decide($again) as $move) {
             $this->assertFalse($again->wasRefused($move), 'no move it asks for was refused already');
         }
+    }
+
+    public function testARefusedOrderIsStillRefusedWhenItsFallBackPlacesChange(): void
+    {
+        [$strategy, $c] = $this->board(self::attackers(), [['3_1', 'footman', 2]]);
+        $first = $strategy->decide($c);
+        $move = array_values(array_filter($first, static fn(ComputerMove $m): bool => $m->params['unit'] === 11))[0];
+        $this->assertTrue(isset($move->params['retreat']), 'the order lists places to fall back to');
+
+        // the same order with other places listed is the order that was refused, so it is not asked for again
+        $other = new ComputerMove('set_order', ['retreat' => ['0_2']] + $move->params, $move->note, $move->loose);
+        $this->assertSame($move->signature(), $other->signature());
+        [, $again] = $this->board(self::attackers(), [['3_1', 'footman', 2]], refused: [$move->signature()]);
+        $this->assertTrue($again->wasRefused($other), 'the refusal covers the order whatever places it lists');
+        $this->assertFalse($again->wasRefused(new ComputerMove('set_order', ['to' => '2_2'] + $move->params, '', $move->loose)), 'but not another order');
+
+        // a move that names nothing loose still compares every parameter, as the empire family's moves do
+        $this->assertTrue((new ComputerMove('act', ['a' => 1]))->signature() !== (new ComputerMove('act', ['a' => 2]))->signature());
+        $this->assertSame(['retreat'], $move->loose);
+    }
+
+    public function testOnlyAHoldAMoveAndASupportListPlacesToFallBackTo(): void
+    {
+        $own = [[91, 'footman', '2_2'], [92, 'footman', '3_2']];
+        $extra = ['orders' => ['support' => ['enabled' => true, 'foreign' => true],
+            'extra' => [['type' => 'muster', 'scope' => 'side', 'place' => 'required', 'per_turn' => 2], ['type' => 'raise', 'scope' => 'unit']]]];
+        $hint = ['computer' => ['orders' => ['raise' => ['weight' => 10, 'place' => 'none']]]];
+        [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'turtle', 'hard', new FixedRandom([], 0.0), $extra + $hint);
+        $orders = self::orders($strategy->decide($c));
+        $this->assertSame(['raise'], array_values(array_unique(array_map(static fn(array $o): string => $o['type'], $orders))),
+            'both units carry out the ruleset\'s own order');
+        foreach ($orders as $o) {
+            $this->assertTrue(!isset($o['retreat']), 'which takes no fall-back places');
+        }
+
+        [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'turtle', 'hard', new FixedRandom([], 0.7));
+        $standard = self::orders($strategy->decide($c));
+        foreach ($standard as $o) {
+            $this->assertTrue(in_array($o['type'], ['hold', 'move', 'support'], true), 'the units give standard orders now');
+        }
+        $this->assertTrue(isset($standard[91]['retreat']), 'and a standard order lists places');
     }
 
     // ------------------------------------------------------------------ the ruleset's own orders

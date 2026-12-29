@@ -194,6 +194,38 @@ final class OrdersComputerPlayersTest extends OrdersGameCase
         $this->assertSame('turn_closed', $e instanceof GameError ? $e->key : '', 'the game itself refuses it');
     }
 
+    /** Start the round again with the scripted strategy (tests/php/OrdersScriptedStrategy.php) playing every computer. */
+    private function scripted(bool $stubborn): void
+    {
+        require_once __DIR__ . '/OrdersScriptedStrategy.php';
+        \RealmForge\Rulesets\Reedmere\ScriptedStrategy::$calls = 0;
+        \RealmForge\Rulesets\Reedmere\ScriptedStrategy::$stubborn = $stubborn;
+        $config = Rulesets::load('reedmere');
+        $this->start(['computer' => ['strategy' => 'ScriptedStrategy'] + $config['computer']]);
+    }
+
+    public function testASideWhoseFirstOrderIsRefusedIsAskedAgainAndCanFallBack(): void
+    {
+        $this->scripted(false);
+        $id = $this->game->computers()->add('builder', 'normal', true);
+        $unit = $this->unitsOf($this->sideOf($id))[0];
+        $result = $this->game->computers()->wake($id, true);
+        $this->assertSame([1, 1, null], [$result['played'], $result['refused'], $result['error']], 'the refusal and then the fall-back');
+        $orders = $this->orders($this->sideOf($id));
+        $this->assertSame([[$unit, 'hold']], array_map(static fn(array $o): array => [$o['unit'], $o['type']], $orders), 'the unit holds instead');
+        $this->assertSame(3, \RealmForge\Rulesets\Reedmere\ScriptedStrategy::$calls, 'a pass that plays nothing but is refused something gets another, and one more finds nothing left to do');
+    }
+
+    public function testAPassThatAddsNoNewRefusalAndPlaysNothingEndsTheSession(): void
+    {
+        $this->scripted(true);
+        $id = $this->game->computers()->add('builder', 'normal', true);
+        $result = $this->game->computers()->wake($id, true);
+        $this->assertSame([0, 1], [$result['played'], $result['refused']], 'the same refused move is not tried a second time');
+        $this->assertSame(2, \RealmForge\Rulesets\Reedmere\ScriptedStrategy::$calls, 'and the second pass, which learns nothing new, is the last');
+        $this->assertSame([], $this->orders($this->sideOf($id)));
+    }
+
     // ------------------------------------------------------------------ what it sees
 
     public function testItIsShownOnlyWhatItsOwnSideSees(): void

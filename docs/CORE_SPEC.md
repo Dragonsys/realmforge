@@ -867,14 +867,14 @@ else; an optional language-model driver is described in [its own section](#the-l
 - **Seams.** `Core\ComputerStrategy::decide(ComputerContext): list<ComputerMove>` is the one interface a driver
   implements (the built-in rules, a ruleset's own class, or the model driver); `Core\ComputerContext` carries the player's
   view, the action names and their parameters, a turn budget, the moves refused so far this session, a random source and a lazy list
-  of targets; `Core\ComputerMove` is an action name, its parameters and a note. `Core\ComputerHost` is what a family implements
+  of targets; `Core\ComputerMove` is an action name, its parameters, a note and the names of any `loose` parameters (a hint such as an Orders unit's fall-back places, left out of the move's signature). `Core\ComputerHost` is what a family implements
   (`Engine\Game` for empires, `Orders\Computer\OrdersHost` for the Orders family): its strategy, its personalities, a player's view, its actions and `computerPlay()`, which plays one action
   as that player, founding and leaving, `computerExtra()` (the ruleset's own state of the player's empire, which reaches the strategy as
   `ComputerContext::$extra`), `computerLeave($userId, $keepRound)`, and for the model driver `computerLlmActions()` (the actions a model may
   call, with a description each; for empires `EmpireStrategy::LLM_ACTIONS`, the ones the built-in strategy plays) and `computerGameName()`.
 - **Playing.** A session (`ComputerPlayers::wake()`) asks the strategy for moves and plays each through the game's own
   actions with the computer's user id (`Game::apiActions()`), so every rule, cost, protection and limit a person meets applies.
-  A refused move (`GameError`) is counted and its signature is not tried again that session; a session stops at the admin's
+  A refused move (`GameError`) is counted and its signature is not tried again that session; a pass that plays nothing but was refused something new is followed by another, so the strategy can fall back, and one that adds no refusal ends the session; a session stops at the admin's
   `max_actions`, at 8 steps, or after 20 seconds. Other errors are logged, the player waits 15 minutes and the run goes on.
   A fallen empire starts again when the ruleset allows it (its `defeat.restart` settings and its `mayRestart()`). A player with no empire in the running round (a new round, a switched
   ruleset, one added before the round began) first founds one on its first wake, through the same `found` action a person joins by (so a
