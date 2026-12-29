@@ -1410,21 +1410,27 @@ turn before the lock. An optional `computer` section tells it what is worth havi
 ],
 ```
 
-- **What it plays without hints.** Each unit gets an order: it attacks a place a visible rival holds when its own strength and the backing of neighbours whose
-  support could not be cut beat what the rival holds with; it moves toward ground it values, the middle of a grid or hex map, or, for a player who
-  chases, a rival it can see, as long as no rival could push it out of the place it moves to; it supports a neighbour that rivals could push out
-  (and, where `orders.support.foreign` is on, backs the weaker side against the leader of the rankings); and it lists places to fall back to where
-  `resolution.dislodged` is `retreat`. It sees only what its side is shown, so a unit out of sight does not exist for it. With no `values` it
-  still holds, backs and attacks, and heads for the middle of the map.
+- **What it plays without hints.** Each unit gets an order. The side's best attack goes first: a unit goes into a place a visible rival holds when its
+  own strength and the backing of neighbours whose support could not be cut beat what the rival holds with, and the units that are left do not
+  start a second, weaker attack. The rest move toward ground. Where the ruleset shows who holds each place (`placeOwners()`), every place the
+  side does not hold yet pulls a little, so units spread outward from home. It also heads for the middle of a grid or hex map, or the most
+  connected place of a graph, which has no middle, and, for a player who chases, a rival it can see, as long as no rival could push it out of
+  the place it moves to. A unit that only holds and has nothing to fear lends its support to an attack of its side next to it, backs a neighbour
+  that rivals could push out (and, where `orders.support.foreign` is on, backs the weaker side against the leader of the rankings), and lists
+  places to fall back to where `resolution.dislodged` is `retreat`. It sees only what its side is shown, so a unit out of sight does not exist for
+  it. With no `values` it still holds, backs and attacks, and heads for the middle of the map.
 - **`aggression`.** A multiplier on the chance that a personality attacks and goes after rivals (the personalities already differ: a raider attacks readily,
   a turtle seldom). `computer.personalities.<name>.aggression` replaces it for one personality. 0 means it never attacks, however strong it is.
 - **`values`.** A whole number from 0 to 10 on a terrain or a place; the larger of the two counts for a place. Units head for valued ground that their
-  type may enter and is not held by one of their own, so a ruleset that scores or rewards ground (in a class's `settle()`) can make the computers
-  fight for it. The schema refuses a terrain or a place the map does not have.
+  type may enter and the side does not hold yet, so a ruleset that scores or rewards ground (in a class's `settle()`) can make the computers
+  fight for it. Where the ruleset shows holders, a valued place the side holds already is not somewhere to go; a unit standing on it stays while a rival
+  could take it, and another unit steps in to defend it if it is empty. Valued ground that nobody holds, or that a rival does, stays a goal (a
+  unit on valued ground nobody holds yet stays to take it). Without holders a unit on valued ground counts as holding it and stays. The schema
+  refuses a terrain or a place the map does not have.
 - **`orders`.** The built-in strategy never invents the ruleset's own order types. A hint with a `weight` above 0 lets it give that type: for a
   type given to units, a unit that would only hold carries it with a chance of `weight` in 10 each turn; for a side order (`scope: side`), the side gives
   up to `per_turn` of it, each with the same chance. `place` says where one that needs a place is aimed: `own` (a place of one of its units), `frontier`
-  (the place of its units that rivals press hardest), `valued` (the best place by `values`, else the middle of the map, else a place of its own; the default for a side order),
+  (the place of its units that rivals press hardest), `valued` (the best place by `values`, else the middle of the map (the most connected place of a graph), else a place of its own; the default for a side order),
   `rival` (the nearest place where it sees a rival) or `none` (the default for an order given to a unit). `extra` is a map of fixed values (whole numbers or short texts) sent with each order.
   `never` (true) keeps it from ever giving the type, and so does a weight of 0. A type with no hint is not given. The orders still go through the
   ruleset's `checkOrder()`, so a refusal is counted and not retried that session.

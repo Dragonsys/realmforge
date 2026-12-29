@@ -15,16 +15,32 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  * the same board, personality, difficulty and dice give the same orders.
  *
  * The order of the work: orders already written for the turn are kept unless they undo each other. A unit that can reach a place a rival
- * holds is sent in when it and the units that can back it bring more than the defender holds with, and the rest walk toward ground the
- * ruleset values (or the middle of the map, or a rival, for a player who chases them) when that is safe, or hold. Units left holding then
- * back a neighbour that a rival could push out, and where a unit may back another side's, a player who is not leading backs a weaker side
- * against the leader. Last, each order gets the places its unit would fall back to if it were pushed out, where the ruleset has retreats.
+ * holds is sent in when it and the units that can back it bring more than the defender holds with, one strong attack at a time and the
+ * best first. The rest walk toward ground the ruleset values and the side does not hold yet, the places nobody of the side holds, and the
+ * middle of the map (the most connected place, on a map with no middle), or toward a rival for a player who chases them, when that is
+ * safe, or hold; a valued place of its own that a rival could take is defended instead. Units left holding then back a neighbour that a
+ * rival could push out, lend their support to the attack of the side that needs it most, and, where a unit may back another side's, a
+ * player who is not leading backs a weaker side against the leader. Last, each order gets the places its unit would fall back to if it
+ * were pushed out, where the ruleset has retreats.
  *
  * @phpstan-type Intent array{kind:string, to:?string, at:?string, from:?string, type:?string, extra:array<string,int|string>, locked:bool, note:string}
  */
 final class OrdersPlan
 {
-    /** @var array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float} */
+    /** How much a unit wants the middle of the map (of a grid or hex map, or the most connected place of a graph), next to the values of 1 to 10 a ruleset gives ground. */
+    private const CENTRE_PULL = 0.4;
+
+    /** How much it wants a place the side does not hold yet, where the ruleset shows who holds what: less than the middle, so units fill what lies around them first. */
+    private const SPREAD_PULL = 0.3;
+
+    /** The least worth put on defending a valued place that is held and that a rival could take. */
+    private const GUARD_PULL = 1.0;
+
+    /** A move must be better than staying by more than this, and the dice only break ties below it (so a far goal on a big map still pulls). */
+    private const WORTH_MARGIN = 0.005;
+    private const TIE_NOISE = 0.004;
+
+    /** @var array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float, rally:float} */
     private array $temper;
     private float $skill;
     private float $aggression;
@@ -39,6 +55,8 @@ final class OrdersPlan
     private array $intent = [];
     /** @var array<string,int> the place a unit of this side is sent to => the unit */
     private array $claimed = [];
+    /** @var array<string,array{from:string, need:int, backing:int, worth:int}> the attacks mounted this turn, by the place attacked: where the striker stands, how many backers it needs and has */
+    private array $attacks = [];
     /** @var array<int,int> unit => how many units back its hold */
     private array $backed = [];
     /** @var array<string,true> the places already named first among the fall-back places */
@@ -53,7 +71,7 @@ final class OrdersPlan
     private array $sideOrders = [];
     private bool $fresh;
 
-    /** @param array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float} $temper */
+    /** @param array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float, rally:float} $temper */
     public function __construct(
         private ComputerContext $c,
         private Picture $pic,
@@ -97,6 +115,7 @@ final class OrdersPlan
         $this->advance();
         $this->settleSupports();
         $this->back();
+        $this->lend();
         $this->balance();
         $this->special();
         return [...$this->build(), ...$this->sideMoves()];
@@ -109,7 +128,7 @@ final class OrdersPlan
         return $this->c->random->between(0.0, 1.0);
     }
 
-    /** @return array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float} */
+    /** @return array{attack:float, expand:float, risk:int, backing:float, balance:float, chase:float, rally:float} */
     private function t(): array
     {
         return $this->temper;
@@ -207,8 +226,10 @@ final class OrdersPlan
 
     /**
      * Send a unit into a place a rival holds when it and the units that can back it bring more than the defender holds with: the unit's
-     * power and a support for each helper that could not be cut, against the defender's power and what could back it. A player takes the
-     * chance as often as its temper says (and a computer set not to attack, never); one that plays badly now and then goes in short-handed.
+     * power and a support for each helper that could not be cut, against the defender's power and what could back it. The attacks are
+     * weighed together, and the one the units can win goes first (the more valued ground first among those, then the one with the most to
+     * spare), so the units that back it are not spent on a second, weaker one. A player takes a chance as often as its temper says (and a
+     * computer set not to attack, never); one that plays badly now and then goes in short-handed, but only when nothing better was mounted.
      */
     private function attack(): void
     {
@@ -216,62 +237,112 @@ final class OrdersPlan
             return;
         }
         $chance = min(1.0, $this->t()['attack'] * $this->aggression);
-        $difficulty = $this->c->difficulty;
         $places = array_keys(array_filter($this->pic->foes, fn(string|int $place): bool => isset($this->pic->visible[(string)$place]), ARRAY_FILTER_USE_KEY));
         $places = array_map('strval', $places);
-        usort($places, fn(string $a, string $b): int => [-$this->worth($a), $this->pic->defence($a, $difficulty), $a] <=> [-$this->worth($b), $this->pic->defence($b, $difficulty), $b]);
-        foreach ($places as $place) {
-            $free = $this->free();
-            $strikers = array_values(array_filter($free, static fn(array $u): bool => $u['moves'] && in_array($place, $u['reach'], true)));
-            if ($strikers === [] || isset($this->claimed[$place])) {
-                continue;
+        $passed = [];
+        while (true) {
+            $best = null;
+            foreach ($places as $place) {
+                $try = isset($passed[$place]) || isset($this->claimed[$place]) ? null : $this->prospect($place);
+                if ($try !== null && ($best === null || [$try['short'] > 0, -$try['worth'], $try['short'], $place] < [$best['short'] > 0, -$best['worth'], $best['short'], $best['place']])) {
+                    $best = $try;
+                }
             }
-            usort($strikers, static fn(array $a, array $b): int => [$b['power'], $a['id']] <=> [$a['power'], $b['id']]);
-            $striker = $strikers[0];
+            if ($best === null) {
+                return;
+            }
+            $place = $best['place'];
+            $striker = $best['striker'];
+            $passed[$place] = true;
             if ($this->roll() >= $chance) {
                 continue;
             }
-            $need = max(0, $this->pic->defence($place, $difficulty) + 1 - $striker['power']);
-            $helpers = [];
-            if ($this->support && $need > 0) {
-                foreach ($free as $u) {
-                    if ($u['id'] !== $striker['id'] && in_array($place, $u['reach'], true) && ($difficulty === 'easy' || $this->pic->threat($u['place'], $place) === 0)) {
-                        $helpers[] = $u;
-                    }
-                }
-            }
-            if (count($helpers) < $need && $this->roll() <= $this->skill) {
-                continue;   // too weak, and this player knows it
+            if ($best['short'] > 0 && ($this->attacks !== [] || $this->roll() <= $this->skill)) {
+                continue;   // too weak, and this player knows it (or has a better attack going already)
             }
             if ($this->pic->threat($place) > $striker['power'] + $this->t()['risk']) {
                 continue;   // it would be pushed straight out again
             }
-            $spare = $this->skill >= 0.9 && count($helpers) > $need ? 1 : 0;
+            $spare = $this->skill >= 0.8 && count($best['helpers']) > $best['need'] ? 1 : 0;
+            $backers = array_slice($best['helpers'], 0, $best['need'] + $spare);
             $this->intent[$striker['id']] = self::intent('move', to: $place, note: "attack $place");
             $this->claimed[$place] = $striker['id'];
-            foreach (array_slice($helpers, 0, $need + $spare) as $h) {
+            foreach ($backers as $h) {
                 $this->intent[$h['id']] = self::intent('support', to: $place, from: $striker['place'], note: "back the attack on $place");
             }
+            $this->attacks[$place] = ['from' => $striker['place'], 'need' => $best['need'], 'backing' => count($backers), 'worth' => $best['worth']];
         }
+    }
+
+    /**
+     * What an attack on the place a visible rival holds would take: the strongest free unit that could go in, the free units that could
+     * back it without being cut (a unit that plays carelessly does not look), how many backers it needs and how many it falls short.
+     * @return ?array{place:string, striker:array{id:int, type:string, place:string, power:int, moves:bool, reach:list<string>, terrain:list<string>}, helpers:list<array{id:int, type:string, place:string, power:int, moves:bool, reach:list<string>, terrain:list<string>}>, need:int, short:int, worth:int}
+     */
+    private function prospect(string $place): ?array
+    {
+        $free = $this->free();
+        $strikers = array_values(array_filter($free, static fn(array $u): bool => $u['moves'] && in_array($place, $u['reach'], true)));
+        if ($strikers === []) {
+            return null;
+        }
+        usort($strikers, static fn(array $a, array $b): int => [$b['power'], $a['id']] <=> [$a['power'], $b['id']]);
+        $striker = $strikers[0];
+        $need = max(0, $this->pic->defence($place, $this->c->difficulty) + 1 - $striker['power']);
+        $helpers = [];
+        if ($this->support) {
+            foreach ($free as $u) {
+                if ($u['id'] !== $striker['id'] && $this->canBack($u, $place)) {
+                    $helpers[] = $u;
+                }
+            }
+        }
+        return ['place' => $place, 'striker' => $striker, 'helpers' => $helpers, 'need' => $need, 'short' => $need - count($helpers), 'worth' => $this->worth($place)];
+    }
+
+    /**
+     * Whether a unit can back an attack on the place without losing its support: it stands next to it, and no rival could attack it from
+     * anywhere else (a careless player does not look).
+     * @param array{id:int, type:string, place:string, power:int, moves:bool, reach:list<string>, terrain:list<string>} $u
+     */
+    private function canBack(array $u, string $place): bool
+    {
+        return in_array($place, $u['reach'], true) && ($this->c->difficulty === 'easy' || $this->pic->threat($u['place'], $place) === 0);
     }
 
     // ------------------------------------------------------------------ the rest of the units
 
     /**
-     * The places a unit would like to be, each with how much: ground the ruleset values (a unit stands on its own place already), the
-     * units of rivals it can see when this player chases them, and the middle of the map a little, so units spread toward the contested ground.
+     * The places a unit would like to be, each with how much. Ground the ruleset values: a place nobody of the side holds is one to go to
+     * (a unit stands on its own place already), while one the side holds is not, and is only defended when a rival could take it. Where the
+     * ruleset shows who holds what, every place the side does not hold yet pulls a little, so units spread outward from home. The units of
+     * rivals it can see when this player chases them, and the middle of the map a little (on a graph, the most connected place), so units
+     * make for the contested ground.
      * @param array{id:int, type:string, place:string, power:int, moves:bool, reach:list<string>, terrain:list<string>} $u
      * @return list<array{0:string, 1:float}>
      */
     private function wants(array $u): array
     {
         $out = [];
+        $shown = $this->pic->owners !== [];
         foreach (array_keys($this->pic->terrain) as $place) {
             $place = (string)$place;
-            $w = $this->worth($place);
             $mine = $this->pic->ownAt[$place] ?? null;
-            if ($w > 0 && in_array($this->pic->terrain[$place], $u['terrain'], true) && ($mine === null || $mine === $u['id'])) {
+            if (!in_array($this->pic->terrain[$place], $u['terrain'], true) || ($mine !== null && $mine !== $u['id'])) {
+                continue;
+            }
+            $w = $this->worth($place);
+            if ($this->pic->holds($place)) {
+                if ($w > 0 && $this->pic->threat($place) > 0) {
+                    $out[] = [$place, max((float)$w, self::GUARD_PULL)];
+                }
+                continue;
+            }
+            if ($w > 0) {
                 $out[] = [$place, (float)$w];
+            }
+            if ($shown && $mine === null && !isset($this->pic->foes[$place])) {
+                $out[] = [$place, self::SPREAD_PULL];
             }
         }
         if ($this->aggression > 0.0 && $this->t()['chase'] > 0.0) {
@@ -282,9 +353,9 @@ final class OrdersPlan
                 }
             }
         }
-        $centre = $this->pic->centre();
+        $centre = $this->pic->centre() ?? $this->pic->hub($u['terrain']);
         if ($centre !== null && in_array($this->pic->terrain[$centre] ?? '', $u['terrain'], true)) {
-            $out[] = [$centre, 0.4];
+            $out[] = [$centre, self::CENTRE_PULL];
         }
         return $out;
     }
@@ -324,7 +395,7 @@ final class OrdersPlan
             if (!$risky && $this->pic->threat($q) > $u['power'] + $this->t()['risk']) {
                 continue;
             }
-            $out[] = [$q, ($pot[$q] ?? 0.0) - $here + $this->roll() * 0.02];
+            $out[] = [$q, ($pot[$q] ?? 0.0) - $here + $this->roll() * self::TIE_NOISE];
         }
         usort($out, static fn(array $a, array $b): int => [$b[1], $a[0]] <=> [$a[1], $b[0]]);
         return $out;
@@ -350,7 +421,7 @@ final class OrdersPlan
                 $pick = $this->roll() < 0.5 ? null : $options[min(count($options) - 1, (int)floor($this->roll() * count($options)))][0];
                 $this->go($u, $pick);
             } else {
-                $this->go($u, $options[0][1] > 0.02 && $this->roll() < $this->t()['expand'] ? $options[0][0] : null);
+                $this->go($u, $options[0][1] > self::WORTH_MARGIN && $this->roll() < $this->t()['expand'] ? $options[0][0] : null);
             }
         }
     }
@@ -408,6 +479,37 @@ final class OrdersPlan
                 $this->backed[$id] = ($this->backed[$id] ?? 0) + 1;
                 $lack--;
             }
+        }
+    }
+
+    /**
+     * A unit that only holds, with nothing threatened where it stands, lends its support to an attack of this side that it stands next
+     * to: first one that still has fewer backers than it needs, then the more valued ground. A player lends as often as its temper says
+     * (a careless one less often), so the attacks the side mounts get the units it can spare behind them.
+     */
+    private function lend(): void
+    {
+        if (!$this->support || $this->attacks === []) {
+            return;
+        }
+        foreach ($this->idle() as $u) {
+            if (($this->backed[$u['id']] ?? 0) > 0) {
+                continue;
+            }
+            $options = [];
+            foreach ($this->attacks as $place => $a) {
+                $place = (string)$place;
+                if ($this->canBack($u, $place)) {
+                    $options[] = [$a['backing'] >= $a['need'], -$a['worth'], $place];
+                }
+            }
+            if ($options === [] || $this->roll() >= $this->t()['rally'] * $this->skill) {
+                continue;
+            }
+            sort($options);
+            $place = $options[0][2];
+            $this->intent[$u['id']] = self::intent('support', to: $place, from: $this->attacks[$place]['from'], note: "lend a hand to the attack on $place");
+            $this->attacks[$place]['backing']++;
         }
     }
 
@@ -504,7 +606,7 @@ final class OrdersPlan
 
     /**
      * The place a ruleset's own order names, as its hint says: `own` (the place of one of the side's units, the one given or any), `valued` (the
-     * ground the ruleset values most, else the middle of the map, else a place of its own), `frontier` (the place of its units the rivals
+     * ground the ruleset values most, else the middle of the map (a graph's most connected place), else a place of its own), `frontier` (the place of its units the rivals
      * press hardest), `rival` (a place where a rival is seen, the nearest to its units), `none` (no place).
      */
     private function placeFor(string $kind, ?string $from): ?string
@@ -533,7 +635,7 @@ final class OrdersPlan
                 [$best, $most] = [(string)$place, $w];
             }
         }
-        return $best ?? $this->pic->centre() ?? $own[0] ?? null;
+        return $best ?? $this->pic->centre() ?? $this->pic->hub(array_values(array_unique($this->pic->terrain))) ?? $own[0] ?? null;
     }
 
     /**
