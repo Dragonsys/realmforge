@@ -311,6 +311,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The top bar wraps onto more lines on a narrow screen instead of running off the page. On a phone the links spilled past the
   right edge and the whole page scrolled sideways, and at tablet width the longer links broke over two lines each. The header
   and its links now wrap, and each link, name and button stays whole ([#352](https://github.com/Dragonsys/realmforge/issues/352)).
+- A turn report names the sides in a standoff as a sentence would, "your barge and the barge of House Alder", instead of
+  joining them with bare commas. `Lang::andList()` joins names with commas and a final `word.and`, which a language file can
+  word its own way ([#353](https://github.com/Dragonsys/realmforge/issues/353)).
 
 ## [0.6.0] - 2026-12-21
 

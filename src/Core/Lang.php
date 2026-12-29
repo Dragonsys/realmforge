@@ -270,6 +270,16 @@ final class Lang
     }
 
     /**
+     * Names joined into one phrase: "North", "North and South", "North, South and East" (lang `word.and`).
+     * @param list<string> $items
+     */
+    public function andList(array $items): string
+    {
+        $last = array_pop($items);
+        return $items === [] ? (string)$last : implode(', ', $items) . ' ' . ($this->strings['word.and'] ?? 'and') . ' ' . $last;
+    }
+
+    /**
      * A parameter's wording: numbers formatted, item keys named. A list names each item ("Soldier or Archer") and a
      * map counts them ("10 Gold, 5 Soldier"), or is lang `word.none` when empty; their items' kind is the parameter's
      * name without a final s.

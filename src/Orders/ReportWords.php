@@ -181,7 +181,7 @@ final class ReportWords
             'second' => $this->place(isset($e['place_b']) ? (string)$e['place_b'] : null)];
         $kind = (string)($e['kind'] ?? '');
         if ($kind === 'standoff') {
-            $params['who'] = implode(', ', array_map(fn(mixed $p): string => $this->who($this->party($p)), $who));
+            $params['who'] = $this->lang->andList(array_map(fn(mixed $p): string => $this->who($this->party($p)), $who));
         }
         $key = $kind === 'bounce' && !isset($who[1]) ? 'bounce_open' : $kind;
         $text = $this->lang->t('report.event.' . $key, $params);
