@@ -244,6 +244,8 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .map-mine { stroke: var(--accent); stroke-width: 2; fill: var(--accent); }
 /* a place a side holds (Orders): the holder's colour as a tint and an outline; the name is always in the title, the list and the key too */
 .map-held { fill-opacity: 0.35; stroke-width: 3; stroke-opacity: 0.9; pointer-events: none; }
+/* a dark band under that outline, so a holder's colour close to the terrain's own still stands out */
+.map-held-edge { fill: none; stroke: #1a1a1a; stroke-opacity: 0.8; stroke-width: 6; pointer-events: none; }
 .map-legend { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
 .map-legend svg { vertical-align: -0.25em; margin-right: 0.3rem; }
 

@@ -39,6 +39,7 @@ foreach ($view['places'] as $p) {
             'width' => $cell['box'], 'height' => $cell['box']]) ?> preserveAspectRatio="xMidYMid meet"/>
 <?php endif; ?>
 <?php if ($cell['held'] !== null): ?>
+        <<?= $cell['shape'] ?> class="map-held-edge"<?= $attrs($cell['attrs']) ?>/>
         <<?= $cell['shape'] ?> class="map-held" fill="<?= e($cell['held']) ?>" stroke="<?= e($cell['held']) ?>"<?= $attrs($cell['attrs']) ?>/>
 <?php endif; ?>
 <?php foreach ($cell['marks'] as $m): ?>
@@ -65,6 +66,6 @@ foreach ($view['places'] as $p) {
     <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><circle class="map-mark map-<?= e($kind) ?>" cx="7" cy="7" r="5"/></svg><?= e($lang->t('map.occupant.' . $kind)) ?></li>
 <?php endforeach; ?>
 <?php ksort($holders); foreach ($holders as $h): ?>
-    <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect class="map-held" x="1" y="1" width="12" height="12" fill="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>" stroke="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>"/></svg><?= e($lang->t('map.held_key', ['name' => $h['name']])) ?><?= $h['mine'] ? ' ' . e($lang->t('map.mine')) : '' ?></li>
+    <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect class="map-held-edge" x="3" y="3" width="8" height="8"/><rect class="map-held" x="3" y="3" width="8" height="8" fill="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>" stroke="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>"/></svg><?= e($lang->t('map.held_key', ['name' => $h['name']])) ?><?= $h['mine'] ? ' ' . e($lang->t('map.mine')) : '' ?></li>
 <?php endforeach; ?>
 </ul>

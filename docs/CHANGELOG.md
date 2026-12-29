@@ -194,7 +194,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ruleset's class may override the new optional hook `placeOwners(Board $board, array $sides)` and answer `place key => side id`; a game that
   leaves it alone is drawn exactly as before. The answer is checked first (a place the map does not have, a side that is not in the round or is
   out, and a value that is not a side's id are dropped, and a hook that throws counts as no answer), so a mistake in a ruleset never breaks the
-  page. On the Map page a held place gets a tint and an outline in its holder's colour, and the holder is named in the place's title, its
+  page. On the Map page a held place gets a tint and an outline in its holder's colour, the outline set on a dark band so that a colour close
+  to the terrain's own still stands out (a yellow holder on yellow plains nearly vanished without it, [#346](https://github.com/Dragonsys/realmforge/issues/346)), and the holder is named in the place's title, its
   details, a "Held by" column in the list of places and the key, so the colour is never the only cue; holding is public like the rankings, so
   it shows on every place a player knows, in sight or not. `GET /api/v1/map` gives each place a `holder`, a computer player's view gives each
   place an `owner`, and `Picture::$owners` reads it for a strategy to use later. The core's `MapHooks` has a matching `holders` closure.

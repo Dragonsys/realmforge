@@ -126,6 +126,7 @@ final class OrdersPlaceOwnersTest extends OrdersGameCase
 
         $html = $this->page($viewer);
         $this->assertSame(3, substr_count($html, 'class="map-held" fill="'), 'a tint on each of the three held places South can see');
+        $this->assertSame(3 + 2, substr_count($html, 'class="map-held-edge"'), 'each held place and each line of the key sets its outline on a dark band, so a colour like the terrain\'s still shows');
         $this->assertContains('class="map-held" fill="#e69f00" stroke="#e69f00"', $html, 'north in the first colour');
         $this->assertContains('class="map-held" fill="#56b4e9" stroke="#56b4e9"', $html, 'south in the second');
         $this->assertContains('(Plain), held by North</title>', $html, 'the name is in the place\'s title, so it is not in colour alone');
