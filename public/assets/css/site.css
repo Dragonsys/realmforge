@@ -42,7 +42,10 @@ code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
 .site-footer p { margin: 0; }
 .site-footer .bar { margin: 0 0.1rem; }
 .brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; letter-spacing: 0.02em; }
-nav { display: flex; align-items: center; gap: 1rem; }
+/* The bar wraps onto more lines on a narrow screen, keeping each link, name and button whole. */
+.site-header { flex-wrap: wrap; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; }
+nav > a, nav > span, nav button { white-space: nowrap; }
 
 /* The page fills the window with comfortable side padding; a ruleset's layout width class (w-narrow, w-normal, w-wide)
    caps it and centres it. */

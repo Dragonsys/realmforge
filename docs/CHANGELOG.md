@@ -308,6 +308,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in the same transaction as its units, so the Rankings page and the API show the real figure from the start. A round that ends
   with no turn settled scores its sides once more before the results are cut. A `score()` hook that fails is logged and leaves
   the side on 0 instead of refusing the join; a turn's settlement still treats a failing hook as it always has.
+- The top bar wraps onto more lines on a narrow screen instead of running off the page. On a phone the links spilled past the
+  right edge and the whole page scrolled sideways, and at tablet width the longer links broke over two lines each. The header
+  and its links now wrap, and each link, name and button stays whole ([#352](https://github.com/Dragonsys/realmforge/issues/352)).
 
 ## [0.6.0] - 2026-12-21
 
