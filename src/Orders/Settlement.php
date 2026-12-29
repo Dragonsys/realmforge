@@ -33,6 +33,7 @@ final class Settlement
         private readonly ReportService $reports,
         private readonly SideStore $sides,
         private readonly UnitService $units,
+        private readonly SideScorer $scorer,
     ) {}
 
     /** The rules of the ruleset that the resolver applies. */
@@ -81,7 +82,7 @@ final class Settlement
             $notes[$side][] = ['key' => 'beaten', 'params' => []];
         }
         // turns keep running while too few sides are in play; only the win is held back (the round's time and an admin still end it)
-        $scored = $this->scoreSides($roundId);
+        $scored = $this->scorer->all($roundId);
         $ended = $this->sides->countInPlay($roundId) < $this->ruleset->sides()['min_to_win'] ? null : $this->ruleset->roundEnd($scored, $board);
         return new Concluded($ended, $notes, $applied);
     }
@@ -375,26 +376,6 @@ final class Settlement
             if ($beaten && $this->sides->retire($roundId, $side->sideId)) {
                 $this->news->post($roundId, $side->sideId, 'orders_beaten', ['name' => $side->name], true, $side->name);
                 $out[] = $side->sideId;
-            }
-        }
-        return $out;
-    }
-
-    /**
-     * Every side of the round as the ruleset's hooks read it, with its score worked out by the ruleset's `score()` and kept.
-     * @return list<SideState>
-     */
-    private function scoreSides(int $roundId): array
-    {
-        $kept = [];
-        foreach ($this->db->fetchAll('SELECT side_id, score FROM ord_sides WHERE round_id = :r', ['r' => $roundId]) as $r) {
-            $kept[(int)$r['side_id']] = (int)$r['score'];
-        }
-        $out = $this->sides->states($roundId);
-        foreach ($out as $side) {
-            $score = $this->ruleset->score($side);
-            if ($score !== ($kept[$side->sideId] ?? null)) {
-                $this->db->execute('UPDATE ord_sides SET score = :score WHERE side_id = :s', ['score' => $score, 's' => $side->sideId]);
             }
         }
         return $out;

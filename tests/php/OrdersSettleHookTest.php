@@ -144,7 +144,8 @@ final class OrdersSettleHookTest extends OrdersGameCase
         $this->play();
         $this->settle();
         $this->assertSame(['north', 'south'], array_map(static fn(SideState $s): ?string => $s->seat, $this->rules?->ends[0]['sides'] ?? []));
-        $this->assertSame(['north', 'south'], array_map(static fn(SideState $s): ?string => $s->seat, $this->rules?->scored ?? []));
+        // each side was scored as it joined, and again by the settlement
+        $this->assertSame(['north', 'south'], array_map(static fn(SideState $s): ?string => $s->seat, array_slice($this->rules?->scored ?? [], -2)));
     }
 
     public function testTheTurnsOrdersOfTheRulesetsOwnTypesReachTheHook(): void

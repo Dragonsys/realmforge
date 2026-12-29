@@ -108,13 +108,14 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $turnClock = TurnClock::fromTurns($ruleset->turns());
         $this->book = new OrderBook($db, $clock, $turnClock, $ruleset, $this->facts, $this->units, $this->sides, $this->hooks, $this->map);
         $this->reports = new ReportService($db, $ruleset, $this->book, $this->sides, $this->news);
-        $settlement = new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports, $this->sides, $this->units);
+        $scorer = new SideScorer($db, $ruleset, $this->sides);
+        $settlement = new Settlement($db, $ruleset, $this->facts, $this->map, $this->news, $this->reports, $this->sides, $this->units, $scorer);
         $this->owners = new PlaceOwners($ruleset, $settlement, $this->sides);
         $this->turns = new TurnService($db, $clock, $turnClock, $this->news, $this->hooks, $ruleset->key(), $this->sides, $settlement,
             $this->rounds, $ruleset->idle());
-        $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang);
+        $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang, $scorer);
         $this->api = new OrdersApi($this);
-        $this->rules = new RoundRules($this->map, $this->turns, $this->sides, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
+        $this->rules = new RoundRules($this->map, $this->turns, $this->sides, $scorer, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
         $this->startComputers($db, $clock);
     }
 

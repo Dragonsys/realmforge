@@ -33,14 +33,16 @@ final class SideStore
 
     /**
      * Every side of a round, whatever its status, as the ruleset's hooks read it: its seat, status, the units it has in play and its own values.
+     * @param ?int $sideId only this side (an empty list when the round has no such side)
      * @return list<SideState>
      */
-    public function states(int $roundId): array
+    public function states(int $roundId, ?int $sideId = null): array
     {
         $out = [];
         foreach ($this->db->fetchAll(
             "SELECT s.side_id, s.name, s.seat, s.status, s.state, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
-             FROM ord_sides s WHERE s.round_id = :r ORDER BY s.side_id", ['r' => $roundId]) as $r) {
+             FROM ord_sides s WHERE s.round_id = :r" . ($sideId === null ? '' : ' AND s.side_id = :s') . ' ORDER BY s.side_id',
+            ['r' => $roundId] + ($sideId === null ? [] : ['s' => $sideId])) as $r) {
             $out[] = new SideState((int)$r['side_id'], (string)$r['name'], (string)$r['status'], (int)$r['units'],
                 self::decode((string)$r['state']), $r['seat'] === null ? null : (string)$r['seat']);
         }
