@@ -143,6 +143,32 @@ Movement uses the map's adjacency only: `MapTopology::adjacency()` gives each pl
 a hex map, the links of a graph), and the resolver reads that and ignores link weights. Terrain passability is not on the
 map (terrain has only `weight`, `color` and `start`), so it lives in the family's `units` config, per unit type.
 
+### Who holds a place
+
+The map shows what stands on a place, and a side's units are all it knows of a side. A game where a side can hold ground after its
+units have left it (a claim kept in the side's own values, say, in `ord_sides.state`) has no way to show that, so the contract has an
+optional hook, `placeOwners(Board $board, array $sides)`, that answers `place key => side id` for the places the ruleset cares about.
+`ConfigOrdersRuleset` answers an empty list, and a game whose class does not override it is never asked, so such a game is drawn exactly
+as before (`Orders\Game` checks which class declares the method, as the empire family does for its map hooks).
+
+- **Where it goes.** The hook is run through the core map's new `MapHooks::holders` closure, so the Map page, `GET /api/v1/map` and the
+  computer players, which all read `GameMap::view()`, get it in one place. Every place of the view then has a `holder`: null, or
+  `kind` (`side`), `ref` (the side's id), `name`, `mine`, `tone` and `label`. `tone` numbers the holders of the round by side id and is
+  the same for every viewer, so a side keeps its colour on every page.
+- **What is checked.** `Orders\PlaceOwners` reads the board and the sides, asks the hook and throws away what cannot be right: a key that
+  is not a place, a value that is not an integer, a side that is not in the round and a side that is `out`. A hook that throws is logged
+  and counts as no answer. `GameMap` drops holders with no name and keys it has no place for, so the page never breaks on a ruleset's bug.
+- **Fog.** Holding is public, like the rankings: a viewer sees who holds every place it knows, in sight or not (for `explored` fog that
+  includes the places it saw earlier). A place it does not know is not in its view at all, held or not, so nothing leaks through the
+  map. The hook's answer is the ruleset's to keep public: it is given the whole board, so a game must not let a claim reveal where a
+  hidden unit stands.
+- **On the page.** A held place has a tint and an outline in its holder's colour (eight colours, taken from a set that stays distinct
+  for most kinds of colour blindness, and going round past eight holders), and colour is never the only cue: the holder is named in the
+  place's title, in a "Held by" column of the list of places, in the place's details and in the key. Words come from
+  `map.held_by`, `map.held_by_you`, `map.holder` and `map.held_key`, which a ruleset may reword.
+- **Computer players.** `OrdersHost::computerView()` gives each place an `owner` (the side's id, or null) and `Picture::$owners` holds
+  them, so a strategy can use them. The built-in strategy does not yet; that is [#336](https://github.com/Dragonsys/realmforge/issues/336).
+
 ## The family contract
 
 Built in phase 1 and exercised by the `orderstest` ruleset, as the Saga and Traders plans say of theirs. A ruleset
@@ -177,6 +203,7 @@ interface OrdersRulesetInterface
     public function startSide(SideSeat $seat, array $choices): SideStart;     // the units and places a new side begins with
     public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult; // after movement
+    public function placeOwners(Board $board, array $sides): array;           // optional: place key => id of the side that holds it
     public function score(SideState $side): int;
     public function roundEnd(array $sides, Board $board): ?RoundOutcome;      // a winner, or null to go on
 }
@@ -198,6 +225,9 @@ interface OrdersRulesetInterface
   before the scores are worked out. A request it cannot carry out throws and rolls the turn back. The `Random` is there only so
   that a ruleset that wants chance can have it; the engine seeds it from the round and the turn number, so settling the same
   turn again gives the same answer. The details are under [After phase 4](#after-phase-4-the-settle-hook-can-act).
+- **`placeOwners`** is optional, and only a ruleset's class that overrides it is ever asked. A game that keeps track of who holds a place
+  in its own side values (a claim that stays after the units have moved on) answers `place key => side id` for the places it cares about,
+  and the map shows it: see [Who holds a place](#who-holds-a-place).
 - **`roundEnd`** is asked after `settle`. A non-null answer ends the round through `RoundService::close()` with a reason
   and an optional winner; the task then calls `RoundService::endDue()` after its transaction commits, because ending a
   round clears play data (the core spec's note on `close()`). It is asked only while at least `sides.min_to_win` sides are in play (not
@@ -658,7 +688,7 @@ map is the core's `GET /api/v1/map`, with the units as occupants, under the fog 
 | `GET /api/v1/reports` | The side's reports, newest first: `turn_no`, `resolved_at` and a summary (counts of moved, bounced, dislodged, destroyed) |
 | `GET /api/v1/reports/{turn}` | One full report as described under [The turn report](#the-turn-report): `orders` (with outcomes), `seen` (events), `board`, `notes`, `score`, `rank` and `next_deadline`. An unknown turn is `no_such_turn` |
 | `GET /api/v1/rankings` | As the core's, with the side's `status` among the columns |
-| `GET /api/v1/map` | The core's map. A side sees its own units and what its fog shows; there is no `you` place, since a side stands in many |
+| `GET /api/v1/map` | The core's map. A side sees its own units and what its fog shows; there is no `you` place, since a side stands in many. In a game whose ruleset says who holds a place, each place also has a `holder` ([Who holds a place](#who-holds-a-place)) |
 
 **Actions**
 
@@ -972,6 +1002,17 @@ Built for [#337](https://github.com/Dragonsys/realmforge/issues/337); the design
 - The core's `RoundHooks` standings and honours may carry `rank`; `RoundService::end()` stores it (migration `core/0023_shared_places` widens the
   key of `round_results`), news says `placed.shared` with `others`, and `round.ended` carries `shared`.
 - `rankings.tiebreak: none` now means equal scores are level; it used to rank them by who joined first.
+
+### After phase 4: who holds a place
+
+Built for [#338](https://github.com/Dragonsys/realmforge/issues/338); the design is under [Who holds a place](#who-holds-a-place).
+
+- `OrdersRulesetInterface` gains `placeOwners(Board $board, array $sides): array`, answering `place key => side id`; `ConfigOrdersRuleset` answers
+  `[]`. `Settlement::board()` is public so the check can read the board the way a settlement does, and `Orders\PlaceOwners` wraps the hook.
+- The core's `MapHooks` gains `holders`, which `Orders\Game` supplies only for a ruleset whose class overrides the hook. `GameMap::view()` gives
+  each place a `holder` when it is there, and the Map page's drawing, list, details and key show it (`MapDrawing` cells have `held`, the colour
+  of the holder). The engine's lang file has the four new `map.held_*` and `map.holder` keys, and `site.css` the `.map-held` rule.
+- `OrdersHost::mapOf()` passes each place's `owner`, and `Picture` keeps them in `$owners`. Reedmere has nothing to hold, so it does not use the hook.
 
 The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
 it.

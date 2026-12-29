@@ -176,6 +176,21 @@ interface OrdersRulesetInterface
      */
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult;
 
+    /**
+     * Who holds the places a ruleset keeps track of itself (a claim stored in a side's own values, say), as place key => side id, for the
+     * Map page, the API's map and the computer players' view to show once the side's units have moved on. It is optional: the default holds
+     * nothing, and a game that leaves it alone is drawn exactly as before. A place that is not named is held by nobody, and the answer is
+     * checked before it is used (an unknown place, a side that does not exist or is out of play, or a value that is not a side id is dropped,
+     * and a hook that throws is logged and counts as no answer), so the page never breaks on it.
+     *
+     * Holding is public, like the rankings: whoever may see a place sees who holds it, in sight or not, so the answer must not give away
+     * anything a side would not show openly. $board is the round as it stands (every unit in play, where it stands); $sides is every side of
+     * the round with its own values (`state`). It runs when a page is drawn, so it reads and calculates and never writes.
+     * @param list<SideState> $sides
+     * @return array<string,int>
+     */
+    public function placeOwners(Board $board, array $sides): array;
+
     /** A side's score. */
     public function score(SideState $side): int;
 

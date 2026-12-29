@@ -1707,6 +1707,31 @@ should change and never write. The ones that make a game of its own:
   the round's own time and an admin ending it work as always. `roundEnd()` names a winner by its own rule, so it is also where a game
   decides what a tie means: answer a winner only when one side is really ahead, and answer `new RoundOutcome(null, 'reason')` to end a
   round with no winner when sides are level, which the engine then records as a shared first place.
+- `placeOwners(Board $board, array $sides)` is optional. A game that keeps track of who holds a place in its own side values (a claim that
+  stays when the units move on) answers `place key => side id`, and the map shows it. `$board` is the round as it stands and `$sides` is every
+  side with its `state`, so the answer is a calculation on what `settle()` stored; the hook runs whenever a page or the API draws the map and
+  must not write. A ruleset that does not override it holds nothing and is drawn as before.
+
+  ```php
+  public function placeOwners(Board $board, array $sides): array
+  {
+      $held = [];
+      foreach ($sides as $side) {
+          foreach ($side->state['claims'] ?? [] as $place) {
+              $held[$place] = $side->sideId;
+          }
+      }
+      return $held;
+  }
+  ```
+
+  The answer is checked before it is used: a key that is not a place of the map, a side that is not in the round or is out of play, and a value
+  that is not a whole number are dropped, and a hook that throws is logged and counts as no answer, so the page always draws. Holding is
+  public, like the rankings: everyone sees who holds each place they know of, in sight or not (a place a side has never seen is not on its
+  map at all), so the answer must not give away anything a side would not show openly. The Map page tints a held place in its holder's
+  colour, names the holder in the place's title, details, list of places and key (words `map.held_by`, `map.held_by_you`, `map.holder` and
+  `map.held_key`, which a ruleset may reword), and `GET /api/v1/map` gives each place a `holder`. A computer player's view has each place's
+  `owner`, the holder's side id or null.
 
 ## Tables
 

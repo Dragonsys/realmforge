@@ -21,13 +21,21 @@ final class MapDrawing
     /** The most markers drawn on one place (the list below the map names them all) and the most names a graph labels. */
     private const MARKS = 4;
     private const LABELS = 60;
+    /** The colours that tell holders apart (the Okabe-Ito set, which stays distinct for most kinds of colour blindness); the tone of a holder picks one, going round when there are more holders. */
+    private const TONES = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7', '#999999'];
+
+    /** The colour of a holder's tone: the page tints a held place with it and the key shows it. */
+    public static function tone(int $tone): string
+    {
+        return self::TONES[abs($tone) % count(self::TONES)];
+    }
 
     /**
      * @param array<string,mixed> $view the map's view
      * @param ?string $selected the place whose details are shown, which is outlined
      * @return array{width:int, height:int, lines:list<array{x1:float,y1:float,x2:float,y2:float}>,
      *   cells:list<array{key:string, shape:string, attrs:array<string,string|int|float>, cx:float, cy:float, box:float, color:string,
-     *     terrain:string, title:string, label:?string, here:bool, selected:bool, seen:bool, marks:list<array{kind:string, mine:bool, cx:float, cy:float, r:float}>}>}
+     *     terrain:string, held:?string, title:string, label:?string, here:bool, selected:bool, seen:bool, marks:list<array{kind:string, mine:bool, cx:float, cy:float, r:float}>}>}
      */
     public static function draw(array $view, ?string $selected = null): array
     {
@@ -52,10 +60,13 @@ final class MapDrawing
                 default => ['rect', ['x' => $cx - self::SIDE / 2, 'y' => $cy - self::SIDE / 2, 'width' => self::SIDE, 'height' => self::SIDE]],
             };
             $names = array_map(static fn(array $o): string => $o['name'] !== '' ? $o['name'] : $o['kind'], $p['occupants']);
+            $held = is_array($p['holder'] ?? null) ? $p['holder'] : null;
             $cells[] = ['key' => $p['key'], 'shape' => $shape[0], 'attrs' => $shape[1], 'cx' => $cx, 'cy' => $cy,
                 'box' => match ($kind) { 'graph' => self::NODE * 1.4, 'hex' => self::RADIUS * 1.2, default => self::SIDE * 0.8 },
                 'color' => (string)($view['terrain'][$p['terrain']]['color'] ?? '#888888'), 'terrain' => $p['terrain'],
-                'title' => $p['name'] . ' (' . $p['terrain_name'] . ')' . ($names === [] ? '' : ': ' . implode(', ', $names)),
+                'held' => $held === null ? null : self::tone((int)$held['tone']),
+                'title' => $p['name'] . ' (' . $p['terrain_name'] . ')' . ($held === null ? '' : ', ' . $held['label'])
+                    . ($names === [] ? '' : ': ' . implode(', ', $names)),
                 'label' => $kind === 'graph' && count($places) <= self::LABELS ? $p['name'] : null,
                 'here' => $view['you'] === $p['key'], 'selected' => $selected === $p['key'], 'seen' => !($p['visible'] ?? true),
                 'marks' => self::marks($p['occupants'], $cx, $cy, $kind)];

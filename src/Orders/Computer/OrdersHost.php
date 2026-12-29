@@ -50,7 +50,7 @@ final class OrdersHost implements ComputerHost
 
     /**
      * What the player's side sees: `round`, `turn` (with `orders_open`), `side` (its units with the places each may reach, its orders and the
-     * orders it gave as a whole), `map` (the places it may see, each with its terrain, whether it is in sight and the units on it; and who
+     * orders it gave as a whole), `map` (the places it may see, each with its terrain, whether it is in sight, the units on it and who holds it; and who
      * is next to whom), `rankings` (public) and `last_report` (the counts of its newest report).
      */
     public function computerView(int $userId): array
@@ -70,8 +70,9 @@ final class OrdersHost implements ComputerHost
     }
 
     /**
-     * The map as the side sees it, flattened for a strategy: `places` (key => terrain, x, y, `visible` and the `units` on it, each with its
+     * The map as the side sees it, flattened for a strategy: `places` (key => terrain, x, y, `visible`, `owner` and the `units` on it, each with its
      * `side` id, `mine` and `name`, and its `type` when the name is exactly the one a unit of that type has), `adjacent` and the map's shape.
+     * A place's `owner` is the id of the side the ruleset says holds it, or null; holding is public, so it is there for a place out of sight too.
      * @return array<string,mixed>
      */
     private function mapOf(int $roundId, int $userId): array
@@ -100,7 +101,9 @@ final class OrdersHost implements ComputerHost
                 }
                 $units[] = $unit;
             }
-            $places[(string)$p['key']] = ['terrain' => (string)$p['terrain'], 'x' => (int)$p['x'], 'y' => (int)$p['y'], 'visible' => (bool)$p['visible'], 'units' => $units];
+            $holder = $p['holder'] ?? null;
+            $places[(string)$p['key']] = ['terrain' => (string)$p['terrain'], 'x' => (int)$p['x'], 'y' => (int)$p['y'], 'visible' => (bool)$p['visible'], 'units' => $units,
+                'owner' => is_array($holder) && $holder['kind'] === 'side' ? $holder['ref'] : null];
             $known[] = ['key' => (string)$p['key'], 'x' => (int)$p['x'], 'y' => (int)$p['y']];
         }
         $adjacent = [];

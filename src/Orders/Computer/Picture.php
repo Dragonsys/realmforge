@@ -7,7 +7,8 @@ namespace RealmForge\Orders\Computer;
 /**
  * What a computer player's side knows of the board when it plans its orders, read from the view the host gives it
  * (OrdersHost::computerView()): the side's own units with the places each may reach, the terrain of the places the side knows, which of
- * them it can see right now, who is next to whom, and the units of other sides in the places it can see. It holds nothing else. A unit
+ * them it can see right now, who is next to whom, who holds each place the ruleset says someone holds (`owners`, public like the rankings,
+ * and so known for a place out of sight too), and the units of other sides in the places it can see. It holds nothing else. A unit
  * that stands where the side cannot see is not here, and no order of another side is, so a plan made from it knows only what a player
  * looking at the map page would.
  *
@@ -34,6 +35,9 @@ final class Picture
 
     /** @var array<string,list<string>> place => the places next to it, for the places the side knows and the neighbours of its units */
     public array $adjacent = [];
+
+    /** @var array<string,int> place => the id of the side that holds it, for the places the ruleset says someone holds (public, in sight or not) */
+    public array $owners = [];
 
     /** @var array<string,int> place => the side's own unit standing on it */
     public array $ownAt = [];
@@ -87,6 +91,9 @@ final class Picture
             $this->coords[$key] = ['x' => (int)($p['x'] ?? 0), 'y' => (int)($p['y'] ?? 0)];
             if (!empty($p['visible'])) {
                 $this->visible[$key] = true;
+            }
+            if (isset($p['owner']) && is_int($p['owner']) && $p['owner'] > 0) {
+                $this->owners[$key] = $p['owner'];
             }
             foreach (is_array($p['units'] ?? null) ? $p['units'] : [] as $o) {
                 if (!is_array($o) || !empty($o['mine'])) {

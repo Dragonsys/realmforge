@@ -776,7 +776,10 @@ camp.
 - **Hooks.** `MapHooks` has three more closures, `reach`, `travel` and `sight`, which the empire family builds from the
   ruleset's `mayReach()`, `travelMinutes()` and `sight()` only when the class overrides them (`EmpireMap::own()`), so a
   game with no class pays nothing for them. The sight closure is asked once for each thing a viewer is made of, with that
-  thing's own `kind`, `ref` and `place`.
+  thing's own `kind`, `ref` and `place`. One more, `holders`, is the Orders family's: it answers who holds each place whose
+  standing the family keeps itself (place key => `kind`, `ref` and `name`), and `view()` then gives every place a `holder`
+  (null, or the holder with `mine`, a `tone` that tells holders apart and a `label`). The answer is public, so the fog does not cut
+  it, and a failing hook is logged and counts as no answer.
 - **Refusals.** The map's refusals are `map_full`, `map_locked`, `no_such_place` and `out_of_reach`. `out_of_reach` is a normal
   refusal: it is thrown inside the action's own checks, before the cost is paid, and so nothing is spent.
 - **Terrain pictures.** The `terrain` images are kept by `Images::source()`, which gives a picture's URL and size for the SVG's
