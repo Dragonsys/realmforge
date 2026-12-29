@@ -60,29 +60,41 @@ jobs:
         include:
           # the oldest supported PHP against the oldest supported servers
           - php: '8.4'
-            db: { name: 'MariaDB 10.11', image: 'public.ecr.aws/docker/library/mariadb:10.11', health: 'healthcheck.sh --connect --innodb_initialized' }
+            db: { name: 'MariaDB 10.11', image: 'mariadb:10.11', health: 'healthcheck.sh --connect --innodb_initialized' }
           - php: '8.4'
-            db: { name: 'MySQL 8.4', image: 'public.ecr.aws/docker/library/mysql:8.4', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
+            db: { name: 'MySQL 8.4', image: 'mysql:8.4', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
           # the newest PHP against the newest LTS servers
           - php: '8.6'
-            db: { name: 'MariaDB 12.3', image: 'public.ecr.aws/docker/library/mariadb:12.3', health: 'healthcheck.sh --connect --innodb_initialized' }
+            db: { name: 'MariaDB 12.3', image: 'mariadb:12.3', health: 'healthcheck.sh --connect --innodb_initialized' }
           - php: '8.6'
-            db: { name: 'MySQL 9.7', image: 'public.ecr.aws/docker/library/mysql:9.7', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
-    services:
-      db:
-        image: ${{ matrix.db.image }}
-        env:
-          MYSQL_ROOT_PASSWORD: realmforge
-          MARIADB_ROOT_PASSWORD: realmforge
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd "${{ matrix.db.health }}" --health-interval 5s --health-timeout 5s --health-retries 30
+            db: { name: 'MySQL 9.7', image: 'mysql:9.7', health: 'mysqladmin ping -h 127.0.0.1 -prealmforge' }
     env:
       RF_TEST_DB_HOST: 127.0.0.1
       RF_TEST_DB_PORT: '3306'
       RF_TEST_DB_USER: root
       RF_TEST_DB_PASS: realmforge
     steps:
+      - name: Start the database
+        # Docker Hub limits pulls from shared runners and its mirrors fail now and then, so the image is pulled from the
+        # first registry that answers, with a few rounds of retries, instead of as a service that gives up on one failure.
+        run: |
+          img=''
+          for round in 1 2 3 4; do
+            for registry in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
+              if docker pull -q "$registry/${{ matrix.db.image }}"; then img="$registry/${{ matrix.db.image }}"; break 2; fi
+            done
+            sleep $((round * 15))
+          done
+          if [ -z "$img" ]; then echo '::error::No registry gave the database image'; exit 1; fi
+          docker run -d --name db -p 3306:3306 -e MYSQL_ROOT_PASSWORD=realmforge -e MARIADB_ROOT_PASSWORD=realmforge \
+            --health-cmd "${{ matrix.db.health }}" --health-interval 5s --health-timeout 5s --health-retries 30 "$img"
+          for i in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' db)" = healthy ]; then exit 0; fi
+            sleep 5
+          done
+          docker logs db
+          echo '::error::The database did not become healthy'
+          exit 1
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
