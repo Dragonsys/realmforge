@@ -6,6 +6,7 @@ namespace RealmForge\Controllers;
 
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\Lang;
+use RealmForge\Core\RoundEndLine;
 use RealmForge\Core\Rulesets;
 use RealmForge\Core\View;
 
@@ -59,6 +60,8 @@ class HomeController
     {
         $past = $this->game?->rounds()->past(100) ?? [];
         $latest = $past[0] ?? null;
+        $fame = $latest === null ? [] : ($this->game?->rounds()->hallOfFame($latest['round_id']) ?? []);
+        $fameLang = $latest === null ? null : $this->roundLang($latest['ruleset']);
         return $this->view->render('hall_of_fame', [
             'title' => $this->lang?->page('hall_of_fame') ?? 'Hall of Fame',
             'past' => array_map(function (array $r): array {
@@ -68,9 +71,22 @@ class HomeController
                     'ruleset_name' => Rulesets::name($r['ruleset'])];
             }, $past),
             'latest' => $latest,
-            'fame' => $latest === null ? [] : ($this->game?->rounds()->hallOfFame($latest['round_id']) ?? []),
-            'fameLang' => $latest === null ? null : $this->roundLang($latest['ruleset']),
+            'fame' => $fame,
+            'fameLang' => $fameLang,
+            'endLine' => $latest === null ? null : $this->endLine($latest, $fame, $fameLang),
         ]);
+    }
+
+    /**
+     * How the round ended, in a line worded by the ruleset it was played with (RoundEndLine); null for a round that ended before its
+     * reason was kept, and when there are no words to say it in.
+     * @param array{round_id:int, name:string, end_reason:?string} $round
+     * @param array<string,list<array<string,mixed>>> $fame the round's Hall of Fame by category
+     */
+    private function endLine(array $round, array $fame, ?Lang $words): ?string
+    {
+        return $this->game === null || $words === null ? null
+            : RoundEndLine::of($words, $round, $this->game->rounds()->leaders($round['round_id']), isset($fame['winner']));
     }
 
     /** One past round: its Hall of Fame and its final standings. */
@@ -87,11 +103,14 @@ class HomeController
             http_response_code(404);
             return $this->view->render('error', ['title' => 'Not found', 'message' => 'There is no finished round with that number.']);
         }
+        $fame = $game->rounds()->hallOfFame($round['round_id']);
+        $fameLang = $this->roundLang($round['ruleset']);
         return $this->view->render('past_round', [
             'title' => (string)$round['name'],
             'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
-            'fame' => $game->rounds()->hallOfFame($round['round_id']),
-            'fameLang' => $this->roundLang($round['ruleset']),
+            'fame' => $fame,
+            'fameLang' => $fameLang,
+            'endLine' => $this->endLine($round, $fame, $fameLang),
             'results' => $game->rounds()->results($round['round_id'], 500),
         ]);
     }

@@ -35,7 +35,7 @@ final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
     private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'who', 'Who', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'place_name', 'owner', 'distance', 'reach', 'radius', 'title',
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'goal_measure', 'by', 'detail', 'place', 'place_name', 'owner', 'distance', 'reach', 'radius', 'title',
         'starts', 'wait'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
@@ -281,6 +281,23 @@ final class Lang
     public function name(string $key, string $kind = 'name'): string
     {
         return $this->terms($this->strings["$kind.$key"] ?? $this->strings["name.$key"] ?? ucfirst(str_replace('_', ' ', $key)));
+    }
+
+    /**
+     * The words of what a round goal counts: score, net worth, land and population, a ranking column's own label, or the item
+     * an honour or goal counts (`resource.gold`: Gold). The land reads as the ruleset's word for it (`term.land`) unless it words
+     * `name.land` itself.
+     */
+    public function measure(string $measure): string
+    {
+        [, $item] = array_pad(explode('.', $measure, 2), 2, null);
+        return match (true) {
+            $item !== null => $this->name($item),
+            $this->has("measure.$measure") => $this->t("measure.$measure"),
+            $this->has("ranking.$measure") => $this->t("ranking.$measure"),
+            $measure === 'land' && !$this->has('name.land') => $this->term('land', true),
+            default => $this->name($measure, 'measure'),
+        };
     }
 
     /**

@@ -1,4 +1,4 @@
-<?php /** @var array $past @var ?array $latest @var array $fame @var ?\RealmForge\Core\Lang $fameLang the latest round's own words @var \RealmForge\Core\Lang $lang */ ?>
+<?php /** @var array $past @var ?array $latest @var array $fame @var ?\RealmForge\Core\Lang $fameLang the latest round's own words @var ?string $endLine how the latest round ended @var \RealmForge\Core\Lang $lang */ ?>
 <h1><?= e($lang->page('hall_of_fame')) ?></h1>
 <?php if ($past === []): ?>
     <p class="muted">No round has ended yet. The best <?= e($lang->term('empires')) ?> of each round are remembered here.</p>
@@ -7,6 +7,9 @@
         <h2><?= e((string)$latest['name']) ?> <span class="muted">(<?= e($past[0]['ruleset_name']) ?>)</span></h2>
         <p class="muted">Ended <?= e(gmdate('Y-m-d', $latest['ended_at'])) ?>.
             <a href="/hall-of-fame/<?= e($latest['round_id']) ?>">Final standings</a></p>
+        <?php if ($endLine !== null): ?>
+            <p class="round-end"><?= e($endLine) ?></p>
+        <?php endif; ?>
         <?php include __DIR__ . '/partials/fame.php'; ?>
     <?php $ui->close(); ?>
     <?php $ui->open('hall_of_fame.past'); ?>

@@ -13,6 +13,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   name for an order type. The orders page then offers just those, an order with nowhere to go is left out, and the computer players pick their
   place from the same list. A ruleset that does not override the hook is offered and played as before
   ([#359](https://github.com/Dragonsys/realmforge/issues/359)).
+- A line on a round's Hall of Fame that says how the round ended, so the story is closed for the players once the news page
+  has gone quiet: "Thornwick was the first to reach 5,000 silver and took The Long Winter", or "The year turned on The
+  Barley Moon, and Brightmere stood highest with a score of 940". The latest round on the Hall of Fame and each past round's
+  page show it, worded from the round's stored end reason, who finished first and any goal, by the lang of the ruleset the
+  round was played with. The engine's `hall.ended.<reason>.<placed>`, `hall.ended.<reason>` and `hall.ended.<placed>` lines
+  are the default for the Empire and Orders families, and a ruleset overrides any of them in its own lang file. A round that
+  ended before its reason was kept shows no line. Hearthvale (1.26.0) and Reedmere (1.3.0) word the endings in their own
+  voices. `Lang::measure()` now words a goal's measure for both the Round page and this line ([#366](https://github.com/Dragonsys/realmforge/issues/366)).
 
 ### Changed
 
