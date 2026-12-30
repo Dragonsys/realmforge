@@ -23,8 +23,7 @@ small realm that uses every feature of the empire family, and `reedmere`, Reedme
 RealmForge is also the base for more engine families on the same core. **Orders** (sealed orders settled together at a
 fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and ships in 0.7.0, with Reedmere as its demo. **Saga**
 (character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
-[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) are still plans, and Tabletop (board and card games) and Manager (running
-a sports club) are filed too.
+[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) are still plans, and Manager (running a sports club) is filed too.
 
 **Status:** version 0.7.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
 Orders family is complete and playable on Reedmere. It has accounts, empires or sides, land, units, buildings, all three

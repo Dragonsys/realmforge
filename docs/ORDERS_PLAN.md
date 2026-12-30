@@ -12,7 +12,7 @@ loses nothing. The idea is old (play-by-mail games ran on it long before browser
 design from our own understanding of how simultaneous orders can be settled fairly ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
 
 It is the smallest of the new families because it reuses so much of the core. It was the 0.7.0 milestone, built before
-Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family)); the other family plans are
+Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family)); the other family plans are
 [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md), and the families are introduced in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#game-families).
 
@@ -1182,7 +1182,7 @@ Built for [#349](https://github.com/Dragonsys/realmforge/issues/349), [#364](htt
   has joined.
 
 The family shipped in engine version 0.7.0 (a new family and additive core changes, so a minor version), with phases 1 to 4 and everything above
-released together. The next engine release, 0.8.0, is the Tabletop family's.
+released together. The next engine release, 0.8.0, is the Saga family's.
 
 ## Testing
 
