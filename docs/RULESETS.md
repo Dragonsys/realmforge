@@ -6,10 +6,13 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one ruleset, [`rulesets/hearthvale`](../rulesets/hearthvale) (Hearthvale; its key was `demo` before 0.7.0): a
-small realm that uses nearly every config section (all but `computer`, `messages`, `modules`, `paths` and `rankings`),
-so a fresh install has a game to play and ruleset authors have a working example. The game rulesets
-(`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
+The engine ships one example ruleset for each of its two game families, so a fresh install has a game to play and ruleset
+authors have a working model. [`rulesets/hearthvale`](../rulesets/hearthvale) (Hearthvale; its key was `demo` before 0.7.0)
+is the Empire family's: a small realm that uses nearly every config section (all but `computer`, `messages`, `modules`,
+`paths` and `rankings`). [`rulesets/reedmere`](../rulesets/reedmere) (Reedmere) is the Orders family's: four fen-houses
+fighting for the crossings of a river delta, a whole game from its config file alone (see
+[Own rules of an Orders game](#own-rules-of-an-orders-game)). The game rulesets (`baronies`, `glassfalcon`, `sovereign`,
+`shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
 
 ## Contents
@@ -126,9 +129,9 @@ key, so nothing can stand in for Hearthvale under the old name.
     "key": "hearthvale",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.23.0",
+    "version": "1.25.0",
     "family": "empire",
-    "engine": "^0.6",
+    "engine": "^0.6 || ^0.7",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -666,7 +669,7 @@ round will store, or throw `InvalidArgumentException` (`InvalidRoundSeason` for 
 Pages never print English the engine made up: tick events, news and refusals are language keys, worded in
 `lang/engine/en.php`. The ruleset's `lang/en.php` returns an array that overrides any of those lines and names its
 items, so each game speaks in its own voice. An item's name is looked up as `<kind>.<key>` (`action.farm`,
-`building.farm`), then `name.<key>`; without either it shows as its key, capitalised. The demo ruleset's
+`building.farm`), then `name.<key>`; without either it shows as its key, capitalised. Hearthvale's
 [`lang/en.php`](../rulesets/hearthvale/lang/en.php) names every item it has.
 
 ## Names for things and pages
@@ -734,7 +737,8 @@ empire" by the core, and the capital letter and the article follow ("A house", "
 Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family.
 
 The Hall of Fame follows the same words: an Orders round's list is headed `hall.side` ("Top {term.sides}", so "Top houses"), its
-score column carries `ranking.score` like the Rankings page, and a past round is worded with the ruleset it was played with. The
+score column carries `ranking.score` like the Rankings page, and a past round is worded with the ruleset it was played with. A
+round's final standings leave out the Land column when no side has any. The
 admin dashboard's round box reads `family.<family>.round_clears` (`family.orders.round_clears` names the sides, their units,
 orders and reports, and the map; `family.empire.round_clears` keeps the Empire wording).
 The Map, Navigation and Computer players pages of the admin call a player's place `family.<family>.thing` (and `.things`): the
@@ -752,7 +756,9 @@ line for a ruleset that is not a whole game yet (any family), and `home.signup` 
 engine's lines say "realm" by default, so a game whose empires are something else rewords these, and `news.founded` that
 announces a new empire, to match.
 
-The engine's wording is English, so a language with different grammar words its own sentences in its own file. The names
+The engine's wording is English, so a language with different grammar words its own sentences in its own file. A list the
+engine joins into a phrase (the sides of a standoff in a turn report, or the sides that share first place in the Hall of
+Fame: "A, B and C") takes its joining word from `word.and`, which a language with another word sets in its file. The names
 of the ruleset's own items (`name.<key>`) are worded as before, and the words the engine does not rename (round, turn,
 score) stay the engine's.
 
@@ -824,9 +830,10 @@ one. The form takes the admin's session and the form token like every admin form
 ## Paths
 
 The empire family serves its game pages at fixed engine paths: `/empire` and everything under it, and `/messages` (with
-`/messages/{id}`). A ruleset may show them at its own paths with the `paths` section, so that a game about street-food
-vendors has its Empire page at `/cart` and its Actions page at `/cart/street`. Nothing set: every page stays where it
-was.
+`/messages/{id}`). The Orders family's are `/orders` (with `/orders/join`, `/orders/order`, `/orders/side-order` and
+`/orders/rename` under it) and `/reports` (with `/reports/{turn}`). A ruleset may show them at its own paths with the
+`paths` section, so that a game about street-food vendors has its Empire page at `/cart` and its Actions page at
+`/cart/street`. Nothing set: every page stays where it was.
 
 ```php
 'paths' => [
@@ -1135,7 +1142,7 @@ it, so a ruleset with no `images` section looks exactly as before.
   `<?= $img->tag('units', $key, 'icon') ?>` writes the tag for a kind and a key (or `$img->tag('banner')`), the size
   `icon`, `card` or `banner`; a fourth argument, `false`, says the page does not print the thing's name beside it, so
   the alt text is the name. It writes nothing when there is no picture.
-- **Art.** Pictures are never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). The demo's are painted
+- **Art.** Pictures are never taken from an original game's art ([CLEAN_ROOM.md](CLEAN_ROOM.md)). Hearthvale's are painted
   WebP files in `rulesets/hearthvale/assets/`, all in one style: icons on a transparent background, a logo, a banner and a
   moonlit scene for the Moonlit theme. The engine's own logo, favicon and app icons are images generated by Dragonsys
   (CC BY-NC-SA 4.0, credited in the README).
@@ -1143,7 +1150,7 @@ it, so a ruleset with no `images` section looks exactly as before.
   come through `/module/assets/<module>/<file>`, and a module's page keeps `$img` as the ruleset's
   ([MODULES.md](MODULES.md#images)).
 
-The demo ruleset sets a logo, a banner, a favicon, and pictures for its three races, three land types, seven buildings, four units,
+Hearthvale sets a logo, a banner, a favicon, and pictures for its three races, three land types, seven buildings, four units,
 ten ops, five attack types, four resources and five kinds of ground.
 
 ## The map
@@ -1208,7 +1215,7 @@ inline SVG, so it needs no script and no inline style.
   `place`; an unknown key is the refusal `no_such_place`), and `me` has `empire.place`: the key, name, terrain,
   terrain name, `x` and `y` of the empire's place, or null.
 - **The admin.** `/admin/map` shows the whole map. Its Regenerate button makes the map again, and works only before the
-  round's first empire exists; after that the refusal is `map_locked`.
+  round's first empire exists (in an Orders game, its first side); after that the refusal is `map_locked`.
 - **Hooks for a ruleset class.** `RulesetInterface::mapLayout(array $spec, Random $random): ?array` may return its own
   `['places' => [['key', 'x', 'y', 'terrain'], ...], 'links' => [[a, b, weight], ...]]` instead of the generator's (null
   uses the generator; the engine checks the result against the limits and the section's terrain), and
@@ -1216,9 +1223,12 @@ inline SVG, so it needs no script and no inline style.
   occupant when `start.mode` is `class` (null uses `spread`; the key must be one of `$free`). The `kind` is `empire`,
   `camp` or `item`.
 - **Modules.** A module on API 2 may read the map with `ModuleContext::map()` ([MODULES.md](MODULES.md#the-map)).
+- **Holders.** In an Orders game a ruleset class may also say who holds each place after the units have moved on
+  (`placeOwners()`, see [Own rules of an Orders game](#own-rules-of-an-orders-game)). The map then tints a held place, and each
+  place in the API's map and in a module's reader carries a `holder`. A game with no such hook has none.
 - **Rules.** `rules` sets reach, travel time and fog (next).
 
-The demo ruleset has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each, an attack
+Hearthvale has a hex map of nine by seven (meadow, forest, hills, marsh and a lake), with a picture for each, an attack
 reach of five steps and fog within four.
 
 ### Map rules
@@ -1295,6 +1305,10 @@ printing them with `$ui->place('<page>')` (see "Layout and style"); one that doe
 leaves unplaced are printed after its content, but the ruleset's `layout` can only move the sections it wraps.
 
 A template links to a game page with `$paths->url('/empire/bank')`, never with a hand-written path, because a ruleset may rename the page (see "Paths").
+
+A template that prints a table wraps it in `<div class="table-wrap">` ... `</div>`, as the engine's own do, so a table wider
+than a phone scrolls in its box instead of pushing the page sideways. A partial a template includes runs in the template's
+own scope, so loop with a variable name the page does not use.
 
 ## Computer players
 
@@ -1701,7 +1715,7 @@ final class KingsRuleset extends ConfigRuleset
 
 ### Own rules of an Orders game
 
-Most Orders games need no class at all: `rulesets/reedmere`, the family's demo, is a config file, its wording and a README. A game with rules of its own adds a class: it names it in the manifest the same way an Empire ruleset does and extends `Orders\Rulesets\ConfigOrdersRuleset`, in the
+Most Orders games need no class at all: `rulesets/reedmere`, the family's demo, is a config file, its wording, its pictures and a README. A game with rules of its own adds a class: it names it in the manifest the same way an Empire ruleset does and extends `Orders\Rulesets\ConfigOrdersRuleset`, in the
 namespace `RealmForge\Rulesets\<Key>`. Its hooks are pure calculations that run inside the settlement's transaction: they return what
 should change and never write. The ones that make a game of its own:
 
@@ -1800,7 +1814,8 @@ server moves to another ruleset. The rules for migration files are in [DEVELOPME
 
 ## Testing a ruleset
 
-Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance. It lives
+Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance (the Orders
+family's tests use `orderstest`, in `tests/rulesets/orders.php`). It lives
 under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
 raiders, debt, net worth, offers, events and others) add theirs to its config themselves. `tests/rulesets/bare.php` has
 no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
@@ -1819,5 +1834,5 @@ Rulesets are trusted PHP, like modules: a config file is PHP, and a ruleset's cl
 engine cannot tell good code from bad, and it keeps no list of rulesets it has reviewed, so a ruleset you add is yours to
 judge. Install only rulesets you have read or whose author you trust.
 
-The demo ruleset is written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
+The two demo rulesets are written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
 own license in its manifest.

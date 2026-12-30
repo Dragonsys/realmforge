@@ -1,14 +1,18 @@
 # RealmForge Orders: Design and Build Plan
 
-Status: phases 1 to 4 are built ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248), [#249](https://github.com/Dragonsys/realmforge/issues/249)). Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
+Status: built, and released in RealmForge 0.7.0 on 2026-12-29. Phases 1 to 4 made the family
+([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248), [#249](https://github.com/Dragonsys/realmforge/issues/249)),
+and what came after them is in the sections headed "After phase 4" under [Build phases](#build-phases): a settle hook that can
+act, orders a side gives without a unit, computer players, ties and the fewest sides, who holds a place, and beaten sides.
+The engine's own demo for the family, Reedmere, shipped with it. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
 a fixed hour the server settles all of them at the same moment. Logging in first gains nothing and logging in last
 loses nothing. The idea is old (play-by-mail games ran on it long before browsers), and the family is a clean-room
 design from our own understanding of how simultaneous orders can be settled fairly ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
 
-It is the smallest of the new families because it reuses so much of the core. It is filed as the 0.7.0 milestone, before
-Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)); the other family plans are
+It is the smallest of the new families because it reuses so much of the core. It was the 0.7.0 milestone, built before
+Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family)); the other family plans are
 [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md), and the families are introduced in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#game-families).
 
@@ -42,7 +46,7 @@ Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)); the oth
    what a report reveals and how a side scores live in the ruleset's `config.php`, never in a service. A ruleset adds its
    own rules through a few hooks, as in the other families.
 5. **Shared core.** Accounts, rounds, news, messages, rankings, the scheduler, the map with its fog of war, the admin
-   panel, the API and modules come from `src/Core`, unchanged where possible. Two small additions to the map are probably
+   panel, the API and modules come from `src/Core`, unchanged where possible. Two small additions to the map were
    needed, and are named under [Architecture](#architecture).
 6. **Same stack and rules as the rest of RealmForge.** PHP 8.4+ with `declare(strict_types=1)`, MariaDB 10.11+ / MySQL
    8.4+ (InnoDB, utf8mb4), no framework, no third-party runtime dependencies, the project's license
@@ -73,7 +77,7 @@ its order class is called `OrderBook`.
 
 ```
 src/Core/                   shared with every family
-src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 4 are built)
+src/Orders/                 the Orders engine (ruleset-agnostic)
   OrdersFamily              GameFamily: key 'orders', builds the game from a ruleset
   Game                      FamilyGame: pages, API, rankings, the scheduled task
   SideService               join a round (built in phase 2); SideStore holds a side's state and idle counting
@@ -94,8 +98,11 @@ src/Orders/                 the Orders engine (ruleset-agnostic; phases 1 to 4 a
   ReportService             writes the events, stores and reads the reports, posts the news about them (phase 4)
   ReportWords               turns a stored report into sentences from the language keys, for the pages (phase 4)
   RoundRules                RoundHooks for this family (start, final standings, in play, purge)
+  PlaceOwners               asks the ruleset's optional placeOwners() hook and checks its answer, for the map
+  Computer/                 the family's side of computer players: OrdersHost, OrdersStrategy (planned by OrdersPlan on a
+                            Picture of the board) and LastCall, the task that wakes computers before the lock
 src/Orders/Rulesets/        OrdersRulesetInterface, ConfigOrdersRuleset, OrdersRulesetSchema
-database/migrations/orders/ the family's tables (0001_orders.sql, 0002_side_names.sql and 0003_side_orders.sql, built)
+database/migrations/orders/ the family's tables (0001_orders.sql, 0002_side_names.sql and 0003_side_orders.sql)
 rulesets/<key>/             each Orders ruleset is a package (docs/RULESETS.md): ruleset.json with "family": "orders",
                             config.php, lang/en.php, assets/, and src/ for its own class
 ```
@@ -107,6 +114,8 @@ Phase 1 built `OrdersFamily`, `Game` (which is also the family's `RoundHooks`, d
 readonly`) and the three ruleset classes. Phase 2 added `SideService`, `UnitService`, `OrderBook`, `RoundMap` and `OrdersApi`,
 and turned `SideStore` into the one place that writes `ord_sides`. Phase 3 added `Resolver` and `Settlement` and the values
 they use. Phase 4 added the events, `Vision`, `ReportBuilder`, `ReportService` and `ReportWords`, the report pages, and the admin's Turn page.
+The work after phase 4 added `PlaceOwners` and the `Computer` folder, and changed the contract in place (see the sections
+headed "After phase 4").
 
 The family registers itself in `config/families.php` next to `empire` (a `GameFamily`, with `start()` returning a
 `FamilyGame`), and a ruleset names it with `"family": "orders"` in its manifest. The migration folder takes the family's
@@ -121,7 +130,10 @@ capacity of one per place (the same mechanism as `GameMap::capacity()` gives `em
 `MapSpec::OCCUPANTS`, the `.map-unit` style and the `map.occupant.unit` wording are the engine's, and a ruleset may restyle
 or reword them). The resolver reads the
 board through `MapStore::occupants()` and writes final positions through `GameMap::put()` and `GameMap::vacate()`, so the
-Map page, the API's map and the fog all see the same positions without a second copy to keep in step.
+Map page, the API's map and the fog all see the same positions without a second copy to keep in step. The map is made when
+the round starts, and the admin may make it again only until the first side joins: the core's map asks the family through
+its `MapHooks::locked` closure, which `Orders\Game` answers from the round's side count, because from then on units and holdings
+stand on places a new map might not have. After that, regenerating is refused with `map_locked`.
 
 **The two changes to the core.** Both are small and additive, and both were built in phase 1 (#246), because Orders
 cannot be built on the map as it stood:
@@ -163,7 +175,8 @@ as before (`Orders\Game` checks which class declares the method, as the empire f
   map. The hook's answer is the ruleset's to keep public: it is given the whole board, so a game must not let a claim reveal where a
   hidden unit stands.
 - **On the page.** A held place has a tint and an outline in its holder's colour (eight colours, taken from a set that stays distinct
-  for most kinds of colour blindness, and going round past eight holders), and colour is never the only cue: the holder is named in the
+  for most kinds of colour blindness, and going round past eight holders). The outline sits on a dark band, so it still shows on terrain of
+  the same colour ([#346](https://github.com/Dragonsys/realmforge/issues/346)). Colour is never the only cue: the holder is named in the
   place's title, in a "Held by" column of the list of places, in the place's details and in the key. Words come from
   `map.held_by`, `map.held_by_you`, `map.holder` and `map.held_key`, which a ruleset may reword.
 - **Computer players.** `OrdersHost::computerView()` gives each place an `owner` (the side's id, or null) and `Picture::$owners` holds
@@ -239,7 +252,8 @@ interface OrdersRulesetInterface
   round clears play data (the core spec's note on `close()`). It is asked only while at least `sides.min_to_win` sides are in play (not
   `out`), 2 unless the ruleset sets it: with fewer the turns go on and the sides are scored, but no win is possible, so a lone player cannot
   take an empty board. The round's own time and an admin ending it are not held back. A ruleset that finds its sides level should answer
-  `RoundOutcome(null, <reason>)` rather than pick one; see [Ties](#ties-and-shared-places).- **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
+  `RoundOutcome(null, <reason>)` rather than pick one; see [Ties](#ties-and-shared-places).
+- **Hook points** for modules. Besides the core's (`Hooks::CORE`), `FamilyGame::hooks()` returns the family's own:
   `orders.set` (a side wrote or changed an order) and `orders.resolved` (a turn was settled, with its round and number).
   Both are declared and came in module API 2; `orders.resolved` fires from phase 1 and `orders.set` from phase 2. `orders.set`
   tells a module that a side's orders changed and never what they say, so the payload is `round_id`, `turn_no`, `side_id`,
@@ -464,7 +478,8 @@ turn is settled exactly once and the next one must wait for it.
 not give a first deadline five minutes away. In a tournament season (a round that is created with `starts_at` in the future
 and takes sign-ups until then, per the core's round rules) the first turn opens at `starts_at`.
 
-**The task.** `Game::schedule()` registers one task, `turns`, with `Scheduler::register()`, the same way the empire family registers
+**The task.** `Game::schedule()` registers the task `turns` with `Scheduler::register()` (and, for computer players, `computer_orders` and
+`computer_players`; see [Computer players](#computer-players)), the same way the empire family registers
 `clock`, `nightly` and `orders`: every minute, with `$ownTransactions` true, so the task claims its clock in a short
 transaction and then runs outside it. Each run looks for turns of this ruleset's running rounds that are `open` and past
 their deadline, and settles each in its own transaction (see [Resolution](#resolution) and
@@ -708,7 +723,7 @@ the round's purge clears them with the rest of its play data (`RoundHooks::round
 | `ord_results` | `round_id`, `turn_no`, `unit_id`, `start_place`, `end_place` (null if destroyed), `applied` (the order as applied after normalising, JSON; `order` is a reserved word), `outcome`, `detail` (JSON). What happened to each unit, and the source for reports and replays. |
 | `ord_events` | `event_id`, `round_id`, `turn_no`, `kind` (`move`, `bounce`, `standoff`, `dislodge`, `retreat`, `destroy`, `cut`, `void`, and `create` and `remove` for the units the settle hook added or took away), `place_a`, `place_b`, `actors` (JSON side ids), `detail` (JSON). The record of what happened, from which each side's report is cut. |
 | `ord_reports` | `side_id`, `turn_no`, `round_id`, `body` (JSON), `created_at`. Primary key `(side_id, turn_no)`. |
-| `ord_control` | `round_id`, `place_key`, `side_id` (nullable), `since_turn`. Optional, used when a ruleset gives places an owner; maintained by its `settle` hook. |
+| `ord_control` | `round_id`, `place_key`, `side_id` (nullable), `since_turn`. Made by migration `0001` and cleared with the round, but the engine neither reads nor writes it: who holds a place is answered by the ruleset's `placeOwners()` hook from the side values it keeps ([Who holds a place](#who-holds-a-place)). It is there for a ruleset class that wants a table for claims of its own. |
 
 The core's tables are used as they are: `rounds`, `news`, `messages`, `users`, and the map's `maps`, `map_places`,
 `map_links`, `map_occupants` and `map_seen`. Positions are the only family data that lives in a core table, and only
@@ -791,24 +806,27 @@ the turn hour) plus a short class. All its names, places and text are written ne
 game is balanced, not here.
 
 It lives in the add-ons repository, [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules), as
-`rulesets/orders/<key>`, with its own README and a version that names the engine it needs (`^0.7`). It is built after phase
-4, once the family exists, and it is the family's first bot round: computer players (the core's framework, `ComputerPlayers`
+`rulesets/orders/<key>`, with its own README and a version that names the engine it needs (`^0.7`). It is built on top of the
+released family, in its own releases, and it is the family's first bot round: computer players (the core's framework, `ComputerPlayers`
 and `ComputerStrategy`, with the family's own host and strategy, see [Computer players](#computer-players)) can fill empty seats and
-play a simulated month before a real round.
+play a simulated month before a real round. The hooks that game needed came in after phase 4: the settle hook that acts, orders a side gives
+without a unit, a minimum of sides before a win, who holds a place, and beaten sides.
 
 The engine ships its own small game for the family, **Reedmere** (`rulesets/reedmere`, a config with painted pictures and no class), the way Hearthvale is the Empire
-family's demo, and a server that switches to the family starts with it (`Rulesets::FAMILY_DEMOS`). It is a river delta of eight columns by six
-rows, with reed beds, fen, low hills, a wide channel and four staithes (landing stages) where the stream is shallow, and four fen-houses
-that each begin with a watchtower, a warband and a reed barge. Warbands walk the land and the staithes, barges pole the channel and the
-staithes, and a tower never leaves its hill. Turns are settled once a day at 20:00 UTC, support may help a rival's unit, a pushed-out unit
-retreats, a side that is silent for three turns goes dormant and one more drops out, and each unit standing is worth ten points. It is a
+family's demo, and a server that switches to the family starts with it (`Rulesets::FAMILY_DEMOS`, offered on the admin dashboard's Game family card).
+It is a river delta of eight columns by six rows, with reed beds, fen, low hills, a wide channel and staithes (landing stages) where the stream is
+shallow: one beside each fen-house and a block of four in the middle, the only place the river can be crossed on foot. Four fen-houses each begin with a
+watchtower, a warband and a reed barge. Warbands walk the land and the staithes, barges pole the channel and the
+staithes, and a tower never leaves its hill. Turns are settled once a day at 20:00 UTC with orders closing ten minutes before, support may help a rival's
+unit, a pushed-out unit retreats, a side that is silent for three turns goes dormant and drops out four turns after that, a side sees two steps around its
+units and keeps what it has seen, and each unit standing is worth ten points. It is a
 demo, so it uses only what the config offers: the family's own scoring counts units and nothing else, and ground held would need a class
-of its own.
+of its own. Its `computer` section says the staithes are the ground worth holding.
 
 The test ruleset of phase 1 is `orderstest` (`tests/rulesets/orders.php`), with made-up numbers: a 4 by 3 grid of plains,
 hills and a lake, three unit types and two seats. It lives under `tests/` so the installer never offers it, and, like the
 empire family's `test`, `Rulesets::load('orderstest')` reads it and no listing shows it, unless a family has no package at all (the
-family switch then falls back to it); the Orders tests run on it, and a test server may run it with `game.ruleset` set to
+family switch then falls back to it, labelled as a test game); the Orders tests run on it, and a test server may run it with `game.ruleset` set to
 `orderstest`.
 
 ## Computer players
@@ -862,10 +880,10 @@ holds and the units that were to back its move hold with it. These goals and wei
 `OrdersStrategy::TEMPER`); a ruleset steers them through `computer.values` and `computer.aggression`.
 
 **Timing** (`Orders\Computer\LastCall`, the task `computer_orders`). The core's daily rhythm knows nothing of a deadline, but a side that is silent
-at the lock loses its turn and drifts toward dormant. So in the last stretch before orders lock (`turns.lock_seconds` before the deadline: a
-twelfth of the turn's length, between five minutes and two hours) the task wakes every computer that has fewer orders than units and has not been
-woken in that stretch, whatever its play hours say (a player the model plays is queued for the worker instead). A computer that wrote at least one
-order is not idle for the turn.
+at the lock loses its turn and drifts toward dormant. So in the last stretch before orders lock (it ends where orders lock, `turns.lock_seconds` before the
+deadline, and lasts a twelfth of the turn's length, but never less than five minutes or more than two hours) the task wakes every computer that has fewer
+orders than units and has not been woken in that stretch, whatever its play hours say (a player the model plays is queued for the worker instead). A
+computer that wrote at least one order is not idle for the turn.
 
 **The model.** `computerLlmActions()` offers `set_order`, `clear_order`, `set_side_order` and `clear_side_order`. The prompts are the shared ones with
 Orders versions of `rules.txt` and `persona.txt` in `resources/prompts/computer/orders/`, and the model is shown the same view the strategy reads.
@@ -881,7 +899,7 @@ issues are the milestone's feature issues, each marked "Part of #239".
    `Game` that answers `FamilyGame` for the core's pages; migration `0001` with the tables above; the core's two
    additions (the `unit` occupant kind, and a viewer made of several things); the adapters to the core (rounds through
    `RoundHooks`, the map, news, rankings and the scheduler task that opens and closes turns at the fixed hour, which in
-   this phase settles every turn as "everything holds"); the clock arithmetic with its tests; the `test` ruleset.
+   this phase settles every turn as "everything holds"); the clock arithmetic with its tests; the `orderstest` ruleset.
    *Built* (the settlement was filled in by phase 3). A few things came out differently from the sketch. The player's page is served at `/orders`, but the core
    still links to `/empire` in places no family can change (the home page's button, the notice in the layout, and the bar's
    "My empire" entry), so the family answers `/empire` with a 301 to its own page and replaces the bar's entry with an
@@ -989,7 +1007,7 @@ issues are the milestone's feature issues, each marked "Part of #239".
    - Reports stay in `ord_reports` for the round (`reports.keep: round`) and go with the rest of the play data when the round is
      purged. Keeping them for a replay is still an open question.
    - No migration was needed, and no new ruleset key: `reports.reveal` and `reports.keep` were already in the schema.
-5. **After 0.7.0.** The Once A Day Dynasty add-on (its own issue, in rf-modules), a bot round, and then the open questions
+5. **After 0.7.0.** The Once A Day Dynasty add-on (its own issues, in rf-modules), a bot round on it, and then the open questions
    that need a game to answer them.
 
 ### After phase 4: the settle hook can act
@@ -997,7 +1015,7 @@ issues are the milestone's feature issues, each marked "Part of #239".
 Phase 3 let the `settle` hook see what happened in a turn but not act on it: it was given no sides, its extra orders never
 reached it, and what it returned was only news and notes. The first ruleset that needs to raise units, keep a count for
 each side or take things away from one ([#324](https://github.com/Dragonsys/realmforge/issues/324)) could not be written
-like that, so the contract now reads as follows. The family is unreleased, so the interface changed in place.
+like that, so the contract was changed to read as follows. The family had not been released yet, so the interface changed in place.
 
 - `settle(TurnOutcome $outcome, Board $board, Random $random, array $sides)` gets a fourth argument, a `list<SideState>` of every side
   of the round whatever its status, lowest id first. A `SideState` is `sideId`, `name`, `status`, `units` (how many are in play now,
@@ -1039,7 +1057,7 @@ like that, so the contract now reads as follows. The family is unreleased, so th
 ### After phase 4: orders a side gives without a unit
 
 Built for [#326](https://github.com/Dragonsys/realmforge/issues/326); the design is under
-[Orders a side gives without a unit](#orders-a-side-gives-without-a-unit). The family is unreleased, so what it changed was changed in place.
+[Orders a side gives without a unit](#orders-a-side-gives-without-a-unit). The family had not been released yet, so what it changed was changed in place.
 
 - `orders.extra` takes a list of settings (`type`, `scope`, `place`, `per_turn`) as well as a plain key. `OrdersRulesetInterface` gains
   `sideOrders()`, `type => {place, per_turn}` for the side-scoped types; `orderTypes()` still lists every extra type, of both scopes.
@@ -1117,8 +1135,22 @@ Built for [#351](https://github.com/Dragonsys/realmforge/issues/351); the design
   `adjacent`, one next to the unit).
 - `orderstest` declares `rally` (adjacent), `recall` (any) and `disband` (none) for its units.
 
-The engine's version is 0.7.0, a new family and two additive core changes (a minor version). Phases 1 to 4 ship together in
-it.
+### After phase 4: wording, the Hall of Fame and the map
+
+Built for [#349](https://github.com/Dragonsys/realmforge/issues/349), [#364](https://github.com/Dragonsys/realmforge/issues/364),
+[#365](https://github.com/Dragonsys/realmforge/issues/365) and [#374](https://github.com/Dragonsys/realmforge/issues/374).
+
+- `lang/family/orders.php` reads the core's `term.empire` and `term.empires` as the ruleset's `term.side` and `term.sides`, so the core's pages
+  name a side as the game does. The Hall of Fame heads an Orders round's list `hall.side` and words every past round with that round's own
+  ruleset (`Lang::forRuleset()`); its final standings leave out the Land column when no side has land. The admin dashboard's round box reads
+  `family.orders.round_clears`, and the Computer players, Map and Navigation pages call a side `family.orders.thing` (`Lang::thing()`).
+- The Hall of Fame's list of past rounds names the sides that share first place together, with the tag `hall.shared`, and a single winner
+  only when `RoundService::leaders()` finds one.
+- `Orders\Game` gives the core's `MapHooks` a `locked` closure (the round has a side), so an Orders map cannot be made again once a side
+  has joined.
+
+The family shipped in engine version 0.7.0 (a new family and additive core changes, so a minor version), with phases 1 to 4 and everything above
+released together. The next engine release, 0.8.0, is the Tabletop family's.
 
 ## Testing
 

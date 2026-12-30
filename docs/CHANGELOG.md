@@ -3,7 +3,7 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.7.0-dev
+## [0.7.0] - 2026-12-29
 
 ### Added
 
@@ -120,7 +120,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   foot, and four fen-houses (alder, heron, otter and sedge) that each begin with a watchtower, a warband and a reed barge. It is a
   whole game from its config alone, with no class of its own: turns settle once a day at 20:00 UTC with orders closing ten minutes
   before, support may help a rival's unit, a unit that is pushed out retreats to one of up to three places it listed, a house
-  that stays silent goes dormant after three turns and drops out after one more, a side sees what lies within two steps of its units
+  that stays silent goes dormant after three turns and drops out after four more, a side sees what lies within two steps of its units
   and keeps what it has seen, and each unit standing is worth ten points. Every place, unit, house and piece of
   ground is worded in `lang/en.php`, and its painted art is listed below. `orderstest` stays under
   `tests/` for the engine's own Orders tests and is still the fallback for an Orders family with no package, so the made-up game
@@ -1841,6 +1841,7 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.7.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.4.0

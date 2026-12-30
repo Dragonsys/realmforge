@@ -22,9 +22,20 @@ nations ([#228](https://github.com/Dragonsys/realmforge/issues/228)), group atta
 ([#206](https://github.com/Dragonsys/realmforge/issues/206)), the game list's player counts and instant updates
 ([#282](https://github.com/Dragonsys/realmforge/issues/282)) and the fixes
 [#231](https://github.com/Dragonsys/realmforge/issues/231) and [#236](https://github.com/Dragonsys/realmforge/issues/236),
-all built.
+all built. 0.7.0 came on 2026-12-29 with the Orders family
+([#239](https://github.com/Dragonsys/realmforge/issues/239), designed in [ORDERS_PLAN.md](ORDERS_PLAN.md) and built in
+[#246](https://github.com/Dragonsys/realmforge/issues/246) to [#249](https://github.com/Dragonsys/realmforge/issues/249),
+[#324](https://github.com/Dragonsys/realmforge/issues/324), [#326](https://github.com/Dragonsys/realmforge/issues/326) and
+[#337](https://github.com/Dragonsys/realmforge/issues/337) to [#343](https://github.com/Dragonsys/realmforge/issues/343)),
+its computer players ([#333](https://github.com/Dragonsys/realmforge/issues/333), [#335](https://github.com/Dragonsys/realmforge/issues/335),
+[#336](https://github.com/Dragonsys/realmforge/issues/336)), a game family switch ([#312](https://github.com/Dragonsys/realmforge/issues/312)),
+Reedmere, the Orders family's demo game ([#313](https://github.com/Dragonsys/realmforge/issues/313), [#331](https://github.com/Dragonsys/realmforge/issues/331)),
+the example ruleset renamed `hearthvale` ([#318](https://github.com/Dragonsys/realmforge/issues/318)), rulesets and modules that
+decide for themselves whether they suit the engine ([#327](https://github.com/Dragonsys/realmforge/issues/327)) and several smaller hooks
+for rulesets, all built.
 
-RealmForge 0.1.0 shipped a complete empire engine, and the `hearthvale` ruleset uses every part of it. The game rulesets in
+RealmForge 0.1.0 shipped a complete empire engine, and the `hearthvale` ruleset (called "the demo" in the parts below that were
+written before it was renamed) uses every part of it. The game rulesets in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules) need more, and their `docs/ENGINE_CHANGES.md` (items
 5-31) lists what they need, ruleset by ruleset. This page turns that list into engine releases, saying what goes into each one,
 in which parts, and what the engine offers for each item. The item numbers are the add-ons' numbers.
@@ -36,6 +47,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 - [0.4.0: pace, round shapes and module reach](#040-pace-round-shapes-and-module-reach)
 - [0.5.0: names, images and maps](#050-names-images-and-maps)
 - [0.6.0: computer players, nations and paths](#060-computer-players-nations-and-paths)
+- [0.7.0: the Orders family](#070-the-orders-family)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -54,7 +66,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 - **A release per theme, in parts.** Each part is one issue and one PR into `dev`, with tests, docs (RULESETS.md, the
   changelog) and a page or API action for anything a player does. A release goes out when its parts are done and the
   docs are reviewed.
-- **Engine ranges.** A ruleset tested on several engine versions names them all (`^0.1 || ^0.2`). Breaking changes to
+- **Engine ranges.** A ruleset tested on several engine versions names them all (`^0.1 || ^0.2`), and since 0.7.0 a module names its range the same way. Breaking changes to
   `RulesetInterface` are allowed before 1.0, but each is listed in the changelog with what a ruleset class must change.
 
 ## The releases at a glance
@@ -66,6 +78,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 | **0.4.0** | Pace, round shapes and module reach | 12, 26, 25, 27, 29; issues #60, #84, #85, #92, #58, #59, #100, #74, #71, #75, #61, #81 | The first playable `cornerkings` and `seventh`; the casino and lottery modules |
 | **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | **0.6.0** | Computer players, nations and paths (released 2026-12-21) | issues #73, #223, #225, #227, #232, #235 (computer players), #228 (nations), #229 (group attacks), #230, #206, #282, and the fixes #231, #236 | Small games with rivals from the start; alliances that elect leaders and fight together; a game's own page addresses |
+| **0.7.0** | The Orders family (released 2026-12-29) | issues #239, #245-#249, #324, #326, #337, #338, #343, #346, #348, #349, #351, #353, #358, #364, #365, #374 (the family), #333, #335, #336 (its computer players), #312, #313, #331, #318, #363 (family switch, demos, rename), #327, and #290, #291, #299, #300, #303, #304, #307, #352, #360, #367, #369, #373, #377, #379, #380 | Sealed-order games settled together at a fixed hour; a server that can switch families; rulesets and modules that name the engine they suit |
 | Later | Play between servers | 30 (nations and group attacks on one server were built in 0.6.0), and what is left of 31 | Nations and group attacks between servers |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -1379,7 +1392,7 @@ and its tags, `Modules::assetPath()` and `assetUrl()` decide what may be served,
 
 - *Module API.* Pictures are module API 2: `ModuleContext::image()` and `images()` throw a `ModuleError` on API 1, and
   an API 1 manifest with files under `images` has a problem (an empty section is fine). There is no API 3, because this
-  is a small addition to API 2. The manifest has no engine range, so a module that needs 0.5 says so in its README.
+  is a small addition to API 2. The manifest had no engine range then, so a module that needed 0.5 said so in its README (0.7.0 made the range required).
 - *The helper.* `image($key, $size = 'icon', $alt = null)` gives the tag or an empty string. The alt text is empty
   unless given, except `banner`, which defaults to the module's title. The size, the width and height, lazy loading and
   the escaping are `Images::element()`, which batch 1's `Images::tag()` now uses too; `Images::fileWarnings()` and
@@ -1440,7 +1453,7 @@ service), `MapReader` (the read-only face for modules) and `MapDrawing` (the SVG
   `map.places`. The nav link `map` shows only when the ruleset has a map. The terrain art uses the existing `terrain`
   image kind; its keys must now be terrain of the map when the ruleset has one.
 - *The admin.* `/admin/map` and `POST /admin/map/regenerate` exist only for a ruleset with a map. Regenerate is refused
-  with `map_locked` once the round has an empire.
+  with `map_locked` once the round has an empire (an Orders game: once it has a side, since 0.7.0).
 - *Clearing.* `RoundService::end()` and `RulesetSwitch` delete the round's `maps` row; the other tables go with it
   (foreign keys with `ON DELETE CASCADE`).
 - *Modules.* `ModuleContext::map()` (module API 2) gives a `MapReader`: `kind()`, `view()`, `places()`, `place()`,
@@ -1651,13 +1664,156 @@ repairs the rows already stranded ([#231](https://github.com/Dragonsys/realmforg
 were fixed ([#236](https://github.com/Dragonsys/realmforge/issues/236)), and a ruleset's `config.php` is read in a
 scope of its own.
 
+## 0.7.0: the Orders family
+
+0.7.0 was released on 2026-12-29. It is the first release to bring a second game family, so most of it is new code in
+`src/Orders`, and the rest is what a second family showed the core and the empire family had to learn. The family's design,
+its rules and its build phases are in [ORDERS_PLAN.md](ORDERS_PLAN.md); this section only says how the release was cut up.
+Every new setting defaults to today's behaviour, and every new `RulesetInterface` method (`targetFields()`, `mayRestart()`
+and `resultNote()`) has a default in `ConfigRuleset`, so an empire ruleset that sets none plays as on 0.6. Three things
+are not that gentle: a module's `module.json` must now name an `engine` range (a module written before 0.7.0 needs the line
+`"engine": "^0.7"` added), the example ruleset's key is `hearthvale` where it was `demo` (the old key is still read
+everywhere), and the engine no longer keeps a list of tested rulesets and modules. The `hearthvale` ruleset (version
+1.25.0, which takes `^0.6 || ^0.7`) is the same game as before. The changelog has the details, and
+[CORE_SPEC.md](CORE_SPEC.md), [RULESETS.md](RULESETS.md), [MODULES.md](MODULES.md) and [API.md](API.md) the rules.
+
+### Part 1: the family ([#239](https://github.com/Dragonsys/realmforge/issues/239))
+
+Planned in [#245](https://github.com/Dragonsys/realmforge/issues/245), then built in four phases, each its own change.
+
+- *The contract* ([#246](https://github.com/Dragonsys/realmforge/issues/246)). `OrdersFamily` is registered in
+  `config/families.php`, `OrdersRulesetInterface` is what a ruleset implements, `ConfigOrdersRuleset` runs a whole game from
+  its config and `OrdersRulesetSchema` checks it. A turn is a stored row (`ord_turns`) that the scheduler task `turns`
+  settles once its deadline has passed. The family's tables come in `database/migrations/orders/0001_orders.sql`. The core
+  learned two things for it: a map occupant of kind `unit`, and a viewer made of several things, so a side sees what all
+  its units see. The hook points `orders.set` and `orders.resolved` are module API 2. `orderstest`, a made-up game under
+  `tests/rulesets/`, is the family's test ruleset.
+- *Sealed orders* ([#247](https://github.com/Dragonsys/realmforge/issues/247)). Joining a round, units, and `OrderBook`:
+  one order per unit for the open turn, checked as it is written against what the writer can know, kept sealed from every
+  page, API call, module and admin view, and refused once the deadline has passed. Idle sides go dormant and then out.
+  Migration `orders/0002_side_names`.
+- *Settling* ([#248](https://github.com/Dragonsys/realmforge/issues/248)). `Resolver` settles all the orders of a turn
+  together as a pure function of the board and the orders, with a test for every case in the plan, and `Settlement`
+  writes the outcome in the turn's one transaction.
+- *Reports* ([#249](https://github.com/Dragonsys/realmforge/issues/249)). Each settlement writes events, and every side gets
+  a report cut from them by what it could see. The core gained `FamilyAdminPages`, so a family can add admin pages (the
+  Turn page), and an API list name may end in placeholders (`reports/{turn}`).
+
+### Part 2: what the first game asked for
+
+A real game for the family, Once A Day Dynasty in the add-ons repository, showed what the contract still lacked. Because the
+family was not released yet, each of these changed the interface in place.
+
+- **A settle hook that acts** ([#324](https://github.com/Dragonsys/realmforge/issues/324)): it is given every side, sees the
+  orders of the ruleset's own types, and may return new side values, units to create and units to remove. Refusals of an
+  order now name the place as the map does. `rankings.tiebreak` is new.
+- **Orders a side gives without a unit** ([#326](https://github.com/Dragonsys/realmforge/issues/326)): `orders.extra` takes
+  settings with a `scope`, and a side-scoped order is kept in `ord_side_orders` (migration `orders/0003_side_orders`).
+- **A minimum of sides before a win, and shared places** ([#337](https://github.com/Dragonsys/realmforge/issues/337)):
+  `sides.min_to_win`, and sides level on score share a rank. The core's `RoundHooks` may carry a `rank`, and migration
+  `core/0023_shared_places` lets `round_results` hold two subjects on one rank.
+- **Who holds a place** ([#338](https://github.com/Dragonsys/realmforge/issues/338)): the optional `placeOwners()` hook, a
+  `holders` closure in the core's `MapHooks`, and a tint and outline on the Map page (the outline sits on a dark band so it shows on
+  terrain of the same colour, [#346](https://github.com/Dragonsys/realmforge/issues/346)).
+- **Beaten sides** ([#343](https://github.com/Dragonsys/realmforge/issues/343)): the optional `beaten()` hook puts a side
+  that can never act again out at once.
+- **Scored from the start** ([#348](https://github.com/Dragonsys/realmforge/issues/348)): a side is scored with the ruleset's
+  `score()` as it joins, and a round that ends before its first turn has settled scores its sides before the results are cut, so the
+  Rankings page and the Hall of Fame never show a row of zeros. `SideScorer` does the scoring.
+- **Orders for a unit that name a place** ([#351](https://github.com/Dragonsys/realmforge/issues/351)): an extra type given to units
+  may say `place`: `none`, `adjacent` or `any`. The engine checks the place before the ruleset's `checkOrder()`, and the orders page
+  now offers a unit's extra types, which only computer players could give before. Each unit's form shows only the fields the
+  chosen order reads ([#358](https://github.com/Dragonsys/realmforge/issues/358)).
+- **A side in the ruleset's own word** ([#349](https://github.com/Dragonsys/realmforge/issues/349)): a family may name term
+  fallbacks in `lang/family/<family>.php`. The Orders family reads the core's `term.empire` and `term.empires` as the ruleset's
+  `term.side` and `term.sides`, so the front page, the Rankings and the refusals no longer speak of an empire in an Orders game.
+  `Lang::andList()` and the line `word.and` join the sides of a standoff in a report the way a sentence does
+  ([#353](https://github.com/Dragonsys/realmforge/issues/353)).
+- **Pages that still spoke of empires** ([#365](https://github.com/Dragonsys/realmforge/issues/365)): the Hall of Fame heads an
+  Orders round's list `hall.side` ("Top houses") and names the score as the Rankings page does, and each past round is worded
+  with the ruleset it was played with (`Lang::forRuleset()`), so an old Empire round still reads as one after the server has
+  switched families. A round's final standings leave out the Land column when no side has land. The admin dashboard says what
+  ending a round clears from `family.<family>.round_clears`, and the Computer players, Map and Navigation pages name a side in
+  the family's word (`family.<family>.thing` and `.things`, read through `Lang::thing()`).
+- **A shared first place in the Hall of Fame** ([#364](https://github.com/Dragonsys/realmforge/issues/364)): when sides finish
+  a round level at the top, the list of past rounds names all of them with a "shared first place" tag (`hall.shared`) instead of
+  one winner. `RoundService::leaders()` gives the subjects at rank 1.
+- **The map locks with the first side** ([#374](https://github.com/Dragonsys/realmforge/issues/374)): `Orders\Game` gives the
+  core's map a `locked` hook that counts the round's sides, so the admin can no longer regenerate an Orders map once a side has
+  joined and its units and holdings stand on places the new map would not have.
+
+### Part 3: computer players for Orders ([#333](https://github.com/Dragonsys/realmforge/issues/333))
+
+The core's framework from 0.6.0 needed only the family's side: `Orders\Computer\OrdersHost`, `OrdersStrategy` and the task
+`computer_orders`, which wakes every computer that still has orders to write before the lock. A ruleset may add a `computer`
+section to say what its ground is worth. Two follow-ups taught the strategy from long runs of computer-only rounds: it no
+longer goes quiet when every order is refused ([#335](https://github.com/Dragonsys/realmforge/issues/335)), and it leaves
+home on a graph map, stops standing on ground it holds and backs its attacks
+([#336](https://github.com/Dragonsys/realmforge/issues/336)).
+
+### Part 4: families, demos and compatibility
+
+- **The family switch** ([#312](https://github.com/Dragonsys/realmforge/issues/312)). The admin dashboard has a Game family
+  card that lists the families the engine ships and starts the first game of another one. The Ruleset page shows only the
+  games of the family the server runs. `Rulesets::FAMILY_DEMOS` names each family's demo and `Rulesets::TEST_RULESETS` its
+  made-up test game, which is offered only while the family has no package.
+- **Reedmere** ([#313](https://github.com/Dragonsys/realmforge/issues/313), [#331](https://github.com/Dragonsys/realmforge/issues/331)).
+  The Orders family's demo, a river delta of four fen-houses, ships in `rulesets/reedmere` as a config with no class of its own,
+  with art of its own, and a server that switches to Orders starts with it.
+- **The rename** ([#318](https://github.com/Dragonsys/realmforge/issues/318)). `rulesets/demo` is `rulesets/hearthvale`, so the
+  engine's example ruleset has the name it always had in the game. `Rulesets::canonical()` reads `demo` as `hearthvale`, and
+  migration `core/0021_hearthvale_key.sql` moves the stored setting and every round's ruleset.
+- **Demos look like demos** ([#363](https://github.com/Dragonsys/realmforge/issues/363)). `Rulesets::isDemo()` picks out the
+  family demos. The installer tags them "Demo" and points a live server to an add-on ruleset from Dragonsys/rf-modules, and while
+  a demo runs the admin home, the Ruleset page and the family switch say it is not meant for a production server.
+- **Compatibility is the package's say** ([#327](https://github.com/Dragonsys/realmforge/issues/327), Decision 6).
+  `config/rulesets.php`, `config/modules.php`, the two hash scripts and the `verify` settings are gone (migration
+  `core/0022_drop_verify_settings.sql`), and `Core\EngineRange` checks a manifest's `engine` range for rulesets and modules
+  alike. A family with add-on rulesets but no demo can now be switched to, since `Rulesets::starting()` picks its first
+  package.
+
+### Part 5: smaller engine work from the issue list
+
+- Target rows carry `uid`, the owning player's id ([#290](https://github.com/Dragonsys/realmforge/issues/290)), and a
+  ruleset may add public fields to them with `targetFields()` ([#291](https://github.com/Dragonsys/realmforge/issues/291)).
+- `round.end.days_left` asks a ruleset's `fewRemain()` hook in the last days of a round
+  ([#299](https://github.com/Dragonsys/realmforge/issues/299)).
+- `mayRestart()` lets a ruleset refuse a fallen empire's restart ([#300](https://github.com/Dragonsys/realmforge/issues/300)),
+  and `resultNote()` puts a note beside an empire in a finished round's results
+  ([#303](https://github.com/Dragonsys/realmforge/issues/303)).
+- The top bar wraps onto more lines on a narrow screen ([#352](https://github.com/Dragonsys/realmforge/issues/352)), and on a
+  phone the Map page's drawing and its list of places each scroll in a box of their own, so the page keeps the screen's width
+  ([#360](https://github.com/Dragonsys/realmforge/issues/360)). Every other table in the engine's views and bundled modules
+  scrolls in a `.table-wrap` box as well, and `WideTablesTest` fails when one is left outside
+  ([#367](https://github.com/Dragonsys/realmforge/issues/367)). A form's label column and a list of facts give way on a narrow
+  screen too, so a long label wraps instead of pushing the page wider
+  ([#379](https://github.com/Dragonsys/realmforge/issues/379)).
+- The Empire pages' founding, notices and front-page lines are language keys (`done.found`, `found.*`, `messages.*`,
+  `supply.left`, `home.forging`, `home.signup`), so a game whose empires are not realms can reword them
+  ([#369](https://github.com/Dragonsys/realmforge/issues/369)). The partial that lists the empires an attack form leaves out no
+  longer reuses the war page's own loop variable, which broke its Books list
+  ([#373](https://github.com/Dragonsys/realmforge/issues/373)). The Hall of Fame's list of past rounds, which mixes rounds of
+  different games, heads its score column `hall.past_score` ("Score") rather than the running game's word
+  ([#380](https://github.com/Dragonsys/realmforge/issues/380)).
+- The CI test database starts in a step of its own that pulls the image from the AWS mirror, Google's mirror or Docker Hub
+  with retries, instead of as a job service that failed the whole job on one bad pull
+  ([#377](https://github.com/Dragonsys/realmforge/issues/377)).
+- Hearthvale and the War Chronicle have new art
+  ([#304](https://github.com/Dragonsys/realmforge/issues/304), [#307](https://github.com/Dragonsys/realmforge/issues/307)), the
+  game list document covers only RealmForge's side ([#295](https://github.com/Dragonsys/realmforge/issues/295),
+  [#297](https://github.com/Dragonsys/realmforge/issues/297)), and the docs and in-game text were reworded
+  ([#293](https://github.com/Dragonsys/realmforge/issues/293)).
+
 ## Later
 
-- **The filed order after 0.6.0.** The milestones on GitHub are, in order: 0.7.0 Orders (#239, #245-#249), 0.8.0
-  Tabletop (#240, #250-#255), 0.9.0 Saga base (#241, #256-#258), 0.10.0 Traders (#242, #259-#267), 0.11.0 Saga parity
-  (#243, #268-#273), 0.12.0 Manager (#244, #274-#279) and 1.0.0 (#83, add-ons installed from GitHub). Each gets its own
-  plan when its turn comes; [ORDERS_PLAN.md](ORDERS_PLAN.md) covers 0.7.0, and [SAGA_PLAN.md](SAGA_PLAN.md) and
-  [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and 0.10.0.
+- **The filed order after 0.7.0.** The milestones on GitHub are, in order: 0.8.0 Tabletop, board and card games played as
+  matches (#240, #250-#255, and #314 for its demo game), 0.9.0 Saga base (#241, #256-#258, demo #315), 0.10.0 Traders (#242,
+  #259-#267, demo #316), 0.11.0 Saga parity (#243, #268-#273), 0.12.0 Manager, running a sports club (#244, #274-#279, demo
+  #317) and 1.0.0 (#83, add-ons installed from GitHub, and #289, play between servers). Each family gets its own plan when its
+  turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md) was 0.7.0's, and the Tabletop and Manager plans are the first issues of their
+  milestones (#250, #274), while [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and
+  0.10.0. Each family ships a small demo game of its own with its first release, as Hearthvale and Reedmere do
+  (`Rulesets::FAMILY_DEMOS`), and until it has one the family switch offers its made-up test game.
 - **Bigger engine features** from the engine's own issues: add-ons from GitHub
   ([#83](https://github.com/Dragonsys/realmforge/issues/83), 1.0.0). Computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) were built in 0.6.0 (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)
@@ -1668,7 +1824,7 @@ scope of its own.
   `alliances.home_server`; see [CORE_SPEC.md](CORE_SPEC.md#nations)), and so were group attacks on one server
   ([#229](https://github.com/Dragonsys/realmforge/issues/229): allies pool their armies in one attack, with nullable `server` fields; see
   [CORE_SPEC.md](CORE_SPEC.md#group-attacks)). Only play between servers (nations and group attacks across them) waits for phase 13 of
-  [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md).
+  [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md) ([#289](https://github.com/Dragonsys/realmforge/issues/289), filed under 1.0.0).
 - **Smaller things** (31): number fields that take "3K", "6M", "50%" and "max"; news switches; anonymous messages;
   effects counted in the target's turns; a dry-run tick for forecasts. Each is picked up when its code is touched.
 
@@ -1694,3 +1850,14 @@ Decided 2026-12-27, for 0.7.0 ([#327](https://github.com/Dragonsys/realmforge/is
    package's own say: a ruleset's manifest names the engine versions it runs on, and a module's names the same, besides its
    module API, its families and its rulesets. A list kept in the engine would stop anyone from adding a ruleset or module of
    their own. Both manifests carry the same required `engine` range (`Core\EngineRange`); modules had none before 0.7.0.
+
+Also decided for 0.7.0, while the Orders family was built:
+
+7. **The example ruleset is `hearthvale`, and every family gets a demo of its own**
+   ([#318](https://github.com/Dragonsys/realmforge/issues/318), [#312](https://github.com/Dragonsys/realmforge/issues/312)).
+   The engine's example game keeps the name it always had in the game, and the old key `demo` is read as `hearthvale`
+   wherever a caller names a ruleset, though no package may take `demo` for itself. A server that switches to a family
+   starts with that family's demo, and its made-up test game is only a fallback.
+8. **No round is decided by who joined first** ([#337](https://github.com/Dragonsys/realmforge/issues/337)). Orders sides
+   level on score share a rank, a lone side cannot win an empty board, and a round that ends with its leaders level is
+   recorded as a shared first place. The core carries a rank with each final standing for this.

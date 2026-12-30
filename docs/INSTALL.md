@@ -39,9 +39,10 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 2. Open the site. A server that is not installed sends every page to **`/setup/`**.
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
-   is sound and its engine range takes this version (a fresh copy has the `hearthvale` and `reedmere` rulesets, the demos of the Empire and Orders families). The admin panel can
-   switch to another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a
-   live game, so for a production server copy a real game from the add-on rulesets into `rulesets/` and install that.
+   is sound, its family is one the engine has and its engine range takes this version (a fresh copy has the
+   `hearthvale` and `reedmere` rulesets, the demos of the Empire and Orders families). The admin panel can switch to
+   another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a live game,
+   so for a production server copy a real game from the add-on rulesets into `rulesets/` and install that.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
 5. It signs you in to **`/admin`** and deletes the `public/setup/` folder. If the web server may not delete it, the
@@ -94,8 +95,8 @@ real visitor addresses. Leave it empty without a proxy, since anyone can send th
 
 ## Timed tasks
 
-The game runs timed tasks: turn accrual or the daily clock, the daily and nightly runs, offers and events, battles,
-group attacks, alliance elections, ops and housekeeping. Run them every minute in one of two ways:
+The game runs timed tasks: turn accrual or the daily clock (in an Orders game, settling each turn at its fixed hour),
+the daily and nightly runs, offers and events, battles, group attacks, alliance elections, ops and housekeeping. Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
   User-defined script):
@@ -230,9 +231,10 @@ give or take away, on that player's page (**Players**, then the player's name, t
 - **Moderator:** the dashboard, the Players list and a player's account part (name, ban, lock, sign out everywhere), and
   announcements.
 - **Gamemaster:** all of that, plus the password reset, a player's game fields, starting and ending rounds, the map,
-  the computer players (list, add, wake, remove) and running a timed task.
+  the **Turn** page of an Orders game (the open turn and its deadline), the computer players (list, add, wake,
+  remove) and running a timed task.
 - **Administrator:** everything else (settings, naming and renaming rounds, the computer players' settings, key and
-  budgets, modules, ruleset, navigation, privacy, game list, backups, migrations).
+  budgets, modules, ruleset and game family, navigation, privacy, game list, backups, migrations).
 
 A player with a role signs in to the game as usual, then opens `/admin/login` (the game header shows an **Admin**
 link) and types their own password again. Taking the role away, a ban, a lock or a password reset ends their admin
@@ -273,16 +275,22 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 
 A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. The game rulesets are released in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). To add one, copy its package into `rulesets/`. The
-admin panel's **Ruleset** page lists it and switches the server to it between rounds. The game world is recreated,
-while accounts, messages and past rounds' Hall of Fame stay, and modules that do not support the new ruleset are
-switched off. Make a backup first. A package is accepted when its own manifest says it runs on this engine, and the engine keeps no list of approved
-rulesets, so rulesets you write or get elsewhere work the same way. Rulesets are trusted PHP, so install only rulesets you trust.
+admin panel's **Ruleset** page lists the games of the family the server runs and switches the server to one of them
+between rounds. To run a game of another family (Empire or Orders), use the **Game family** card on the admin
+dashboard, which starts that family's demo (or its own test game, when it has no package). Either way the game world is
+recreated, while accounts, messages and past rounds' Hall of Fame stay (each past round still reads in the words of the
+game it was played with), and modules that do not support the new ruleset are switched off. Make a backup first. A
+package is accepted when its own manifest is sound, names a family the engine
+has and says it runs on this engine, and the engine keeps no list of approved rulesets, so rulesets you write or get
+elsewhere work the same way. Rulesets are trusted PHP, so install only rulesets you trust.
 
 ## Modules
 
 Modules add features to the game; [MODULES.md](MODULES.md) lists what they can do. Copy a module's folder into
-`modules/`, then install it and switch it on from the admin panel's **Modules** page. A module is accepted when its own manifest fits this server, and the engine keeps no list of approved
-modules. Modules are trusted PHP, so install only modules you trust.
+`modules/`, then install it and switch it on from the admin panel's **Modules** page. A module is accepted when its
+own manifest names an `engine` range that takes this version and a module API the core offers, and its families and
+rulesets take this server's. The engine keeps no list of approved modules. A module written before 0.7.0 needs the line
+`"engine": "^0.7"` in its `module.json`. Modules are trusted PHP, so install only modules you trust.
 
 ## Upgrading
 

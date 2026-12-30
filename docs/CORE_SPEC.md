@@ -118,10 +118,15 @@ which the rest of the code calls.
   results (the archive), and gives the Hall of Fame (the top `rounds.hall_of_fame` subjects and groups, the honours and,
   with daily titles, each title's longest holders), stored by category. A declared winner goes first in the results and
   has a Hall of Fame entry in the category `winner`. A family that lets subjects tie gives each standing and honour a `rank` (subjects that
-  are level share one: 1, 1, 3); when the first places are shared and nobody was declared the winner, the news says the first place was
-  shared (`placed` is `shared`) and no one is named the winner. The news says why the round ended and who won (`round_ended`, and
+  are level share one: 1, 1, 3; `round_results` holds two subjects on one rank since core migration `0023_shared_places`); when the first
+  places are shared and nobody was declared the winner, the news says the first place was
+  shared (`placed` is `shared`, with `others`, how many more share it) and no one is named the winner. The news says why the round ended and who won (`round_ended`, and
   the family notifies every player), the family clears the round's play data, and the round is marked ended with its
   `end_reason` (`time`, `admin` or the reason that closed it). The round's row, results, Hall of Fame and news stay.
+  `RoundService::leaders($roundId)` gives the subjects that finished in first place: one when somebody was ahead or was
+  declared the winner, several when the top was level. The Hall of Fame's list of past rounds uses it for its winner column:
+  a single leader is the winner, and level leaders are named together ("Ann, Bob and Cat") with a "shared first place" tag
+  (`hall.shared`) and no player beside them.
   A ruleset may give an empire a short note for its place (`resultNote()`, a lang key; none by default), kept as `note`
   in its result's details and on its Hall of Fame entry, and printed beside its name on the past round's page and the
   Hall of Fame.
@@ -220,6 +225,9 @@ which the rest of the code calls.
   `RoundService::details()` gives a round's row, active or ended.
 - A button with `data-fill` (a field's name) and `data-value` puts that value in the field of its form
   (`public/assets/js/site.js`, the site's one script, loaded on every page); the empire family's "up to" buttons use it.
+- The same script shows an order form only the fields its chosen type reads: each option of a `type` select lists them in
+  `data-fields`, each field sits in a box marked `data-field`, and a field the type does not read is hidden and disabled, so the
+  browser neither checks nor sends it. With scripts off every field shows. The Orders family's orders page uses it.
 - Lengths of time shown to players use `Lang::span()` ("3 h 20 min", for tables and short values), `Lang::ago()`
   ("14 min ago") and, inside a sentence, `Lang::duration()` ("30 days", "6 hours", "90 minutes"), with the `time.*`
   and `duration.*` wording.
@@ -346,7 +354,7 @@ name is escaped with `e()`.
   on the Settings page (`rounds.names`, `rounds.name_order`, `rounds.name`). Renaming and naming the next round need the
   administrator role.
 - **Settings:** only the keys in `Settings::EDITABLE` (rounds, messages, turns warning, target list, report age, themes,
-  scheduler, backups, modules, rulesets and API settings) can be stored, and each is checked against its type and range.
+  scheduler, backups and API settings) can be stored, and each is checked against its type and range.
   A form with any bad value stores nothing. Stored values override the config files. Resetting forgets them all except
   the ruleset the admin switched to, the navigation choices, the game list's choices and the computer players' settings.
   The database's own connection details never go in the database.
@@ -410,7 +418,8 @@ name is escaped with `e()`.
     `admin_address` is the client address (`AdminController::clientAddress()`). `action` is a key: `player.rename`, `player.password_reset`, `player.ban`,
     `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, `player.role`, and the family's (the empire family:
     `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
-    `empire.return`, and a ruleset's own fields as `empire.<ruleset key>.<field>`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
+    `empire.return`, and a ruleset's own fields as `empire.<ruleset key>.<field>`; the Orders family: `turn.deadline`, a moved
+    deadline, with the round, the turn and the deadline `from` and `to`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
     The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
     page, with the time, what was done, the changes, the reason, who made them (the player admin, or "server password") and the address.
   - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
@@ -508,8 +517,29 @@ name is escaped with `e()`.
   `plural($n, 'acre')`, `counted($n, 'acre')` ("1 acre", "5 acres") and `page()`. A name with no line is the key itself
   (spaces for underscores; `page()` capitalises).
 - A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
-- The player views, the page titles in the controllers and the empire tabs use them; admin pages and the installer keep
-  the engine's own names. `NamesTest` scans every view under `src/Views` except `admin/` and `setup.php`: the text
+- A family may also stand one term in for another. `lang/family/<family>.php` returns term key => the key it reads as
+  (`lang/family/orders.php`: `term.empire` => `term.side`, `term.empires` => `term.sides`), and `Lang` applies it when the
+  ruleset is loaded, to each key the ruleset's own file leaves out and only where the second key has a wording. `Lang` finds
+  the family from the ruleset's manifest (its fourth constructor argument is for tests), so the core's pages say "house" in
+  an Orders game that calls its sides houses without any view naming a family. The Empire family has no such file.
+- `Lang::andList($items)` joins names the way a sentence does ("North", "North and South", "North, South and East"), with the
+  joining word from the lang key `word.and`.
+- `Lang::forRuleset($key)` gives the words of another ruleset in the same locale, or this `Lang` when it is the same one. The
+  Hall of Fame and a past round's page use it, so a round reads in the words of the game it was played with even after the
+  server has switched to another; a ruleset the server no longer has is read in the running game's words.
+- `Lang::thing($family, $plural)` is what an admin page calls a player's place in the running round: `family.<family>.thing`
+  and `.things` (an Orders game's side in the ruleset's own word, a plain "empire" in an Empire game), else the empire term. The
+  admin dashboard's round box (`family.<family>.round_clears`), the Computer players, Map and Navigation pages use it.
+- A parameter whose value arrives already worded, such as a name a player typed or a date with its time zone, is printed as it
+  is: `Lang::LITERAL` lists those parameters (`name`, `round`, `who`, `starts`, `wait`, and so on), so its text is never read
+  as a term or another parameter.
+- The sentences the Empire pages write around founding a first empire and reading the game's notices are lang keys too, so a
+  game whose empires are not realms can reword them: `done.found`, `found.intro`, `found.name_label`, `found.submit`,
+  `found.tournament`, `found.waiting`, `messages.realm`, `messages.empty_notices`, `messages.notices_only`, `supply.left`,
+  `home.forging` and `home.signup`. The engine's file words them as the pages always read, and
+  [RULESETS.md](RULESETS.md#names-for-things-and-pages) says what each takes.
+- The player views, the page titles in the controllers and the empire tabs use them; the admin pages (except the lines just
+  named) and the installer keep the engine's own names. `NamesTest` scans every view under `src/Views` except `admin/` and `setup.php`: the text
   between tags, the `title`, `aria-label`, `placeholder` and `alt` attributes and the string literals of its PHP must
   not contain a `term.*` value (any letter case, whole words) or a `page.*` value (as written). Lower-case single
   words without spaces (keys, paths, classes) are not text, and `NamesTest::ALLOWED` lists any literal that has to stay.
@@ -525,7 +555,8 @@ name is escaped with `e()`.
   round: `FamilyGame::hasEmpire()`, asked only when a link needs it) and `admin`. A link to a path in `pagesOff()` (the
   path, its sub-pages, with or without a query) is left out. An `https://` link is never checked against it and carries
   `rel="noopener noreferrer"`. The sign-in, sign-out and admin controls are not links of the bar and always follow it.
-  With nothing set, the bar is the one the engine always had.
+  With nothing set, the bar is the one the engine always had. On a narrow screen the header and its links wrap onto more
+  lines instead of running off the page, and each link, name and button stays on one line.
 - `Hooks::applyOwned('nav.links')` returns each link with the name of the module whose handler put it there; the layout
   gets them as `[path, label, module]`.
 - `Hooks::applyOwned('footer.links')` does the same for the footer's links (context `player`, or null); the layout gets
@@ -543,7 +574,8 @@ name is escaped with `e()`.
 ## Game paths
 
 - A family's game pages have engine paths (the empire family's are `Engine\EmpirePaths::ROUTES`: `/empire`, everything under
-  it, and `/messages` with `/messages/{id}`). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
+  it, and `/messages` with `/messages/{id}`; the Orders family's are `Orders\OrdersPaths::ROUTES`: `/orders` with its forms, and
+  `/reports` with `/reports/{turn}`). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
   gives some of them other addresses. `Core\GamePaths`, which a family hands out as `FamilyGame::paths()`, is the one place
   that turns an engine path into the ruleset's address; the core and the family never write a game path by hand.
 - `GamePaths::url($path)`: `$path` is an engine path starting with one `/`, with a query string or fragment allowed and `{name}`
@@ -560,7 +592,7 @@ name is escaped with `e()`.
   against the game's pages. `Navigation` takes the game's `GamePaths` and prints a link to a game page (its own, a ruleset's or a
   module's) at the mapped path while checking `pagesOff()` and the hide and order keys by the engine path. `FamilyGame::homePath()`
   is the mapped empire path. A module gets it as `ModuleContext::gameUrl($path)`.
-- `Game::routes()` registers every route of `EmpirePaths::ROUTES` at its mapped path, and, for each route the map renamed, its
+- Each family's `Game::routes()` registers every route of its list (`EmpirePaths::ROUTES` or `OrdersPaths::ROUTES`) at its mapped path, and, for each route the map renamed, its
   default path too, answering a redirect to the mapped path with the query string kept: 301 for GET and HEAD, 308 for POST
   (the method and the form body are kept). A default path that is another route's mapped path (a swap) is not redirected.
   `OnceForms` records only a 302 or 303 redirect, so a post moved by a 308 does not use up its one-time token.
@@ -614,6 +646,13 @@ file about itself and, when the admin turns the listing on or off, sends the lis
   (1000 pixels, the width before 0.4.0) or `w-narrow` (48 rem), all centred; the classes are in `site.css`, no value is
   inline. Direct children of a card that are running text (`p`, `ul`, `ol`, `details`, a message body, the news list)
   stop at 75 characters, and the front page's lead text at 60.
+- **Tables.** A table in a view sits in a `<div class="table-wrap">` (`overflow-x: auto; max-width: 100%` in `site.css`), so
+  one wider than a phone scrolls inside its box and the page keeps the screen's width. This holds for every view under
+  `src/Views` and in the bundled modules; the Map page's list (`map-places`) and two admin tables (`table-scroll`) have
+  boxes of their own. `WideTablesTest` fails for a table outside one, so a new view writes its table the same way.
+- **Partials share the page's variables.** A partial runs in the including view's scope, so a loop in it must not use a name
+  the page keeps its own state in (`$s` is the empire's state on the war page). `partials/skipped.php`, the list of empires an
+  attack form leaves out, loops with a name of its own, and `SkippedPartialTest` checks it leaves the page's variables alone.
 - **Sections.** `Core\Sections::KEYS` lists the keys of every page with sections (`<page>.<section>`: 17 pages, 77
   keys). A view wraps one in `$ui->open($key, $class = 'card', $id = null)` and `$ui->close()`: the HTML is kept
   aside and becomes `<section class="..." data-section="<key>">` (a key in `Sections::PANELS` also gets the class
@@ -729,7 +768,9 @@ camp.
 - **Making it.** `GameMap::roundStarted()` makes the map in the transaction that starts the round, from the ruleset's own
   layout (`mapLayout()`) or the built-in `MapGenerator` and the game's dice. `ensure()` makes one for a running round that
   has none, in a transaction, and a second request that loses the race reads the first one's map. `regenerate()` makes it
-  again while the round has no empire (`locked()`), and refuses with `map_locked` after.
+  again while the round has no empire (`locked()`), and refuses with `map_locked` after. A family whose subjects are not
+  empires says when the round is taken through the `MapHooks::locked` closure: the Orders family's is "the round has a side",
+  so the map is the round's as soon as the first side joins.
 - **Limits.** A map holds at most 2,500 cells, 500 places and 5,000 occupants, and an occupant past the limit is refused
   with `map_full`.
 - **Placing.** `GameMap::place($round, $kind, $ref, $owner)` puts a thing where the section's `start.mode` says and takes it
@@ -750,6 +791,10 @@ camp.
 - **The drawing.** `MapDrawing::draw()` works out the SVG's numbers (squares, hexagons or circles, the lines of a graph,
   the marks of what stands on a place) and the views print them as attributes, so there is no inline style and the
   Content-Security-Policy is unchanged. Every place is a link with a `<title>`; `partials/map_places.php` is the plain list.
+  A held place (Orders) is drawn twice, a dark band (`map-held-edge`) and above it the holder's coloured outline and tint, so the
+  colour shows on terrain of its own hue; the key's line for each holder has the band too. On a narrow screen the drawing and the
+  list each sit in a box that scrolls sideways (`map-scroll`, `map-places`), and a drawing wider than 576 pixels keeps a minimum
+  width (`map-scroll-wide`) so its names stay readable and the page itself never grows wider than the screen.
 - **Modules.** `ModuleContext::map()` (module API 2) gives a read-only `MapReader` over `GameMap::view()`.
 - **Rules.** The section's `rules` (batch 4, normalized by `MapSpec`) cover reach, travel time and fog, and `GameMap` reads them.
   `checkReach($round, $action, $type, $kindA, $a, $kindB, $b)` refuses with `out_of_reach` (params `distance` and `reach`,
@@ -1132,12 +1177,14 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
 
 - The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
   `offer.posted` and `offer.accepted` (listen) and `nav.links`, `footer.links` (API 2), `admin.menu` (filter); each family adds its own
-  (`FamilyGame::hooks()`). Handlers run by priority, lowest first, then in the order added. A handler that throws is
+  (`FamilyGame::hooks()`; the Orders family's are `orders.set` and `orders.resolved`, both listen and both API 2). Handlers
+  run by priority, lowest first, then in the order added. A handler that throws is
   logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
-  (not `round.daily`, which a family fires after its daily run, outside any, and not `player.signup` and `player.login`,
-  which run after the account change is saved).
+  (not `round.daily`, which the empire family fires after its daily run, outside any, and not `player.signup` and
+  `player.login`, which run after the account change is saved). The Orders family fires `round.daily` after a settled turn,
+  inside the settlement's transaction, and only when its turns are a day long.
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
-- A manifest is checked for its name (the folder's), title, version, author, license, module API version (1 to
+- A manifest is checked for its name (the folder's), title, version, author, license, `engine` range, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), `needs_ruleset_entry` (optional bool,
   refused as `true` on API 1), `images` (optional; see "A module's pictures" above), hooks, and typed settings and
   preferences whose defaults fit. Every problem is listed.
@@ -1177,7 +1224,7 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
   and "n modules that do not fit this game are hidden".
 - `Modules::API` is 2. A manifest may say `api` 1 or 2, and a module on API 1 sees what it always saw. A module on
   API 1 that names a hook point `Hooks::SINCE` lists as API 2 (`empire.defeated`, `empire.turn_ended`, `round.daily`,
-  `offer.posted`, `offer.accepted`, `footer.links`) has a manifest problem and is not loaded; its reason shows on the Modules page.
+  `offer.posted`, `offer.accepted`, `footer.links`, `orders.set`, `orders.resolved`) has a manifest problem and is not loaded; its reason shows on the Modules page.
 - A module on API 2 reaches the host through `ModuleContext::host()` (`FamilyGame::moduleHost()`, bound to the module);
   on API 1 it throws `ModuleError`. `ModuleContext::random()` (`FamilyGame::random()`, the game's own dice, the same
   `Random` as `Play::random()`) and `ModuleContext::limits()` (`FamilyGame::moduleLimits()`: the module's
@@ -1189,7 +1236,8 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
   `max_stake_share` of the balance; `stake_too_high`), `daily` moves a UTC day per character (`daily_limit`), a default
   turn cost and `allow` (resources, meters, `pool.<key>`; `module_not_allowed`). A move's `settle()` may not take the
   balance below nothing (`not_enough`); a round pool pays in or out in the move's transaction and never below empty
-  (`pool_short`). Whatever fails rolls the whole move back.
+  (`pool_short`). Whatever fails rolls the whole move back. The Orders family's host (`Orders\OrdersModuleHost`) plays nothing:
+  a side acts only by writing its own sealed orders, so its `play()` and `forEmpire()` both refuse with `module_off`.
 - A module changes a character from a hook through `Core\EmpireChange`, which is bound to the module so the
   ruleset's `modules.<name>.allow` for it applies. `empire.turn_ended` (the empire family) is fired from
   `TurnService::apply()`, so for every tick (`turn`, `economy`, `day`, `nightly`), and carries `change`, an

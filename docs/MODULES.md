@@ -210,8 +210,9 @@ Handlers run by priority, lowest first, and equal priorities run in the order th
 throws is logged and skipped, and the page or turn goes on. A filter that throws leaves the value as it was.
 Listeners of game events (the family's points, `news.posted`, `offer.posted`, `offer.accepted` and `round.ended`) run
 inside the action's database transaction, so what they write is kept or rolled back with the action. `player.signup`
-and `player.login` run after the account change is saved, and `round.daily` runs outside any transaction (a module
-changes each empire in a transaction of its own, [below](#changing-an-empire-from-a-hook)).
+and `player.login` run after the account change is saved, and in the Empire family `round.daily` runs outside any
+transaction (a module changes each empire in a transaction of its own,
+[below](#changing-an-empire-from-a-hook)); in an Orders game it runs inside the settlement's.
 
 ## Hook points
 
@@ -223,7 +224,7 @@ Core points, in every family:
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
 | `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null; also null when first place was shared), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave), and `shared` (the names that share first place) only when it was shared |
-| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. It fires outside any transaction; a module changes each empire with `host()->forEmpire()` |
+| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. In the Empire family it fires outside any transaction, and a module changes each empire with `host()->forEmpire()`. An Orders game fires it only when its turns are a day long (`turns.length_hours` 24), after each settled turn, inside the settlement's transaction: `day` is then the turn's number and `empires` the ids of the sides in play, and there is no `forEmpire()` to use there |
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
@@ -283,7 +284,7 @@ The empire family's points:
 | `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
 A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
-own points (new day, battle rounds and so on; moves, trades and port visits).
+own points (new day, battle rounds and so on; moves, trades and port visits), as the Orders family has added its two.
 
 ## API versions
 
@@ -295,7 +296,7 @@ module on version 1 sees exactly what it saw before: nothing is taken away from 
   [dice and limits for a listener](#dice-and-limits-for-a-listener) (`random()`, `limits()`) and
   [state between moves](#state-between-moves), [changing an empire from a hook](#changing-an-empire-from-a-hook) and
   the points marked (API 2) above: `empire.defeated`, `empire.turn_ended`, `round.daily`, `offer.posted`,
-  `offer.accepted` and `footer.links`. `Hooks::SINCE` lists the API version each of those points came in, and every
+  `offer.accepted` and `footer.links`, and the Orders family's `orders.set` and `orders.resolved`. `Hooks::SINCE` lists the API version each of those points came in, and every
   other point is in API 1. API 2 also adds the module's own [pictures](#images) (`images` in the manifest,
   `$this->module->image()`, `$modImg` in its views, the `/module/assets/` route), which came in RealmForge 0.5. Also
   from 0.5 it adds read-only access to the game's [map](#the-map) (`$this->module->map()`) and the `choice`
@@ -328,6 +329,11 @@ database transaction**, after checking that
 
 The empire's row is locked for the whole move. A refusal, or any exception from the move, rolls back everything
 together: the turn cost, the stake, whatever the move settled, the state it kept and the day's count.
+
+This is the Empire family's host. An Orders game has no stake or turn cost to charge, and a side plays by writing sealed
+orders, which a module may not write for a player, so there `play()` and `forEmpire()` both refuse with `module_off`, which
+is also what any module without an entry in the ruleset's `modules` section gets. A module in an Orders game listens to its
+two points and reads the map; it does not play.
 
 `$kind` is a short lower-case word for the sort of move (`slots`, `ticket`); the move reads it as `$play->kind()`.
 The options are:
@@ -531,7 +537,7 @@ shows every reader the whole map.
 |--------|---------|
 | `kind()` | `grid`, `hex` or `graph`, from the ruleset |
 | `view()` | The map as the page reads it: `round_id`, `kind`, `width`, `height`, `neighbours`, `terrain`, `places` (each with `visible`), `links`, `you`, `fog` and `counts`; null when no round is running or it has no map yet |
-| `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name`, `visible` and `occupants` |
+| `places()` | Every place: `key`, `seq`, `x`, `y`, `terrain`, `name`, `terrain_name`, `visible` and `occupants`, and, in an Orders game whose ruleset says who holds places (`placeOwners()`), `holder`: null, or the holder's `kind`, `ref`, `name`, `mine`, `tone` and `label`. Holding is public, so fog does not hide it |
 | `place($key)` | One place with the places next to it (each with its step cost), or null |
 | `occupants($place = null)` | What stands on the map, in one place or all: `kind` (`empire`, `camp`, `item` or, in an Orders game, `unit`), `ref` (its id), `place` (the key) and `name` |
 | `whereIs($kind, $ref)` | The place a thing stands on (`key`, `name`, `terrain`, `terrain_name`, `x`, `y`), or null: also when fog hides it |

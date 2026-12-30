@@ -58,7 +58,7 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
 | Turns it off | `POST <list>/unregister` to the list it was on (the file now answers `404`) |
 | Saves with it off and it was off | Nothing |
 | Presses **Register again** (`POST /admin/game-list/register`, admin only, with the form token) | `POST <list>/register`; refused with a note when the game is not listed |
-| Starts a round, ends one or renames one (by hand), or switches the ruleset | `POST <list>/register`, an update (see below), when the game is listed |
+| Starts a round, ends one or renames one (by hand), or switches the ruleset or the game family | `POST <list>/register`, an update (see below), when the game is listed |
 | Nothing: the scheduler ends a round whose time is up, or starts the next one on its own | the same update, once for both |
 
 - **The address sent** is the `app.url` setting. With `app.url` empty, or not an `https://` address with no path, the
@@ -90,7 +90,7 @@ URL-encoded>`. The Leave link is shown whether the game is listed or not.
 
 - **Updates after a change.** A listed game does not wait for the list's next visit when something in its listing
   changes. A round that starts, ends or is renamed (`RoundService`, whether the admin did it or the scheduler's `rounds`
-  task, or a round that ends because a goal was reached) and a switch to another ruleset (`RulesetSwitch`) each send the
+  task, or a round that ends because a goal was reached) and a switch to another ruleset or game family (`RulesetSwitch`) each send the
   same `POST <list>/register`. It goes out through one hook point, `GameListRegistrar::changed()`, which the round
   service calls through `RoundService::onChange()` and the ruleset switch calls itself. The update waits for the change
   to commit (`Database::afterCommit()`), so it is never sent inside the change's transaction, it is dropped when the
@@ -135,11 +135,11 @@ The fields are defined in [the protocol][fields]. This is where RealmForge takes
 | `name` | The ruleset's name (at most 80 characters) |
 | `description` | The admin's description |
 | `language` | The language the pages are in (`Lang::locale()`, `en` today) |
-| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.6.0-dev` is `0.6.0`) |
-| `game` | The running ruleset's `key` and `name`, and its family (`empire`) as `family` |
+| `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.8.0-dev` is `0.8.0`) |
+| `game` | The running ruleset's `key` and `name`, and its family (`empire` or `orders`) as `family` |
 | `signup_open` | `true` while a round is running (or a tournament is taking sign-ups) and the ruleset has not closed joining (`FamilyGame::signupOpen()`); `false` with no round |
-| `players` | The empires in play in the running round (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |
-| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` when the admin hides the active player count (it does not depend on `players`), never more than `players` when both are sent |
+| `players` | The empires in play in the running round, or the sides in an Orders game (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |
+| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` when the admin hides the active player count (it does not depend on `players`), never more than `players` when both are sent. In an Orders game a side counts when it joined, or wrote an order, in those days |
 | `round` | The running round's `name`, `starts_at` and `ends_at`; left out when no round is running |
 | `icon` | The game's address plus the ruleset's favicon (`images.favicon`, with its version in the query, so a new favicon is a new address for the list; see [the icon][icon]); left out when the ruleset has none |
 | `updated_at` | The later of the time the admin last saved the Game list settings and the start of the running round (once it has started); the time of the request when neither is known |

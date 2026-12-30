@@ -3,9 +3,9 @@
 Status: planned. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
-work is filed as two milestones after 0.6.0, 0.9.0 Saga base (#241, #256-#258) and 0.11.0 Saga parity (#243,
-#268-#273), with the milestones 0.7.0 Orders and 0.8.0 Tabletop coming before them (see
-[ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
+work is filed as two milestones, 0.9.0 Saga base (#241, #256-#258, with #315, its demo game) and 0.11.0 Saga parity (#243,
+#268-#273), with 0.8.0 Tabletop coming before them (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). The Orders family, released in
+0.7.0, is the working example of a second family on this core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
 - [Goals](#goals)
 - [The games](#the-games)
@@ -40,7 +40,10 @@ work is filed as two milestones after 0.6.0, 0.9.0 Saga base (#241, #256-#258) a
    (`RoundNames`), the paths a ruleset gives its game pages (`GamePaths`, with `ModuleContext::gameUrl()` for modules)
    and the computer players' framework with its optional language-model driver (`ComputerPlayers`,
    `ComputerStrategy`, `ComputerContext`, `ComputerHost` and `LlmTools`). That framework is family-neutral, so a Saga
-   family would write its own strategy and host for characters, and a family with none answers null. Saga answers the
+   family would write its own strategy and host for characters, and a family with none answers null. Since 0.7.0 it also
+   gives them a game family switch on the admin dashboard, a family's own admin pages (`FamilyAdminPages`), a map viewer made of
+   several things, shared ranks in final standings, and a demo game per family (`Rulesets::FAMILY_DEMOS`): Saga ships a small
+   demo of its own, and until it does the switch offers its made-up test game. Saga answers the
    family's side of each: `roundInfo()`, `roundModifiers()`, `roundGoals()`, `roundSeasons()`, `navigation()`,
    `layout()`, `theme()`, `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()`, `paths()`,
    `computers()` and the rest of `FamilyGame`.

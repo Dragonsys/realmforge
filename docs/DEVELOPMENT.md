@@ -31,9 +31,11 @@ realmforge/
 │   ├── core/              # every family's tables, applied first: scheduler, rate limits, players, rounds, news,
 │   │                      #   messages, admin settings, modules and their state, player settings, API keys and
 │   │                      #   idempotency, the Privacy Policy, the maps, the player editor's admin log and locks, admin roles,
-│   │                      #   computer players and the language-model driver's calls, message thread ids
+│   │                      #   computer players and the language-model driver's calls, message thread ids, the Hearthvale
+│   │                      #   key, and ranks that two subjects may share
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat, nations, group attacks)
+│   ├── orders/            # the Orders family's tables (`ord_`): sides, units, turns, sealed orders, results, events and reports
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -41,7 +43,8 @@ realmforge/
 │   ├── engine/en.php      # the engine's player-facing text: turn reports, news, refusals, names, the Round page
 │   └── family/            # a family's term fallbacks (orders.php: term.empire reads as term.side), see RULESETS.md
 ├── resources/
-│   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain text
+│   └── prompts/computer/  # the language-model driver's instruction files (rules, persona, data rule, output, chat), plain
+│                          #   text, with the Orders family's own rules and persona in orders/
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
 │                          #   hearthvale and reedmere ship with the engine, the game rulesets come from the add-ons repository
@@ -55,7 +58,8 @@ realmforge/
 │   │                      #   Database, Router, Session, Csrf, View, Scheduler, GameSchedule (the task list),
 │   │                      #   RateLimiter, AdminAuth and AdminRoles (the admin's two ways in and the three roles), PlayerAuth, Lang, Rulesets, GameFamily and GameFamilies,
 │   │                      #   FamilyGame, PlayerEditor, Players, PlayerAdmin and AdminLog (the admin's player editor), RoundService, NewsService, Clock, GameError, Hooks, Modules, ModuleList (the admin table),
-│   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState,
+│   │                      #   Module, ModuleContext, ModuleRoutes, ModuleHost, Play, ModuleLimits, ModuleState, EngineRange (the
+│   │                      #   `engine` range a ruleset or module names), FamilyAdminPages and AdminWeb (a family's own admin pages),
 │   │                      #   EmpireChange and EmpireChangeSet (the module API 2 contracts), ModuleError, Random
 │   │                      #   and SystemRandom, Messages, Settings, RulesetSwitch, Announcements, PrivacyPolicy,
 │   │                      #   RoundNames (names for rounds), GamePaths (the web paths a ruleset renames), Navigation and NavigationSettings (the top bar), GameListSettings, GameListing and GameListRegistrar with its ListTransport classes and ListReply (the game list), Sections (page sections, layout),
@@ -72,21 +76,29 @@ realmforge/
 │   ├── Controllers/       # web pages: Home (front page, rankings, news, round settings), Player (accounts),
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
-│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; AdminPage (the admin pages'
+│   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; the Orders
+│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; AdminPage (the admin pages'
 │   │                      #   base) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
 │   │                      #   Protection, EmpireEditor and EditorContext (the admin's player editor), Battle, CombatService, OpService, ActionService, NightlyService,
 │   │                      #   WorldService, EmpireMap (the map's empire side), EmpirePaths (the routes a ruleset may rename) and the rest in the table below
+│   ├── Orders/            # the Orders family (sealed orders settled together), ruleset-agnostic: OrdersFamily, Game (wires the
+│   │                      #   services), SideStore, SideService and UnitService (sides and their units), OrderBook (the sealed
+│   │                      #   orders), TurnService, TurnClock and Settlement (the turns and what settling one does), the Resolver
+│   │                      #   with its steps (OrderNormaliser, SupportMap, MoveSolver, Dislodgement), ReportBuilder and ReportService
+│   │                      #   (the turn reports), Vision (the fog), PlaceOwners (who holds a place), OrdersApi and OrdersPaths, the
+│   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, LastCall) and Rulesets/ (OrdersRulesetInterface,
+│   │                      #   ConfigOrdersRuleset, OrdersRulesetSchema)
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,
 │   │                      #   Boons, Strike); each family gives adapters (Engine/Adapters/)
 │   ├── Rulesets/          # RulesetInterface, RulesetSchema, ConfigRuleset, TurnModel, RulesetPages,
 │   │                      #   RulesetTasks, RoundModifiers, RoundGoals, RoundSeasons, InvalidRulesetException,
-│   │                      #   InvalidRoundModifiers, InvalidRoundSeason; a ruleset's own classes and views live
-│   │                      #   in its package
+│   │                      #   InvalidRoundModifiers, InvalidRoundSeason (the empire family's; the Orders family's are in
+│   │                      #   Orders/Rulesets/); a ruleset's own classes and views live in its package
 │   └── Views/             # PHP templates; player pages wrap each section in $ui->open('<key>')
 │                          #   and print them with $ui->place('<page>'); the keys are Sections::KEYS
 ├── tests/
@@ -94,7 +106,8 @@ realmforge/
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
 │   ├── modules/           # the small modules (bettor, watcher, footera, footerb) that the module tests use as fixtures
 │   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, bare.php (no
-│                          #   land, units or buildings) and clock.php (a daily clock); never offered by the installer
+│                          #   land, units or buildings), clock.php (a daily clock) and orders.php (`orderstest`, the Orders
+│                          #   family's); never offered by the installer
 ├── phpstan.neon.dist      # PHPStan settings (level 5)
 └── sonar-project.properties   # SonarQube Cloud settings
 ```
@@ -124,8 +137,8 @@ which:
 9. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
 10. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
-The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire` today and the
-default). `config/families.php` maps each family to a `Core\GameFamily` class (`empire` and, since 0.7.0, `orders`). The family builds the running game
+The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire`, the default, or
+`orders`). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
 (`Core\FamilyGame`), which adds its own timed tasks and pages; the core pages (front page, rankings, news, round
 settings, accounts, admin) reach the game only through that interface. `src/Core` never names a family's code, and
 `tests/php/CoreSeparationTest.php` fails if it does.
@@ -165,7 +178,7 @@ that changed after it was applied).
 
 - Tables every family uses go in `database/migrations/core/NNNN_what.sql`, a shared feature's tables (made for every
   family) in `database/migrations/shared/NNNN_<feature>.sql`, and a family's tables in
-  `database/migrations/<family>/NNNN_what.sql` (`empire/`). Ruleset tables come with the ruleset's package
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`). Ruleset tables come with the ruleset's package
   (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The
   Migrator applies core, then shared, then the family, then the ruleset.
 - The first comment line is the summary Admin shows.
@@ -195,8 +208,14 @@ The empire family's tasks are in `Engine\Game::schedule()`. Each is registered o
 - `computer_players` runs every minute, tops the round up and wakes the computer players that are due.
 - `offers` is the daily run, and `events` draws the game year's events and strikes the ones due.
 
-The others are `economy`, `world_day`, `orders`, `attacks`, `ops`, `daily`, `actions`, `nightly`, `land_market`,
+The others are `economy`, `world_day`, `orders` (units on their way), `attacks`, `ops`, `daily`, `actions`, `nightly`, `land_market`,
 `market`, `raiders`, `bank_interest`, `daily_titles` and `offers_expire`.
+
+The Orders family's tasks are in `Orders\Game::schedule()`, and a ruleset adds none of its own there. `turns` runs every minute and
+settles the open turn once its deadline has passed (two runners settle a turn once, and a server that was down settles one
+turn and does not catch up in a burst). `computer_orders` runs every minute and wakes the computer players that still have
+orders to write in the last stretch before the orders lock, and `computer_players` is the same task as in the empire
+family.
 
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
@@ -269,6 +288,21 @@ every family shares:
 | `EmpireModuleHost`, `EmpirePlay`, `EmpireChanges`, `ModuleChange` | The empire family's side of module API 2: `host()->play()` and `forEmpire()`, the `Play` a move gets, and the `EmpireChange` that `empire.turn_ended` listeners and `forEmpire()` callables use (`modules.<name>.allow` limits it) |
 | `Goal` | A round's goal as stored in the round (`first_to` or `best`): what an empire has of its measure |
 
+The Orders family's `Orders\Game` builds its own services the same way, once per request; the design is in
+[ORDERS_PLAN.md](ORDERS_PLAN.md#architecture). It shares `Players`, `RoundService`, `NewsService`, the map and the
+computer players with the empire family, and adds:
+
+| Service | What it does |
+|---------|--------------|
+| `SideStore`, `SideService`, `UnitService` | Sides (`ord_sides`), joining a round (the `join` action: a seat or a name of the player's own, then the ruleset's `startSide()`), the rankings and final standings with their shared ranks, and each side's units, which stand on the core's map as `unit` occupants |
+| `OrderBook` | The sealed orders of the open turn: writing, replacing, clearing and reading them in one transaction that locks the turn's row, and the orders a side gives as a whole (`ord_side_orders`). No page, API answer, module or admin view shows another side's orders |
+| `TurnClock`, `TurnService` | The deadlines on the ruleset's fixed hour, and opening a round's first turn and settling a due one (the `turns` task), exactly once |
+| `Resolver` and its steps (`OrderNormaliser`, `SupportMap`, `MoveSolver`, `Dislodgement`) | Settling a turn: a pure function of the `Board` and the orders, with no database, clock or dice |
+| `Settlement` | What a settlement does to the database, in the turn's one transaction: the results, the units on the map, the ruleset's `settle()`, `beaten()` and `roundEnd()` hooks, the scores and the reports |
+| `ReportBuilder`, `ReportService`, `ReportWords`, `Vision` | The turn report of each side: the events, the fog each side had, the stored reports and their wording |
+| `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint |
+| `OrdersApi`, `OrdersPaths` | The family's side of the JSON API ([API.md](API.md#orders-games)) and the list of its pages' routes, which a ruleset's `paths` may rename |
+
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles),
 `OffersService` (offers a player may take or decline; `Grant` gives what an offer promises) and `EventsService`
@@ -298,12 +332,23 @@ of the timed tasks) takes only those in play, and the daily run first takes idle
 `lang/engine/en.php`. A ruleset's `rulesets/<key>/lang/en.php` overrides any line and names its items
 (`'name.plains' => 'Grasslands'`). Without a name, an item shows as its key, capitalised. A player view never
 hard-codes what the engine calls an empire, an alliance, a treaty, the land, an acre or a page: it asks
-`Lang::term()`, `Lang::counted()` or `Lang::page()`, and `NamesTest` fails when a view does not.
+`Lang::term()`, `Lang::counted()` or `Lang::page()`, and `NamesTest` fails when a view does not. A family may stand one
+term in for another in `lang/family/<family>.php`: the Orders family reads `term.empire` as the ruleset's `term.side`, so the
+core's pages name a side as the game does (see [RULESETS.md](RULESETS.md#names-for-things-and-pages)). `Lang::andList()`
+joins names as a sentence does, with the line `word.and`. A page about a past round words it with that round's own ruleset
+(`Lang::forRuleset()`), and an admin page names a player's place in the round through `Lang::thing()`. The sentences the
+Empire pages write around founding an empire and reading the notices (`found.*`, `messages.*`, `home.*`) are lines too.
+
+**Views:** every `<table>` sits in a `<div class="table-wrap">` so it scrolls inside its own box on a phone, and
+`WideTablesTest` fails for a view or a bundled module's view that leaves one outside. A partial runs in the scope of the page
+that includes it, so its loops use names the page does not.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A ruleset chosen in Admin → Ruleset
-takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The installer never offers it. A server
-whose ruleset is not a whole game yet shows "being forged", with no game pages.
+takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`.
+The installer never offers either, and the admin's Game family card starts a family's test ruleset (marked as a
+made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet shows "being
+forged", with no game pages.
 
 **The old key `demo`:** the Empire demo, Hearthvale, had the key `demo` until 0.7.0. A caller that still passes it (an add-on's
 test, say, or a `REALMFORGE_RULESET=demo`) is read as `hearthvale`. Keep `Rulesets::LEGACY_KEYS` as the one place the old name
@@ -337,7 +382,7 @@ RF_TEST_DB_HOST=127.0.0.1 RF_TEST_DB_PORT=3306 RF_TEST_DB_USER=rftest RF_TEST_DB
 Without `RF_TEST_DB_USER`, or when the server can't be reached, those classes are skipped (CI treats that as a
 failure). Each class gets its own throw-away database, built by the migrator exactly as the installer builds a new
 server, and drops it afterwards. The module tests install the small modules in `tests/modules/` (`bettor`,
-`watcher`, `footera` and `footerb`, all on module API 2), and `NamesTest`, `SectionsTest` and `CoreSeparationTest` scan the views and
+`watcher`, `footera` and `footerb`, all on module API 2), and `NamesTest`, `SectionsTest`, `WideTablesTest` and `CoreSeparationTest` scan the views and
 `src/Core` for the rules in this guide.
 
 The runner turns on every error level and fails a test on any notice, warning or deprecation it raises, so code
@@ -352,7 +397,10 @@ information", which a page always hits on the command line because the runner ha
 - **PHPStan** at level 5 on PHP 8.4 (`phpstan.neon.dist`; a local `phpstan.neon` may override it).
 - **Tests** on the oldest supported versions (PHP 8.4 with MariaDB 10.11 and with MySQL 8.4) and the newest (PHP 8.6
   with MariaDB 12.3 and with MySQL 9.7). A database test skipped because the server could not be reached fails the
-  job.
+  job. The database is not a job service: a step of its own pulls the image (the matrix names it as `mariadb:10.11`
+  and so on) from the AWS mirror (`public.ecr.aws`), Google's (`mirror.gcr.io`) or Docker Hub, whichever answers first,
+  over four rounds with a longer pause after each, then starts the container and waits for it to report healthy. A single
+  failed pull no longer fails the job, and the job fails only when no registry gave the image.
 - **SonarQube Cloud** (project `Dragonsys_realmforge`), using the `SONAR_TOKEN` repository secret. Automatic analysis
   is off for the project, so the scan runs here only. Coverage is not measured (`sonar.coverage.exclusions`).
   While the secret is missing, the scan is skipped with a notice.
