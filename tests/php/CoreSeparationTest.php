@@ -34,7 +34,7 @@ final class CoreSeparationTest extends TestCase
 
     public function testFamiliesComeFromConfig(): void
     {
-        $this->assertSame(['empire' => EmpireFamily::class], GameFamilies::all());
+        $this->assertSame(['empire' => EmpireFamily::class, 'orders' => \RealmForge\Orders\OrdersFamily::class], GameFamilies::all());
         $family = GameFamilies::get('empire');
         $this->assertTrue($family instanceof EmpireFamily);
         $this->assertSame('empire', $family->key());
@@ -43,9 +43,11 @@ final class CoreSeparationTest extends TestCase
 
     public function testEveryRulesetNamesItsFamily(): void
     {
+        $expected = ['hearthvale' => 'empire', 'reedmere' => 'orders'];
+        $this->assertSame(array_keys($expected), array_keys(Rulesets::all()), 'the demos the engine ships');
         foreach (Rulesets::all() as $key => $config) {
-            $this->assertSame('empire', $config['family'], "$key's family");
-            $this->assertSame('empire', Rulesets::family($key));
+            $this->assertSame($expected[$key], $config['family'], "$key's family");
+            $this->assertSame($expected[$key], Rulesets::family($key));
             $this->assertTrue(GameFamilies::forRuleset($config) instanceof GameFamily);
         }
         $this->assertSame('empire', Rulesets::family('test'));
@@ -65,7 +67,7 @@ final class CoreSeparationTest extends TestCase
 
     public function testARulesetWithoutTemplatesHasNoViewFolder(): void
     {
-        $this->assertNull((new EmpireFamily())->viewDir('demo'), 'demo uses the engine\'s templates');
+        $this->assertNull((new EmpireFamily())->viewDir('hearthvale'), 'hearthvale uses the engine\'s templates');
         $this->assertNull((new EmpireFamily())->viewDir('test'));
     }
 }

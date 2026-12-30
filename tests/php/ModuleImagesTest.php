@@ -12,15 +12,15 @@ use RealmForge\Core\Modules;
 use RealmForge\Core\View;
 use RealmForge\Engine\Game;
 use RealmForge\Rulesets\ConfigRuleset;
+use RealmForge\Version;
 
 require_once __DIR__ . '/CombatTest.php'; // FixedRandom
 require_once __DIR__ . '/ImagesTest.php'; // ImagesTest::png()
 
 /**
  * Images for modules (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 2, #70): the `images` section of a manifest and what the
- * check refuses, its warnings on the admin Modules page, what a module may serve (installed, switched on, running here, its
- * file matching the tested version), `ModuleContext::image()`, `$modImg` in a module's views, and the shipped chronicle's
- * banner in the tested-version list. The route's headers and its 404s over HTTP are in ModuleImagesPageTest. No module is
+ * check refuses, its warnings on the admin Modules page, what a module may serve (installed, switched on, running here),
+ * `ModuleContext::image()`, `$modImg` in a module's views, and the shipped chronicle's banner. The route's headers and its 404s over HTTP are in ModuleImagesPageTest. No module is
  * booted here, so no module class is loaded: ModulesTest and ModuleHostTest load theirs from their own folders.
  */
 final class ModuleImagesTest extends DbTestCase
@@ -62,7 +62,8 @@ final class ModuleImagesTest extends DbTestCase
         @mkdir("$folder/assets", 0777, true);
         $m = $manifest + [
             'name' => 'gallery', 'title' => 'Gallery', 'version' => '1.0.0', 'author' => 'Test', 'license' => 'CC BY-NC-SA 4.0',
-            'api' => 2, 'class' => 'Gallery', 'families' => ['*'], 'rulesets' => ['*'], 'hooks' => [],
+            'engine' => '^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION), 'api' => 2, 'class' => 'Gallery',
+            'families' => ['*'], 'rulesets' => ['*'], 'hooks' => [],
             'images' => ['banner' => 'banner.png', 'icon' => 'icon.png', 'crest' => 'crest.png', 'heavy' => 'heavy.png',
                 'lost' => 'gone.png', 'fake' => 'fake.png'],
         ];
@@ -75,16 +76,9 @@ final class ModuleImagesTest extends DbTestCase
         }
     }
 
-    /** @param array<string,array<string,array<string,string>>>|null $verified null reads config/modules.php */
-    private function modules(bool $verify = false, ?array $verified = null, string $ruleset = 'test'): Modules
+    private function modules(string $ruleset = 'test'): Modules
     {
-        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => $this->dir, 'verify' => $verify]], 'empire', $ruleset, $verified);
-    }
-
-    /** The tested-version list for the gallery as it is in the folder now. @return array<string,array<string,array<string,string>>> */
-    private function listed(): array
-    {
-        return ['gallery' => ['1.0.0' => Modules::hashes("$this->dir/gallery")]];
+        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => $this->dir]], 'empire', $ruleset);
     }
 
     private function game(): Game
@@ -172,7 +166,7 @@ final class ModuleImagesTest extends DbTestCase
                 return '';
             }
         };
-        $page = (new View(['config' => ['modules' => ['verify' => false]], 'csrf' => $csrf]))
+        $page = (new View(['config' => [], 'csrf' => $csrf]))
             ->render('admin/modules', ['title' => 'Modules', 'modules' => $m->available(), 'orphans' => []], null);
         $this->assertContains('<p class="notice warn" role="status">Its pictures: assets/', $page);
         $this->assertContains('assets/gone.png is missing (images.lost)', $page);
@@ -196,7 +190,7 @@ final class ModuleImagesTest extends DbTestCase
 
     // ------------------------------------------------------------------ what a module may serve
 
-    public function testAModuleServesItsPicturesOnlyWhenItIsInstalledOnAndVerified(): void
+    public function testAModuleServesItsPicturesOnlyWhenItIsInstalledAndOn(): void
     {
         $banner = fn(Modules $m): ?string => $m->assetPath('gallery', 'banner.png');
         $file = realpath("$this->dir/gallery/assets/banner.png");
@@ -205,24 +199,9 @@ final class ModuleImagesTest extends DbTestCase
         $this->modules()->install('gallery');
         $this->assertNull($banner($this->modules()), 'installed but off');
         $m = $this->install();
-        $this->assertSame($file, $banner($m), 'on, and the check is off');
+        $this->assertSame($file, $banner($m), 'on');
         $this->assertSame(realpath("$this->dir/gallery/assets/icon.png"), $m->assetPath('gallery', 'icon.png'));
         $this->assertSame('/module/assets/gallery/banner.png?v=' . substr(hash_file('sha256', (string)$file), 0, 12), $m->assetUrl('gallery', 'banner.png'));
-
-        // the tested list: a version that is listed and a file that matches serve; anything else does not
-        $this->assertSame($file, $banner($this->modules(true, $this->listed())));
-        $this->assertNull($banner($this->modules(true, [])), 'not a tested module');
-        $this->assertNull($banner($this->modules(true, ['gallery' => ['2.0.0' => []]])), 'not a tested version');
-        $list = $this->listed();
-        unset($list['gallery']['1.0.0']['assets/banner.png']);
-        $this->assertNull($banner($this->modules(true, $list)), 'a file the tested version does not list');
-        $this->assertSame($file, $m->assetPath('gallery', 'banner.png'), 'with the check off, the list does not matter');
-        $list = $this->listed();
-        file_put_contents("$this->dir/gallery/assets/banner.png", ImagesTest::png(960, 121));
-        $this->assertNull($banner($this->modules(true, $list)), 'a file that has been changed');
-        $this->assertNull($this->modules(true, $list)->assetUrl('gallery', 'banner.png'));
-        $this->assertSame($file, $this->modules(true, $this->listed())->assetPath('gallery', 'banner.png'), 'its new hash is a new tested version');
-        $this->assertSame(realpath("$this->dir/gallery/assets/icon.png"), $this->modules(true, $list)->assetPath('gallery', 'icon.png'), 'the others still match');
 
         // switched off, upgraded on disk but not installed, a problem in the manifest, off for this ruleset
         $m->disable('gallery');
@@ -237,7 +216,7 @@ final class ModuleImagesTest extends DbTestCase
         $this->assertNull($banner($m), 'a module with a problem');
         $this->writeManifest('gallery', fn(array $x): array => ['class' => 'Gallery', 'rulesets' => ['other']] + $x);
         $this->assertNull($banner($m), 'a module that does not support this ruleset');
-        $this->assertSame($file, $banner($this->modules(false, null, 'other')), 'but one that does');
+        $this->assertSame($file, $banner($this->modules('other')), 'but one that does');
         $this->writeManifest('gallery', fn(array $x): array => ['rulesets' => ['*']] + $x);
         $this->assertSame($file, $banner($m));
         $m->uninstall('gallery', true);
@@ -302,12 +281,9 @@ final class ModuleImagesTest extends DbTestCase
         $this->assertSame('banner.png', $context->images()->file('banner'));
         $this->assertSame($context->images(), $context->images(), 'built once');
 
-        // a file changed after the module was tested is not shown, with the check on
-        $verified = new ModuleContext('gallery', (array)$manifest, $this->db(), $this->clock, $this->game(), $this->modules(true, $this->listed()));
-        $this->assertContains('/module/assets/gallery/icon.png', $verified->image('icon'));
+        // a file changed after the module was written is shown as it is now: the module's files are its own business
         file_put_contents("$this->dir/gallery/assets/icon.png", ImagesTest::png(32, 40));
-        $this->assertSame('', $verified->image('icon'));
-        $this->assertContains('height="40"', $context->image('icon'), 'while the check is off it is');
+        $this->assertContains('height="40"', $context->image('icon'));
 
         // a module on API 1 has no pictures
         $old = new ModuleContext('gallery', ['api' => 1] + (array)$manifest, $this->db(), $this->clock, $this->game(), $m);
@@ -344,17 +320,17 @@ final class ModuleImagesTest extends DbTestCase
 
     public function testTheChroniclePageShowsItsBannerAboveTheHeading(): void
     {
-        $m = $this->modules(true);   // the real tested list: the shipped files match it
+        $m = $this->modules();
         $m->install('chronicle');
         $m->enable('chronicle');
         $this->assertSame(2, $m->manifest('chronicle')[0]['api'] ?? null);
-        $this->assertSame(['banner' => 'banner.png'], $m->manifest('chronicle')[0]['images'] ?? null);
+        $this->assertSame(['banner' => 'banner.webp'], $m->manifest('chronicle')[0]['images'] ?? null);
         $data = ['title' => 'War chronicle', 'round' => null, 'battles' => [], 'mineOnly' => false];
         $view = (new View([]))->withDir("$this->dir/chronicle/views");
 
         $page = $view->withModuleImages($m->images('chronicle'))->render('chronicle', $data, null);
-        $this->assertSame(1, preg_match('#^<img class="img-banner" src="/module/assets/chronicle/banner\.png\?v=[0-9a-f]{12}" width="960" '
-            . 'height="120" alt="War chronicle" loading="lazy">\s*<h1>War chronicle</h1>#', $page), 'the banner comes first');
+        $this->assertSame(1, preg_match('#^<img class="img-banner" src="/module/assets/chronicle/banner\.webp\?v=[0-9a-f]{12}" width="2172" '
+            . 'height="434" alt="War chronicle" loading="lazy">\s*<h1>War chronicle</h1>#', $page), 'the banner comes first');
         $this->assertNotContains('style=', $page);
 
         $m->disable('chronicle');
@@ -363,28 +339,12 @@ final class ModuleImagesTest extends DbTestCase
         $this->assertContains('<h1>War chronicle</h1>', $text);
     }
 
-    public function testTheTestedListCoversTheChroniclesBanner(): void
+    public function testTheChroniclesBannerIsARealPictureWithinTheLimits(): void
     {
-        $verified = require __DIR__ . '/../../config/modules.php';
-        $list = $verified['chronicle']['1.1.0'] ?? [];
-        $this->assertTrue(isset($list['assets/banner.png']), 'the banner is in the list');
-        $this->assertSame(hash_file('sha256', self::SHIPPED . '/chronicle/assets/banner.png'), $list['assets/banner.png'] ?? null);
-
-        $m = $this->modules(true);
-        $this->assertSame([], $m->fileProblems('chronicle', '1.1.0'));
-        file_put_contents("$this->dir/chronicle/assets/banner.png", ImagesTest::png(10, 10));
-        $this->assertSame(['assets/banner.png has been changed'], $m->fileProblems('chronicle', '1.1.0'));
-        $e = $this->assertThrows(ModuleError::class, fn() => $m->install('chronicle'));
-        $this->assertContains('assets/banner.png has been changed', $e->getMessage());
-        unlink("$this->dir/chronicle/assets/banner.png");
-        $this->assertSame(['assets/banner.png is missing'], $m->fileProblems('chronicle', '1.1.0'));
-        file_put_contents("$this->dir/chronicle/assets/extra.png", ImagesTest::png(10, 10));
-        $this->assertContains('assets/extra.png is not part of the tested version', implode("\n", $m->fileProblems('chronicle', '1.1.0')));
-
-        // the banner is a real picture within the limits
-        $size = getimagesize(self::SHIPPED . '/chronicle/assets/banner.png');
-        $this->assertSame([960, 120], [$size[0] ?? 0, $size[1] ?? 0]);
-        $this->assertTrue(filesize(self::SHIPPED . '/chronicle/assets/banner.png') < 512 * 1024, 'under 512 KB');
+        $this->assertTrue(is_file(self::SHIPPED . '/chronicle/assets/banner.webp'), 'the banner is in the module');
+        $size = getimagesize(self::SHIPPED . '/chronicle/assets/banner.webp');
+        $this->assertSame([2172, 434], [$size[0] ?? 0, $size[1] ?? 0]);
+        $this->assertTrue(filesize(self::SHIPPED . '/chronicle/assets/banner.webp') < 512 * 1024, 'under 512 KB');
     }
 
     // ------------------------------------------------------------------ files

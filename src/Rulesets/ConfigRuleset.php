@@ -577,7 +577,8 @@ class ConfigRuleset implements RulesetInterface
         $late = $join['late'] ?? [];
         return [
             'end' => ['remaining' => isset($end['remaining']) ? (int)$end['remaining'] : null,
-                'min_started' => (int)($end['min_started'] ?? 2)],
+                'min_started' => (int)($end['min_started'] ?? 2),
+                'days_left' => isset($end['days_left']) ? (int)$end['days_left'] : null],
             'join' => ['close_below' => isset($join['close_below']) ? (int)$join['close_below'] : null,
                 'close_days_left' => isset($join['close_days_left']) ? (int)$join['close_days_left'] : null,
                 'late' => ['after_day' => (int)($late['after_day'] ?? 0), 'scale' => array_map('floatval', $late['scale'] ?? []),
@@ -642,6 +643,24 @@ class ConfigRuleset implements RulesetInterface
             $resources[$resource] = ($resources[$resource] ?? 0) + (int)floor(max(0, $old->resource($resource)) * $share + 1e-9);
         }
         return $new->with(['resources' => $resources]);
+    }
+
+    /** Always true: whether a fallen empire may start again is then left to the `defeat.restart` settings. */
+    public function mayRestart(EmpireState $old): bool
+    {
+        return true;
+    }
+
+    /** Always null: no empire gets a note beside its place in the final results. */
+    public function resultNote(EmpireState $s): ?string
+    {
+        return null;
+    }
+
+    /** Always empty: a rival's row in the target list gets no fields of the ruleset's own. */
+    public function targetFields(EmpireState $s): array
+    {
+        return [];
     }
 
     public function unrestLevels(): array

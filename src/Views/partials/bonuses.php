@@ -43,6 +43,7 @@ $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): b
     <?php if ($bonuses['totals'] === []): ?>
         <p class="muted">Nothing is boosting or hurting your <?= e($lang->term('empire')) ?> right now.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Modifier</th><th class="num">Total</th><th>From</th></tr></thead>
         <tbody>
@@ -56,6 +57,7 @@ $hostile = array_values(array_filter($bonuses['sources'], static fn(array $s): b
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
     <?php if ($hostile !== []): ?>
         <h3>Put on you by others</h3>

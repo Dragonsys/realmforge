@@ -259,7 +259,7 @@ final class RoundModifiersTest extends TestCase
 
     public function testPeacefulOnTheDemoDropsTheModifiersThatNamedAttacksAndSpellBooks(): void
     {
-        $demo = Rulesets::load('demo');
+        $demo = Rulesets::load('hearthvale');
         $this->assertTrue(isset($demo['buildings']['watchtower']['modifiers']['against.raid']) && !empty($demo['op_groups']) && !empty($demo['raiders']));
         $out = RoundModifiers::apply($demo, ['peaceful']);
         $this->assertFalse(isset($out['buildings']['watchtower']['modifiers']['against.raid']), 'against.<type> goes with the attack types');
@@ -277,7 +277,7 @@ final class RoundModifiersTest extends TestCase
         $rules = (new ConfigRuleset(self::config()))->withRoundModifiers(['no_trade']);
         $this->assertSame([[], null], [$rules->worldMarket(), $rules->trade()]);
         $this->assertTrue($rules->attackTypes() !== [] && $rules->landMarket() !== null);
-        $demo = RoundModifiers::apply(Rulesets::load('demo'), ['no_trade']);
+        $demo = RoundModifiers::apply(Rulesets::load('hearthvale'), ['no_trade']);
         $this->assertFalse(isset($demo['market']) || isset($demo['trade']));
     }
 
@@ -305,11 +305,11 @@ final class RoundModifiersTest extends TestCase
         $out = RoundModifiers::apply(self::config(['messages' => ['players' => true]]), ['no_messages']);
         $this->assertFalse($out['messages']['players']);
         // the demo, which shows every feature, offers all three
-        $demo = RoundModifiers::catalogue(Rulesets::load('demo'));
+        $demo = RoundModifiers::catalogue(Rulesets::load('hearthvale'));
         foreach (array_keys($keys) as $modifier) {
             $this->assertTrue(isset($demo[$modifier]) && $demo[$modifier]['builtin'], "the demo offers $modifier");
         }
-        $quiet = new ConfigRuleset(RoundModifiers::apply(Rulesets::load('demo'), ['no_alliances', 'no_aid', 'no_messages']));
+        $quiet = new ConfigRuleset(RoundModifiers::apply(Rulesets::load('hearthvale'), ['no_alliances', 'no_aid', 'no_messages']));
         $this->assertSame([false, false, false], [$quiet->diplomacy()['alliances'], $quiet->diplomacy()['aid'], $quiet->messages()['players']]);
         $this->assertSame(3, $quiet->diplomacy()['alliance_size'], 'the demo\'s other settings stay');
     }

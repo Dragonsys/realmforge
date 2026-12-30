@@ -3,6 +3,7 @@
  * @var ?array $flash @var string $version @var array $migrations @var array $tasks @var ?int $cronAge
  * @var array $log @var string $phpVersion @var array $ruleset @var array $config @var \RealmForge\Core\Csrf $csrf
  * @var bool $playable @var ?array $round @var ?int $plannedEnd @var array $past
+ * @var array<string,?array<string,mixed>> $families family key => the config of the game a switch to it starts with (`test` marks a test ruleset), or null
  * @var list<array{key:string, name:string, description:string}> $modifiers the round modifiers to pick from
  * @var list<array{key:string, name:string, description:string}> $roundModifiers the running round's
  * @var list<array{key:string, name:string, description:string, kind:string, measure:string, target:?int}> $goals the goals to pick from
@@ -17,11 +18,16 @@ $adminCan ??= static fn(string $path): bool => true;
 include __DIR__ . '/nav.php';
 ?>
 <h1>Admin</h1>
+<?php if (\RealmForge\Core\Rulesets::isDemo((string)$ruleset['key'])): ?>
+    <p class="notice warn" role="status">This server runs <?= e($ruleset['name']) ?>, one of the engine's demos. A demo is for trying the
+        engine, not for a production server: add a real ruleset and switch to it on the
+        <?php if ($adminCan('/admin/ruleset')): ?><a href="/admin/ruleset">Ruleset page</a><?php else: ?>Ruleset page<?php endif; ?>.</p>
+<?php endif; ?>
 
 <section class="card">
     <h2>Server</h2>
     <dl class="facts">
-        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)</dd>
+        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)<?php if (\RealmForge\Core\Rulesets::isDemo((string)$ruleset['key'])): ?> <span class="tag">Demo</span><?php endif; ?></dd>
         <dt>Engine</dt><dd>RealmForge <?= e($version) ?></dd>
         <dt>PHP</dt><dd><?= e($phpVersion) ?></dd>
         <dt>Database</dt><dd><?= e($dbVersion) ?><?php if ($dbUnsupported !== null): ?>
@@ -29,6 +35,63 @@ include __DIR__ . '/nav.php';
         <dt>Cron</dt><dd><?= $cronAge === null ? 'has never called /webcron.php or bin/scheduler.php' : 'last ran ' . e(round($cronAge / 60, 1)) . ' minutes ago' ?>;
             page loads <?= ($config['scheduler']['run_on_page_load'] ?? true) ? 'also run due tasks' : 'do not run tasks' ?></dd>
     </dl>
+</section>
+
+<?php
+$runningFamily = (string)($ruleset['family'] ?? \RealmForge\Core\Rulesets::DEFAULT_FAMILY);
+$familyName = static fn(string $f): string => isset($lang) && $lang->has("family.$f") ? $lang->t("family.$f") : $f;
+// the families a switch could go to: every other one that has a game to start with
+$targets = array_filter($families, static fn(?array $start, string|int $f): bool => (string)$f !== $runningFamily && $start !== null, ARRAY_FILTER_USE_BOTH);
+?>
+<section class="card" id="game-family">
+    <h2>Game family</h2>
+    <p>Every game belongs to a family, which decides how a round is played. The server runs one game at a time, and it
+        runs a <strong><?= e($familyName($runningFamily)) ?></strong> game now. Pick another game of this family on the
+        <?php if ($adminCan('/admin/ruleset')): ?><a href="/admin/ruleset">Ruleset page</a><?php else: ?>Ruleset page<?php endif; ?>.</p>
+    <ul>
+        <?php foreach ($families as $family => $start): ?>
+            <li><strong><?= e($familyName((string)$family)) ?></strong><?= (string)$family === $runningFamily ? ' (running)' : '' ?><?php
+                if (isset($lang) && $lang->has("family.$family.about")): ?>: <?= e($lang->t("family.$family.about")) ?><?php endif; ?>
+                <?php if ((string)$family === $runningFamily): ?>
+                <?php elseif ($start === null): ?>
+                    <span class="muted">It has no game to start with yet, so the server cannot switch to it.</span>
+                <?php elseif (!empty($start['test'])): ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>, a made-up test game, not a real one.</span>
+                <?php elseif (\RealmForge\Core\Rulesets::isDemo((string)$start['key'])): ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>, the family's demo, which is not meant for a production server.</span>
+                <?php else: ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>.</span>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php if (!empty($migrating)): ?>
+        <p class="muted">The switch is back once the waiting migrations are applied.</p>
+    <?php elseif (!$adminCan('/admin/ruleset')): ?>
+        <p class="muted">An administrator can switch the server to another family.</p>
+    <?php elseif ($targets === []): ?>
+        <p>There is no other family to switch to.</p>
+    <?php elseif ($round !== null): ?>
+        <p>A round is running. End it first, so its results and Hall of Fame are kept; then you can switch to another family.</p>
+    <?php else: ?>
+        <form method="post" action="/admin/ruleset">
+            <?= $csrf->field() ?>
+            <input type="hidden" name="from" value="dashboard">
+            <label for="family-switch">Switch to the family</label>
+            <select id="family-switch" name="family" required>
+                <option value="">Choose a family</option>
+                <?php foreach ($targets as $family => $start): ?>
+                    <option value="<?= e($family) ?>"><?= e($familyName((string)$family)) ?> (starts with <?= e($start['name']) ?><?= !empty($start['test']) ? ', a made-up test game' : (\RealmForge\Core\Rulesets::isDemo((string)$start['key']) ? ', a demo' : '') ?>)</option>
+                <?php endforeach; ?>
+            </select>
+            <p class="muted">Switching recreates the game world: accounts, messages, settings, announcements, API tokens and every
+                past round's results are kept, while the empires, alliances, markets and news that are left go. Make
+                <a href="/admin/backups">a backup</a> first. Add-ons that do not support the new game are switched off.</p>
+            <label class="choice"><input type="checkbox" name="confirm" value="1" required> I understand that the game
+                world is recreated and the deleted data cannot be recovered except from a backup</label>
+            <button type="submit">Switch family</button>
+        </form>
+    <?php endif; ?>
 </section>
 
 <section class="card">
@@ -76,10 +139,10 @@ include __DIR__ . '/nav.php';
             <button type="submit" class="secondary">End the round now</button>
         </form>
         <?php endif; ?>
-        <p class="muted">Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and
-            market for the next round.</p>
+        <p class="muted"><?= isset($lang) && $lang->has("family.$runningFamily.round_clears") ? e($lang->t("family.$runningFamily.round_clears"))
+            : 'Ending a round keeps its final standings and Hall of Fame, and clears every empire, alliance and market for the next round.' ?></p>
     <?php else: ?>
-        <p>No round is running. Players can sign up, but they found their empires once a round starts.</p>
+        <p>No round is running. Players can sign up, but they found their <?= e(isset($lang) ? $lang->thing($runningFamily, true) : 'empires') ?> once a round starts.</p>
         <?php if ($adminCan('/admin/rounds')): ?>
         <form method="post" action="/admin/rounds">
             <?= $csrf->field() ?>
@@ -137,7 +200,7 @@ include __DIR__ . '/nav.php';
             <input id="round-next-name" name="name" type="text" maxlength="64" value="<?= e($nextName ?? '') ?>">
             <button type="submit" class="secondary">Save</button>
         </form>
-        <p class="muted">The next round, started by hand or on its own, takes this name and it is cleared; leave it empty to take names from the
+        <p class="muted">The next round, started by hand or on its own, takes this name, and the field is then cleared. Leave it empty to take names from the
             lists in Settings, then the ruleset's own, then the pattern.</p>
     <?php endif; ?>
     <?php if ($past !== []): ?>
@@ -182,6 +245,7 @@ include __DIR__ . '/nav.php';
     <?php if ($changed !== []): ?>
         <p class="notice error">Changed since they were applied: <?= e(implode(', ', array_column($changed, 'name'))) ?>.</p>
     <?php endif; ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Migration</th><th>What it does</th><th>Applied</th></tr></thead>
         <tbody>
@@ -194,10 +258,12 @@ include __DIR__ . '/nav.php';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </section>
 
 <section class="card">
     <h2>Scheduler</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Task</th><th>Every</th><th>Last run (UTC)</th><th>Next</th><th></th></tr></thead>
         <tbody>
@@ -219,8 +285,10 @@ include __DIR__ . '/nav.php';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($log !== []): ?>
         <h3>Recent runs</h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>When (UTC)</th><th>Task</th><th>Result</th><th>ms</th></tr></thead>
             <tbody>
@@ -234,5 +302,6 @@ include __DIR__ . '/nav.php';
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 </section>

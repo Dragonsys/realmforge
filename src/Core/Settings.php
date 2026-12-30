@@ -36,8 +36,6 @@ final class Settings
         'backups.enabled' => ['bool', 0, 1, 'Make backups in the background'],
         'backups.interval_hours' => ['int', 1, 720, 'Hours between backups'],
         'backups.keep' => ['int', 1, 100, 'Finished backups to keep'],
-        'modules.verify' => ['bool', 0, 1, 'Install only modules whose files match a tested version'],
-        'rulesets.verify' => ['bool', 0, 1, 'Install or switch to only rulesets whose files match a tested version'],
         'api.enabled' => ['bool', 0, 1, 'Answer the JSON API'],
         'api.per_minute' => ['int', 1, 10000, 'API requests one token may make in a minute'],
     ];
@@ -56,7 +54,7 @@ final class Settings
             return null;
         }
         $key = $value === null ? null : json_decode((string)$value, true);
-        return is_string($key) && preg_match(Rulesets::KEY_PATTERN, $key) === 1 ? $key : null;
+        return is_string($key) && preg_match(Rulesets::KEY_PATTERN, $key) === 1 ? Rulesets::canonical($key) : null;
     }
 
     /**
@@ -67,11 +65,12 @@ final class Settings
     public static function serverRuleset(Database $db, array $config): string
     {
         $stored = getenv('REALMFORGE_RULESET') === false ? (new self($db, new Clock()))->ruleset() : null;
-        return $stored ?? (string)($config['game']['ruleset'] ?? '');
+        return Rulesets::canonical($stored ?? (string)($config['game']['ruleset'] ?? ''));
     }
 
     public function setRuleset(string $key): void
     {
+        $key = Rulesets::canonical($key);
         $this->db->execute(
             'INSERT INTO settings (name, value, updated_at) VALUES (:n, :v, :t) ON DUPLICATE KEY UPDATE value = :v2, updated_at = :t2',
             ['n' => self::RULESET, 'v' => json_encode($key), 't' => $this->clock->now(), 'v2' => json_encode($key),

@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace RealmForge\Core;
 
+use RealmForge\Version;
+
 /**
- * The modules in modules/<name>/ (docs/MODULES.md): reading and checking their manifests, installing (after checking
- * every file against the SHA-256 list of a tested version, unless modules.verify is off), switching them on and off,
- * removing them, their settings and players' preferences, and loading the switched-on ones into a game.
+ * The modules in modules/<name>/ (docs/MODULES.md): reading and checking their manifests, installing, switching them on
+ * and off, removing them, their settings and players' preferences, and loading the switched-on ones into a game. Whether a
+ * module suits this server is the module's own say: its manifest names the engine it runs on, the module API it needs, its families and its rulesets.
+ *
+ * The manifest's `engine` range (the same caret ranges as a ruleset's, EngineRange) says which engine versions the module runs on,
+ * and `api` which module API it uses; both must fit.
  *
  * A module's migrations (modules/<name>/migrations/*.sql) may only create, change and fill its own tables, named
  * mod_<name>_...; they are recorded in schema_migrations as module/<name>/<file>.
@@ -25,16 +30,11 @@ final class Modules
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
 
     private string $dir;
-    private bool $verify;
-    /** @var array<string,array<string,array<string,string>>> name => version => file => sha256 */
-    private array $verified;
     /** The game boot() last loaded modules into: offReason() asks it whether the ruleset has an entry for a module. */
     private ?FamilyGame $game = null;
 
     /**
-     * @param array<string,mixed> $config the server settings (modules.dir, modules.verify)
-     * @param array<string,array<string,array<string,string>>>|null $verified the tested versions; null reads
-     *     config/modules.php
+     * @param array<string,mixed> $config the server settings (modules.dir)
      */
     public function __construct(
         private Database $db,
@@ -42,13 +42,10 @@ final class Modules
         array $config,
         private string $family,
         private string $ruleset,
-        ?array $verified = null,
     ) {
         $root = dirname(__DIR__, 2);
         $dir = (string)($config['modules']['dir'] ?? '');
         $this->dir = rtrim($dir === '' ? "$root/modules" : $dir, '/\\');
-        $this->verify = (bool)($config['modules']['verify'] ?? true);
-        $this->verified = $verified ?? (is_file("$root/config/modules.php") ? (array)require "$root/config/modules.php" : []);
     }
 
     // ------------------------------------------------------------------ reading
@@ -64,7 +61,7 @@ final class Modules
      * in words (support()). `fit` lists, in words, every way the module does not fit the running game (misfits()); it is
      * empty when the module fits.
      * @return list<array{name:string, manifest:?array<string,mixed>, details:?array<string,mixed>, problems:list<string>,
-     *     installed:?string, installed_at:?int, enabled:bool, active:bool, off_reason:?string, verified:bool,
+     *     installed:?string, installed_at:?int, enabled:bool, active:bool, off_reason:?string,
      *     warnings:list<string>, family_support:array{ok:bool, note:string}, engine_support:array{ok:bool, note:string},
      *     fit:list<string>}>
      */
@@ -86,7 +83,6 @@ final class Modules
                 'installed' => $installed[$name]['version'] ?? null, 'installed_at' => $at[$name] ?? null, 'enabled' => $enabled,
                 'active' => $enabled && $off === null && $manifest !== null && $manifest['version'] === $installed[$name]['version'],
                 'off_reason' => $off,
-                'verified' => $manifest !== null && $this->fileProblems($name, (string)$manifest['version']) === [],
                 'warnings' => $manifest === null ? [] : ModuleImages::warnings("$this->dir/$name", $manifest['images'] ?? null),
                 'family_support' => $family, 'engine_support' => $engine, 'fit' => $this->misfits($name, $details)];
         }
@@ -118,6 +114,7 @@ final class Modules
             $out[] = 'Needs engine module API ' . $m['api'];
         }
         $rulesets = $list($m['rulesets'] ?? null);
+        $rulesets = $rulesets === null ? null : array_map(Rulesets::canonical(...), $rulesets);
         if ($rulesets !== null && !in_array('*', $rulesets, true) && !in_array($this->ruleset, $rulesets, true)) {
             $out[] = ModuleList::OFF_LABEL . ': works with ' . implode(', ', $rulesets);
         } elseif ($rulesets !== null && ($m['needs_ruleset_entry'] ?? false) === true && $this->game !== null
@@ -146,8 +143,8 @@ final class Modules
     }
 
     /**
-     * Whether a module supports this server's family and this core's module API, each with the reason in plain words.
-     * A manifest that cannot be read, or has a wrong `families` or `api`, does not support them.
+     * Whether a module supports this server's family and this engine (its module API and its `engine` range), each with the reason
+     * in plain words. A manifest that cannot be read, or has a wrong `families`, `api` or `engine`, does not support them.
      * @param ?array<string,mixed> $m the manifest as written
      * @return array{0:array{ok:bool, note:string}, 1:array{ok:bool, note:string}} the family, then the engine
      */
@@ -168,6 +165,10 @@ final class Modules
             $engine = ['ok' => false, 'note' => $m === null ? 'module.json cannot be read' : 'it names no valid module API version'];
         } elseif ($api > self::API) {
             $engine = ['ok' => false, 'note' => "it needs module API $api, and this engine offers up to " . self::API];
+        } elseif (!is_array($m) || !array_key_exists('engine', $m)) {
+            $engine = ['ok' => false, 'note' => 'it names no engine range'];
+        } elseif (($why = EngineRange::problem($m['engine'])) !== null) {
+            $engine = ['ok' => false, 'note' => $why];
         } else {
             $engine = ['ok' => true, 'note' => "module API $api; this engine offers up to " . self::API];
         }
@@ -265,6 +266,11 @@ final class Modules
         if (!is_int($m['api'] ?? null) || $m['api'] < 1 || $m['api'] > self::API) {
             $problems[] = 'api must be a module API version from 1 to ' . self::API;
         }
+        if (!array_key_exists('engine', $m)) {
+            $problems[] = 'module.json has no engine range, such as "engine": "^' . preg_replace('/^(\d+\.\d+).*/', '$1', Version::VERSION) . '"';
+        } elseif (($engine = EngineRange::problem($m['engine'])) !== null) {
+            $problems[] = $engine;
+        }
         if (!is_string($m['class'] ?? null) || preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $m['class']) !== 1) {
             $problems[] = 'class must name the module\'s class';
         } elseif (!is_file("$this->dir/$name/{$m['class']}.php")) {
@@ -274,7 +280,7 @@ final class Modules
             $list = $m[$k] ?? null;
             if (!is_array($list) || $list === [] || !array_is_list($list) || array_filter($list, 'is_string') !== $list) {
                 $problems[] = "$k must be a list of names, or [\"*\"] for all";
-            } elseif (!in_array('*', $list, true) && !in_array($here, $list, true)) {
+            } elseif (!in_array('*', $list, true) && !in_array($here, $k === 'rulesets' ? array_map(Rulesets::canonical(...), $list) : $list, true)) {
                 $of = $k === 'families' ? "family ($here)" : "ruleset ($here)";
                 $problems[] = $support[] = "it does not support this server's $of";
                 $unsupported[] = "it does not support this $of";
@@ -308,7 +314,6 @@ final class Modules
             throw new ModuleError("$name cannot be installed: " . implode('; ', $problems) . '.');
         }
         $version = (string)$manifest['version'];
-        $this->checkFiles($name, $version);
         $this->migrate($name);
         $this->db->execute(
             'INSERT INTO modules (name, version, enabled, installed_at) VALUES (:n, :v, 0, :now)
@@ -327,9 +332,8 @@ final class Modules
             throw new ModuleError("$name cannot be switched on: " . implode('; ', $problems) . '.');
         }
         if ($manifest['version'] !== $installed['version']) {
-            throw new ModuleError("$name's files are version {$manifest['version']} but {$installed['version']} is installed: install it again to upgrade.");
+            throw new ModuleError("$name's files are version {$manifest['version']} but {$installed['version']} is installed. Install it again to upgrade.");
         }
-        $this->checkFiles($name, $installed['version']);
         $this->db->execute('UPDATE modules SET enabled = 1 WHERE name = :n', ['n' => $name]);
     }
 
@@ -369,60 +373,12 @@ final class Modules
             ['p' => 'module/' . str_replace('_', '\\_', $name) . '/%']);
     }
 
-    /**
-     * What is wrong with a module's files against the tested version's SHA-256 list (none when they match).
-     * @return list<string>
-     */
-    public function fileProblems(string $name, string $version): array
-    {
-        $expected = $this->verified[$name][$version] ?? null;
-        if ($expected === null) {
-            return ["$name $version is not on the list of tested modules (config/modules.php)"];
-        }
-        $actual = self::hashes("$this->dir/$name");
-        $problems = [];
-        foreach ($expected as $file => $sum) {
-            if (!isset($actual[$file])) {
-                $problems[] = "$file is missing";
-            } elseif (!hash_equals($sum, $actual[$file])) {
-                $problems[] = "$file has been changed";
-            }
-        }
-        foreach (array_diff_key($actual, $expected) as $file => $_) {
-            $problems[] = "$file is not part of the tested version";
-        }
-        return $problems;
-    }
-
-    /**
-     * Every file in a folder and its SHA-256, by path inside the folder (scripts/module_hashes.php prints this).
-     * @return array<string,string>
-     */
-    public static function hashes(string $dir): array
-    {
-        $out = [];
-        if (!is_dir($dir)) {
-            return $out;
-        }
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            if ($file instanceof \SplFileInfo && $file->isFile()) {
-                $path = str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
-                $out[$path] = (string)hash_file('sha256', $file->getPathname());
-            }
-        }
-        ksort($out);
-        return $out;
-    }
-
     // ------------------------------------------------------------------ pictures
 
     /**
      * The path of a picture in a module's `assets/` folder, or null unless the module may serve it: a valid image file name
      * that is in the folder (AssetFiles::path()), and a module that is installed, switched on, whose files are the installed
-     * version's, not off for this server (offReason()) and, with modules.verify on, whose file is one the tested version
-     * lists with the same SHA-256. Only the requested file is hashed, so a module with many pictures costs one hash a
-     * request. Only images are served; a module has no stylesheet route.
+     * version's and not off for this server (offReason()). Only images are served; a module has no stylesheet route.
      */
     public function assetPath(string $name, string $file): ?string
     {
@@ -434,20 +390,10 @@ final class Modules
         if ($manifest === null || $manifest['version'] !== $row['version'] || $this->offReason($name) !== null) {
             return null;
         }
-        $path = AssetFiles::path("$this->dir/$name", $file);
-        if ($path === null) {
-            return null;
-        }
-        if ($this->verify) {
-            $sum = $this->verified[$name][$row['version']]["assets/$file"] ?? null;
-            if ($sum === null || !hash_equals($sum, (string)hash_file('sha256', $path))) {
-                return null;
-            }
-        }
-        return $path;
+        return AssetFiles::path("$this->dir/$name", $file);
     }
 
-    /** The URL of a picture with its content version (/module/assets/chronicle/banner.png?v=...), or null when assetPath() has none. */
+    /** The URL of a picture with its content version (/module/assets/chronicle/banner.webp?v=...), or null when assetPath() has none. */
     public function assetUrl(string $name, string $file): ?string
     {
         return $this->assetPath($name, $file) === null ? null : AssetFiles::url(self::ASSET_ROUTE . $name . '/', "$this->dir/$name", $file);
@@ -567,18 +513,6 @@ final class Modules
             $game->hooks()->add($h['hook'], $handler, (int)($h['priority'] ?? 10), $name);
         }
         return $module;
-    }
-
-    /** @throws ModuleError when the files do not match the tested version (and the check is on) */
-    private function checkFiles(string $name, string $version): void
-    {
-        if (!$this->verify) {
-            return;
-        }
-        $problems = $this->fileProblems($name, $version);
-        if ($problems !== []) {
-            throw new ModuleError("$name's files do not match a tested version: " . implode('; ', $problems) . '.');
-        }
     }
 
     /** Apply the module's migrations not yet applied, each checked first. @throws ModuleError */

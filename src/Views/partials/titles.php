@@ -11,6 +11,7 @@ $counted = array_filter($titles, static fn(array $t): bool => $t['days'] !== nul
 <?php if ($titles !== []): ?>
 <?php $ui->open($sectionKey); ?>
     <h2>Titles of the day</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Title</th><th>Held by</th><?php if ($counted): ?><th class="num">Days held</th><th class="num">Points from it</th><?php endif; ?></tr></thead>
         <tbody>
@@ -26,6 +27,7 @@ $counted = array_filter($titles, static fn(array $t): bool => $t['days'] !== nul
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <p class="muted">Titles change hands shortly after midnight UTC each day.<?= $counted ? '' : ' Days held and points stay hidden until the round ends.' ?></p>
 <?php $ui->close(); ?>
 <?php endif; ?>

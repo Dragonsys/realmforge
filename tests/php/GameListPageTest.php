@@ -14,7 +14,7 @@ use RealmForge\Services\Migrator;
 use RealmForge\Version;
 
 /**
- * The game list over HTTP (docs/GAME_LIST.md, #72), on a server running the `demo` ruleset: the listing file answers 404
+ * The game list over HTTP (docs/GAME_LIST.md, #72), on a server running the `hearthvale` ruleset: the listing file answers 404
  * (plain, with no cookie) while the listing is off or has no description, and 200 with its headers and every field while it is
  * on; the player count, the round and the times; the admin's Game list page (form, token, refusals, Join and Leave links);
  * and the footer's "Find other games" link, there only while the game is listed. Needs the test database server.
@@ -47,14 +47,14 @@ final class GameListPageTest extends TestCase
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
         self::$db = new Database($config);
-        $result = (new Migrator(self::$db, 'demo'))->migrate();
+        $result = (new Migrator(self::$db, 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_gamelist_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
@@ -280,7 +280,7 @@ final class GameListPageTest extends TestCase
             $this->assertSame(['key' => 'realmforge', 'name' => 'RealmForge', 'version' => (string)preg_replace('/-.*$/', '', Version::VERSION)],
                 $data['engine']);
             $this->assertSame(1, preg_match('/^\d+\.\d+\.\d+$/', $data['engine']['version']), 'MAJOR.MINOR.PATCH');
-            $this->assertSame('demo', $data['game']['key']);
+            $this->assertSame('hearthvale', $data['game']['key']);
             $this->assertSame('Hearthvale', $data['game']['name']);
             $this->assertSame('empire', $data['game']['family']);
             $this->assertTrue($data['signup_open']);

@@ -39,7 +39,7 @@ final class RoundModifiersGameTest extends DbTestCase
     /** The game the family builds now: on the modified ruleset while a round with modifiers runs. @param array<string,mixed> $settings */
     private function family(array $settings = []): Game
     {
-        $game = (new EmpireFamily())->start($this->db(), ['key' => 'demo'], ['rounds' => $settings] + static::$config, $this->clock);
+        $game = (new EmpireFamily())->start($this->db(), ['key' => 'hearthvale'], ['rounds' => $settings] + static::$config, $this->clock);
         $this->assertTrue($game instanceof Game);
         return $game;
     }
@@ -186,7 +186,7 @@ final class RoundModifiersGameTest extends DbTestCase
         $this->assertSame([['kind' => 'round', 'key' => 'round:harvest', 'count' => 1, 'modifier' => 'production.food', 'value' => 1.5,
             'hostile' => false, 'expires_at' => null, 'partner' => null, 'partner_name' => null, 'name' => 'A bountiful harvest']], $bonuses['sources']);
         $now = self::T0;
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $ui = new \RealmForge\Core\Sections();
         ob_start();
         include dirname(__DIR__, 2) . '/src/Views/partials/bonuses.php';
@@ -271,7 +271,7 @@ final class RoundModifiersGameTest extends DbTestCase
 
     public function testAGameBuiltOnARulesetObjectSetsUpTheModifiedRoundToo(): void
     {
-        $ruleset = EmpireFamily::ruleset('demo');
+        $ruleset = EmpireFamily::ruleset('hearthvale');
         $this->assertTrue($ruleset instanceof ConfigRuleset);
         $game = new Game($this->db(), $ruleset, static::$config, $this->clock, new FixedRandom());
         $round = $game->rounds->start('Round 1', 30, ['lean']);

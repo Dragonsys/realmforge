@@ -11,7 +11,7 @@ use RealmForge\Core\RulesetAssets;
 use RealmForge\Services\Migrator;
 
 /**
- * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batches 3 and 4, #70), on a server running the `demo` ruleset, whose map is a
+ * The map over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batches 3 and 4, #70), on a server running the `hearthvale` ruleset, whose map is a
  * generated hex map of nine by seven places with terrain pictures and fog within four steps (a visitor sees none of it, a player
  * what is near their empire, the admin all): the Map page (an inline SVG with every position an
  * attribute, a link and a title for every place, the plain list under it, `?place=` with no script), the nav link, the API's
@@ -41,14 +41,14 @@ final class MapPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_mappage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
@@ -103,11 +103,14 @@ final class MapPageTest extends TestCase
         $this->assertNotContains('style=', $html, "$where has no style attribute");
         $this->assertSame(0, preg_match('/<script(?![^>]*\bsrc=)/', $html), "$where has no inline script");
         $this->assertSame(1, preg_match_all('/<svg class="map-svg"[^>]* viewBox="0 0 \d+ \d+"[^>]*\s+role="group"\s+aria-label="[^"]+">/', $html), "$where: one map");
+        // the drawing and the plain list each scroll inside their own box, so a phone never scrolls the whole page sideways
+        $this->assertSame(1, preg_match('/<div class="map-scroll(?: map-scroll-wide)?">\s*<svg class="map-svg"/', $html), "$where: the map scrolls in its own box");
+        $this->assertSame(1, preg_match('/<div class="map-places">\s*<table>\s*<thead><tr><th>/', $html), "$where: the list of places scrolls in its own box");
         $this->assertSame($places, preg_match_all('/<a href="\/map\?place=[a-z0-9_]+" class="map-cell/', $html), "$where: a link for each place");
         $this->assertSame($places, preg_match_all('/<polygon class="map-shape" fill="#[0-9a-f]{6}" points="[0-9.,\- ]+"\/>/', $html), "$where: a hexagon for each place");
         $this->assertSame($places, preg_match_all('/<title>[^<]+\([^<]+\)[^<]*<\/title>/', $html), "$where: a title for each place");
         $this->assertSame($places, preg_match_all('#<td><a href="/map\?place=[a-z0-9_]+">[^<]+</a></td>#', $html), "$where: a row of the plain list for each place");
-        $this->assertSame($pictures ? $places : 0, preg_match_all('/<image href="\/ruleset\/assets\/terrain-[a-z]+\.png\?v=[0-9a-f]{12}" x="[0-9.]+" y="[0-9.]+" width="[0-9.]+" height="[0-9.]+"/', $html), $pictures ? "$where: a terrain picture on each place" : "$where: admin pages show no pictures");
+        $this->assertSame($pictures ? $places : 0, preg_match_all('/<image href="\/ruleset\/assets\/terrain-[a-z]+\.webp\?v=[0-9a-f]{12}" x="[0-9.]+" y="[0-9.]+" width="[0-9.]+" height="[0-9.]+"/', $html), $pictures ? "$where: a terrain picture on each place" : "$where: admin pages show no pictures");
         return $places;
     }
 
@@ -212,7 +215,7 @@ final class MapPageTest extends TestCase
             // the admin's page: an empire stands somewhere now, so the button is gone and a request is refused
             $locked = $admin->request('GET', '/admin/map')['body'];
             $this->assertNotContains('Regenerate the map', $locked);
-            $this->assertContains('An empire has been founded in this round, so the map can no longer be made again.', $locked);
+            $this->assertContains('An empire has been founded in this round, so the map can no longer be regenerated.', $locked);
             $this->assertContains('Annwood', $locked);
             $refused = $this->submit($admin, '/admin/map', '/admin/map/regenerate', []);
             $this->assertContains('The map cannot be made again: this round has a realm already.', $refused['body']);

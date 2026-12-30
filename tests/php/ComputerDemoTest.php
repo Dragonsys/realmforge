@@ -11,13 +11,13 @@ use RealmForge\Engine\Game;
 use RealmForge\Rulesets\ConfigRuleset;
 
 /**
- * The built-in computer strategy on the `demo` ruleset (docs/CORE_SPEC.md#computer-players), which has a map, raiders, a bank, offers
+ * The built-in computer strategy on the `hearthvale` ruleset (docs/CORE_SPEC.md#computer-players), which has a map, raiders, a bank, offers
  * and treaties the `test` ruleset does not: every personality and difficulty plays a day of sessions among each other without an
  * error, and the empires are still in play afterward. It is the check that the strategy reads any ruleset's config.
  */
 final class ComputerDemoTest extends DbTestCase
 {
-    protected const RULESET = 'demo';
+    protected const RULESET = 'hearthvale';
     private const T0 = 1_800_000_000;
     private const HOUR = 3600;
 
@@ -27,8 +27,8 @@ final class ComputerDemoTest extends DbTestCase
         $db->execute('DELETE FROM rounds');
         $db->execute('DELETE FROM users');
         $clock = new Clock(self::T0);
-        $config = require __DIR__ . '/../../rulesets/demo/config.php';
-        $meta = json_decode((string)file_get_contents(__DIR__ . '/../../rulesets/demo/ruleset.json'), true);
+        $config = require __DIR__ . '/../../rulesets/hearthvale/config.php';
+        $meta = json_decode((string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/ruleset.json'), true);
         $config = $meta + $config;
         $game = new Game($db, new ConfigRuleset($config), static::$config, $clock, new SeededRandom(11));
         $game->rounds->start('Round 1', 30);
@@ -72,7 +72,7 @@ final class ComputerDemoTest extends DbTestCase
         $db->execute('DELETE FROM rounds');
         $db->execute('DELETE FROM users');
         $clock = new Clock(self::T0);
-        $config = (json_decode((string)file_get_contents(__DIR__ . '/../../rulesets/demo/ruleset.json'), true)) + require __DIR__ . '/../../rulesets/demo/config.php';
+        $config = (json_decode((string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/ruleset.json'), true)) + require __DIR__ . '/../../rulesets/hearthvale/config.php';
         $game = new Game($db, new ConfigRuleset($config), static::$config, $clock, new SeededRandom(5));
         $round = $game->rounds->start('Round 1', 30, [], ['key' => 'hoard', 'target' => 1200]);
         $ids = [];

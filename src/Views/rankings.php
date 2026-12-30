@@ -12,6 +12,7 @@
     <?php if ($fallen !== []): ?>
     <?php $ui->open('rankings.fallen'); ?>
         <h2>Fallen</h2>
+        <div class="table-wrap">
         <table>
             <thead><tr><th><?= e($lang->term('empire', true)) ?></th><th><?= e($lang->name('fallen.fate', 'ranking')) ?></th><th><?= e($lang->name('fallen.cause', 'ranking')) ?></th><th><?= e($lang->name('fallen.when', 'ranking')) ?></th><th class="num"><?= e($lang->name('score', 'ranking')) ?></th></tr></thead>
             <tbody>
@@ -26,6 +27,7 @@
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php $ui->close(); ?>
     <?php endif; ?>
     <?php $sectionKey = 'rankings.titles'; include __DIR__ . '/partials/titles.php'; ?>

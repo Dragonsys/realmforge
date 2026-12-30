@@ -120,10 +120,10 @@ final class RoundInfoTest extends DbTestCase
 
     public function testTheRoundSectionNamesTheRulesetAndTheEngine(): void
     {
-        $this->play(EmpireFamily::ruleset('demo'));
+        $this->play(EmpireFamily::ruleset('hearthvale'));
         $round = $this->info()['round'];
-        $this->assertSame('Hearthvale 1.23.0', $round['ruleset']['value']);
-        $this->assertSame(['key' => 'demo', 'name' => 'Hearthvale', 'version' => '1.23.0'], $round['ruleset']['data']);
+        $this->assertSame('Hearthvale 1.25.0', $round['ruleset']['value']);
+        $this->assertSame(['key' => 'hearthvale', 'name' => 'Hearthvale', 'version' => '1.25.0'], $round['ruleset']['data']);
         $this->assertSame('RealmForge ' . \RealmForge\Version::VERSION, $round['engine']['value']);
         $this->play(self::config());
         $this->assertSame('Test Realm', $this->info()['round']['ruleset']['value'], 'a ruleset without a package has no version');
@@ -208,7 +208,7 @@ final class RoundInfoTest extends DbTestCase
         $f = $this->info()['features'];
         $this->assertSame(['Off', 'Off', 'Off', 'Off', 'Off', 'Off', 'On'],
             array_map(static fn(string $k): string => $f[$k]['value'], ['attacks', 'ops', 'market', 'trade', 'orders', 'treaties', 'debt']));
-        $demo = EmpireFamily::ruleset('demo');
+        $demo = EmpireFamily::ruleset('hearthvale');
         $this->play($demo);
         $f = $this->info()['features'];
         $this->assertSame(['On'], array_unique(array_column($f, 'value')), 'the demo ruleset uses every one');
@@ -284,6 +284,12 @@ final class RoundInfoTest extends DbTestCase
         $this->assertSame(strtotime('2027-02-21 00:00:00 UTC'), $this->info()['round']['ends']['data'], 'the end is the set day');
         $this->play(self::config(['round' => ['end' => ['remaining' => 2]]]));
         $this->assertSame(['remaining'], array_keys($this->info()['end']));
+        $this->play(self::config(['round' => ['end' => ['days_left' => 3]]]));
+        $days = $this->info()['end']['days_left'];
+        $this->assertSame(['days_left'], array_keys($this->info()['end']), 'the last-days check alone shows its own row');
+        $this->assertSame('In the last 3 days of the round, the game checks whether it should end early, however many empires are still in play.', $days['value']);
+        $this->assertSame('Decided near the end', $days['label']);
+        $this->assertSame(3, $days['data']);
     }
 
     public function testWhatBringsAnEmpireDown(): void

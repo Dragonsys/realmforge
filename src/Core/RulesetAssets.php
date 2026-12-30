@@ -10,8 +10,6 @@ namespace RealmForge\Core;
  * Content-Security-Policy can load it: stylesheets (`.css`: the ruleset's own sheet and a theme's) and raster images (a
  * theme's background, and the pictures of the `images` section). The name check, the types, the cache headers and the
  * content-hash version in the URL are AssetFiles', the same for every package; this class finds the package of a ruleset.
- *
- * The files are part of the package, so config/rulesets.php hashes them with the rest (Modules::hashes()).
  */
 final class RulesetAssets
 {

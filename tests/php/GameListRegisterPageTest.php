@@ -48,13 +48,13 @@ final class GameListRegisterPageTest extends TestCase
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
         self::$db = new Database($config);
-        $result = (new Migrator(self::$db, 'demo'))->migrate();
+        $result = (new Migrator(self::$db, 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         $values = [
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ];
@@ -146,7 +146,7 @@ final class GameListRegisterPageTest extends TestCase
             $this->assertFalse(isset($sent[0]['headers']['authorization']), 'no key');
             $this->assertContains('The game list settings are saved. Listed on 127.0.0.1:', $page['body'], 'the flash');
             $this->assertContains('(added ', $this->notice($page['body']));
-            $this->assertContains('<a href="' . $list->address() . '/realmforge/demo">See the game on the list</a>', $page['body']);
+            $this->assertContains('<a href="' . $list->address() . '/realmforge/hearthvale">See the game on the list</a>', $page['body']);
             $this->assertContains('<button type="submit">Register again</button>', $page['body']);
             $this->assertContains('action="/admin/game-list/register"', $page['body']);
             $this->assertContains('Join the game list', $page['body'], 'the manual way stays');

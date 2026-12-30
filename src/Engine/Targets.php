@@ -13,6 +13,9 @@ namespace RealmForge\Engine;
  * where the map hides an empire's place, its distance and reach are null. Each row also carries what the rankings page shows of the
  * empire (its population, net worth, race, the ruleset's ranking columns and its titles), less the columns the ruleset hides
  * (`rankings.hide`), and whether you are at `war` with it; the computer players read their rivals from it.
+ * Each row also names the player who owns the empire (`uid`, the same player id the message directory lists), so a strategy
+ * can match the player ids a ruleset keeps in an empire's own state, such as a named enemy.
+ * A ruleset may add public fields of its own to each row (`RulesetInterface::targetFields()`); the engine's keys (RESERVED) win.
  */
 final class Targets
 {
@@ -22,6 +25,9 @@ final class Targets
     public const SORTS = ['rank', 'score', 'land', 'distance'];
     /** The player setting that keeps the filters. */
     public const SETTING = 'war.targets';
+    /** The keys of a row that belong to the engine: a ruleset's targetFields() never replaces one of them, hidden or not. */
+    public const RESERVED = ['empire_id', 'uid', 'name', 'rank', 'score', 'land', 'protected', 'range', 'friend',
+        'distance', 'reach', 'war', 'race', 'columns', 'population', 'networth', 'titles', 'title_points'];
 
     /** Whether people may attack computer players; set by Game: with it off they are not listed. */
     public ?ComputerTargets $computers = null;
@@ -54,13 +60,30 @@ final class Targets
     }
 
     /**
+     * What a ruleset's targetFields() may add to a row: its string keys with a scalar or null value, less the engine's own
+     * keys (RESERVED), which it can never replace.
+     * @param array<array-key,mixed> $fields
+     * @return array<string,string|int|float|bool|null>
+     */
+    private static function extraFields(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $key => $value) {
+            if (is_string($key) && $key !== '' && !in_array($key, self::RESERVED, true) && ($value === null || is_scalar($value))) {
+                $out[$key] = $value;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * The other empires in the round that the filters keep, in the chosen order, each with its rank, score and land
      * and whether it is `protected`, out of attack `range` and a `friend` (an ally or a treaty partner). Idle empires
      * are only left out, never marked. On a map each has its `distance` (steps, or link weights; null when it or you have no place,
      * no route joins you, or fog hides it) and `reach`: true when you may act on it from where you are, false when not, null where
      * fog hides it. With no map, or no place, nothing limits reach (true). The `reach` filter keeps only those known to be in reach.
      * @param array{hide:list<string>, sort:string} $filters
-     * @return list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool,
+     * @return list<array{empire_id:int, uid:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool,
      *     distance:?int, reach:?bool, war:bool, population?:int, networth?:int, race:?string, columns:array<string,int|float>,
      *     titles?:list<string>, title_points?:int}>
      */
@@ -92,7 +115,7 @@ final class Targets
                 continue;
             }
             $war = $g->diplomacy->atWar($e->id, $id);
-            $t = ['empire_id' => $id, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],
+            $t = ['empire_id' => $id, 'uid' => $other->userId, 'name' => (string)$row['name'], 'rank' => (int)$row['rank'], 'score' => (int)$row['score'],
                 'land' => (int)$row['land'], 'protected' => $g->protection->shields($other, 'attack'),
                 'range' => $combat && $other->score < $min && !$war,
                 'friend' => isset($friends[$id]), 'distance' => $near[$id]['distance'] ?? null,
@@ -116,6 +139,7 @@ final class Targets
                 || ($t['friend'] && isset($hide['friends'])) || ($idle && isset($hide['idle'])) || ($t['reach'] !== true && isset($hide['reach']))) {
                 continue;
             }
+            $t += self::extraFields($g->ruleset->targetFields($other->state));
             $out[] = $t;
         }
         if ($filters['sort'] === 'distance') {

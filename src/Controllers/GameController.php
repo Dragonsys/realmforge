@@ -99,7 +99,7 @@ class GameController
                 $choices[$choice] = (string)($_POST[$choice] ?? '');
             }
             $e = $this->game->empires->create($round['round_id'], $userId, (string)($_POST['name'] ?? ''), $choices);
-            $this->session->flash("The realm of {$e->name} is founded. Spend your turns well.");
+            $this->session->flash($this->lang->t('done.found', ['name' => $e->name]));
         }, false, true);
     }
 

@@ -38,7 +38,7 @@ final class ModulesTableTest extends DbTestCase
 
     private function modules(string $family = 'empire'): Modules
     {
-        return new Modules($this->db(), new Clock(self::T0), ['modules' => ['dir' => $this->dir, 'verify' => false]], $family, 'test');
+        return new Modules($this->db(), new Clock(self::T0), ['modules' => ['dir' => $this->dir]], $family, 'test');
     }
 
     /** A module folder: the shipped chronicle without its tables, with these manifest changes. @param array<string,mixed> $change */
@@ -71,7 +71,7 @@ final class ModulesTableTest extends DbTestCase
         $this->make('foreign', ['families' => ['saga'], 'author' => 'Amy']);
         $this->make('fresh', ['api' => 1, 'images' => null, 'author' => 'Bo']);
         $this->make('toonew', ['api' => 99, 'description' => null, 'author' => null]);
-        $this->record('chronicle', '1.1.0', true, self::T0);
+        $this->record('chronicle', '1.3.0', true, self::T0);
         $this->record('dormant', '1.1.0', false, self::T0 + 3600);
         $this->record('foreign', '1.1.0', true, self::T0 + 7200);
         $this->record('ghost', '0.9.0', true, self::T0 + 10800);
@@ -112,7 +112,7 @@ final class ModulesTableTest extends DbTestCase
         };
         $m = $this->modules();
         $orphans = array_diff_key($m->installed(), array_flip(array_column($m->available(), 'name')));
-        return (new View(['config' => ['modules' => ['verify' => false]], 'csrf' => $csrf]))
+        return (new View(['config' => [], 'csrf' => $csrf]))
             ->render('admin/modules', ['title' => 'Modules', 'modules' => $m->available(), 'orphans' => $orphans,
                 'sort' => $sort ?? 'title', 'dir' => $dir, 'show_all' => $all], null);
     }
@@ -131,7 +131,7 @@ final class ModulesTableTest extends DbTestCase
         self::remove($this->dir);
         $this->make('chronicle');
         $this->assertSame('No modules are installed. 1 more is in the modules folder, not installed.', $this->table()['summary']);
-        $this->record('chronicle', '1.1.0', true);
+        $this->record('chronicle', '1.3.0', true);
         $this->assertSame('1 module is installed: 1 active, 0 inactive.', $this->table()['summary']);
     }
 
@@ -146,7 +146,7 @@ final class ModulesTableTest extends DbTestCase
         // title, with the version and name under it
         $this->assertSame('Chronicle', $rows['chronicle']['title']);
         $this->assertContains('<strong>Chronicle</strong>', $page);
-        $this->assertContains('1.1.0, chronicle', $page);
+        $this->assertContains('1.3.0, chronicle', $page);
         $this->assertSame('The battles page.', $rows['chronicle']['description']);
         $this->assertContains('The battles page.', $page);
         $this->assertSame('Zed', $rows['dormant']['author']);
@@ -207,7 +207,7 @@ final class ModulesTableTest extends DbTestCase
         $this->assertContains('api must be a module API version from 1 to 2', $page);
 
         // another family
-        $saga = array_column((new Modules($this->db(), new Clock(self::T0), ['modules' => ['dir' => $this->dir, 'verify' => false]],
+        $saga = array_column((new Modules($this->db(), new Clock(self::T0), ['modules' => ['dir' => $this->dir]],
             'saga', 'test'))->available(), null, 'name');
         $this->assertFalse($saga['chronicle']['family_support']['ok']);
         $this->assertTrue($saga['foreign']['family_support']['ok']);

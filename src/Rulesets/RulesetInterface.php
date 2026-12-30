@@ -343,14 +343,15 @@ interface RulesetInterface
     /**
      * The round's own rules with their defaults filled in (docs/RULESETS.md#rounds-that-end-from-play): `end`
      * (`remaining`: the round ends when this many empires or fewer are in play, null for never; `min_started`: not
-     * unless it began with that many), `join` (`close_below`: no new empire once the round had that many and fewer are
-     * in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
+     * unless it began with that many; `days_left`: in the last days of a round that has an end date the hook is asked
+     * whatever the number in play, null for off), `join` (`close_below`: no new empire once the round had that many and
+     * fewer are in play; `close_days_left`: none in the last days; `late`: `after_day` (0 is off), `scale` (resource, unit or
      * building => the share of its start amount kept, as a factor per day after `after_day`) and `floor`, the least share),
      * `ends_on_day` (1 to 28: a round ends at the end of the first such day at least `min_days` after it starts, or null
      * for a length in days), and `names` (the names the ruleset offers rounds that start on their own, after the admin's
      * own: a list of up to 64 characters each, empty for none). The defaults end a round only on its date, keep joining
      * open, scale nothing and name rounds by the server's pattern.
-     * @return array{end:array{remaining:?int, min_started:int},
+     * @return array{end:array{remaining:?int, min_started:int, days_left:?int},
      *     join:array{close_below:?int, close_days_left:?int, late:array{after_day:int, scale:array<string,float>, floor:float}},
      *     ends_on_day:?int, min_days:int, names:list<string>}
      */
@@ -737,6 +738,40 @@ interface RulesetInterface
      * @throws \InvalidArgumentException when a choice is missing or not allowed
      */
     public function restartState(EmpireState $old, array $choices, int $restarts): EmpireState;
+
+    /**
+     * Whether an empire that has fallen may start again at all, asked once it is out of play and before the
+     * `defeat.restart` settings (the allowed switch, the limit and the cooldown) are weighed: $old is the state it fell
+     * with. Answer false to close the door on this empire, say because a phase of the game is over; it is then refused
+     * with `restart_off`, and neither the empire's page nor the API offers a restart. Answer true to leave the decision
+     * to the settings. ConfigRuleset always answers true.
+     */
+    public function mayRestart(EmpireState $old): bool;
+
+    /**
+     * A short note to print beside an empire in its round's final results, such as "Finalist": the lang key of the
+     * wording, or null for no note. It is asked for every empire while the final standings are built, when the
+     * round ends and before its empires are purged (more than once, so answer from the state alone), with the state the
+     * empire ended with. The key is stored with the empire's result (`details.note`), so the past round's page and
+     * the Hall of Fame word it in the ruleset's language, and the API carries the key. ConfigRuleset always answers
+     * null, so no empire gets a note.
+     */
+    public function resultNote(EmpireState $s): ?string;
+
+    /**
+     * Public fields of a rival's own to add to its row in the target list that the computer players' strategies read (and
+     * that the War page and `GET /api/v1/targets` show): extra key => value, each a string, number, bool or null (anything
+     * else is dropped). A strategy sees only a rival's ranking columns otherwise, so this is how a ruleset lets it weigh
+     * something of its own, such as how many of a rival's cooks a permit covers. $s is the rival's state. Only put in what a
+     * person could already see on the public pages (the rankings, the empire's public page, the ruleset's own public
+     * sections), never private state, since every player can read these fields. The engine's own keys (`empire_id`, `uid`,
+     * `name`, `rank`, `score`, `land`, `protected`, `range`, `friend`, `distance`, `reach`, `war`, `race`, `columns`,
+     * `population`, `networth`, `titles`, `title_points`) are never overwritten: an extra field with one of those names is
+     * ignored. It is asked for every rival the list shows, so answer from the state alone. ConfigRuleset answers an empty
+     * list.
+     * @return array<string,string|int|float|bool|null>
+     */
+    public function targetFields(EmpireState $s): array;
 
     /**
      * What a new empire starts with when it is founded on day $day of the round (1 on the day the round starts; in-game

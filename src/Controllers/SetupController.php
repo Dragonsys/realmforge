@@ -172,7 +172,7 @@ class SetupController
         $migrator = new Migrator($database, $ruleset, null, (string)$info['family']);
         if ($migrator->schemaInstalled()) {
             return $this->formError($post, 'That database already has tables, so setup will not install into it. '
-                . 'Use an empty database, or, to upgrade an existing game, sign in and use the Admin page instead.');
+                . 'Use an empty database. To upgrade an existing game, sign in and use the Admin page instead.');
         }
 
         $settings = [
@@ -255,13 +255,13 @@ class SetupController
     }
 
     /**
-     * The ruleset packages the installer offers (sound, and a tested version unless rulesets.verify is off), and
-     * what is wrong with the others.
+     * The ruleset packages the installer offers (sound, and for this engine), and what is wrong
+     * with the others.
      * @return array{0:array<string,array<string,mixed>>,1:array<string,list<string>>}
      */
     private function offered(): array
     {
-        return Rulesets::offered((bool)($this->config['rulesets']['verify'] ?? true), null, $this->rulesetDir);
+        return Rulesets::offered($this->rulesetDir);
     }
 
     /** A driver message on one line, without the SQLSTATE prefixes. */

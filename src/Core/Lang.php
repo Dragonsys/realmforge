@@ -26,32 +26,87 @@ namespace RealmForge\Core;
  * {a_<param>} and {A_<param>} put "a" or "an" before a parameter's wording, rendered as {<param>} would be: a text
  * says "struck {target} with {a_type}" and the game reads "with an Arrow storm" (the same vowel rule as {a_term.x}).
  * A parameter that is itself called `a_<name>` is printed as it is.
+ *
+ * A family may stand one term in for another: lang/family/<family>.php returns term key => the key it falls back to
+ * (`'term.empire' => 'term.side'`), and a ruleset of that family that does not set the first key itself reads it as the
+ * second, so an Orders game that calls its players' side `term.side` is not told "your empire" by the core's pages.
  */
 final class Lang
 {
     /** Parameters printed as they are: player-chosen text, and API parameter names. */
-    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'alliance',
-        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'owner', 'distance', 'reach', 'radius', 'title'];
+    private const LITERAL = ['empire', 'player', 'round', 'param', 'name', 'other', 'first', 'second', 'who', 'Who', 'alliance',
+        'caster', 'attacker', 'ally', 'buyer', 'winner', 'by', 'detail', 'place', 'place_name', 'owner', 'distance', 'reach', 'radius', 'title',
+        'starts', 'wait'];
 
     /** How deep a parameter's own wording may use other parameters (`restart.later` may name `{until}`). */
     private const NESTING = 2;
 
     private int $depth = 0;
 
+    /** How deep a term's own wording may name other terms (`term.empire` may be `{term.side}`). */
+    private int $termDepth = 0;
+
     /** @var array<string,string> */
     private array $strings = [];
 
-    public function __construct(string $ruleset, private string $locale = 'en', ?string $dir = null)
+    /**
+     * @param ?string $dir a folder laid out as lang/ (engine/, <ruleset>/, family/), for tests; null reads the checkout's own
+     * @param ?string $family the ruleset's family, for tests; null looks it up from the ruleset's manifest
+     */
+    public function __construct(private string $ruleset, private string $locale = 'en', private ?string $dir = null, ?string $family = null)
     {
+        $root = $dir ?? dirname(__DIR__, 2) . '/lang';
         $files = $dir === null
             ? [dirname(__DIR__, 2) . "/lang/engine/$locale.php", dirname(__DIR__, 2) . "/rulesets/$ruleset/lang/$locale.php"]
             : ["$dir/engine/$locale.php", "$dir/$ruleset/$locale.php"];
-        foreach ($files as $file) {
+        $own = [];
+        foreach ($files as $i => $file) {
             if (preg_match('#^[a-z0-9]+$#', $ruleset) === 1 && preg_match('#^[a-z]{2}$#', $locale) === 1 && is_file($file)) {
                 $data = require $file;
                 if (is_array($data)) {
                     $this->strings = $data + $this->strings;
+                    if ($i === 1) {
+                        $own = $data;
+                    }
                 }
+            }
+        }
+        $this->fallBack($root, $family ?? self::familyOf($ruleset), $own);
+    }
+
+    /**
+     * The words of another ruleset in the same locale and from the same folder, such as a past round's on the Hall of Fame;
+     * this Lang itself when it is the same ruleset.
+     */
+    public function forRuleset(string $ruleset): self
+    {
+        return $ruleset === $this->ruleset ? $this : new self($ruleset, $this->locale, $this->dir);
+    }
+
+    /** The key of the ruleset's family, or null for a ruleset this checkout does not know. */
+    private static function familyOf(string $ruleset): ?string
+    {
+        try {
+            return Rulesets::family($ruleset);
+        } catch (\RuntimeException) {
+            return null;
+        }
+    }
+
+    /**
+     * Applies the family's term fallbacks (lang/family/<family>.php): each key the ruleset's own file leaves out reads as the
+     * key it falls back to, as long as that key has a wording.
+     * @param array<string,string> $own the ruleset's own lines
+     */
+    private function fallBack(string $root, ?string $family, array $own): void
+    {
+        if ($family === null || preg_match('#^[a-z0-9]+$#', $family) !== 1 || !is_file("$root/family/$family.php")) {
+            return;
+        }
+        $fallbacks = require "$root/family/$family.php";
+        foreach (is_array($fallbacks) ? $fallbacks : [] as $key => $source) {
+            if (is_string($key) && is_string($source) && !isset($own[$key]) && isset($this->strings[$source])) {
+                $this->strings[$key] = '{' . $source . '}';
             }
         }
     }
@@ -102,8 +157,18 @@ final class Lang
      */
     public function term(string $name, bool $capital = false): string
     {
-        $text = $this->strings["term.$name"] ?? str_replace('_', ' ', $name);
+        $text = $this->termText("term.$name") ?? str_replace('_', ' ', $name);
         return $capital ? self::capital($text) : $text;
+    }
+
+    /**
+     * What an admin page calls a player's place in the running round: the family's `family.<family>.thing` and `.things` (an Orders game's side,
+     * in the ruleset's own word), else the empire term. An Empire game's page keeps its plain "empire".
+     */
+    public function thing(?string $family, bool $plural = false): string
+    {
+        $key = "family.$family.thing" . ($plural ? 's' : '');
+        return $family !== null && $this->has($key) ? $this->t($key) : $this->term($plural ? 'empires' : 'empire');
     }
 
     /**
@@ -133,7 +198,22 @@ final class Lang
         if ($n == 1) {
             return $this->term($name);
         }
-        return $this->strings["term.{$name}s"] ?? $this->term($name) . 's';
+        return $this->termText("term.{$name}s") ?? $this->term($name) . 's';
+    }
+
+    /** A term's wording with any term it names filled (a family's fallback is `{term.side}`); null when the language has none. */
+    private function termText(string $key): ?string
+    {
+        $text = $this->strings[$key] ?? null;
+        if ($text === null || !str_contains($text, '{') || $this->termDepth >= self::NESTING) {
+            return $text;
+        }
+        $this->termDepth++;
+        try {
+            return $this->terms($text);
+        } finally {
+            $this->termDepth--;
+        }
     }
 
     /** A count with its unit's word, for a sentence in a view: "1 acre", "5 acres" (see plural()). */
@@ -267,6 +347,16 @@ final class Lang
     public function number(int|float $n): string
     {
         return is_int($n) || floor($n) === $n ? number_format((float)$n) : number_format($n, 2);
+    }
+
+    /**
+     * Names joined into one phrase: "North", "North and South", "North, South and East" (lang `word.and`).
+     * @param list<string> $items
+     */
+    public function andList(array $items): string
+    {
+        $last = array_pop($items);
+        return $items === [] ? (string)$last : implode(', ', $items) . ' ' . ($this->strings['word.and'] ?? 'and') . ' ' . $last;
     }
 
     /**

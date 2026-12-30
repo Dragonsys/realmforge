@@ -79,7 +79,7 @@ final class ModulesController extends AdminPage
             return $this->redirect('/admin/modules');
         }
         $this->modules->uninstall($name, $keep);
-        $this->session->flash($keep ? "Removed $name; its tables were kept." : "Removed $name and dropped its tables.");
+        $this->session->flash($keep ? "Removed $name, and its tables were kept." : "Removed $name and dropped its tables.");
         return $this->redirect('/admin/modules');
     }
 

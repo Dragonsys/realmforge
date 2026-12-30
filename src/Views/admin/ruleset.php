@@ -1,26 +1,30 @@
 <?php
 /**
  * The ruleset page. @var string $current @var array<string,mixed> $running its config
- * @var array<string,array<string,mixed>> $others rulesets the server could switch to
+ * @var string $familyName the running ruleset's family, by name
+ * @var array<string,array<string,mixed>> $others the other rulesets of that family the server could switch to
  * @var array<string,list<string>> $problems packages that cannot be used, and why
  * @var list<string> $ownProblems what is wrong with the running ruleset's package now
  * @var list<string> $imageWarnings what is amiss with its pictures (missing, unreadable or over the limits); it still runs
  * @var bool $roundRunning @var ?array{name:string, size:int, created_at:int} $lastBackup
- * @var array $config @var \RealmForge\Core\Csrf $csrf
+ * @var \RealmForge\Core\Csrf $csrf
  */
 include __DIR__ . '/nav.php';
-$verify = (bool)($config['rulesets']['verify'] ?? true);
 ?>
 <h1>Ruleset</h1>
 <p class="muted">A ruleset is the game the server runs. Ruleset packages go in <code>rulesets/</code>; see
-    docs/RULESETS.md. They are trusted PHP: add only packages you trust.
-    <?php if ($verify): ?>The server takes a ruleset only when every file matches a tested version.
-    <?php else: ?><strong>The tested-version check is off</strong> (Settings), so changed packages are taken as they are.<?php endif; ?></p>
+    docs/RULESETS.md. They are trusted PHP code, so add only packages you trust. A package says itself which
+    engine versions it runs on, and the server takes it when that includes this one.</p>
 
 <section class="card">
-    <h2><?= e($running['name']) ?> <span class="muted small-note"><?= e($current) ?> <?= e($running['version'] ?? '') ?></span></h2>
+    <h2><?= e($running['name']) ?><?php if (\RealmForge\Core\Rulesets::isDemo($current)): ?> <span class="tag">Demo</span><?php endif; ?> <span class="muted small-note"><?= e($current) ?> <?= e($running['version'] ?? '') ?></span></h2>
     <?php if (($running['tagline'] ?? '') !== ''): ?><p><?= e($running['tagline']) ?></p><?php endif; ?>
     <p>This is the ruleset the server runs.</p>
+    <?php if (\RealmForge\Core\Rulesets::isDemo($current)): ?>
+        <p class="notice warn" role="status"><?= e($running['name']) ?> is the engine's demo of the <?= e($familyName) ?> family. It is
+            there to try the engine and watch each part of the family work, and it is not meant for a production server. For a live game,
+            add a real ruleset to <code>rulesets/</code> (the add-on rulesets are in <a href="https://github.com/Dragonsys/rf-modules">Dragonsys/rf-modules</a>) and switch to it.</p>
+    <?php endif; ?>
     <?php if ($ownProblems !== []): ?>
         <p class="notice error">Its package has a problem: <?= e(implode('; ', $ownProblems)) ?>.</p>
     <?php endif; ?>
@@ -31,9 +35,11 @@ $verify = (bool)($config['rulesets']['verify'] ?? true);
 </section>
 
 <section class="card">
-    <h2>Switch to another ruleset</h2>
+    <h2>Switch to another <?= e($familyName) ?> game</h2>
+    <p class="muted">This page lists the games of the family the server runs. To run a game of another family, change the game
+        family in the Game family card on the <a href="/admin">Admin</a> page.</p>
     <?php if ($others === []): ?>
-        <p>There is no other ruleset to switch to. Add a package to <code>rulesets/</code> first.</p>
+        <p>There is no other ruleset to switch to in this family. Add a package to <code>rulesets/</code> first.</p>
     <?php elseif ($roundRunning): ?>
         <p>A round is running. End it on the <a href="/admin">Admin</a> page first, so its results and Hall of Fame are
             kept; then you can switch.</p>
@@ -54,12 +60,12 @@ $verify = (bool)($config['rulesets']['verify'] ?? true);
             <?php foreach ($others as $key => $r): ?>
                 <label class="choice">
                     <input type="radio" name="ruleset" value="<?= e($key) ?>" required>
-                    <strong><?= e($r['name']) ?></strong> <span class="muted"><?= e($key) ?> <?= e($r['version']) ?>.
+                    <strong><?= e($r['name']) ?></strong><?php if (\RealmForge\Core\Rulesets::isDemo((string)$key)): ?> <span class="tag">Demo</span><?php endif; ?> <span class="muted"><?= e($key) ?> <?= e($r['version']) ?>.
                         <?= e($r['tagline'] ?? '') ?></span>
                 </label>
             <?php endforeach; ?>
             <label class="choice"><input type="checkbox" name="confirm" value="1" required> I understand that the game
-                world is recreated and the deleted data cannot be got back except from a backup</label>
+                world is recreated and the deleted data cannot be recovered except from a backup</label>
             <button type="submit">Switch ruleset</button>
         </form>
     <?php endif; ?>

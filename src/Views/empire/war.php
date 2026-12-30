@@ -14,7 +14,7 @@
  * @var list<string> $raidTypes attack types that raid camps @var list<string> $scoutOps ops that scout camps
  * @var list<array{kind:string, id:int, at:int, age:int, stale:bool, target:string, report:array}> $reports the
  *     empire's latest battle and op reports @var int $now @var int $staleAfter seconds after which a report is greyed
- * @var list<array{empire_id:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
+ * @var list<array{empire_id:int, uid:int, name:string, rank:int, score:int, land:int, protected:bool, range:bool, friend:bool, distance:?int, reach:?bool}> $targets
  *     the other empires the player's filters keep @var array{hide:list<string>, sort:string} $filters @var int $hidden
  *     how many the filters leave out @var string $turnUnit what turns are counted in (turns or minutes) @var bool $hasMap whether the ruleset has a map
  * @var ?array $groups the group attacks (Engine\GroupAttackService::view()), null when the ruleset has none @var list<array{alliance_id:int, name:string, tag:string, members:int, score:int}> $groupAlliances
@@ -135,6 +135,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
     <?php if ($targets === []): ?>
         <p class="muted">Your filters hide every <?= e($lang->term('empire')) ?>.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Rank</th><th><?= e($lang->term('empire', true)) ?></th><th>Score</th><th><?= e($lang->term('land', true)) ?></th><?php if (!empty($hasMap)): ?><th><?= e($lang->t('map.distance')) ?></th><?php endif; ?><th></th></tr></thead>
         <tbody>
@@ -149,6 +150,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
     <?php if ($hidden > 0): ?><p class="muted"><?= $hidden === 1 ? '1 ' . e($lang->term('empire')) . ' is' : e($hidden) . ' ' . e($lang->term('empires')) . ' are' ?> hidden by your filters.</p><?php endif; ?>
 <?php $ui->close(); ?>
@@ -294,6 +296,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php if ($outgoing !== []): ?>
 <?php $ui->open('war.outgoing'); ?>
     <h2>Attacks on their way</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Attack</th><th>Target</th><th>Forces</th><th>Strikes</th></tr></thead>
         <tbody>
@@ -304,6 +307,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 
@@ -311,6 +315,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
 <?php $ui->open('war.camps'); ?>
     <h2>Raider camps</h2>
     <p class="muted">Bands that belong to no <?= e($lang->term('empire')) ?>. What you know of each is from your last scout or raid.</p>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Camp</th><th>Forces</th><th>Loot</th><th><?= e($lang->term('land', true)) ?></th><th>Seen</th></tr></thead>
         <tbody>
@@ -323,6 +328,7 @@ $unitList = static fn(array $keys): string => implode(', ', array_map(static fn(
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($raidTypes !== [] && $owned !== []): ?>
     <h3>Raid a camp</h3>
     <form method="post" action="<?= e($paths->url('/empire/act/raid')) ?>" class="stack">

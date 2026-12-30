@@ -7,7 +7,7 @@
     <?php $ui->open('tokens.new', 'card report'); ?>
         <h2>Your new token</h2>
         <pre class="code"><?= e($newToken) ?></pre>
-        <p>Programs send it in a header: <code>Authorization: Bearer <?= e($newToken) ?></code>. Keep it secret: it can
+        <p>Programs send it in a header: <code>Authorization: Bearer <?= e($newToken) ?></code>. Keep it secret, because it can
             do anything you can do in the game. Only a fingerprint of it is stored, so it cannot be shown again.</p>
     <?php $ui->close(); ?>
 <?php endif; ?>
@@ -18,6 +18,7 @@
     <?php if ($tokens === []): ?>
         <p class="muted">You have no tokens.</p>
     <?php else: ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Name</th><th>Made (UTC)</th><th>Last used (UTC)</th><th></th></tr></thead>
             <tbody>
@@ -36,6 +37,7 @@
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
     <?php if (count($tokens) < $max): ?>
         <form method="post" action="/account/tokens" class="row">

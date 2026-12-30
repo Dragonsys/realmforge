@@ -63,6 +63,8 @@ final class InstallFlowTest extends TestCase
             $this->assertSame(200, $form['status']);
             $this->assertContains('Install RealmForge', $form['body']);
             $this->assertContains('Hearthvale', $form['body']);
+            $this->assertContains('<strong>Hearthvale</strong> <span class="tag">Demo</span>', $form['body'], 'a demo is marked as one');
+            $this->assertContains('not meant for a production server', $form['body']);
             $cookie = strtolower($form['headers']['set-cookie'] ?? '');
             $this->assertContains('; secure', $cookie, 'the session cookie is Secure');
             $this->assertContains('; httponly', $cookie);
@@ -70,7 +72,7 @@ final class InstallFlowTest extends TestCase
             $csrf = HttpServer::csrf($form['body']);
 
             $fields = ['csrf_token' => $csrf, 'db_host' => $db['host'], 'db_port' => (string)$db['port'], 'db_name' => self::$dbName,
-                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'demo',
+                'db_user' => $db['username'], 'db_pass' => $db['password'], 'ruleset' => 'hearthvale',
                 'password' => 'admin-pass-123', 'password_confirm' => 'admin-pass-123'];
 
             $bad = $http->request('POST', '/setup/', ['csrf_token' => 'nope'] + $fields);
@@ -85,7 +87,7 @@ final class InstallFlowTest extends TestCase
             $this->assertContains('Hearthvale', $done['body']);
 
             $saved = require self::$localConfig;
-            $this->assertSame('demo', $saved['game']['ruleset']);
+            $this->assertSame('hearthvale', $saved['game']['ruleset']);
             $this->assertSame(self::$dbName, $saved['database']['database']);
             $this->assertTrue(password_verify('admin-pass-123', $saved['security']['admin_password']));
             $this->assertSame(32, strlen($saved['scheduler']['cron_key']));

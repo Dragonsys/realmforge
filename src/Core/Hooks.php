@@ -20,7 +20,7 @@ final class Hooks
         'player.signup' => 'listen',   // {user_id, username}
         'player.login' => 'listen',    // {user_id}
         'news.posted' => 'listen',     // {round_id, subject_id, event, params, public}
-        'round.ended' => 'listen',     // {round_id, name, winner, reason}
+        'round.ended' => 'listen',     // {round_id, name, winner, reason, shared?}
         'round.daily' => 'listen',     // {round_id, day, empires}: a family's daily run is done
         'offer.posted' => 'listen',    // {round_id, owner, owner_kind, owner_id, offer_id, kind, expires_at}
         'offer.accepted' => 'listen',  // {round_id, owner, owner_kind, owner_id, offer_id, kind, paid, gave, effects}
@@ -40,6 +40,8 @@ final class Hooks
         'offer.posted' => 2,
         'offer.accepted' => 2,
         'footer.links' => 2,
+        'orders.set' => 2,
+        'orders.resolved' => 2,
     ];
 
     /** @var array<string,list<array{0:int,1:int,2:callable,3:string}>> */

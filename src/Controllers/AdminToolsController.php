@@ -120,7 +120,7 @@ final class AdminToolsController extends AdminPage
         }
         if (isset($_POST['reset'])) {
             $this->settings->reset();
-            $this->session->flash('The stored settings are cleared; the config files apply again.');
+            $this->session->flash('The stored settings are cleared, so the config files apply again.');
             return $this->redirect('/admin/settings');
         }
         $problems = $this->roundChoiceProblems() + $this->roundNameProblems() + $this->themeChoiceProblems();

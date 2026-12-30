@@ -455,8 +455,9 @@ final class RoundInfo
     // ------------------------------------------------------------------ the end
 
     /**
-     * How the round ends besides running out of time: a set end day, the number of empires left that ends it, and the
-     * goal the round is played for. Shown only when the ruleset sets one or the round has a goal.
+     * How the round ends besides running out of time: a set end day, the number of empires left that ends it, the last
+     * days in which the ruleset is asked whether it ends, and the goal the round is played for. Shown only when the
+     * ruleset sets one or the round has a goal.
      * @return list<array{key:string, label:string, value:string, data:mixed}>
      */
     private function end(int $roundId): array
@@ -470,6 +471,9 @@ final class RoundInfo
         if ($rules['end']['remaining'] !== null) {
             $rows[] = $this->row('remaining', $this->say('round.fmt.remaining', ['n' => $rules['end']['remaining'], 'min' => $rules['end']['min_started']]),
                 ['remaining' => $rules['end']['remaining'], 'min_started' => $rules['end']['min_started']]);
+        }
+        if ($rules['end']['days_left'] !== null) {
+            $rows[] = $this->row('days_left', $this->say('round.fmt.days_left', ['n' => $rules['end']['days_left']]), $rules['end']['days_left']);
         }
         $goal = $this->goalChosen($roundId);
         if ($goal !== null) {

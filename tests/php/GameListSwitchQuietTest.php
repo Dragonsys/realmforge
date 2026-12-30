@@ -26,8 +26,8 @@ final class GameListSwitchQuietTest extends DbTestCase
         $switch = new RulesetSwitch($db, $clock, [], null, null,
             new GameListRegistrar($db, $clock, $probe, $settings, 'https://rf.dragonroost.org'));
 
-        $switch->run('test', 'demo', null);
-        $this->assertSame('demo', (new \RealmForge\Core\Settings($db, $clock))->ruleset(), 'the switch happened');
+        $switch->run('test', 'hearthvale', null);
+        $this->assertSame('hearthvale', (new \RealmForge\Core\Settings($db, $clock))->ruleset(), 'the switch happened');
         $this->assertSame(0, $probe->calls, 'the game is not listed: nothing sent');
     }
 }

@@ -13,7 +13,7 @@ use RealmForge\Core\Settings;
 use RealmForge\Services\Migrator;
 
 /**
- * Names and navigation over HTTP (docs/ENGINE_PLAN.md 0.4.0 part 7, batch 2, #59 and #71), on a server running the `demo`
+ * Names and navigation over HTTP (docs/ENGINE_PLAN.md 0.4.0 part 7, batch 2, #59 and #71), on a server running the `hearthvale`
  * ruleset: the demo's renamed things and pages, its own order and external link, a module's link, and the admin's
  * Navigation page (its form and token, what it saves, that it wins over the ruleset's choices and can be undone).
  * Needs the test database server.
@@ -45,14 +45,14 @@ final class NavigationPageTest extends TestCase
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
         self::$db = new Database($config);
-        $result = (new Migrator(self::$db, 'demo'))->migrate();
+        $result = (new Migrator(self::$db, 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_navpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));

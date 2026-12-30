@@ -162,7 +162,7 @@ final class App
         $view->share('hasComputers', $computerPlayers !== null);
         // the disclosure line for the front page and the Round page: null when the game has none or the admin turned it off
         $view->share('computerNote', static fn(): ?string => $computerPlayers !== null && $computerPlayers->disclosed()
-            ? $lang->t('computer.disclosure') : null);
+            ? $lang->t($family->key() === 'orders' ? 'computer.disclosure_orders' : 'computer.disclosure') : null);
         $view->share('paths', $game?->paths() ?? GamePaths::none());
         $view->share('hasEmpire', static fn(): bool => $game !== null && $playerAuth->player() !== null
             && $game->hasEmpire((int)$playerAuth->player()['user_id']));
@@ -174,7 +174,8 @@ final class App
         $gameListSettings = new GameListSettings($db, $clock);
         $baseUrl = GameListing::baseUrl($this->config, $_SERVER);
         $view->share('gameListUrl', $game === null ? null : $gameListSettings->footerUrl());
-        $view->share('adminLinks', $game === null ? [] : self::links($game->hooks()->apply('admin.menu', [])));
+        $view->share('adminLinks', $game === null ? [] : self::links([...($game instanceof FamilyAdminPages ? $game->adminLinks() : []),
+            ...(array)$game->hooks()->apply('admin.menu', [])]));
 
         $home = new HomeController($view, $game, $lang);
         $admin = new AdminController($view, $auth, $csrf, $session, $migrator, $scheduler, $this->config, $game, new AdminLog($db, $clock));
@@ -255,7 +256,8 @@ final class App
             $router->post('/admin/game-list', [$gameListPage, 'save']);
             $router->post('/admin/game-list/register', [$gameListPage, 'register']);
             if ($computerPlayers !== null) {
-                $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config);
+                $adminComputers = new AdminComputerController($view, $auth, $csrf, $session, $computerPlayers, $playerLog, $lang, $this->config,
+                    $family->key() === 'orders' ? 'side' : 'empire');
                 $router->get('/admin/computer-players', [$adminComputers, 'index']);
                 $router->post('/admin/computer-players/add', [$adminComputers, 'add']);
                 $router->post('/admin/computer-players/settings', [$adminComputers, 'saveSettings']);
@@ -264,6 +266,9 @@ final class App
                 $router->post('/admin/computer-players/{id}/llm', [$adminComputers, 'playerLlm']);
                 $router->post('/admin/computer-players/{id}/remove', [$adminComputers, 'remove']);
                 $router->post('/admin/computer-players/{id}/wake', [$adminComputers, 'wake']);
+            }
+            if ($game instanceof FamilyAdminPages) {
+                $game->adminRoutes($router, new AdminWeb($view, $auth, $csrf, $session, $lang, $playerLog, $this->config));
             }
             if ($game->map() !== null) {
                 $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
@@ -295,7 +300,7 @@ final class App
         $router->get('/admin/modules/{name}', [$mods, 'settingsForm']);
         $router->post('/admin/modules/{name}', [$mods, 'saveSettings']);
         $rulesetPage = new RulesetController($view, $auth, $csrf, $session, new RulesetSwitch($db, $clock, $this->config, gameList: $gameList),
-            $backups, $this->config, $ruleset,
+            $backups, $ruleset,
             $game instanceof RoundHooks ? $game : null);
         $router->get('/admin/ruleset', [$rulesetPage, 'index']);
         $router->post('/admin/ruleset', [$rulesetPage, 'switch']);

@@ -84,6 +84,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         <?php $leader = $alliance['leader_id'] === $empire->id; ?>
         <p>You are in <strong><?= e($alliance['name']) ?></strong> [<?= e($alliance['tag']) ?>]<?= $leader ? ($nationsOn ? ', and you are its ' . e($title) : ', and you lead it') : '' ?>.
             Members never fight each other.</p>
+        <div class="table-wrap">
         <table>
             <thead><tr><th>Member</th><th class="num">Score</th><th></th></tr></thead>
             <tbody>
@@ -94,6 +95,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
         <?php if ($invited !== []): ?>
             <p>Invited, waiting for an answer: <?= e(implode(', ', array_column($invited, 'name'))) ?>.</p>
         <?php endif; ?>
@@ -117,6 +119,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                 <p>An election is open until <?= e($when($election['closes_at'])) ?> (<?= e($lang->span(max(0, $election['closes_at'] - $now))) ?> left).
                     <?= e($election['voted']) ?> of <?= e($election['members']) ?> members have voted. Until it ends, the <?= e($title) ?> keeps the powers.</p>
                 <?php if ($election['candidates'] !== []): ?>
+                    <div class="table-wrap">
                     <table>
                         <thead><tr><th>Candidate</th><th class="num">Votes</th><th></th></tr></thead>
                         <tbody>
@@ -127,6 +130,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 <?php else: ?>
                     <p class="muted">No one is standing yet.</p>
                 <?php endif; ?>
@@ -149,6 +153,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <?php if ($relations === []): ?>
                 <p>Your <?= e($lang->term('alliance')) ?> is at war with no one and holds no <?= e($lang->term('treaty')) ?>.</p>
             <?php else: ?>
+                <div class="table-wrap">
                 <table>
                     <thead><tr><th>With</th><th>Relation</th><th>Status</th><th></th></tr></thead>
                     <tbody>
@@ -167,6 +172,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
                     <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             <?php endif; ?>
             <?php if ($leader && $relatable !== []): ?>
                 <form method="post" action="<?= e($paths->url('/empire/act/declare_alliance_war')) ?>" class="row">
@@ -204,7 +210,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
         <form method="post" action="<?= e($paths->url('/empire/act/create_alliance')) ?>" class="stack">
             <?= $csrf->field() ?>
             <input type="hidden" name="back" value="<?= e($paths->url('/empire/diplomacy')) ?>">
-            <p>Found <?= e($lang->aTerm('alliance')) ?><?= $allianceSize !== null ? ' of up to ' . e($allianceSize) . ' ' . e($lang->term('empires')) : '' ?>; you lead it and invite the others.</p>
+            <p>Found <?= e($lang->aTerm('alliance')) ?><?= $allianceSize !== null ? ' of up to ' . e($allianceSize) . ' ' . e($lang->term('empires')) : '' ?>. You lead it and invite the others.</p>
             <label for="alliance-name">Name</label>
             <input id="alliance-name" name="name" maxlength="32" required>
             <label for="alliance-tag">Tag</label>
@@ -214,6 +220,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <?php endif; ?>
     <?php if ($allianceRankings !== []): ?>
         <h3><?= e($lang->term('alliances', true)) ?></h3>
+        <div class="table-wrap">
         <table>
             <thead><tr><th><?= e($lang->term('alliance', true)) ?></th><th class="num">Members</th><th class="num">Score</th></tr></thead>
             <tbody>
@@ -222,6 +229,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 <?php endif; ?>
@@ -231,6 +239,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <h2><?= e($lang->term('treaties', true)) ?></h2>
     <?php $mineOrActive = array_filter($treaties, static fn(array $t): bool => $t['status'] === 'active' || $t['proposed_by_me']); ?>
     <?php if ($mineOrActive !== []): ?>
+        <div class="table-wrap">
         <table>
             <thead><tr><th><?= e($lang->term('treaty', true)) ?></th><th>With</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -257,6 +266,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
             <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php elseif ($offers === []): ?>
         <p>You have no <?= e($lang->term('treaties')) ?>.</p>
     <?php endif; ?>
@@ -323,7 +333,7 @@ $termLabels = ['defend' => 'Army that defends (share)', 'covert' => 'Agents that
     <p class="muted">Aid goes to <?= e($lang->aTerm('empire')) ?> whose <?= e($lang->term('treaty')) ?> with you allows it (<?= e(implode(', ', array_map(fn(string $k): string => $lang->name($k, 'treaty'), array_keys($aidTypes)))) ?>).
         It costs <?= e($rules->diplomacy()['aid_turns']) ?> turn<?= $rules->diplomacy()['aid_turns'] === 1 ? '' : 's' ?>.</p>
     <?php if ($aidTargets === []): ?>
-        <p>No <?= e($lang->term('empire')) ?> can receive aid from you yet: first sign <?= e($lang->aTerm('treaty')) ?> that allows it.</p>
+        <p>No <?= e($lang->term('empire')) ?> can receive aid from you yet. First sign <?= e($lang->aTerm('treaty')) ?> that allows it.</p>
     <?php else: ?>
         <form method="post" action="<?= e($paths->url('/empire/act/send_aid')) ?>" class="stack">
             <?= $csrf->field() ?>

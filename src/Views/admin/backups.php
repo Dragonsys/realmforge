@@ -37,6 +37,7 @@ $size = static function (int $bytes): string {
     <?php if ($files === []): ?>
         <p class="muted">None yet.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>File</th><th>Made (UTC)</th><th class="num">Size</th><th></th></tr></thead>
         <tbody>
@@ -56,7 +57,8 @@ $size = static function (int $bytes): string {
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="muted"><strong>Restore</strong> replaces all the live data with the backup, after a fresh backup of it; you confirm first.
+    </div>
+    <p class="muted"><strong>Restore</strong> takes a fresh backup of the live data and then replaces it with the one you picked; you confirm first.
         By hand: <code>gunzip &lt; realmforge-....sql.gz | mysql your_database</code> (or <code>mariadb</code>), which replaces every table.</p>
     <?php endif; ?>
 </section>

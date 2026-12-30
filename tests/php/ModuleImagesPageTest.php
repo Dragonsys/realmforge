@@ -15,10 +15,10 @@ use RealmForge\Services\Migrator;
 require_once __DIR__ . '/ModuleImagesTest.php'; // the gallery fixture
 
 /**
- * Images for modules over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 2, #70), on a server running the `demo` ruleset
- * with the shipped chronicle (on the tested list) and a test module `gallery` (not on it): `/module/assets/{module}/{file}`
+ * Images for modules over HTTP (docs/ENGINE_PLAN.md 0.5.0 part 2, batch 2, #70), on a server running the `hearthvale` ruleset
+ * with the shipped chronicle and a test module `gallery` the engine has never heard of: `/module/assets/{module}/{file}`
  * serves an image with its type, length and immutable cache header under the unchanged Content-Security-Policy, and answers
- * a plain 404 for a module that is not installed, off, off for the ruleset or unverified, a file that has changed, a name
+ * a plain 404 for a module that is not installed, off, or off for the ruleset, a name
  * that is not a plain image name and every path trick; the chronicle's page shows its banner. Needs the test database server.
  */
 final class ModuleImagesPageTest extends TestCase
@@ -50,7 +50,7 @@ final class ModuleImagesPageTest extends TestCase
         self::$settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = self::$settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
@@ -58,9 +58,8 @@ final class ModuleImagesPageTest extends TestCase
         ModuleImagesTest::copy(__DIR__ . '/../../modules/chronicle', self::$dir . '/chronicle');
         ModuleImagesTest::gallery(self::$dir);
         self::$localConfig = sys_get_temp_dir() . '/rf_modimgpage_' . bin2hex(random_bytes(4)) . '.php';
-        self::config(false);
-        // both modules are installed and switched on while the tested-version check is off; the tests turn it on
-        $modules = new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'demo');
+        self::config();
+        $modules = new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir]], 'empire', 'hearthvale');
         foreach (['chronicle', 'gallery'] as $module) {
             $modules->install($module);
             $modules->enable($module);
@@ -77,15 +76,15 @@ final class ModuleImagesPageTest extends TestCase
         ModuleImagesTest::remove(self::$dir);
     }
 
-    /** Write the server's settings: the modules folder and whether files must match a tested version. */
-    private static function config(bool $verify): void
+    /** Write the server's settings: the modules folder. */
+    private static function config(): void
     {
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => self::$settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
-            'modules' => ['dir' => self::$dir, 'verify' => $verify],
+            'modules' => ['dir' => self::$dir],
         ]));
     }
 
@@ -100,7 +99,7 @@ final class ModuleImagesPageTest extends TestCase
     {
         $config = Config::load();
         $config['database'] = self::$settings + ['configured' => true];
-        return new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'demo');
+        return new Modules(new Database($config), new Clock(), ['modules' => ['dir' => self::$dir]], 'empire', 'hearthvale');
     }
 
     /** The URL of a module's picture as a page links it. */
@@ -116,26 +115,25 @@ final class ModuleImagesPageTest extends TestCase
         file_put_contents($file, json_encode($change($m), JSON_PRETTY_PRINT));
     }
 
-    public function testTheRouteServesAVerifiedModulesPictureWithTheImageHeaders(): void
+    public function testTheRouteServesAnInstalledModulesPictureWithTheImageHeaders(): void
     {
-        self::config(true);
         $http = $this->server();
         try {
-            $url = self::url('chronicle', 'banner.png');
+            $url = self::url('chronicle', 'banner.webp');
             $r = $http->request('GET', $url);
             $this->assertSame(200, $r['status']);
-            $this->assertSame('image/png', $r['headers']['content-type'] ?? '');
+            $this->assertSame('image/webp', $r['headers']['content-type'] ?? '');
             $this->assertSame('public, max-age=31536000, immutable', $r['headers']['cache-control'] ?? '');
             $this->assertSame('nosniff', $r['headers']['x-content-type-options'] ?? '');
             $this->assertSame(self::POLICY, $r['headers']['content-security-policy'] ?? '', 'the policy is unchanged');
-            $file = (string)file_get_contents(self::$dir . '/chronicle/assets/banner.png');
+            $file = (string)file_get_contents(self::$dir . '/chronicle/assets/banner.webp');
             $this->assertSame((string)strlen($file), $r['headers']['content-length'] ?? '');
             $this->assertTrue($r['body'] === $file, 'the file itself');
-            $this->assertSame(200, $http->request('GET', Modules::ASSET_ROUTE . 'chronicle/banner.png')['status'], 'the version is only for caches');
+            $this->assertSame(200, $http->request('GET', Modules::ASSET_ROUTE . 'chronicle/banner.webp')['status'], 'the version is only for caches');
 
             $page = $http->request('GET', '/m/chronicle');
             $this->assertSame(200, $page['status']);
-            $this->assertContains('<img class="img-banner" src="' . $url . '" width="960" height="120" alt="War chronicle" loading="lazy">',
+            $this->assertContains('<img class="img-banner" src="' . $url . '" width="2172" height="434" alt="War chronicle" loading="lazy">',
                 $page['body']);
             $this->assertSame(1, preg_match('#<img [^>]*>\s*<h1>#', $page['body']), 'above the heading');
             $this->assertNotContains('style=', $page['body']);
@@ -149,7 +147,6 @@ final class ModuleImagesPageTest extends TestCase
 
     public function testEverythingElseIsAPlain404(): void
     {
-        self::config(true);
         $http = $this->server();
         try {
             $root = Modules::ASSET_ROUTE;
@@ -161,20 +158,20 @@ final class ModuleImagesPageTest extends TestCase
                 'a view' => $root . 'chronicle/views/chronicle.php',
                 'svg' => $root . 'chronicle/banner.svg',
                 'a stylesheet name' => $root . 'chronicle/banner.css',
-                'a name with a dot dot' => $root . 'chronicle/..banner.png',
+                'a name with a dot dot' => $root . 'chronicle/..banner.webp',
                 'a parent, encoded' => $root . 'chronicle/..%2Fmodule.json',
                 'a parent, encoded dots' => $root . 'chronicle/%2e%2e%2Fmodule.json',
                 'a parent' => $root . 'chronicle/../module.json',
-                'a parent module' => $root . '..%2Fchronicle/banner.png',
-                'a module with a slash' => $root . 'chronicle%2Fassets/banner.png',
-                'a deeper path' => $root . 'chronicle/assets/banner.png',
+                'a parent module' => $root . '..%2Fchronicle/banner.webp',
+                'a module with a slash' => $root . 'chronicle%2Fassets/banner.webp',
+                'a deeper path' => $root . 'chronicle/assets/banner.webp',
                 'upper case' => $root . 'Chronicle/banner.png',
                 'a space' => $root . 'chronicle/ban%20ner.png',
-                'a null byte' => $root . 'chronicle/banner.png%00.php',
+                'a null byte' => $root . 'chronicle/banner.webp%00.php',
                 'no file' => $root . 'chronicle/',
                 'no module' => $root,
-                'the wrong prefix' => '/m/chronicle/assets/banner.png',
-                'a module not on the tested list' => $root . 'gallery/banner.png',
+                'the wrong prefix' => '/m/chronicle/assets/banner.webp',
+                'a picture the module names but does not have' => $root . 'gallery/gone.png',
             ] as $what => $path) {
                 $r = $http->request('GET', $path);
                 $this->assertSame(404, $r['status'], "$what ($path)");
@@ -184,18 +181,17 @@ final class ModuleImagesPageTest extends TestCase
             $this->assertSame("Not found.\n", $r['body'], 'it says nothing about why');
             $this->assertSame('text/plain; charset=utf-8', $r['headers']['content-type'] ?? '');
             $this->assertSame('nosniff', $r['headers']['x-content-type-options'] ?? '');
-            $this->assertSame(200, $http->request('GET', self::url('chronicle', 'banner.png'))['status'], 'while its own picture is served');
+            $this->assertSame(200, $http->request('GET', self::url('chronicle', 'banner.webp'))['status'], 'while its own picture is served');
         } finally {
             $http->stop();
         }
     }
 
-    public function testASwitchedOffOffForTheRulesetOrChangedModuleServesNothing(): void
+    public function testASwitchedOffOrOffForTheRulesetModuleServesNothing(): void
     {
-        self::config(true);
         $http = $this->server();
-        $url = self::url('chronicle', 'banner.png');
-        $file = self::$dir . '/chronicle/assets/banner.png';
+        $url = self::url('chronicle', 'banner.webp');
+        $file = self::$dir . '/chronicle/assets/banner.webp';
         $original = (string)file_get_contents($file);
         $m = $this->modules();
         try {
@@ -212,11 +208,6 @@ final class ModuleImagesPageTest extends TestCase
             $this->writeManifest('chronicle', fn(array $x): array => ['rulesets' => ['*']] + $x);
             $this->assertSame(200, $http->request('GET', $url)['status'], 'it runs again by itself');
 
-            file_put_contents($file, ImagesTest::png(960, 120, "\x90\x20\x20\xff"));
-            $this->assertSame(404, $http->request('GET', $url)['status'], 'a file changed since it was tested is not served');
-            file_put_contents($file, $original);
-            $this->assertSame(200, $http->request('GET', $url)['status'], 'the tested file is');
-
             $m->uninstall('chronicle', true);
             $this->assertSame(404, $http->request('GET', $url)['status'], 'removed');
             $m->install('chronicle');
@@ -228,13 +219,12 @@ final class ModuleImagesPageTest extends TestCase
         }
     }
 
-    public function testWithTheCheckOffATestModuleServesItsPicturesAndTheModulesPageWarns(): void
+    public function testAModuleTheEngineHasNeverHeardOfServesItsPicturesAndTheModulesPageWarns(): void
     {
-        self::config(false);
         $http = $this->server();
         try {
             $r = $http->request('GET', self::url('gallery', 'icon.png'));
-            $this->assertSame(200, $r['status'], 'a module not on the tested list, with the check off');
+            $this->assertSame(200, $r['status'], 'a module no list approved');
             $this->assertSame('image/png', $r['headers']['content-type'] ?? '');
             $this->assertSame(404, $http->request('GET', Modules::ASSET_ROUTE . 'gallery/gone.png')['status'], 'a file it names but does not have');
             $this->assertSame(404, $http->request('GET', Modules::ASSET_ROUTE . 'gallery/module.json')['status']);

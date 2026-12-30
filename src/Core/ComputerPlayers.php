@@ -479,6 +479,7 @@ final class ComputerPlayers
                 $this->host->computerExtra($userId));
             $progressed = false;
             $tried = false;
+            $refusedBefore = count($refused);
             foreach ($strategy->decide($context) as $move) {
                 if ($result['played'] >= $max || microtime(true) - $started > $seconds) {
                     break 2;
@@ -502,8 +503,9 @@ final class ComputerPlayers
                     }
                 }
             }
-            // the built-in strategy stops when nothing it asked for was played; the model is shown what was refused and may try again
-            if (!$progressed && !($llm !== null && $tried)) {
+            // the built-in strategy stops when nothing it asked for was played and nothing new was refused (it is shown a refusal on the next
+            // pass and may fall back to another move); the model is shown what was refused and may try again
+            if (!$progressed && count($refused) === $refusedBefore && !($llm !== null && $tried)) {
                 break;
             }
             $before = $this->host->computerTurns($view);

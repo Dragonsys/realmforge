@@ -18,7 +18,7 @@ final class ComputerContext
      * @param array<string,mixed> $view the player's state as the family gives it (ComputerHost::computerView())
      * @param array<string,list<string>> $actions action name => the parameters it reads
      * @param list<string> $refused the signatures (ComputerMove::signature()) of moves refused in this session
-     * @param \Closure():list<array<string,mixed>> $targets the other players the player may act on, as the family lists them
+     * @param \Closure():list<array<string,mixed>> $targets the other players the player may act on, as the family lists them (for the empire family each row has `uid`, the owning player's id, beside its `empire_id`)
      * @param array<string,mixed> $extra the ruleset's private state of the player's own empire (ComputerHost::computerExtra())
      */
     public function __construct(

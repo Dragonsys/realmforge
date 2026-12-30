@@ -61,10 +61,15 @@ class HomeController
         $latest = $past[0] ?? null;
         return $this->view->render('hall_of_fame', [
             'title' => $this->lang?->page('hall_of_fame') ?? 'Hall of Fame',
-            'past' => array_map(fn(array $r): array => $r + ['winner' => $this->game?->rounds()->results($r['round_id'], 1)[0] ?? null,
-                'ruleset_name' => Rulesets::name($r['ruleset'])], $past),
+            'past' => array_map(function (array $r): array {
+                // first place may be shared (a family that ranks ties): then nobody is the winner, and the row names those who share it
+                $leaders = $this->game?->rounds()->leaders($r['round_id']) ?? [];
+                return $r + ['winner' => count($leaders) === 1 ? $leaders[0] : null, 'shared' => count($leaders) > 1 ? $leaders : [],
+                    'ruleset_name' => Rulesets::name($r['ruleset'])];
+            }, $past),
             'latest' => $latest,
             'fame' => $latest === null ? [] : ($this->game?->rounds()->hallOfFame($latest['round_id']) ?? []),
+            'fameLang' => $latest === null ? null : $this->roundLang($latest['ruleset']),
         ]);
     }
 
@@ -86,8 +91,26 @@ class HomeController
             'title' => (string)$round['name'],
             'round' => $round + ['ruleset_name' => Rulesets::name($round['ruleset'])],
             'fame' => $game->rounds()->hallOfFame($round['round_id']),
+            'fameLang' => $this->roundLang($round['ruleset']),
             'results' => $game->rounds()->results($round['round_id'], 500),
         ]);
+    }
+
+    /**
+     * The words of the ruleset a past round was played with, so its Hall of Fame and standings read as that game did even when
+     * the server has since switched to another one. A ruleset this server no longer has is read in the running game's words.
+     */
+    private function roundLang(string $ruleset): ?Lang
+    {
+        if ($this->lang === null) {
+            return null;
+        }
+        try {
+            Rulesets::load($ruleset);
+        } catch (\RuntimeException) {
+            return $this->lang;
+        }
+        return $this->lang->forRuleset($ruleset);
     }
 
     /** The running round's settings, in the sections its family gives (FamilyGame::roundInfo()); a note when none runs. */

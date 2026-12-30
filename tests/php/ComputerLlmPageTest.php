@@ -10,7 +10,7 @@ use RealmForge\Core\LocalConfig;
 use RealmForge\Services\Migrator;
 
 /**
- * The language-model part of the admin's Computer players page over HTTP (#73, batch 2), on a server running the `demo` ruleset: the
+ * The language-model part of the admin's Computer players page over HTTP (#73, batch 2), on a server running the `hearthvale` ruleset: the
  * key that is written once and never shown, the settings and their checks, the per-player switch, the log view, Wake now queuing a
  * player for the worker, and what a gamemaster may not do. Needs the test database server.
  */
@@ -40,14 +40,14 @@ final class ComputerLlmPageTest extends TestCase
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
         self::$db = new Database($config);
-        $result = (new Migrator(self::$db, 'demo'))->migrate();
+        $result = (new Migrator(self::$db, 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_llmpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));

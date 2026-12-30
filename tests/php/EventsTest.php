@@ -624,8 +624,8 @@ final class EventsTest extends DbTestCase
 
     public function testTheDemoHasAHarvestFestivalEachGameYear(): void
     {
-        $demo = EmpireFamily::ruleset('demo');
-        $this->assertSame([], (new RulesetSchema())->validate(\RealmForge\Core\Rulesets::load('demo')));
+        $demo = EmpireFamily::ruleset('hearthvale');
+        $this->assertSame([], (new RulesetSchema())->validate(\RealmForge\Core\Rulesets::load('hearthvale')));
         $this->play($demo);
         $ann = $this->newEmpire('ann');
         $this->assertSame(['harvest_festival'], $this->events()->keys());
@@ -637,7 +637,7 @@ final class EventsTest extends DbTestCase
         $boon = (float)$this->db()->fetchValue("SELECT value FROM empire_effects WHERE empire_id = :e AND source = 'event:harvest_festival'", ['e' => $ann->id]);
         $this->assertTrue(abs($boon - 1.1) < 0.0001, 'the growth boon');
 
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $text = $lang->t('news.' . $this->ownNews($ann)[0]['event'], $this->ownNews($ann)[0]['params']);
         $this->assertContains('The harvest festival has come to your realm. You gained 400 Grain', $text);
         $this->assertContains('multiply faster for 24 hours', $text);

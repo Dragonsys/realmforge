@@ -109,16 +109,16 @@ SQL;
 
     public function testItReadsBackAWholeBackupOfARealDatabase(): void
     {
-        $backups = new BackupService($this->db(), new Clock(1_800_000_000), ['dir' => $this->dir, 'rows_per_run' => 50], 'demo');
+        $backups = new BackupService($this->db(), new Clock(1_800_000_000), ['dir' => $this->dir, 'rows_per_run' => 50], 'hearthvale');
         $this->db()->execute("INSERT INTO announcements (message, created_at) VALUES ('It''s \"fine\"\nreally', 5)");
         $backups->start();
         for ($i = 0; $i < 500 && $backups->running() !== null; $i++) {
             $backups->step();
         }
         $file = (string)$backups->path($backups->list()[0]['name']);
-        $inspector = new BackupInspector('demo', fn(): array => array_keys((new Migrator($this->db(), 'demo', null, 'empire'))->files()));
+        $inspector = new BackupInspector('hearthvale', fn(): array => array_keys((new Migrator($this->db(), 'hearthvale', null, 'empire'))->files()));
         $info = $inspector->inspect($file);
-        $this->assertSame('demo', $info['ruleset']);
+        $this->assertSame('hearthvale', $info['ruleset']);
         $this->assertSame('header', $info['ruleset_from']);
         $this->assertSame(\RealmForge\Version::VERSION, $info['engine']);
         $this->assertTrue(count($info['tables']) > 40, 'every table is in it');
@@ -274,14 +274,14 @@ SQL;
 
     public function testHeaderLinesAreCheckedToo(): void
     {
-        $sql = $this->with("UTC\n", "UTC\n-- engine: 0.5.0-dev\n-- ruleset: demo\n-- migrations: core/0001_core core/0002_players\n");
+        $sql = $this->with("UTC\n", "UTC\n-- engine: 0.5.0-dev\n-- ruleset: hearthvale\n-- migrations: core/0001_core core/0002_players\n");
         $gz = DumpReader::open($this->gz($sql));
         $reader = new DumpReader(static fn(): bool => true);
         iterator_to_array($reader->events($gz), false);
         gzclose($gz);
-        $this->assertSame(['time' => '2026-12-18 12:00:00', 'engine' => '0.5.0-dev', 'ruleset' => 'demo',
+        $this->assertSame(['time' => '2026-12-18 12:00:00', 'engine' => '0.5.0-dev', 'ruleset' => 'hearthvale',
             'migrations' => ['core/0001_core', 'core/0002_players']], $reader->header());
-        foreach (["-- engine: 0.5.0-dev\n-- engine: 0.5.1\n", "-- ruleset: demo\n-- engine: 1.0.0\n", "-- ruleset: Bad Key\n", "-- engine: ; DROP TABLE x\n",
+        foreach (["-- engine: 0.5.0-dev\n-- engine: 0.5.1\n", "-- ruleset: hearthvale\n-- engine: 1.0.0\n", "-- ruleset: Bad Key\n", "-- engine: ; DROP TABLE x\n",
             "-- migrations: core/0001_core; evil\n", "-- migrations: ../../etc/passwd x\n", "-- note: hello\n"] as $bad) {
             $this->refused($this->with("UTC\n", "UTC\n$bad"), '');
         }
@@ -319,7 +319,7 @@ SQL;
     {
         $settings = new Settings($this->db(), new Clock());
         $old = static fn(): array => ['core/0001_core'];
-        $inspector = new BackupInspector('demo', $old);
+        $inspector = new BackupInspector('hearthvale', $old);
         $base = "-- RealmForge backup, 2026-12-18 12:00:00 UTC\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n"
             . "DROP TABLE IF EXISTS `schema_migrations`;\nCREATE TABLE `schema_migrations` (\n  `name` varchar(190) NOT NULL,\n  `checksum` char(40) NOT NULL,\n"
             . "  `applied_at` datetime NOT NULL,\n  PRIMARY KEY (`name`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n"
@@ -331,11 +331,11 @@ SQL;
         $this->assertContains('cannot be told', $inspector->problems($info)[0]);
 
         $settingsTable = "\nDROP TABLE IF EXISTS `settings`;\nCREATE TABLE `settings` (\n  `name` varchar(64) NOT NULL,\n  `value` text NOT NULL,\n"
-            . "  PRIMARY KEY (`name`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\nINSERT INTO `settings` (`name`, `value`) VALUES\n('game.ruleset', '\"demo\"');\n";
+            . "  PRIMARY KEY (`name`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\nINSERT INTO `settings` (`name`, `value`) VALUES\n('game.ruleset', '\"hearthvale\"');\n";
         $info = $inspector->inspect($this->gz($base . $settingsTable . "\nSET FOREIGN_KEY_CHECKS = 1;\n", 'setting'));
-        $this->assertSame(['demo', 'settings'], [$info['ruleset'], $info['ruleset_from']]);
+        $this->assertSame(['hearthvale', 'settings'], [$info['ruleset'], $info['ruleset_from']]);
         $this->assertSame([], $inspector->problems($info));
-        $this->assertSame('demo', $settings->ruleset() ?? 'demo');
+        $this->assertSame('hearthvale', $settings->ruleset() ?? 'hearthvale');
 
         $own = str_replace("('core/0001_core', 'abc', '2026-01-01 00:00:00');", "('core/0001_core', 'abc', '2026-01-01 00:00:00'),\n('baronies/0001_x', 'abc', '2026-01-01 00:00:00');", $base);
         $info = $inspector->inspect($this->gz($own . "\nSET FOREIGN_KEY_CHECKS = 1;\n", 'folder'));

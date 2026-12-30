@@ -42,7 +42,10 @@ code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
 .site-footer p { margin: 0; }
 .site-footer .bar { margin: 0 0.1rem; }
 .brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; letter-spacing: 0.02em; }
-nav { display: flex; align-items: center; gap: 1rem; }
+/* The bar wraps onto more lines on a narrow screen, keeping each link, name and button whole. */
+.site-header { flex-wrap: wrap; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; }
+nav > a, nav > span, nav button { white-space: nowrap; }
 
 /* The page fills the window with comfortable side padding; a ruleset's layout width class (w-narrow, w-normal, w-wide)
    caps it and centres it. */
@@ -73,6 +76,8 @@ nav { display: flex; align-items: center; gap: 1rem; }
 .notice.ok { border-color: var(--ok); }
 .notice.error { border-color: var(--bad); }
 .notice.warn { border-color: var(--warn); }
+/* a short label beside a name, such as the Demo of an engine demo ruleset */
+.tag { display: inline-block; padding: 0 0.4em; border: 1px solid var(--warn); border-radius: var(--radius); font-size: 0.8em; font-weight: 600; vertical-align: middle; }
 .warn { color: var(--warn); }
 /* how old a report about another empire is; past reports.stale_minutes the report is greyed out */
 .age { font-size: 0.85em; font-weight: normal; color: var(--muted); }
@@ -120,8 +125,9 @@ th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 600; }
 tr.bad td { color: var(--bad); }
 
-dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; }
-dl.facts dt { color: var(--muted); }
+/* A label column takes the width its labels need, but gives way on a narrow screen, where long labels wrap. */
+dl.facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.3rem 1rem; }
+dl.facts dt { color: var(--muted); overflow-wrap: anywhere; }
 dl.facts dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 [data-section^="round."] dl.facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
@@ -188,8 +194,8 @@ form.stack > * { min-width: 0; }
 select { max-width: 100%; text-overflow: ellipsis; }
 form.stack label { margin: 0.3rem 0 0; }
 form.stack button { justify-self: start; margin-top: 0.4rem; }
-.counts { display: grid; grid-template-columns: max-content 8rem; gap: 0.3rem 0.75rem; align-items: center; }
-.counts label { margin: 0; }
+.counts { display: grid; grid-template-columns: minmax(0, max-content) minmax(4rem, 8rem); gap: 0.3rem 0.75rem; align-items: center; }
+.counts label { margin: 0; overflow-wrap: anywhere; }
 fieldset { margin: 0.4rem 0; }
 .message-body { white-space: normal; margin: 1rem 0; }
 .report dl.facts { margin-top: 0.5rem; }
@@ -229,6 +235,11 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
    terrain's colour is its fill attribute, so the Content-Security-Policy holds; these rules only style the lines, what stands
    on a place and the outline of the place you are on or have opened. */
 .map-svg { display: block; max-width: 100%; height: auto; margin: 0.5rem auto; }
+/* On a narrow screen a large drawing keeps a width its names can be read at, and it and the list of places each scroll sideways in their own box. */
+.map-scroll, .map-places { overflow-x: auto; max-width: 100%; }
+/* A table that may be wider than a phone scrolls inside its own box, so the page keeps the screen's width. */
+.table-wrap { overflow-x: auto; max-width: 100%; }
+.map-scroll-wide .map-svg { min-width: 36rem; }
 .map-shape { stroke: var(--bg); stroke-width: 1; }
 .map-cell:hover .map-shape, .map-cell:focus .map-shape { stroke: var(--text); stroke-width: 2; }
 .map-here .map-shape { stroke: var(--accent); stroke-width: 3; }
@@ -240,7 +251,12 @@ button.fill { margin: 0; padding: 0; border: 0; background: none; color: var(--o
 .map-mark { stroke: var(--bg); stroke-width: 1; fill: var(--bad); }
 .map-camp { fill: var(--warn); }
 .map-item { fill: var(--ok); }
+.map-unit { fill: var(--muted); }
 .map-mine { stroke: var(--accent); stroke-width: 2; fill: var(--accent); }
+/* a place a side holds (Orders): the holder's colour as a tint and an outline; the name is always in the title, the list and the key too */
+.map-held { fill-opacity: 0.35; stroke-width: 3; stroke-opacity: 0.9; pointer-events: none; }
+/* a dark band under that outline, so a holder's colour close to the terrain's own still stands out */
+.map-held-edge { fill: none; stroke: #1a1a1a; stroke-opacity: 0.8; stroke-width: 6; pointer-events: none; }
 .map-legend { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
 .map-legend svg { vertical-align: -0.25em; margin-right: 0.3rem; }
 

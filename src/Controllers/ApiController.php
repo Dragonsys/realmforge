@@ -65,8 +65,9 @@ final class ApiController
             $router->get("$base/map", $this->guarded(fn(): array => $this->map()));
         }
         foreach ($this->game->apiLists() as $name => $list) {
-            if (preg_match('/^[a-z][a-z0-9_-]{0,31}$/', $name) === 1 && !in_array($name, self::CORE_READS, true)) {
-                $router->get("$base/$name", $this->guarded(fn(): array => $list($this->caller['user_id'] ?? 0, $_GET)));
+            // a list's name may go on with placeholders (`reports/{turn}`): the values come to the list after the caller and the query
+            if (preg_match('#^([a-z][a-z0-9_-]{0,31})(/\{[a-z]+\})*$#', $name, $m) === 1 && !in_array($m[1], self::CORE_READS, true)) {
+                $router->get("$base/$name", $this->guarded(fn(string ...$path): array => $list($this->caller['user_id'] ?? 0, $_GET, ...$path)));
             }
         }
     }
@@ -90,7 +91,7 @@ final class ApiController
     public function index(): string
     {
         return $this->send(200, ['api' => self::VERSION, 'enabled' => $this->enabled(),
-            'auth' => 'Authorization: Bearer <token>; make a token on your account page (/account/tokens)',
+            'auth' => 'Authorization: Bearer <token>. Make a token on your account page (/account/tokens).',
             'per_minute' => $this->perMinute()]);
     }
 
@@ -118,7 +119,7 @@ final class ApiController
             $this->caller = $this->tokens->authenticate($token);
             if ($this->caller === null) {
                 header('WWW-Authenticate: Bearer');
-                return $this->send(401, ['error' => 'bad_token', 'message' => 'Send a valid token: Authorization: Bearer <token>.']);
+                return $this->send(401, ['error' => 'bad_token', 'message' => 'Send a valid token in the header Authorization: Bearer <token>.']);
             }
             $bucket = 'api:' . $this->caller['token_id'];
             if (!$this->limiter->allowed($bucket, $this->perMinute(), 60)) {

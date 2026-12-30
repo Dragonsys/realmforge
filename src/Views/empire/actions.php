@@ -65,6 +65,7 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
 <?php if ($queued !== []): ?>
 <?php $ui->open('actions.waiting'); ?>
     <h2>Waiting</h2>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Action</th><th><?= e($lang->term('empire', true)) ?></th><th>Takes effect</th></tr></thead>
         <tbody>
@@ -77,6 +78,7 @@ $turnWord = static fn(array $t): string => \RealmForge\Engine\DayClock::formatRa
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 <?php $ui->close(); ?>
 <?php endif; ?>
 <?= $ui->place('actions') ?>

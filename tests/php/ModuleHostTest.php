@@ -66,7 +66,7 @@ final class ModuleHostTest extends DbTestCase
 
     private function modules(): Modules
     {
-        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir, 'verify' => false]], 'empire', 'test');
+        return new Modules($this->db(), $this->clock, ['modules' => ['dir' => self::$dir]], 'empire', 'test');
     }
 
     /**
@@ -139,7 +139,7 @@ final class ModuleHostTest extends DbTestCase
                 return '';
             }
         };
-        return (new View(['config' => ['modules' => ['verify' => false]], 'csrf' => $csrf]))
+        return (new View(['config' => [], 'csrf' => $csrf]))
             ->render('admin/modules', ['title' => 'Modules', 'modules' => $m->available(), 'orphans' => []], null);
     }
 
@@ -154,7 +154,7 @@ final class ModuleHostTest extends DbTestCase
         $this->assertSame(1, Hooks::since('empire.attack_resolved'));
         $this->assertSame(1, Hooks::since('nav.links'));
         $this->assertSame(2, Hooks::since('footer.links'));
-        $points = Hooks::CORE + Game::HOOKS;
+        $points = Hooks::CORE + Game::HOOKS + \RealmForge\Orders\Game::HOOKS;
         foreach (array_keys(Hooks::SINCE) as $point) {
             $this->assertTrue(isset($points[$point]), "$point is a real hook point");
         }

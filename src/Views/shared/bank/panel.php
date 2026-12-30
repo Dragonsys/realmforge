@@ -19,6 +19,7 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
             array_keys($bank->interest()), $bank->interest()))) ?></p>
     <?php endif; ?>
     <?php if ($bank->accounts() !== []): ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Account</th><th class="num">Held</th><th></th></tr></thead>
         <tbody>
@@ -47,13 +48,15 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 <?php endif; ?>
 <?php if ($bank->holdingTypes() !== []): ?>
 <?php $ui->open('bank.holdings'); ?>
     <h2>Holdings</h2>
-    <p>Put resources in for a term. Cashed in at the end of the term, a holding pays its rate on top; cashed in early, only what you put in.</p>
+    <p>Put resources in for a term. A holding cashed in at the end of the term pays its rate on top; cash it in early and you get back only what you put in.</p>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Holding</th><th>Term</th><th class="num">Pays</th><th></th></tr></thead>
         <tbody>
@@ -75,9 +78,11 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php if ($holdings === []): ?>
         <p>You hold nothing yet.</p>
     <?php else: ?>
+    <div class="table-wrap">
     <table>
         <thead><tr><th>Yours</th><th class="num">Amount</th><th class="num">Rate</th><th>Due</th><th></th></tr></thead>
         <tbody>
@@ -99,6 +104,7 @@ $pct = static fn(float $r): string => $lang->number(round($r * 100, 2)) . '%';
         <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
     <?php endif; ?>
 <?php $ui->close(); ?>
 <?php endif; ?>

@@ -16,6 +16,9 @@ use RealmForge\Services\Migrator;
  * stored as the server's ruleset (Settings::RULESET), and modules that do not support it are switched off. A game that is
  * listed on the game list then tells the list about the new game at once (GameListRegistrar::changed()).
  *
+ * It may switch to any ruleset Rulesets::switchable() offers: the installed packages, and the made-up test ruleset of a family
+ * that has no package (targets()). Any other key is refused.
+ *
  * The switch is refused while a round is running, so no round is ever thrown away without its results.
  */
 final class RulesetSwitch
@@ -23,7 +26,7 @@ final class RulesetSwitch
     private GameListRegistrar $gameList;
 
     /**
-     * @param array<string,mixed> $config the server settings (rulesets.verify, modules.*)
+     * @param array<string,mixed> $config the server settings (modules.dir)
      * @param ?GameListRegistrar $gameList who tells the game list after a switch (the server's own, built from $config, when null)
      */
     public function __construct(
@@ -39,17 +42,17 @@ final class RulesetSwitch
 
     /**
      * Why the server cannot switch from $from to $to (none when it can).
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return list<string>
      */
-    public function problems(string $from, string $to, ?array $tested = null): array
+    public function problems(string $from, string $to): array
     {
+        [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
         if ($to === $from) {
             return ['the server already runs that ruleset'];
         }
-        [$offered, $problems] = Rulesets::offered((bool)($this->config['rulesets']['verify'] ?? true), $tested, $this->dir);
-        if (!isset($offered[$to])) {
-            return $problems[$to] ?? ['there is no ruleset package with that key'];
+        if (!isset($this->targets()[$to])) {
+            return Rulesets::offered($this->dir)[1][$to]
+                ?? ['there is no ruleset package with that key'];
         }
         $running = $this->db->fetchValue("SELECT name FROM rounds WHERE status = 'active' LIMIT 1");
         if ($running !== null) {
@@ -62,19 +65,19 @@ final class RulesetSwitch
      * Switch, after problems() found none. $old is the running game's round hooks, which clear each round's play
      * data; null when the old ruleset never ran a game.
      *
-     * @param ?array<string,array<string,array<string,string>>> $tested defaults to config/rulesets.php
      * @return array{applied:list<string>, dropped:list<string>, modules_off:list<string>}
      * @throws GameError ruleset_switch, with the reason, when the switch is not allowed
      * @throws \RuntimeException when the new ruleset's migrations fail (the old world is cleared by then)
      */
-    public function run(string $from, string $to, ?RoundHooks $old, ?array $tested = null): array
+    public function run(string $from, string $to, ?RoundHooks $old): array
     {
-        $problems = $this->problems($from, $to, $tested);
+        [$from, $to] = [Rulesets::canonical($from), Rulesets::canonical($to)];
+        $problems = $this->problems($from, $to);
         if ($problems !== []) {
             throw new GameError('ruleset_switch', ['reason' => implode('; ', $problems)]);
         }
-        // the key used for the folders is the installed package's own, never the text the caller passed
-        $to = $this->installedKey($to) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
+        // the key used for the folders is the offered ruleset's own, never the text the caller passed
+        $to = $this->targetKey($to) ?? throw new GameError('ruleset_switch', ['reason' => 'there is no ruleset package with that key']);
         $this->db->transaction(function (Database $db) use ($old): void {
             foreach ($db->fetchAll('SELECT round_id FROM rounds ORDER BY round_id') as $r) {
                 $old?->roundPurge($db, (int)$r['round_id']);
@@ -85,7 +88,7 @@ final class RulesetSwitch
         });
         $dropped = $this->dropTablesOf($from);
 
-        $family = (string)Rulesets::all($this->dir)[$to]['family'];
+        $family = (string)$this->targets()[$to]['family'];
         $result = (new Migrator($this->db, $to, $this->root, $family))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException("The $to migrations failed: " . (string)($result['error'] ?? 'unknown error'));
@@ -105,9 +108,61 @@ final class RulesetSwitch
         return ['applied' => $result['applied'], 'dropped' => $dropped, 'modules_off' => $off];
     }
 
+    /**
+     * Every ruleset the server may switch to, key => config: the offered packages, and the made-up test ruleset of a family
+     * that has no offered package (Rulesets::switchable()).
+     * @return array<string,array<string,mixed>>
+     */
+    public function targets(): array
+    {
+        return array_merge(...array_values(
+            Rulesets::switchable($this->dir)));
+    }
+
+    /**
+     * The own spelling of $key among the rulesets the server may switch to (targets()), so what reaches a folder path is never
+     * the caller's text; null when none matches.
+     */
+    public function targetKey(string $key): ?string
+    {
+        $key = Rulesets::canonical($key);
+        foreach (array_keys($this->targets()) as $target) {
+            if ((string)$target === $key) {
+                return (string)$target;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The key of the game a switch to $family starts with (Rulesets::starting()); null when the family has nothing to start with.
+     */
+    public function startingKey(string $family): ?string
+    {
+        $start = Rulesets::starting($family, $this->dir);
+        return $start === null ? null : (string)$start['key'];
+    }
+
+    /**
+     * The families of two rulesets when they differ, [family of $from, family of $to]; null when they are one family (or the
+     * server does not know $to). Moving between families is the Game family card's switch, never the Ruleset page's.
+     * @return ?array{0:string,1:string}
+     */
+    public function otherFamily(string $from, string $to): ?array
+    {
+        $target = $this->targets()[$to]['family'] ?? null;
+        try {
+            $current = (string)Rulesets::family($from, $this->dir);
+        } catch (\RuntimeException) {
+            return null;
+        }
+        return $target !== null && (string)$target !== $current ? [$current, (string)$target] : null;
+    }
+
     /** The installed package's own spelling of $key (a key from the package list, not the caller's text); null when none matches. */
     public function installedKey(string $key): ?string
     {
+        $key = Rulesets::canonical($key);
         foreach (array_keys(Rulesets::all($this->dir)) as $installed) {
             if ((string)$installed === $key) {
                 return (string)$installed;

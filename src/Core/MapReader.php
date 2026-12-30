@@ -17,8 +17,8 @@ final class MapReader
 {
     /**
      * @param \Closure $round gives the running round's id, or null
-     * @param ?\Closure $subject gives the map's viewer ({kind, ref}, or null) of a player's id
-     * @param ?array{kind:string, ref:int} $viewer who is looking: null for nobody
+     * @param ?\Closure $subject gives the map's viewer ({kind, ref} and maybe `things`, or null) of a player's id
+     * @param ?array{kind:string, ref:int, things?:list<array{kind:string, ref:int}>} $viewer who is looking: null for nobody
      */
     public function __construct(private GameMap $map, private \Closure $round, private ?\Closure $subject = null, private ?array $viewer = null) {}
 

@@ -5,6 +5,7 @@
  * @var \RealmForge\Core\Csrf $csrf @var \RealmForge\Core\Lang $lang @var \RealmForge\Core\Images $img
  */
 include __DIR__ . '/nav.php';
+$thing = $lang->thing($ruleset['family'] ?? null); // what a player holds in this round: an empire, or a side in an Orders game
 ?>
 <h1>Map</h1>
 <?php if ($view === null): ?>
@@ -16,12 +17,12 @@ include __DIR__ . '/nav.php';
         <?php if ($canRegenerate): ?>
             <form method="post" action="/admin/map/regenerate" class="stack">
                 <?= $csrf->field() ?>
-                <p class="muted">No empire has been founded in this round yet, so the map may be made again: it is generated anew from the
-                    ruleset's settings. Once an empire exists this button is gone.</p>
+                <p class="muted">No <?= e($thing) ?> has been founded in this round yet, so you can still generate the map again from the
+                    ruleset's settings. The button goes away once <?= e(\RealmForge\Core\Lang::article($thing)) ?> exists.</p>
                 <button type="submit">Regenerate the map</button>
             </form>
         <?php else: ?>
-            <p class="muted">An empire has been founded in this round, so the map can no longer be made again.</p>
+            <p class="muted"><?= e(\RealmForge\Core\Lang::article($thing, true)) ?> has been founded in this round, so the map can no longer be regenerated.</p>
         <?php endif; ?>
     </section>
     <section class="card">

@@ -543,7 +543,7 @@ final class RoundService
                 $db->execute(
                     'INSERT INTO round_results (round_id, `rank`, subject_id, name, player, score, details)
                      VALUES (:r, :rank, :subject, :name, :player, :score, :details)',
-                    ['r' => $roundId, 'rank' => $i + 1, 'subject' => $s['subject_id'], 'name' => $s['name'],
+                    ['r' => $roundId, 'rank' => self::place($s['rank'] ?? null, $i, $declared), 'subject' => $s['subject_id'], 'name' => $s['name'],
                         'player' => $s['player'], 'score' => $s['score'], 'details' => self::json($s['details'])]
                 );
             }
@@ -551,28 +551,35 @@ final class RoundService
             if ($declared) {
                 array_unshift($honours, ['category' => 'winner', 'name' => $standings[0]['name'], 'player' => $standings[0]['player'],
                     'value' => $standings[0]['score'], 'details' => ['reason' => $reason]
-                        + (isset($standings[0]['details']['goal']) ? ['goal' => $standings[0]['details']['goal']] : [])]);
+                        + (isset($standings[0]['details']['goal']) ? ['goal' => $standings[0]['details']['goal']] : [])
+                        + (isset($standings[0]['details']['note']) ? ['note' => $standings[0]['details']['note']] : [])]);
             }
             $ranks = [];
             foreach ($honours as $h) {
                 $ranks[$h['category']] = ($ranks[$h['category']] ?? 0) + 1;
+                $place = $h['rank'] ?? $ranks[$h['category']];
                 $db->execute(
                     'INSERT INTO hall_of_fame (round_id, category, `rank`, name, player, value, details)
                      VALUES (:r, :category, :rank, :name, :player, :value, :details)',
-                    ['r' => $roundId, 'category' => $h['category'], 'rank' => $ranks[$h['category']], 'name' => $h['name'],
+                    ['r' => $roundId, 'category' => $h['category'], 'rank' => $place, 'name' => $h['name'],
                         'player' => $h['player'], 'value' => $h['value'], 'details' => self::json($h['details'])]
                 );
             }
+            // two or more subjects level at the top, with nobody declared the winner, share first place; none is named ahead of the others
+            $level = $declared ? 0 : count(array_filter($standings, static fn(array $s): bool => ($s['rank'] ?? 0) === 1));
             // the news before the purge: the family tells every player of the round (a notice) while they are known
             $this->news?->post($roundId, null, 'round_ended', ['round' => (string)$round['name'], 'reason' => $reason,
-                'winner' => $standings[0]['name'] ?? '', 'placed' => $standings === [] ? 'none' : ($declared ? 'declared' : 'first')], true);
+                'winner' => $standings[0]['name'] ?? '',
+                'placed' => $standings === [] ? 'none' : ($declared ? 'declared' : ($level > 1 ? 'shared' : 'first'))]
+                + ($level > 1 ? ['others' => $level - 1] : []), true);
             $this->hooks?->roundPurge($db, $roundId);
             ModuleState::purgeRound($db, $roundId); // what modules kept through the host goes with the round
             MapStore::purgeRound($db, $roundId); // and so does its map, with whatever stood on it
             $db->execute("UPDATE rounds SET status = 'ended', ended_at = :now, end_reason = :reason WHERE round_id = :id",
                 ['now' => $this->clock->now(), 'reason' => $reason, 'id' => $roundId]);
             $this->moduleHooks?->fire('round.ended', ['round_id' => $roundId, 'name' => (string)$round['name'],
-                'winner' => $standings[0]['name'] ?? null, 'reason' => $reason]);
+                'winner' => $level > 1 ? null : ($standings[0]['name'] ?? null), 'reason' => $reason]
+                + ($level > 1 ? ['shared' => array_column(array_slice($standings, 0, $level), 'name')] : []));
             $this->announce();
             return true;
         });
@@ -655,7 +662,7 @@ final class RoundService
     }
 
     /**
-     * An ended round's final standings, best first.
+     * An ended round's final standings, best first. Subjects that finished level share a rank and are listed by their ids.
      * @return list<array{rank:int, subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>}>
      */
     public function results(int $roundId, int $limit = 100): array
@@ -664,9 +671,19 @@ final class RoundService
             'name' => (string)$r['name'], 'player' => $r['player'] === null ? null : (string)$r['player'],
             'score' => (int)$r['score'], 'details' => (array)json_decode((string)$r['details'], true)],
             $this->db->fetchAll(
-                'SELECT * FROM round_results WHERE round_id = :r ORDER BY `rank` LIMIT ' . max(1, min(1000, $limit)),
+                'SELECT * FROM round_results WHERE round_id = :r ORDER BY `rank`, subject_id LIMIT ' . max(1, min(1000, $limit)),
                 ['r' => $roundId]
             ));
+    }
+
+    /**
+     * The subjects that finished an ended round in first place: one when somebody was ahead (or was declared the winner), several
+     * when a family that ranks ties left the top level. They come by id, which is only a stable order and gives no place.
+     * @return list<array{rank:int, subject_id:int, name:string, player:?string, score:int, details:array<string,mixed>}>
+     */
+    public function leaders(int $roundId, int $limit = 100): array
+    {
+        return array_values(array_filter($this->results($roundId, $limit), static fn(array $r): bool => $r['rank'] === 1));
     }
 
     /**
@@ -676,12 +693,24 @@ final class RoundService
     public function hallOfFame(int $roundId): array
     {
         $out = [];
-        foreach ($this->db->fetchAll('SELECT * FROM hall_of_fame WHERE round_id = :r ORDER BY category, `rank`', ['r' => $roundId]) as $r) {
+        foreach ($this->db->fetchAll('SELECT * FROM hall_of_fame WHERE round_id = :r ORDER BY category, `rank`, entry_id', ['r' => $roundId]) as $r) {
             $out[(string)$r['category']][] = ['rank' => (int)$r['rank'], 'name' => (string)$r['name'],
                 'player' => $r['player'] === null ? null : (string)$r['player'], 'value' => (int)$r['value'],
                 'details' => (array)json_decode((string)$r['details'], true)];
         }
         return $out;
+    }
+
+    /**
+     * The place stored for the subject at position $i of the final standings. A family that ranks ties gives each subject its place in
+     * `rank`; the one the round's close declared the winner always takes first, and anyone else is placed no higher than second.
+     */
+    private static function place(?int $given, int $i, bool $declared): int
+    {
+        if ($declared) {
+            return $i === 0 ? 1 : max($given ?? $i + 1, 2);
+        }
+        return $given ?? $i + 1;
     }
 
     /** @param array<string,mixed> $value */

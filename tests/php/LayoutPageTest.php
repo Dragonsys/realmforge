@@ -12,7 +12,7 @@ use RealmForge\Services\Migrator;
 
 /**
  * Layout and a ruleset's own style over HTTP (docs/ENGINE_PLAN.md 0.4.0 part 7, batch 3, #75 and #100), on a server
- * running the `demo` ruleset: its wide page and two-column empire page, the stylesheet its package serves (the route, what
+ * running the `hearthvale` ruleset: its wide page and two-column empire page, the stylesheet its package serves (the route, what
  * it refuses, the cache-busting version), and that admin pages keep the engine's own width and style. Every page's
  * sections are in the engine's order, and the Content-Security-Policy still forbids inline styles. Needs the test
  * database server.
@@ -40,14 +40,14 @@ final class LayoutPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_layoutpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));
@@ -136,7 +136,7 @@ final class LayoutPageTest extends TestCase
             $this->assertSame(1, preg_match('#<link rel="stylesheet" href="(/assets/css/site\.css\?v=\d+)">\s*<link rel="stylesheet" '
                 . 'href="/theme\.css\?t=hearth&amp;v=[0-9a-f]{12}">\s*<link rel="stylesheet" '
                 . 'href="(/ruleset/assets/style\.css\?v=([0-9a-f]{12}))">#', $home['body'], $m), 'the ruleset\'s sheet follows the engine\'s');
-            $file = (string)file_get_contents(__DIR__ . '/../../rulesets/demo/assets/style.css');
+            $file = (string)file_get_contents(__DIR__ . '/../../rulesets/hearthvale/assets/style.css');
             $this->assertSame(substr(hash('sha256', $file), 0, 12), $m[3], 'the version is a hash of the file');
 
             $css = $visitor->request('GET', $m[2]);

@@ -1005,8 +1005,8 @@ final class RulesetSchema
     }
 
     /**
-     * `round` (optional, docs/RULESETS.md#rounds-that-end-from-play): `end` (`remaining`, `min_started`), `join`
-     * (`close_below`, `close_days_left`, `late`: `after_day`, `scale`, `floor`), `ends_on_day` (1 to 28) and `min_days`.
+     * `round` (optional, docs/RULESETS.md#rounds-that-end-from-play): `end` (`remaining`, `min_started`, `days_left`),
+     * `join` (`close_below`, `close_days_left`, `late`: `after_day`, `scale`, `floor`), `ends_on_day` (1 to 28) and `min_days`.
      * @param list<int|string> $resKeys @param list<int|string> $unitKeys @param list<int|string> $buildingKeys
      */
     private function checkRound(mixed $r, array $resKeys, array $unitKeys, array $buildingKeys): void
@@ -1029,7 +1029,7 @@ final class RulesetSchema
         if (array_key_exists('min_days', $r) && !array_key_exists('ends_on_day', $r)) {
             $this->error('round.min_days', 'needs round.ends_on_day');
         }
-        foreach (['end' => ['remaining', 'min_started'], 'join' => ['close_below', 'close_days_left', 'late']] as $group => $keys) {
+        foreach (['end' => ['remaining', 'min_started', 'days_left'], 'join' => ['close_below', 'close_days_left', 'late']] as $group => $keys) {
             $g = $r[$group] ?? [];
             if (!is_array($g)) {
                 $this->error("round.$group", 'must be a list of settings');
@@ -1041,7 +1041,7 @@ final class RulesetSchema
                 }
             }
             foreach (array_diff($keys, ['late']) as $k) {
-                $this->int($g, $k, "round.$group", 1, false, $k === 'close_days_left' ? 365 : 100000);
+                $this->int($g, $k, "round.$group", 1, false, in_array($k, ['close_days_left', 'days_left'], true) ? 365 : 100000);
             }
         }
         $late = $r['join']['late'] ?? [];

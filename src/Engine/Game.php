@@ -598,7 +598,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
      * Every empire's final place, with its player, land, population, net worth, race and alliance tag, and its title
      * points when the ruleset has daily titles; ranked by the round's `best` goal when it has one, otherwise by title
      * points with rounds.rank_by `points`. A round with a goal gives each empire's `goal` details: the goal's key,
-     * kind and measure, the target and the empire's value of the measure. With alliances off there is no alliance tag
+     * kind and measure, the target and the empire's value of the measure. An empire the ruleset's resultNote() words
+     * has the lang key as its `note` detail (left out for the rest). With alliances off there is no alliance tag
      * (the `alliance` detail is left out, not null).
      */
     public function finalStandings(Database $db, int $roundId): array
@@ -627,9 +628,13 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
             $live = self::byPoints(array_map(static fn(array $r): array => ['empire_id' => (int)$r['empire_id']] + $r, $live), $points);
         }
         $values = [];
-        foreach ($goal === null ? [] : [...$live, ...$fallen] as $r) {
+        $notes = [];
+        foreach ([...$live, ...$fallen] as $r) {
             $e = $this->store->load((int)$r['empire_id']);
-            $values[(int)$r['empire_id']] = $e === null ? 0 : $goal->value($this->ruleset, $e);
+            if ($goal !== null) {
+                $values[(int)$r['empire_id']] = $e === null ? 0 : $goal->value($this->ruleset, $e);
+            }
+            $notes[(int)$r['empire_id']] = $e === null ? null : $this->ruleset->resultNote($e->state);
         }
         return array_map(static fn(array $r): array => ['subject_id' => (int)$r['empire_id'], 'name' => (string)$r['name'],
             'player' => (string)$r['username'], 'score' => (int)$r['score'],
@@ -639,7 +644,8 @@ final class Game implements ComputerHost, FamilyGame, RoundHooks
                 + ($goal === null ? [] : ['goal' => ['key' => $goal->key, 'kind' => $goal->kind, 'measure' => $goal->measure,
                     'target' => $goal->target, 'value' => $values[(int)$r['empire_id']]]])
                 + ($r['status'] === Empire::ACTIVE ? [] : ['status' => (string)$r['status'], 'reason' => $r['out_reason'],
-                    'out_at' => $r['out_at'] === null ? null : (int)$r['out_at']])],
+                    'out_at' => $r['out_at'] === null ? null : (int)$r['out_at']])
+                + (($notes[(int)$r['empire_id']] ?? null) === null ? [] : ['note' => $notes[(int)$r['empire_id']]])],
             [...$live, ...$fallen]);
     }
 

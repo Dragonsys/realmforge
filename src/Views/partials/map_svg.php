@@ -14,12 +14,17 @@ $attrs = static function (array $values): string {
     return $out;
 };
 $used = [];
+$holders = [];   // who holds a place in sight of this map, by tone, for the key
 foreach ($view['places'] as $p) {
+    if (is_array($p['holder'] ?? null)) {
+        $holders[$p['holder']['tone']] = $p['holder'];
+    }
     foreach ($p['occupants'] as $o) {
         $used[$o['kind']] = true;
     }
 }
 ?>
+<div class="map-scroll<?= (int)$drawing['width'] > 576 ? ' map-scroll-wide' : '' ?>">
 <svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 <?= (int)$drawing['width'] ?> <?= (int)$drawing['height'] ?>"
      width="<?= (int)$drawing['width'] ?>" height="<?= (int)$drawing['height'] ?>" role="group"
      aria-label="<?= e($lang->t('map.label', ['places' => $view['counts']['places']])) ?>">
@@ -33,6 +38,10 @@ foreach ($view['places'] as $p) {
 <?php $picture = $img->source('terrain', $cell['terrain']); if ($picture !== null): ?>
         <image href="<?= e($picture[0]) ?>"<?= $attrs(['x' => round($cell['cx'] - $cell['box'] / 2, 1), 'y' => round($cell['cy'] - $cell['box'] / 2, 1),
             'width' => $cell['box'], 'height' => $cell['box']]) ?> preserveAspectRatio="xMidYMid meet"/>
+<?php endif; ?>
+<?php if ($cell['held'] !== null): ?>
+        <<?= $cell['shape'] ?> class="map-held-edge"<?= $attrs($cell['attrs']) ?>/>
+        <<?= $cell['shape'] ?> class="map-held" fill="<?= e($cell['held']) ?>" stroke="<?= e($cell['held']) ?>"<?= $attrs($cell['attrs']) ?>/>
 <?php endif; ?>
 <?php foreach ($cell['marks'] as $m): ?>
 <?php   $class = 'map-mark map-' . $m['kind'] . ($m['mine'] ? ' map-mine' : ''); ?>
@@ -50,11 +59,15 @@ foreach ($view['places'] as $p) {
     </a>
 <?php endforeach; ?>
 </svg>
+</div>
 <ul class="map-legend" aria-label="<?= e($lang->t('map.key')) ?>">
 <?php foreach ($view['terrain'] as $terrain): ?>
     <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect width="14" height="14" fill="<?= e($terrain['color']) ?>"/></svg><?= e($terrain['name']) ?></li>
 <?php endforeach; ?>
 <?php foreach (array_keys($used) as $kind): ?>
     <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><circle class="map-mark map-<?= e($kind) ?>" cx="7" cy="7" r="5"/></svg><?= e($lang->t('map.occupant.' . $kind)) ?></li>
+<?php endforeach; ?>
+<?php ksort($holders); foreach ($holders as $h): ?>
+    <li><svg width="14" height="14" viewBox="0 0 14 14" role="presentation"><rect class="map-held-edge" x="3" y="3" width="8" height="8"/><rect class="map-held" x="3" y="3" width="8" height="8" fill="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>" stroke="<?= e(\RealmForge\Core\MapDrawing::tone($h['tone'])) ?>"/></svg><?= e($lang->t('map.held_key', ['name' => $h['name']])) ?><?= $h['mine'] ? ' ' . e($lang->t('map.mine')) : '' ?></li>
 <?php endforeach; ?>
 </ul>

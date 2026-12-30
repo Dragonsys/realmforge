@@ -1,21 +1,21 @@
 # Clean-room policy
 
-Dragonsys decided on 2026-12-10: RealmForge is a complete rewrite. Only the **concepts** of the original games are
-taken; every line of code, every piece of text and every piece of art in this repository is written new for it. That
-makes Dragonsys the sole author, so the project can carry the license Dragonsys chooses.
+On 2026-12-10 Dragonsys decided that RealmForge is a complete rewrite. Only the **concepts** of the original games
+are taken. Every line of code, every piece of text and every piece of art in this repository is written new for it,
+which makes Dragonsys the sole author and lets the project carry whatever license Dragonsys chooses.
 
 ## License
 
 - **Everything** (code, text, art, data and docs): Creative Commons Attribution-NonCommercial-ShareAlike 4.0
   International, or (at your option) any later version of that license with the same license elements
   (`CC BY-NC-SA 4.0 or later`). Decided 2026-12-10.
-- RealmForge is free and non-commercial: nobody may sell it, charge people to play a server running it, or sell
-  in-game advantages. Donations that only cover hosting, with nothing given in return, are fine.
+- RealmForge is free and non-commercial. Nobody may sell it, charge people to play on a server running it, or sell
+  in-game advantages, though donations that only cover hosting, with nothing given in return, are fine.
 - Dragonsys, as the sole copyright holder, may grant separate written permissions (for example for a paid server)
   without changing the public license. Outside contributions need the contributor's agreement to these terms.
 
-The repository switched from GPL v2 to this license on 2026-12-10, after the clean-room audit (below). `LICENSE` holds
-the notice and the full legal code.
+The repository switched from GPL v2 to this license on 2026-12-10, after the clean-room audit described below.
+`LICENSE` holds the notice and the full legal code.
 
 ## What may be taken from the originals
 
@@ -45,12 +45,13 @@ the notice and the full legal code.
 
 ## How the work is split
 
-1. **Spec work.** Reading an original (source code, data files, manuals, playing it) is allowed only for writing a
-   spec: behaviour in plain prose (rules, formulas, flows, edge cases), with no code, no copied text and no copied data
-   tables. Specs live in `docs/` (for example `PROMISANCE_NOTES.md`) or as private notes.
+1. **Spec work.** Reading an original (its source code, data files and manuals, or playing it) is allowed only to
+   write a spec, which describes behaviour in plain prose: rules, formulas, flows and edge cases. A spec has no code,
+   no copied text and no copied data tables. Specs live in `docs/` (for example `PROMISANCE_NOTES.md`) or as private
+   notes.
 2. **Build work.** Code, text and art are written only from the specs, the design docs and the build plans. Build work
-   never opens an original's source or data files. Reference copies live outside this repository's folder.
-3. A spec may be checked against an original later; code is not.
+   never opens an original's source or data files, and the reference copies live outside this repository's folder.
+3. A spec may be checked against an original later. Code may not.
 
 ## Audit
 
@@ -64,5 +65,5 @@ Before the license changes, every file in `src/`, `config/`, `database/`, `publi
   is rewritten from `PROMISANCE_NOTES.md`.
 - The audit and its outcome are recorded in `docs/CLEAN_ROOM_AUDIT.md`.
 
-Then `LICENSE`, `README.md`, the autoloader's header and the page footer switch to CC BY-NC-SA 4.0 or later. Done
-on 2026-12-10; the record is [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md).
+After that, `LICENSE`, `README.md`, the autoloader's header and the page footer switch to CC BY-NC-SA 4.0 or later.
+This was done on 2026-12-10, and the record is [CLEAN_ROOM_AUDIT.md](CLEAN_ROOM_AUDIT.md).

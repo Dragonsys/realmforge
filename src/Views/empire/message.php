@@ -7,11 +7,11 @@
  *     messages:list<array{message_id:int, mine:bool, body:string, sent_at:int}>} $thread
  * @var bool $canWrite @var array<int,string> $names user id => empire name @var string $me @var \RealmForge\Core\Csrf $csrf
  */
-$other = $thread['notices'] ? 'The realm' : ($names[$thread['other_id']] ?? $thread['other']);
+$other = $thread['notices'] ? $lang->t('messages.realm') : ($names[$thread['other_id']] ?? $thread['other']);
 ?>
 <h1><?= e($thread['notices'] ? 'Notices' : $thread['subject']) ?></h1>
 <?php include dirname(__DIR__) . '/partials/empire_tabs.php'; ?>
-<p class="muted"><?= $thread['notices'] ? 'What happened to your ' . e($lang->term('empire')) . ' that needs your eye.' : 'A conversation with ' . e($other) . '.' ?>
+<p class="muted"><?= $thread['notices'] ? 'Things that happened to your ' . e($lang->term('empire')) . ' and need your attention.' : 'A conversation with ' . e($other) . '.' ?>
     <a href="<?= e($paths->url('/messages')) ?>">Back to messages</a></p>
 
 <?php $ui->open('messages.thread', 'thread'); ?>

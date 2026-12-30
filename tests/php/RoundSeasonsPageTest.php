@@ -11,7 +11,7 @@ use RealmForge\Services\Migrator;
 
 /**
  * Round goals, seasons and tournaments through the admin panel and the pages (docs/ENGINE_PLAN.md 0.4.0 part 3, batch 4), over HTTP
- * on a server running the `demo` ruleset (its goal `hoard`, its season `skirmish`, a one-hour tournament on a fast round) and the
+ * on a server running the `hearthvale` ruleset (its goal `hoard`, its season `skirmish`, a one-hour tournament on a fast round) and the
  * engine's built-in goals: the start form, the dashboard, sign-up and the pages around it, the Round page and the API, and the
  * settings page for rounds that start on their own. Needs the test database server.
  */
@@ -38,14 +38,14 @@ final class RoundSeasonsPageTest extends TestCase
         $settings = DbTestCase::serverSettings() + ['database' => $name];
         $config = Config::load();
         $config['database'] = $settings + ['configured' => true];
-        $result = (new Migrator(new Database($config), 'demo'))->migrate();
+        $result = (new Migrator(new Database($config), 'hearthvale'))->migrate();
         if (!$result['success']) {
             throw new \RuntimeException('Migrations failed: ' . ($result['error'] ?? ''));
         }
         self::$localConfig = sys_get_temp_dir() . '/rf_seasonpage_' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents(self::$localConfig, LocalConfig::render([
             'database' => $settings,
-            'game' => ['ruleset' => 'demo'],
+            'game' => ['ruleset' => 'hearthvale'],
             'security' => ['admin_password' => password_hash('admin-pass-123', PASSWORD_BCRYPT)],
             'scheduler' => ['cron_key' => str_repeat('k', 32), 'run_on_page_load' => false],
         ]));

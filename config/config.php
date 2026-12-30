@@ -34,13 +34,7 @@ return [
     'game' => [
         // The ruleset this server runs, chosen at install from the packages in rulesets/. The admin panel's ruleset
         // switch stores its choice in the settings table, which wins over this value.
-        'ruleset' => 'demo',
-    ],
-
-    'rulesets' => [
-        // Install or switch to a ruleset only if every file in its package matches a tested version in
-        // config/rulesets.php. Turn this off only while writing a ruleset.
-        'verify' => true,
+        'ruleset' => 'hearthvale',
     ],
 
     'security' => [
@@ -121,9 +115,6 @@ return [
     'modules' => [
         // Where modules live; '' means modules/ in the project folder.
         'dir' => '',
-        // Install and switch on a module only if every file matches a tested version in config/modules.php. Turn
-        // this off only while writing a module.
-        'verify' => true,
     ],
     'api' => [
         // Answer the JSON API at /api/v1/ (players sign requests with a personal token).

@@ -101,7 +101,7 @@ final class NamesTest extends TestCase
 
     public function testAnArticleGoesBeforeAParametersWording(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $this->assertSame('an Arrow storm', $lang->t('{a_type}', ['type' => 'volley']), 'an before a vowel, the name looked up');
         $this->assertSame('a Raid', $lang->t('{a_type}', ['type' => 'raid']));
         $this->assertSame('a Shield pact', $lang->t('{a_type}', ['type' => 'pact']), 'a type key becomes its name');
@@ -129,7 +129,7 @@ final class NamesTest extends TestCase
 
     public function testEveryTreatySentenceReadsWellWithTheDemosNames(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         foreach (self::demoTreaties() as [$key, $a]) {
             $name = substr($a, strpos($a, ' ') + 1);
             $sentences = [
@@ -158,7 +158,7 @@ final class NamesTest extends TestCase
 
     public function testEveryBattleSentenceGetsTheRightArticle(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         foreach (['volley' => ['Arrow storm', 'an'], 'raid' => ['Raid', 'a'], 'fire_arrows' => ['Fire arrows', 'a'],
             'march' => ['March', 'a'], 'foray' => ['Foray', 'a']] as $key => [$name, $article]) {
             $p = ['type' => $key, 'attacker' => 'Ann', 'target' => 'Ben', 'units' => '3 Soldier', 'gains' => '1 Hills'];
@@ -314,23 +314,23 @@ final class NamesTest extends TestCase
             }
         }
         $this->assertTrue($used > 100, 'the engine texts use the names (' . $used . ')');
-        $this->assertSame(10, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'term.'))));
+        $this->assertSame(12, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'term.'))), 'the ten of the empire family, and side and sides for the Orders family');
         $this->assertSame(20, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'page.'))));
     }
 
     public function testTheDemoRenamesAFewThingsAndNamesItsLink(): void
     {
-        $lang = new Lang('demo');
+        $lang = new Lang('hearthvale');
         $this->assertSame(['realm', 'realms', 'fellowship', 'Realm', 'My realm', 'Marches', 'Embassy', 'Market square', 'Standings', 'Bank'],
             [$lang->term('empire'), $lang->term('empires'), $lang->term('alliance'), $lang->page('empire'), $lang->page('my_empire'),
                 $lang->page('war'), $lang->page('diplomacy'), $lang->page('market'), $lang->page('rankings'), $lang->page('bank')]);
         $this->assertSame('Top realms', $lang->t('hall.empire'));
         $this->assertSame('You have no realm in this round yet.', $lang->t('error.no_empire'));
         $this->assertTrue($lang->has('nav.guide'), 'the label of the demo\'s own link is in its lang file');
-        $nav = (new ConfigRuleset(Rulesets::load('demo')))->navigation();
+        $nav = (new ConfigRuleset(Rulesets::load('hearthvale')))->navigation();
         $this->assertSame(['round'], $nav['order']);
         $this->assertSame(['guide'], array_column($nav['links'], 'key'));
-        $this->assertSame([], (new RulesetSchema())->validate(Rulesets::load('demo')), 'the demo is still a good ruleset');
+        $this->assertSame([], (new RulesetSchema())->validate(Rulesets::load('hearthvale')), 'the demo is still a good ruleset');
     }
 
     /** Every literal in a player view that names one of the engine's own terms or pages is a violation. */

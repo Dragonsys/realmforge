@@ -107,7 +107,7 @@ class Database
         if (version_compare($found[0], $minimum, '>=')) {
             return null;
         }
-        return "$product {$found[0]} is no longer supported upstream; RealmForge needs $product $minimum or newer.";
+        return "$product {$found[0]} is no longer supported upstream, so RealmForge needs $product $minimum or newer.";
     }
 
     public function inTransaction(): bool

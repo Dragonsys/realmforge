@@ -49,7 +49,7 @@ final class TokenController
         try {
             $made = $this->tokens->create((int)$this->auth->id(), (string)($_POST['name'] ?? ''));
             $this->session->set('_new_token', $made['token']);
-            $this->session->flash('Your new token is below. Copy it now: it is not shown again.');
+            $this->session->flash('Your new token is below. Copy it now, because it will not be shown again.');
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
         }
@@ -62,7 +62,7 @@ final class TokenController
             return $back;
         }
         $gone = preg_match('/^\d{1,9}$/', $id) === 1 && $this->tokens->revoke((int)$this->auth->id(), (int)$id);
-        $this->session->flash($gone ? 'The token is deleted; programs using it stop working.' : 'There is no such token.',
+        $this->session->flash($gone ? 'The token is deleted, so programs using it will stop working.' : 'There is no such token.',
             $gone ? 'ok' : 'error');
         return $this->redirect('/account/tokens');
     }

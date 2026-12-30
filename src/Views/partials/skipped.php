@@ -8,7 +8,7 @@
     <details class="skipped">
         <summary><?= count($skipped) === 1 ? 'Why is 1 ' . e($lang->term('empire')) . ' not listed?' : 'Why are ' . e(count($skipped)) . ' ' . e($lang->term('empires')) . ' not listed?' ?></summary>
         <ul>
-            <?php foreach ($skipped as $s): ?><li><strong><?= e($s['name']) ?>:</strong> <?= e($s['reason']) ?></li><?php endforeach; ?>
+            <?php foreach ($skipped as $skip): ?><li><strong><?= e($skip['name']) ?>:</strong> <?= e($skip['reason']) ?></li><?php endforeach; ?>
         </ul>
     </details>
 <?php endif; ?>

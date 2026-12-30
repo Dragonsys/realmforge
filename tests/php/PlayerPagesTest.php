@@ -82,7 +82,7 @@ final class PlayerPagesTest extends DbTestCase
         $this->set($ann, turns: 95);
         $this->assertSame(['Your stored turns are nearly full: 95 of 100. Full in 4 h 35 min.'], $this->game->notes($ann->userId));
         $this->set($ann, turns: 100);
-        $this->assertSame(['Your turns are full (100): new turns are being lost. Spend some to keep them.'],
+        $this->assertSame(['Your turns are full (100), so new turns are being lost. Spend some to keep them.'],
             $this->game->notes($ann->userId));
         $api = (new EmpireApi($this->game))->state($ann->userId)['empire'];
         $this->assertSame([true, 0, false], [$api['turns_cap']['full'], $api['turns_cap']['full_in'], $api['turns_reminder']]);
