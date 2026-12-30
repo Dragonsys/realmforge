@@ -370,6 +370,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   market and bank pages, and the admin home, players, navigation and computer players pages among them. Every table in the
   engine's views and its bundled modules now scrolls inside a box of its own (`.table-wrap`), so the page keeps the screen's
   width, and a test makes sure no table is left outside one ([#367](https://github.com/Dragonsys/realmforge/issues/367)).
+- The war page could stop with "Attempt to read property "race" on array" in its Books list, in a game whose books are kept for some
+  races. The list of empires an attack form leaves out, a partial the page includes, looped with the same `$s` the page uses for
+  the empire's state, so the Books list read the last skipped row instead. The partial now uses a name of its own
+  ([#373](https://github.com/Dragonsys/realmforge/issues/373)).
 
 ## [0.6.0] - 2026-12-21
 
