@@ -118,6 +118,8 @@ return [
     'reason.goal' => '{a_term.empire} reached the goal',
     'hall.winner' => 'Winner',
     'hall.shared' => 'shared first place',
+    // the list of past rounds mixes rounds of different games, so its score column has a heading of its own (#380)
+    'hall.past_score' => 'Score',
     'news.title_won' => '{empire} now holds the title of {title}.',
     'news.title_vacant' => 'Nobody holds the title of {title} today: no {term.empire} qualifies.',
     'news.daily_prize' => 'You took place {rank} today and won the daily prize.',
