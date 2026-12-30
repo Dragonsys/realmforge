@@ -209,6 +209,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`report.note.beaten`), and its units, if it has any left, stay where they stand. A game that leaves the hook alone is settled exactly as
   before, and a hook that throws is logged and counts as "not beaten". A beaten side shows as out, the same as one that went idle.
   [docs/RULESETS.md](RULESETS.md#own-rules-of-an-orders-game) and [docs/ORDERS_PLAN.md](ORDERS_PLAN.md#beaten-sides) describe it.
+- The engine's demo rulesets, Hearthvale and Reedmere, are marked as demos wherever an admin meets them: a Demo tag in the
+  installer's game list, on the Ruleset page and on the Admin page, with a note that a demo is for trying the engine and not for
+  a production server. While the server runs a demo, the Admin page says so at the top and points to the Ruleset page
+  ([#363](https://github.com/Dragonsys/realmforge/issues/363)).
 
 ### Changed
 

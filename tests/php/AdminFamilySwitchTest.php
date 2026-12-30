@@ -110,16 +110,18 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertContains('<strong>Orders</strong>', $section);
             $this->assertNotContains('<strong>Orders</strong> (running)', $section);
             $this->assertContains('<select id="family-switch" name="family"', $section);
-            $this->assertContains('<option value="orders">Orders (starts with Reedmere)</option>', $section);
+            $this->assertContains('<option value="orders">Orders (starts with Reedmere, a demo)</option>', $section);
             $this->assertNotContains('<option value="empire"', $section, 'the running family is not offered');
             $this->assertNotContains('<optgroup', $section);
             $this->assertNotContains('value="hearthvale"', $section, 'no game is picked on this card');
             $this->assertNotContains('value="reedmere"', $section);
             $this->assertContains('name="from" value="dashboard"', $section);
+            $this->assertContains("Switching starts Reedmere, the family's demo, which is not meant for a production server.", $section);
 
             // the Ruleset page lists the Empire games and none of another family
             $page = $this->ruleForm($http->request('GET', '/admin/ruleset')['body']);
             $this->assertContains('value="hearthvale"', $page);
+            $this->assertContains('<strong>Hearthvale</strong> <span class="tag">Demo</span>', $page, 'a demo is marked in the switch list');
             $this->assertNotContains('reedmere', $page, 'a game of another family is not offered here');
 
             // a game of another family is refused on the Ruleset page, with a pointer to the card
@@ -163,7 +165,7 @@ final class AdminFamilySwitchTest extends TestCase
             $section = $this->section($done['body']);
             $this->assertContains('<strong>Orders</strong> (running)', $section);
             $this->assertNotContains('<strong>Empire</strong> (running)', $section);
-            $this->assertContains('<option value="empire">Empire (starts with Hearthvale)</option>', $section);
+            $this->assertContains('<option value="empire">Empire (starts with Hearthvale, a demo)</option>', $section);
             $this->assertNotContains('<option value="orders"', $section);
 
             // while Orders runs its game list is just itself, and an Empire game is refused
