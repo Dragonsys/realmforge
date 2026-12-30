@@ -581,6 +581,8 @@ final class OrderBook
             $facts = $this->facts->of($roundId);
             $view = $this->viewOf($roundId, $sideId, $facts, $this->units->owned($roundId, $sideId));
             foreach ($types as $type) {
+                // A ruleset's answer is checked rather than trusted, whatever its docblock promises.
+                /** @var array<mixed>|null $answer */
                 $answer = $this->ruleset->orderPlaces($view, $type);
                 if ($answer === null) {
                     continue;
