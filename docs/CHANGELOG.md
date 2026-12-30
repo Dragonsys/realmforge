@@ -3,6 +3,13 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 0.8.0-dev
+
+### Changed
+
+- The engine's demos and its example module also run on RealmForge 0.8: Hearthvale is version 1.25.1 and Reedmere 1.2.1
+  (both `^0.7 || ^0.8`), and the War Chronicle is 1.3.1 (`^0.7 || ^0.8`).
+
 ## [0.7.0] - 2026-12-29
 
 ### Added
