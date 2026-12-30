@@ -83,9 +83,13 @@ $val = static fn(string $field, mixed $default = ''): string => e($old[$field] ?
             <?php foreach ($rulesets as $key => $r): ?>
                 <label class="choice">
                     <input type="radio" name="ruleset" value="<?= e($key) ?>" <?= ($old['ruleset'] ?? '') === $key ? 'checked' : '' ?> required>
-                    <strong><?= e($r['name']) ?></strong> <span class="muted"><?= e($r['tagline'] ?? '') ?></span>
+                    <strong><?= e($r['name']) ?></strong><?php if (\RealmForge\Core\Rulesets::isDemo((string)$key)): ?> <span class="tag">Demo</span><?php endif; ?> <span class="muted"><?= e($r['tagline'] ?? '') ?></span>
                 </label>
             <?php endforeach; ?>
+            <?php if (array_filter(array_keys($rulesets), static fn(string|int $k): bool => \RealmForge\Core\Rulesets::isDemo((string)$k)) !== []): ?>
+                <p class="muted small-note">A demo shows what the engine can do, and it is not meant for a production server. For a live game,
+                    copy one of the add-on rulesets from <a href="https://github.com/Dragonsys/rf-modules">Dragonsys/rf-modules</a> into <code>rulesets/</code> and install that instead.</p>
+            <?php endif; ?>
             <?php foreach ($rulesetProblems ?? [] as $key => $why): ?>
                 <p class="muted small-note"><code><?= e($key) ?></code> cannot be installed: <?= e(implode('; ', $why)) ?>.</p>
             <?php endforeach; ?>

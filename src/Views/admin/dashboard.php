@@ -18,11 +18,16 @@ $adminCan ??= static fn(string $path): bool => true;
 include __DIR__ . '/nav.php';
 ?>
 <h1>Admin</h1>
+<?php if (\RealmForge\Core\Rulesets::isDemo((string)$ruleset['key'])): ?>
+    <p class="notice warn" role="status">This server runs <?= e($ruleset['name']) ?>, one of the engine's demos. A demo is for trying the
+        engine, not for a production server: add a real ruleset and switch to it on the
+        <?php if ($adminCan('/admin/ruleset')): ?><a href="/admin/ruleset">Ruleset page</a><?php else: ?>Ruleset page<?php endif; ?>.</p>
+<?php endif; ?>
 
 <section class="card">
     <h2>Server</h2>
     <dl class="facts">
-        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)</dd>
+        <dt>Game</dt><dd><?= e($ruleset['name']) ?> (ruleset <code><?= e($ruleset['key']) ?></code>)<?php if (\RealmForge\Core\Rulesets::isDemo((string)$ruleset['key'])): ?> <span class="tag">Demo</span><?php endif; ?></dd>
         <dt>Engine</dt><dd>RealmForge <?= e($version) ?></dd>
         <dt>PHP</dt><dd><?= e($phpVersion) ?></dd>
         <dt>Database</dt><dd><?= e($dbVersion) ?><?php if ($dbUnsupported !== null): ?>
@@ -52,6 +57,8 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
                     <span class="muted">It has no game to start with yet, so the server cannot switch to it.</span>
                 <?php elseif (!empty($start['test'])): ?>
                     <span class="muted">Switching starts <?= e($start['name']) ?>, a made-up test game, not a real one.</span>
+                <?php elseif (\RealmForge\Core\Rulesets::isDemo((string)$start['key'])): ?>
+                    <span class="muted">Switching starts <?= e($start['name']) ?>, the family's demo, which is not meant for a production server.</span>
                 <?php else: ?>
                     <span class="muted">Switching starts <?= e($start['name']) ?>.</span>
                 <?php endif; ?>
@@ -74,7 +81,7 @@ $targets = array_filter($families, static fn(?array $start, string|int $f): bool
             <select id="family-switch" name="family" required>
                 <option value="">Choose a family</option>
                 <?php foreach ($targets as $family => $start): ?>
-                    <option value="<?= e($family) ?>"><?= e($familyName((string)$family)) ?> (starts with <?= e($start['name']) ?><?= !empty($start['test']) ? ', a made-up test game' : '' ?>)</option>
+                    <option value="<?= e($family) ?>"><?= e($familyName((string)$family)) ?> (starts with <?= e($start['name']) ?><?= !empty($start['test']) ? ', a made-up test game' : (\RealmForge\Core\Rulesets::isDemo((string)$start['key']) ? ', a demo' : '') ?>)</option>
                 <?php endforeach; ?>
             </select>
             <p class="muted">Switching recreates the game world: accounts, messages, settings, announcements, API tokens and every

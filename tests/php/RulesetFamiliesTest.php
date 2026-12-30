@@ -134,6 +134,18 @@ final class RulesetFamiliesTest extends TestCase
         }
     }
 
+    // ------------------------------------------------------------------ the family demos (#363)
+
+    public function testOnlyTheFamilyDemosAreDemos(): void
+    {
+        foreach (['hearthvale', 'reedmere', 'demo'] as $key) {
+            $this->assertTrue(Rulesets::isDemo($key), "$key is a demo");
+        }
+        foreach (['test', 'orderstest', 'baronies', 'dynasty', 'Hearthvale', ''] as $key) {
+            $this->assertFalse(Rulesets::isDemo($key), "'$key' is not a demo");
+        }
+    }
+
     // ------------------------------------------------------------------ the old key `demo` (#318)
 
     public function testTheOldDemoKeyIsAnAliasOfHearthvale(): void

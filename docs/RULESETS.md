@@ -72,7 +72,9 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire and `reedmere`, Reedmere, for Orders), when it is offered. A
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire and `reedmere`, Reedmere, for Orders), when it is offered. The
+installer, the Ruleset page and the Admin page mark a demo with a Demo tag (`Rulesets::isDemo()`) and say it is not meant for a
+production server, and the Admin page warns while the server runs one. A
 family without a demo starts with the first of its installed packages by key, and the admin can pick another of them on the
 Ruleset page afterwards. A family with no package at all starts with its made-up test ruleset, named in
 `Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders), labelled as a test game; both families ship a demo, so

@@ -17,9 +17,14 @@ include __DIR__ . '/nav.php';
     engine versions it runs on, and the server takes it when that includes this one.</p>
 
 <section class="card">
-    <h2><?= e($running['name']) ?> <span class="muted small-note"><?= e($current) ?> <?= e($running['version'] ?? '') ?></span></h2>
+    <h2><?= e($running['name']) ?><?php if (\RealmForge\Core\Rulesets::isDemo($current)): ?> <span class="tag">Demo</span><?php endif; ?> <span class="muted small-note"><?= e($current) ?> <?= e($running['version'] ?? '') ?></span></h2>
     <?php if (($running['tagline'] ?? '') !== ''): ?><p><?= e($running['tagline']) ?></p><?php endif; ?>
     <p>This is the ruleset the server runs.</p>
+    <?php if (\RealmForge\Core\Rulesets::isDemo($current)): ?>
+        <p class="notice warn" role="status"><?= e($running['name']) ?> is the engine's demo of the <?= e($familyName) ?> family. It is
+            there to try the engine and watch each part of the family work, and it is not meant for a production server. For a live game,
+            add a real ruleset to <code>rulesets/</code> (the add-on rulesets are in <a href="https://github.com/Dragonsys/rf-modules">Dragonsys/rf-modules</a>) and switch to it.</p>
+    <?php endif; ?>
     <?php if ($ownProblems !== []): ?>
         <p class="notice error">Its package has a problem: <?= e(implode('; ', $ownProblems)) ?>.</p>
     <?php endif; ?>
@@ -55,7 +60,7 @@ include __DIR__ . '/nav.php';
             <?php foreach ($others as $key => $r): ?>
                 <label class="choice">
                     <input type="radio" name="ruleset" value="<?= e($key) ?>" required>
-                    <strong><?= e($r['name']) ?></strong> <span class="muted"><?= e($key) ?> <?= e($r['version']) ?>.
+                    <strong><?= e($r['name']) ?></strong><?php if (\RealmForge\Core\Rulesets::isDemo((string)$key)): ?> <span class="tag">Demo</span><?php endif; ?> <span class="muted"><?= e($key) ?> <?= e($r['version']) ?>.
                         <?= e($r['tagline'] ?? '') ?></span>
                 </label>
             <?php endforeach; ?>

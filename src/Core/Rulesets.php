@@ -67,6 +67,15 @@ final class Rulesets
         return self::LEGACY_KEYS[$key] ?? $key;
     }
 
+    /**
+     * Whether the ruleset is one of the engine's family demos (FAMILY_DEMOS). A demo is there to try the engine and keep each
+     * family's features in use, not to run a live game, and the installer and the admin pages say so.
+     */
+    public static function isDemo(string $key): bool
+    {
+        return in_array(self::canonical($key), self::FAMILY_DEMOS, true);
+    }
+
     private const VERSION_PATTERN = '/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,32})?$/';
 
     /** @var array<string,array<string,array{0:?array<string,mixed>,1:list<string>}>> root => folder => [config, problems] */
