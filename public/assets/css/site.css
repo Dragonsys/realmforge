@@ -123,8 +123,9 @@ th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 600; }
 tr.bad td { color: var(--bad); }
 
-dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; }
-dl.facts dt { color: var(--muted); }
+/* A label column takes the width its labels need, but gives way on a narrow screen, where long labels wrap. */
+dl.facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.3rem 1rem; }
+dl.facts dt { color: var(--muted); overflow-wrap: anywhere; }
 dl.facts dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 [data-section^="round."] dl.facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
@@ -191,8 +192,8 @@ form.stack > * { min-width: 0; }
 select { max-width: 100%; text-overflow: ellipsis; }
 form.stack label { margin: 0.3rem 0 0; }
 form.stack button { justify-self: start; margin-top: 0.4rem; }
-.counts { display: grid; grid-template-columns: max-content 8rem; gap: 0.3rem 0.75rem; align-items: center; }
-.counts label { margin: 0; }
+.counts { display: grid; grid-template-columns: minmax(0, max-content) minmax(4rem, 8rem); gap: 0.3rem 0.75rem; align-items: center; }
+.counts label { margin: 0; overflow-wrap: anywhere; }
 fieldset { margin: 0.4rem 0; }
 .message-body { white-space: normal; margin: 1rem 0; }
 .report dl.facts { margin-top: 0.5rem; }

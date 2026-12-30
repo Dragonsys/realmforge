@@ -48,4 +48,15 @@ final class WideTablesTest extends TestCase
         $css = (string)file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/site.css');
         $this->assertContains('.table-wrap { overflow-x: auto; max-width: 100%; }', $css);
     }
+
+    /**
+     * A grid column sized to its content (`max-content`) never shrinks, so a long label pushed a form or a list of facts past a
+     * phone's width, as the trade offer form did in a monospaced theme (#379). Every such column may give way to 0 and wrap.
+     */
+    public function testAContentSizedGridColumnMayShrink(): void
+    {
+        $css = (string)file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/site.css');
+        $this->assertSame(1, preg_match('/grid-template-columns:[^;]*max-content/', $css), 'the check finds the content-sized columns');
+        $this->assertSame(0, preg_match_all('/(?<!minmax\(0, )max-content/', $css), 'every content-sized column is minmax(0, max-content)');
+    }
 }
