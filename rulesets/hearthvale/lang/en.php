@@ -130,4 +130,13 @@ return [
     'hall.honour.largest' => 'Widest lands',
     'hall.honour.richest' => 'Deepest coffers',
     'hall.honour.mightiest' => 'Strongest muster',
+    // how a round ended, as the line on its Hall of Fame (docs/RULESETS.md, "However a round ends"): the engine's lines cover any other ending
+    'hall.ended.time.first' => 'The year turned on {round}, and {winner} stood highest in the vale with a score of {score}.',
+    'hall.ended.time.shared' => 'The year turned on {round} with {winner} standing level at the top, each on a score of {score}.',
+    'hall.ended.time.none' => 'The year turned on {round}, and no realm was left in the vale to be counted.',
+    'hall.ended.admin.first' => 'The keepers of the vale called {round} to a close before its time, with {winner} standing highest on a score of {score}.',
+    'hall.ended.admin.shared' => 'The keepers of the vale called {round} to a close before its time, with {winner} standing level at the top, each on a score of {score}.',
+    'hall.ended.admin.none' => 'The keepers of the vale called {round} to a close before its time, with no realm left to count.',
+    'hall.ended.remaining.declared' => 'The vale had emptied by the end of {round}, and {winner} was the realm left standing, on a score of {score}.',
+    'hall.ended.goal.declared' => '{winner} was the first to reach {target} {goal_measure}, and the whole vale gave it {round}.',
 ];

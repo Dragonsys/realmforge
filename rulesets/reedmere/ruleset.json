@@ -2,7 +2,7 @@
     "key": "reedmere",
     "name": "Reedmere",
     "tagline": "Four fen-houses send warbands and barges to hold the crossings of a reedy river delta, and every order is sealed until the evening's settlement.",
-    "version": "1.2.1",
+    "version": "1.3.0",
     "family": "orders",
     "engine": "^0.7 || ^0.8",
     "author": "Dragonsys",

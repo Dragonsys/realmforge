@@ -378,6 +378,28 @@ in the API's `rounds` list is `time`, `admin`, `remaining`, `goal` (a first-to g
 key. The words are `news.round_ended`, `placed.*` and `reason.<key>` (the engine words `time`, `admin`, `remaining` and
 `goal`).
 
+**How it ended, on the Hall of Fame.** The Hall of Fame's latest round and each past round's page carry one line that says how
+the round closed, such as "Thornwick was the first to reach 5,000 silver and took The Long Winter". It is worded from the
+round's `end_reason` and who finished first, by the lang of the ruleset the round was played with, so a past round still reads
+in its own game's voice. The engine's lang file gives every family a default, and a ruleset words any ending by adding a line
+of the same key to its own lang file. The first of these keys that has a wording is used:
+
+1. `hall.ended.<reason>.<placed>`, for one reason and one outcome;
+2. `hall.ended.<reason>`, for one reason whatever the outcome;
+3. `hall.ended.<placed>`, the engine's line for any reason.
+
+`<reason>` is the round's `end_reason` (`time`, `admin`, `remaining`, `goal`, or the ruleset's own key), and `<placed>` is
+`declared` (the end named a winner: a goal, a crown, the last realm standing), `first` (the best score took it), `shared`
+(two or more are level at the top) or `none` (nobody is left to name). The engine words `time` and `admin` for `first`,
+`shared` and `none`, `remaining.declared` and `goal.declared`, and a line for each outcome for any other reason, so a
+ruleset that ends a round with its own reason `crown` needs no line, and reads better with `hall.ended.crown.declared`
+("{winner} took the crown with {score} holdfasts"). A line may use `{round}`, `{reason}` (the reason's own `reason.<key>`
+wording), `{winner}` (the names, joined with "and" when first place is shared), `{player}`, `{score}`, `{others}` (how many
+more share first place) and, for a round played for a goal, `{target}`, `{value}` and `{goal_measure}`. A round that ended
+before its reason was kept (before engine 0.4.0) shows no line. The same words serve the Empire and Orders families, and
+`{term.empire}` and `{term.empires}` follow the family's own words for a player. Hearthvale and Reedmere word `time` and
+`admin` in their own voices, and Hearthvale also `remaining` and `goal`. The line is made by `RealmForge\Core\RoundEndLine`.
+
 A ruleset class may put a short note beside an empire in those results by answering a lang key from `resultNote($state)`,
 which is asked for every empire as the standings are built, before the empires are purged (`ConfigRuleset` answers null:
 no notes). The key is kept as `note` in the empire's result details, and in the Hall of Fame entries of the top empires and
@@ -409,7 +431,7 @@ anything else the state holds.
 
 **Wording.** A round's end needs a `reason.<key>` line for each reason, plus `news.round_ended` (with `placed.declared`,
 `placed.first`, `placed.shared` and `placed.none`), `error.join_closed` with `why.few`, `why.days_left` and `why.started`, and
-`hall.winner`, and (for a family that ranks ties) `hall.shared`.
+`hall.winner`, and (for a family that ranks ties) `hall.shared`. A line `hall.ended.<reason>.<placed>` words how the round ended for the Hall of Fame (see above); the engine's default serves any reason.
 
 **The Round page.** `/round` and `GET /api/v1/round` show the running round's settings, built from your config, so a
 ruleset writes nothing for them beyond wording. A section is shown only when the ruleset uses its feature: `round` and

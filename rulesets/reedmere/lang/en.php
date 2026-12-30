@@ -95,4 +95,12 @@ return [
     'report.title' => 'Dispatch of turn {turn}',
     'report.seen_none' => 'Nothing else stirred within your sight.',
     'report.event.standoff' => 'Nobody got into {first}: {who} pushed in with equal strength, so the place stayed empty.',
+
+    // how a round ended, as the line on its Hall of Fame: the engine's lines cover any other ending
+    'hall.ended.time.first' => 'The floodwater fell on {round}, and {winner} came through with the most units still standing, on a score of {score}.',
+    'hall.ended.time.shared' => 'The floodwater fell on {round} with {winner} level at the top, each on a score of {score}.',
+    'hall.ended.time.none' => 'The floodwater fell on {round}, and no house was left among the reeds to be counted.',
+    'hall.ended.admin.first' => 'The reeve called {round} off before the water had run its course, with {winner} ahead on a score of {score}.',
+    'hall.ended.admin.shared' => 'The reeve called {round} off before the water had run its course, with {winner} level at the top, each on a score of {score}.',
+    'hall.ended.admin.none' => 'The reeve called {round} off before the water had run its course, with no house left to count.',
 ];

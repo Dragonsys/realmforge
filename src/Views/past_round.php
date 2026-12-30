@@ -1,4 +1,4 @@
-<?php /** @var array $round @var array $fame @var array $results @var \RealmForge\Core\Lang $lang @var ?\RealmForge\Core\Lang $fameLang the words of the ruleset the round was played with */
+<?php /** @var array $round @var array $fame @var array $results @var ?string $endLine how the round ended @var \RealmForge\Core\Lang $lang @var ?\RealmForge\Core\Lang $fameLang the words of the ruleset the round was played with */
 $words = $fameLang ?? $lang;
 // an Orders round has no land to show: the column is left out when no side has any
 $landed = array_filter($results, static fn(array $r): bool => isset($r['details']['land'])) !== [];
@@ -8,6 +8,9 @@ $allied = array_filter($results, static fn(array $r): bool => array_key_exists('
 <h1><?= e((string)$round['name']) ?></h1>
 <p class="muted">Played with <?= e($round['ruleset_name']) ?>. Ran from <?= e(gmdate('Y-m-d', $round['starts_at'])) ?> to <?= e(gmdate('Y-m-d', $round['ended_at'])) ?>.
     <a href="/hall-of-fame">All rounds</a></p>
+<?php if ($endLine !== null): ?>
+    <p class="round-end"><?= e($endLine) ?></p>
+<?php endif; ?>
 <?php $ui->open('past_round.fame'); ?>
     <h2><?= e($lang->page('hall_of_fame')) ?></h2>
     <?php include __DIR__ . '/partials/fame.php'; ?>

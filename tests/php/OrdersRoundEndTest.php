@@ -298,6 +298,38 @@ final class OrdersRoundEndTest extends OrdersGameCase
         $this->assertSame('shared', $this->endedNews()[0]['params']['placed']);
     }
 
+    // ------------------------------------------------------------------ how the round ended, on the Hall of Fame (#366)
+
+    public function testAnOrdersRoundKeepsItsReasonAndTheHallOfFameSaysHowItEnded(): void
+    {
+        $this->start();
+        $this->join('north', 'Ash');
+        $south = $this->join('south', 'Bram');
+        $this->end($south['side'], 'conquest');
+        $this->settle();
+        $this->assertSame('conquest', $this->game->rounds->past()[0]['end_reason']);
+        $this->assertContains('<p class="round-end">Round 1 ended: Conquest. Bram took the round with a score of 0.</p>', $this->hallPage(),
+            'the family default, for a reason the ruleset worded itself');
+
+        $this->start();
+        $this->join('north', 'Ash');
+        $this->join('south', 'Bram');
+        $this->clock->set(self::at(11, 0));
+        $this->game->rounds->endDue();
+        $this->assertSame('time', $this->game->rounds->past()[0]['end_reason']);
+        $this->assertContains('<p class="round-end">Round 1 ran to its end date with Ash and Bram level at the top, each with a score of 0.</p>', $this->hallPage());
+    }
+
+    public function testAnOrdersRoundThatEndedBeforeItsReasonWasKeptShowsNoLine(): void
+    {
+        $this->start();
+        $this->join('north', 'Ash');
+        $this->join('south', 'Bram');
+        $this->assertTrue($this->game->rounds->end($this->round));
+        $this->db()->execute('UPDATE rounds SET end_reason = NULL WHERE round_id = :r', ['r' => $this->round]);
+        $this->assertNotContains('round-end', $this->hallPage());
+    }
+
     // ------------------------------------------------------------------ the Hall of Fame names no winner for a shared first place
 
     /** The Hall of Fame page as a visitor sees it. */

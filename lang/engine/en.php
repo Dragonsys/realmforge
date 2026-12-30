@@ -120,6 +120,23 @@ return [
     'hall.shared' => 'shared first place',
     // the list of past rounds mixes rounds of different games, so its score column has a heading of its own (#380)
     'hall.past_score' => 'Score',
+    // the line on a round's Hall of Fame that says how it ended (RoundEndLine), the family's default wording. The first of
+    // hall.ended.<reason>.<placed>, hall.ended.<reason> and hall.ended.<placed> that has a line is used, so a ruleset words one
+    // ending in its own lang file and leaves the rest to these. <placed> is declared (the end named its winner), first, shared
+    // (level at the top) or none. A line may use {round}, {reason}, {winner}, {player}, {score}, {others}, and for a round played
+    // for a goal {target}, {value} and {goal_measure}.
+    'hall.ended.declared' => '{round} ended: {reason}. {winner} took the round with a score of {score}.',
+    'hall.ended.first' => '{round} ended: {reason}. {winner} finished first with a score of {score}.',
+    'hall.ended.shared' => '{round} ended: {reason}. {winner} finished level at the top, each with a score of {score}.',
+    'hall.ended.none' => '{round} ended: {reason}. Nobody was left to name.',
+    'hall.ended.time.first' => '{round} ran to its end date, and {winner} finished first with a score of {score}.',
+    'hall.ended.time.shared' => '{round} ran to its end date with {winner} level at the top, each with a score of {score}.',
+    'hall.ended.time.none' => '{round} ran to its end date with no {term.empire} left to rank.',
+    'hall.ended.admin.first' => 'The administrator ended {round} early, with {winner} in front on a score of {score}.',
+    'hall.ended.admin.shared' => 'The administrator ended {round} early, with {winner} level at the top, each on a score of {score}.',
+    'hall.ended.admin.none' => 'The administrator ended {round} early, with no {term.empire} to rank.',
+    'hall.ended.remaining.declared' => '{round} ended when too few {term.empires} were left in play, and {winner} came out ahead with a score of {score}.',
+    'hall.ended.goal.declared' => '{winner} was the first to {target} {goal_measure} and took {round}.',
     'news.title_won' => '{empire} now holds the title of {title}.',
     'news.title_vacant' => 'Nobody holds the title of {title} today: no {term.empire} qualifies.',
     'news.daily_prize' => 'You took place {rank} today and won the daily prize.',

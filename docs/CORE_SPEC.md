@@ -130,6 +130,10 @@ which the rest of the code calls.
   A ruleset may give an empire a short note for its place (`resultNote()`, a lang key; none by default), kept as `note`
   in its result's details and on its Hall of Fame entry, and printed beside its name on the past round's page and the
   Hall of Fame.
+  The latest round on the Hall of Fame, and each past round's page, carry a line that says how the round ended
+  (`RealmForge\Core\RoundEndLine`), worded from the stored `end_reason`, the leaders and any goal by the lang of the ruleset the
+  round was played with: the engine's `hall.ended.*` lines are every family's default, and a ruleset overrides any of them. A
+  round that has no `end_reason` (one that ended before engine 0.4.0) shows no line. See docs/RULESETS.md, "However a round ends".
 
 ## Scheduler
 
