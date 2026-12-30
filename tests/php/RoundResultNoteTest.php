@@ -39,7 +39,7 @@ final class RoundResultNoteTest extends DbTestCase
         mkdir(self::$dir . '/engine', 0777, true);
         mkdir(self::$dir . '/noted');
         copy(dirname(__DIR__, 2) . '/lang/engine/en.php', self::$dir . '/engine/en.php');
-        file_put_contents(self::$dir . '/noted/en.php', "<?php return ['result.finalist' => 'Finalist <1st>'];");
+        file_put_contents(self::$dir . '/noted/en.php', "<?php return ['result.finalist' => 'Finalist <1st>', 'ranking.score' => 'Holdfasts'];");
     }
 
     public static function tearDownAfterClass(): void
@@ -179,5 +179,17 @@ final class RoundResultNoteTest extends DbTestCase
         // an unworded key is shown as the key, rather than hidden
         $bare = $this->home('plain')->hallOfFame();
         $this->assertContains('Bobria <span class="title-badge">result.finalist</span>', $bare);
+    }
+    /**
+     * The list of past rounds mixes rounds of different games, so its score column is headed "Score" whatever the running
+     * ruleset calls its score: a ruleset that says "Holdfasts" does not put that word over another game's rounds (#380).
+     */
+    public function testThePastRoundsScoreColumnKeepsANeutralHeading(): void
+    {
+        $this->playAndEnd($this->noting());
+        $page = $this->home('noted')->hallOfFame();
+        $past = substr($page, (int)strpos($page, 'Past rounds'));
+        $this->assertContains('<th class="num">Score</th></tr></thead>', $past);
+        $this->assertNotContains('Holdfasts', $past);
     }
 }

@@ -380,6 +380,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A form's rows of counts, such as the trade offer form on the market page, ran past a phone's width when a label was long or
   the theme's font was wide: the label column was sized to its text and could not shrink. It now gives way and its labels wrap,
   and the list of facts on a page does the same ([#379](https://github.com/Dragonsys/realmforge/issues/379)).
+- The Hall of Fame's list of past rounds headed its score column with the running ruleset's word for the score, so after a
+  switch every old round's score was called "Holdfasts". The list mixes rounds of different games, so the column is now headed
+  `hall.past_score` ("Score") ([#380](https://github.com/Dragonsys/realmforge/issues/380)).
 
 ## [0.6.0] - 2026-12-21
 

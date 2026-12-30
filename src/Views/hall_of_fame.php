@@ -13,7 +13,7 @@
         <h2>Past rounds</h2>
         <div class="table-wrap">
         <table>
-            <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num"><?= e($lang->name('score', 'ranking')) ?></th></tr></thead>
+            <thead><tr><th><?= e($lang->page('round')) ?></th><th>Ruleset</th><th>Ran</th><th>Winner</th><th class="num"><?= e($lang->t('hall.past_score')) ?></th></tr></thead>
             <tbody>
             <?php foreach ($past as $r): ?>
                 <tr>
