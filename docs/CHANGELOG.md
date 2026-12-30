@@ -377,6 +377,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The admin could make an Orders map again after sides had joined the round, since only an Empire game's empires locked it.
   A generated map would then have left the sides' units and holdings on places that no longer exist. An Orders map is now the
   round's as soon as a side joins ([#374](https://github.com/Dragonsys/realmforge/issues/374)).
+- A form's rows of counts, such as the trade offer form on the market page, ran past a phone's width when a label was long or
+  the theme's font was wide: the label column was sized to its text and could not shrink. It now gives way and its labels wrap,
+  and the list of facts on a page does the same ([#379](https://github.com/Dragonsys/realmforge/issues/379)).
 
 ## [0.6.0] - 2026-12-21
 
