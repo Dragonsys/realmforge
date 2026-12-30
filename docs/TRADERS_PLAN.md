@@ -144,8 +144,8 @@ reaches parity.
 10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
 
 Phase 4b, which Traders needed, is done, so Traders can start at any time and will run alongside the Empire and Saga
-work. On GitHub the work is filed as the milestone 0.10.0 Traders (#242, #259-#267, and #316 for its demo game), after 0.8.0 Tabletop
-and 0.9.0 Saga base, and before 0.11.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). Orders, released in 0.7.0, is the
+work. On GitHub the work is filed as the milestone 0.9.0 Traders (#242, #259-#267, and #316 for its demo game), after 0.8.0 Saga
+base and before 0.10.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). Orders, released in 0.7.0, is the
 working example of a second family on the core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
 ## Open questions

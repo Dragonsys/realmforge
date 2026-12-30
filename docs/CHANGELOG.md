@@ -26,6 +26,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The engine's demos and its example module also run on RealmForge 0.8: Hearthvale is version 1.25.1 and Reedmere 1.2.1
   (both `^0.7 || ^0.8`), and the War Chronicle is 1.3.1 (`^0.7 || ^0.8`).
+- The planned Tabletop family (board and card games played as matches) is dropped from the docs, and the later families move up
+  a release: 0.8.0 is now the Saga base, 0.9.0 Traders, 0.10.0 Saga parity and 0.11.0 Manager
+  ([#387](https://github.com/Dragonsys/realmforge/issues/387)).
 
 ## [0.7.0] - 2026-12-29
 

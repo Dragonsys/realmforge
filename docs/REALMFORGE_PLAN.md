@@ -27,7 +27,7 @@ Release by release, so far:
   in place of a list the engine kept (#327), and smaller hooks for rulesets (#290, #291, #299, #300, #303); see
   [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family).
 
-The filed milestones after it are 0.8.0 Tabletop, 0.9.0 Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and
+The filed milestones after it are 0.8.0 Saga base, 0.9.0 Traders, 0.10.0 Saga parity, 0.11.0 Manager and
 1.0.0 (add-ons from GitHub, #83, and play between servers, #289); see [ENGINE_PLAN.md](ENGINE_PLAN.md#later). I wrote this plan on
 2026-12-09 from four game design docs (see the end) and changed the build order to engine-first on 2026-12-10, after
 reading the original games' manuals.
@@ -40,8 +40,8 @@ and rounds, played on a turn budget. They differ in setting and in a few systems
 `seventh` (Seventh Day), remakes a god game.
 
 RealmForge is also the base for more engine families on the same core: **Orders** (sealed orders settled together, built
-and released in 0.7.0), **Saga** (character RPGs) and **Traders** (space trading), with Tabletop (board and card games
-played as matches) and Manager (running a sports club) filed too; see [Game families](#game-families),
+and released in 0.7.0), **Saga** (character RPGs) and **Traders** (space trading), with Manager (running a sports club)
+filed too; see [Game families](#game-families),
 [ORDERS_PLAN.md](ORDERS_PLAN.md), [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md).
 
 Decided 2026-12-11: RealmForge is released as an **engine**, and every game ruleset is an **add-on** released on its
@@ -199,8 +199,7 @@ another family from the dashboard's Game family card, which starts that family's
 | Orders | `src/Orders` (built, 0.7.0) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
-| Tabletop | `src/Tabletop` (planned, 0.8.0) | Board and card games played as matches (#240, with its plan as #250) |
-| Manager | `src/Manager` (planned, 0.12.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
+| Manager | `src/Manager` (planned, 0.11.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
 
 **What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.
 One small refactor, **phase 4b (core separation)**, came before phase 5, while the code was still small. It is done;
@@ -811,8 +810,8 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    in four themed releases (see [ENGINE_PLAN.md](ENGINE_PLAN.md)). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
    released, 0.4.0 followed on 2026-12-16 and 0.5.0 on 2026-12-20. 0.6.0 (computer players, nations, group attacks,
    round names and paths, 2026-12-21) and 0.7.0 (the Orders family, 2026-12-29) came from the engine's own issue list. The
-   milestones filed after them are 0.8.0 Tabletop, 0.9.0 Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and
-   1.0.0, so the first Saga work starts with 0.9.0 and Traders with 0.10.0 (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
+   milestones filed after them are 0.8.0 Saga base, 0.9.0 Traders, 0.10.0 Saga parity, 0.11.0 Manager and
+   1.0.0, so the first Saga work starts with 0.8.0 and Traders with 0.9.0 (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
@@ -823,7 +822,7 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
 The Orders, Saga and Traders engines have their own plans and phases ([ORDERS_PLAN.md](ORDERS_PLAN.md),
 [SAGA_PLAN.md](SAGA_PLAN.md), [TRADERS_PLAN.md](TRADERS_PLAN.md)). Each can start once phase 4b is done, and runs alongside
 phases 5-13 or after them. Orders was built first and shipped in 0.7.0. The others are filed as milestones: Saga base in
-0.9.0, Traders in 0.10.0 and Saga parity in 0.11.0, with Tabletop (0.8.0) and Manager (0.12.0) beside them.
+0.8.0, Traders in 0.9.0, Saga parity in 0.10.0 and Manager in 0.11.0.
 
 Phases 9-12 could run in any order once the engine was released. The six empire rulesets now exist in the add-ons repository,
 each tagged 0.1.0 there; the ruleset sections above are their original designs.

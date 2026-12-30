@@ -1806,14 +1806,20 @@ home on a graph map, stops standing on ground it holds and backs its attacks
 
 ## Later
 
-- **The filed order after 0.7.0.** The milestones on GitHub are, in order: 0.8.0 Tabletop, board and card games played as
-  matches (#240, #250-#255, and #314 for its demo game), 0.9.0 Saga base (#241, #256-#258, demo #315), 0.10.0 Traders (#242,
-  #259-#267, demo #316), 0.11.0 Saga parity (#243, #268-#273), 0.12.0 Manager, running a sports club (#244, #274-#279, demo
-  #317) and 1.0.0 (#83, add-ons installed from GitHub, and #289, play between servers). Each family gets its own plan when its
-  turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md) was 0.7.0's, and the Tabletop and Manager plans are the first issues of their
-  milestones (#250, #274), while [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md) start with 0.9.0 and
-  0.10.0. Each family ships a small demo game of its own with its first release, as Hearthvale and Reedmere do
+- **The filed order after 0.7.0.** The milestones on GitHub are, in order: 0.8.0 Saga base (#241, #256-#258, demo #315, with two
+  engine features beside it, #359 for narrowing the places an Orders order may name and #366 for saying how a round ended in
+  the Hall of Fame), 0.9.0 Traders (#242, #259-#267, demo #316), 0.10.0 Saga parity (#243, #268-#273), 0.11.0 Manager,
+  running a sports club (#244, #274-#279, demo #317) and 1.0.0 (#83, add-ons installed from GitHub, and #289, play between
+  servers). Each family gets its own plan when its turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md) was 0.7.0's, and the Manager
+  plan is the first issue of its milestone (#274), while [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md)
+  start with 0.8.0 and 0.9.0. Each family ships a small demo game of its own with its first release, as Hearthvale and Reedmere do
   (`Rulesets::FAMILY_DEMOS`), and until it has one the family switch offers its made-up test game.
+- **Considered and set aside.** A Tabletop family, with board and card games played as matches, was filed and then dropped
+  ([#387](https://github.com/Dragonsys/realmforge/issues/387)). With more than two players a sequential game leaves everyone
+  waiting on one person, every game would need a rules engine of its own where the other families need only a ruleset, it would
+  want a second core (matches, matchmaking, ladders) unlike what RealmForge does well, and free correspondence sites already
+  cover it. A head-to-head module for the empire games, where players challenge each other inside a round, may come later in
+  the add-ons repository instead.
 - **Bigger engine features** from the engine's own issues: add-ons from GitHub
   ([#83](https://github.com/Dragonsys/realmforge/issues/83), 1.0.0). Computer players
   ([#73](https://github.com/Dragonsys/realmforge/issues/73)) were built in 0.6.0 (see [CORE_SPEC.md](CORE_SPEC.md#computer-players)

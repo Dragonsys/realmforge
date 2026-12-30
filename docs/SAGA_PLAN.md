@@ -3,8 +3,8 @@
 Status: planned. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
-work is filed as two milestones, 0.9.0 Saga base (#241, #256-#258, with #315, its demo game) and 0.11.0 Saga parity (#243,
-#268-#273), with 0.8.0 Tabletop coming before them (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). The Orders family, released in
+work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game) and 0.10.0 Saga parity (#243,
+#268-#273), with Traders' 0.9.0 between them (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). The Orders family, released in
 0.7.0, is the working example of a second family on this core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
 - [Goals](#goals)
@@ -267,8 +267,8 @@ regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the
 
 ## Build phases
 
-Each phase ends with passing tests and, from phase 3 on, a playable state. The GitHub milestones split them: 0.9.0 Saga
-base first, and 0.11.0 Saga parity after Traders' 0.10.0.
+Each phase ends with passing tests and, from phase 3 on, a playable state. The GitHub milestones split them: 0.8.0 Saga
+base first, and 0.10.0 Saga parity after Traders' 0.9.0.
 
 1. **Saga contract.** `SagaRulesetInterface`, config schema, and a `test` Saga ruleset with made-up numbers.
 2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
