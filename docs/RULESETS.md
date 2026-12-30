@@ -1474,13 +1474,13 @@ turn before the lock. An optional `computer` section tells it what is worth havi
   type given to units, a unit that would only hold carries it with a chance of `weight` in 10 each turn; for a side order (`scope: side`), the side gives
   up to `per_turn` of it, each with the same chance. `place` says where one that needs a place is aimed: `own` (a place of one of its units), `frontier`
   (the place of its units that rivals press hardest), `valued` (the best place by `values`, else the middle of the map (the most connected place of a graph), else a place of its own; the default for a side order),
-  `rival` (the nearest place where it sees a rival) or `none` (the default for an order given to a unit). Where the ruleset's `orders.extra` says where a unit's order may name its place, that wins over the hint: a `none` type never gets a place, and a type that needs one (`adjacent`, or `any`) is given only when the hint finds a place to aim at (for `adjacent`, one next to the unit). `extra` is a map of fixed values (whole numbers or short texts) sent with each order.
+  `rival` (the nearest place where it sees a rival) or `none` (the default for an order given to a unit). Where the ruleset's `orders.extra` says where a unit's order may name its place, that wins over the hint: a `none` type never gets a place, and a type that needs one (`adjacent`, or `any`) is given only when the hint finds a place to aim at (for `adjacent`, one next to the unit). Where the ruleset's `orderPlaces()` hook narrows the places an order may name, the place is one of those: when the hint aims at a place that is not on the list, the order goes to the listed place the ruleset values most, then the one nearest the side's units, and an empty list means the order is not given (see [Own rules of an Orders game](#own-rules-of-an-orders-game)). `extra` is a map of fixed values (whole numbers or short texts) sent with each order.
   `never` (true) keeps it from ever giving the type, and so does a weight of 0. A type with no hint is not given. The orders still go through the
   ruleset's `checkOrder()`, so a refusal is counted and not retried that session.
 - **`strategy`.** As for Empire games: a class in `rulesets/<key>/src/<Name>.php`, in the namespace `RealmForge\Rulesets\<Key>`, that implements
   `RealmForge\Core\ComputerStrategy`, built with the ruleset (`new MyStrategy(OrdersRulesetInterface $ruleset)`). Its `decide(ComputerContext $c)`
   returns `ComputerMove`s of the actions `set_order`, `clear_order`, `set_side_order` and `clear_side_order`. `$c->view` holds `round`, `turn` (with
-  `orders_open`), `side`, `map`, `rankings` and `last_report` (the shape is in `OrdersHost::computerView()`), and `$c->random` is the game's dice.
+  `orders_open`), `side`, `map`, `order_places`, `rankings` and `last_report` (the shape is in `OrdersHost::computerView()`), and `$c->random` is the game's dice.
   A missing or wrong class is logged and the built-in strategy plays.
 - **Names.** `names.players` are mixed into the made-up account names. `names.sides` matters only for a ruleset whose `sides.mode` is `spawn`; in a
   seats game a computer takes its seat's own name.
@@ -1804,6 +1804,28 @@ should change and never write. The ones that make a game of its own:
   colour, names the holder in the place's title, details, list of places and key (words `map.held_by`, `map.held_by_you`, `map.holder` and
   `map.held_key`, which a ruleset may reword), and `GET /api/v1/map` gives each place a `holder`. A computer player's view has each place's
   `owner`, the holder's side id or null.
+- `orderPlaces(BoardView $board, string $type)` is optional. An order that may name any place of the map (a unit's order whose `place` is `any`,
+  or an order a side gives as a whole that takes a place) is offered every place by default, which is a long list when the order can only go
+  on a few of them. A ruleset that knows better answers the places this side may name for the type, as a list of place keys, and the orders page
+  offers just those. A computer player's view lists them too (`order_places`, by order type), and the built-in strategy picks its place from
+  them. Returning null, which is what the default does, keeps every place on offer. The list is a guide for choosing and nothing more: the
+  engine's checks and `checkOrder()` still decide each order, so keep refusing a wrong place there. `$board` is the side's own view, so a list
+  can follow what the side holds:
+
+  ```php
+  public function orderPlaces(BoardView $board, string $type): ?array
+  {
+      // a raise can only go on one of the side's own homes
+      return $type === 'raise' ? array_values(array_unique(array_column($board->own, 'place'))) : null;
+  }
+  ```
+
+  The answer is checked before it is used: a value that is not the key of a place of the map is dropped, and so is a repeat, and a hook that
+  throws is logged and counts as null, so the page always draws. An empty list says the order has nowhere to go for the side right now: the
+  page leaves the order out of a unit's Order list, and out of the side's orders when it has to name a place, and a computer player does not
+  give it. The hook runs whenever an orders page or a computer player's view is drawn, so it reads and calculates and must not write. A type
+  that is narrowed gets a place list of its own on the page (the field `place_any_<type>`), and the types that are not keep sharing the one
+  list of the whole map (`place_any`).
 
 ## Tables
 

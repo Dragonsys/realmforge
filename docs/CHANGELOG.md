@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.8.0-dev
 
+### Added
+
+- An Orders ruleset can narrow the places an order may name. An order that may name any place of the map used to be offered every one of
+  them, which is a long list when it can only go on a few (a raise that can only go on one of the side's own homes showed 52 places when
+  three would do). A ruleset class may now answer the optional `orderPlaces(BoardView $board, string $type)` hook with the places a side may
+  name for an order type. The orders page then offers just those, an order with nowhere to go is left out, and the computer players pick their
+  place from the same list. A ruleset that does not override the hook is offered and played as before
+  ([#359](https://github.com/Dragonsys/realmforge/issues/359)).
+
 ### Changed
 
 - The engine's demos and its example module also run on RealmForge 0.8: Hearthvale is version 1.25.1 and Reedmere 1.2.1

@@ -178,6 +178,23 @@ interface OrdersRulesetInterface
     public function checkOrder(OrderDraft $order, BoardView $board): ?string;
 
     /**
+     * The places an order of an extra type may name, for the orders that may name any place of the map: a unit's order whose `place` is `any`
+     * (see unitOrders()) and an order a side gives as a whole that takes a place (see sideOrders()). It is optional. The default returns null,
+     * meaning every place of the map, so a ruleset that leaves it alone is offered and played as before. A ruleset that returns a list narrows
+     * what the order page offers and what the computer players pick from: a raise that can only go on one of the side's own homes lists those
+     * homes, and the form shows three places, not fifty-two. An empty list says the order has nowhere to go for this side right now, and the
+     * page leaves it out.
+     *
+     * $board is the side's own view (see BoardView) and $type the order's type. The list only guides the choice. The engine's checks and
+     * `checkOrder()` still decide every order, so a ruleset that wants a place off the list refused says so there. It
+     * runs whenever an orders page or a computer player's view is drawn, so it reads and calculates and never writes. The answer is checked
+     * before it is used (anything that is not the key of a place of the map is dropped, and so is a repeat), and a hook that throws is logged
+     * and counts as null.
+     * @return ?list<string> place keys, or null for every place of the map
+     */
+    public function orderPlaces(BoardView $board, string $type): ?array;
+
+    /**
      * Runs after movement is decided, in the settlement's transaction. $random is seeded from the round and the turn number. $sides is every
      * side of the round, whatever its status, with its seat, its units in play now and its own values (`state`). The outcome lists the turn's
      * orders of the ruleset's own types. The result may carry news and notes, new `state` values for sides, units to create and units to

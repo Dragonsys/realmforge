@@ -569,7 +569,7 @@ final class OrdersPlan
                     continue;
                 }
                 $kind = $mode === 'none' ? 'none' : ($hint['place'] ?? 'none');
-                $to = $this->placeFor($kind, $u['place']);
+                $to = $mode === 'any' ? $this->placeAmong($kind, $u['place'], $this->narrowed($type)) : $this->placeFor($kind, $u['place']);
                 if (($kind !== 'none' || in_array($mode, ['adjacent', 'any'], true)) && $to === null) {
                     continue;
                 }
@@ -597,7 +597,7 @@ final class OrdersPlan
                 if ($this->roll() * 10 >= (int)$hint['weight']) {
                     continue;
                 }
-                $place = $rule['place'] === 'none' ? null : $this->placeFor($hint['place'] ?? 'valued', null);
+                $place = $rule['place'] === 'none' ? null : $this->placeAmong($hint['place'] ?? 'valued', null, $this->narrowed($type));
                 if ($rule['place'] === 'required' && $place === null) {
                     continue;
                 }
@@ -609,6 +609,35 @@ final class OrdersPlan
             }
         }
         return $out;
+    }
+
+    /**
+     * The places the ruleset narrows an order type to for this side (its `orderPlaces()` hook, in the view as `order_places`), or null when the
+     * order may name any place of the map.
+     * @return ?list<string>
+     */
+    private function narrowed(string $type): ?array
+    {
+        $all = $this->c->view['order_places'] ?? null;
+        $list = is_array($all) && is_array($all[$type] ?? null) ? $all[$type] : null;
+        return $list === null ? null : array_values(array_map('strval', $list));
+    }
+
+    /**
+     * The place a ruleset's own order names as placeFor() says, but only one of $among when the ruleset narrows the places (null: any). When
+     * the place the hint aims at is not on the list, the order goes to the listed place the ruleset values most, then the one nearest the
+     * side's units, then the first by key; an empty list leaves the order with no place, so one that needs a place is not given.
+     * @param ?list<string> $among
+     */
+    private function placeAmong(string $kind, ?string $from, ?array $among): ?string
+    {
+        $to = $this->placeFor($kind, $from);
+        if ($to === null || $among === null || in_array($to, $among, true)) {
+            return $to;
+        }
+        $own = array_map(static fn(array $u): string => $u['place'], array_values($this->pic->units));
+        usort($among, fn(string $a, string $b): int => [-$this->worth($a), $this->nearest($a, $from, $own), $a] <=> [-$this->worth($b), $this->nearest($b, $from, $own), $b]);
+        return $among[0] ?? null;
     }
 
     /**
