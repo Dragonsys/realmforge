@@ -434,6 +434,31 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return $this->owners?->of($roundId) ?? [];
     }
 
+    /**
+     * The places the ruleset narrows an order to for a side, for the orders page and the computer players' view: each order type that may
+     * name any place of the map (a unit's with `place` `any`, and a side's own that takes a place) the ruleset's `orderPlaces()` hook gave a
+     * list for, with that list. A type missing from the answer may name every place. A ruleset with no hook of its own is never asked.
+     * @return array<string,list<string>> order type => the places it may name
+     */
+    public function orderPlaces(int $roundId, int $sideId): array
+    {
+        if ((new \ReflectionMethod($this->ruleset, 'orderPlaces'))->getDeclaringClass()->getName() === ConfigOrdersRuleset::class) {
+            return [];
+        }
+        $types = [];
+        foreach ($this->ruleset->unitOrders() as $type => $rule) {
+            if ($rule['place'] === 'any') {
+                $types[] = (string)$type;
+            }
+        }
+        foreach ($this->ruleset->sideOrders() as $type => $rule) {
+            if ($rule['place'] !== 'none') {
+                $types[] = (string)$type;
+            }
+        }
+        return $types === [] ? [] : $this->book->narrowedPlaces($roundId, $sideId, $types);
+    }
+
     // ------------------------------------------------------------------ the task
 
     /**

@@ -456,6 +456,27 @@ The order page lists a unit's extra types after hold, move and the supports, wor
 key made readable. A type that takes a place next to the unit uses the unit's place list, one that may name any place has a second list of
 every place of the map, and one that takes none needs neither. Each order type on the page lists the fields it reads in a `data-fields` attribute on its option (a place, where a supported unit starts, a place anywhere on the map, and the fall-back places), and a little of `site.js` shows only those and disables the rest, so the browser checks and sends nothing that is hidden. A plain form post still works with no script: every field shows, and the server reads only the ones that belong to the chosen type.
 
+### Narrowing the places an order may name
+
+An order that may name any place of the map, whether a unit's (`place: any`) or one a side gives as a whole, is offered every place of the map by
+default. When a ruleset's own rule allows far fewer (a unit raised only at one of the side's homes, say) the list is mostly noise, and a
+computer player has no way to know which places count. The ruleset's class may therefore answer the optional hook
+`orderPlaces(BoardView $board, string $type): ?array`: the place keys this side may name for that order type, or null for every place, which is
+the default and leaves a ruleset without the hook offered and played exactly as before.
+
+- It is a guide and no check. `OrderBook` still checks the place of an order as it did (it exists, and so on) and still asks `checkOrder()`, so a
+  place that is not on the list is not refused for that reason alone. A ruleset that wants it refused says so in `checkOrder()`.
+- `OrderBook::narrowedPlaces()` asks the hook once for each type that may name any place, with the side's own `BoardView` (the one `checkOrder()`
+  gets), and checks the answer: a value that is not the key of a place of the map is dropped, and so is a repeat, and a hook that throws is logged
+  and counts as null. `Game::orderPlaces()` gives the lists by type, only for the types the hook narrowed, and does not ask a ruleset that has no hook of its
+  own.
+- The orders page offers a narrowed unit order its own list, the field `place_any_<type>`, while the types that are not narrowed share `place_any`
+  as before. A side's order lists the narrowed places in its place select. An empty list means the order has nowhere to go: a unit's order is
+  left out of its Order list, and a side's order that has to name a place is left out of the side's orders.
+- The computer players' view gets the same lists as `order_places`, by type. In `OrdersPlan` a place a hint aims at that is not on the list is
+  replaced by the listed place the ruleset values most, then the nearest to the side's units, and an empty list leaves a type that needs a place
+  ungiven.
+
 ### Transport (later)
 
 Moving a unit across a gap it could not walk, with another unit carrying it, is a well-known extension of this kind of game.
@@ -1134,6 +1155,17 @@ Built for [#351](https://github.com/Dragonsys/realmforge/issues/351); the design
 - A computer player never writes a place a type does not take, and gives a type that needs a place only when it has one to aim at (for
   `adjacent`, one next to the unit).
 - `orderstest` declares `rally` (adjacent), `recall` (any) and `disband` (none) for its units.
+
+### After phase 4: narrowing the places an order may name
+
+Built for [#359](https://github.com/Dragonsys/realmforge/issues/359); the design is under
+[Narrowing the places an order may name](#narrowing-the-places-an-order-may-name).
+
+- `OrdersRulesetInterface` gains `orderPlaces(BoardView $board, string $type): ?array`; `ConfigOrdersRuleset` answers null, so a ruleset that does
+  not override it is offered and played as before.
+- `OrderBook::narrowedPlaces()` and `Game::orderPlaces()` ask the hook and check its answer. The orders page draws a list of its own
+  (`place_any_<type>`) for each narrowed type of a unit and leaves out an order with no place to name; `OrdersHost::computerView()` carries the
+  lists as `order_places`, and `OrdersPlan` picks its place from them.
 
 ### After phase 4: wording, the Hall of Fame and the map
 

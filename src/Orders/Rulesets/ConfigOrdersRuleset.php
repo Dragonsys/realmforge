@@ -302,6 +302,11 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
         return SettleResult::none();
     }
 
+    public function orderPlaces(BoardView $board, string $type): ?array
+    {
+        return null;
+    }
+
     public function placeOwners(Board $board, array $sides): array
     {
         return [];
