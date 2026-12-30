@@ -374,6 +374,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   races. The list of empires an attack form leaves out, a partial the page includes, looped with the same `$s` the page uses for
   the empire's state, so the Books list read the last skipped row instead. The partial now uses a name of its own
   ([#373](https://github.com/Dragonsys/realmforge/issues/373)).
+- The admin could make an Orders map again after sides had joined the round, since only an Empire game's empires locked it.
+  A generated map would then have left the sides' units and holdings on places that no longer exist. An Orders map is now the
+  round's as soon as a side joins ([#374](https://github.com/Dragonsys/realmforge/issues/374)).
 
 ## [0.6.0] - 2026-12-21
 
