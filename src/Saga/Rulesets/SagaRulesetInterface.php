@@ -115,8 +115,9 @@ interface SagaRulesetInterface
 
     /**
      * The places and what each offers: its `actions` (fight, shop, rest, bank, train), the places it `links` to, the `monsters` it
-     * fights, the items it `sells`, and whom it is `for` (`living`, `dead` or `both`).
-     * @return array<string,array{actions:list<string>, links:list<string>, monsters:list<string>, sells:list<string>, for:string}>
+     * fights, the items it `sells`, whom it is `for` (`living`, `dead` or `both`), and what a character spends of its budgets (`cost`,
+     * budget key => amount) to walk there from a place that links to it.
+     * @return array<string,array{actions:list<string>, links:list<string>, monsters:list<string>, sells:list<string>, for:string, cost:array<string,int>}>
      */
     public function places(): array;
 
@@ -201,16 +202,37 @@ interface SagaRulesetInterface
     public function maxHp(CharacterState $s): int;
 
     /**
+     * The character after it has gained experience: the experience added, each level the table now says it has reached (never past the
+     * top one) with the stat points that level gives to spend, and the hit points the higher maximum adds when it is alive.
+     * @throws \InvalidArgumentException for experience below 0
+     */
+    public function advance(CharacterState $s, int $xp): CharacterState;
+
+    /**
+     * The character after it has spent stat points: each stat raised by the amount given, the points taken from what it has to spend, and
+     * the hit points the higher maximum adds when it is alive. The service has checked that the stats exist, that the amounts are
+     * whole and above 0, that they add up to no more than the character has and that no stat goes over its largest value.
+     * @param array<string,int> $points stat key => points to put into it
+     */
+    public function spend(CharacterState $s, array $points): CharacterState;
+
+    /**
      * One blow of a fight: the actor named in $a strikes the target named in $a. The rolls are made through $random, so a test that
      * fixes it fixes the fight. A ruleset class overrides this for kinds of action of its own.
      * @throws \InvalidArgumentException for an action the ruleset does not know, or an actor or target that is not in the fight
      */
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
 
-    /** What a new day does to a character: budgets, hit points, the dead rising, buffs ending, the bank's interest. */
+    /**
+     * What a new day does to a character: budgets, hit points, the dead rising (and going back to where a new character starts when they
+     * stood in a place for the dead only), buffs ending, the bank's interest.
+     */
     public function daily(CharacterState $s, DayContext $ctx): DayReport;
 
-    /** The character after it has died: its gold and experience cut as `death()` says, its hit points gone. */
+    /**
+     * The character after it has died: its gold and experience cut as `death()` says, its hit points gone, and, when the place it stands in
+     * does not admit the dead, in the first place that is for the dead (or else for both).
+     */
     public function defeat(CharacterState $s): CharacterState;
 
     /**

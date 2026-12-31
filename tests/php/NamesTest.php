@@ -314,8 +314,8 @@ final class NamesTest extends TestCase
             }
         }
         $this->assertTrue($used > 100, 'the engine texts use the names (' . $used . ')');
-        $this->assertSame(12, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'term.'))), 'the ten of the empire family, and side and sides for the Orders family');
-        $this->assertSame(20, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'page.'))));
+        $this->assertSame(14, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'term.'))), 'the ten of the empire family, side and sides for the Orders family, and character and characters for the Saga family');
+        $this->assertSame(22, count(array_filter(array_keys($strings), static fn(string $k): bool => str_starts_with($k, 'page.'))), 'the pages of the empire family, and character and place for the Saga family');
     }
 
     public function testTheDemoRenamesAFewThingsAndNamesItsLink(): void

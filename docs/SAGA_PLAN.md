@@ -1,6 +1,6 @@
 # RealmForge Saga: Design and Build Plan
 
-Status: in progress. Phase 1, the contract, is built ([#256](https://github.com/Dragonsys/realmforge/issues/256)); the family loads and checks a ruleset but has no game to run yet. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
+Status: in progress. Phase 1, the contract, and phase 2, characters and places, are built ([#256](https://github.com/Dragonsys/realmforge/issues/256), [#257](https://github.com/Dragonsys/realmforge/issues/257)): a round can start, players make characters and walk between places, and a new day refills their budgets; there are no fights or shops yet. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
 work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game, which starts in phase 1 and grows with each phase) and 0.10.0 Saga parity (#243,
@@ -96,10 +96,14 @@ src/Core/            shared with the empire family
 src/Shared/          shared features allowed per family (REALMFORGE_PLAN, "Shared features"): bank, pools, titles,
                      offers, events
 src/Saga/            the Saga engine (ruleset-agnostic)
-  CharacterService   create, stats, levels, death and revival, daily reset
+  CharacterService   create, stats, levels, death (built in phase 2)
+  DayService         each character's new day and revival, one transaction apiece (built in phase 2)
+  CharacterStore, DayClock, Overview, SagaApi, RoundRules, Game   the tables' reader and writer, the arithmetic of game days, what a player
+                     sees, the JSON API, the round's hooks and the family's FamilyGame (built in phase 2)
   InventoryService   items, equipment slots, stacking, carry limits
   CombatService      turn-based fights: PvE rounds, PvP against saved stats, group fights
-  PlaceService       menu places (town, shop, inn, bank) and what each offers
+  PlaceService       menu places (town, shop, inn, bank), who may enter each and what a walk costs (phase 2 has the places and the walking; what
+                     a place offers comes with phase 3)
   MapService         movement and map-bound encounters on the core's map (`GameMap`: grid and graph kinds, fog of war)
   EncounterService   random and scripted encounters (data-driven)
   QuestService       quests, steps, rewards, quest points
@@ -112,7 +116,8 @@ src/Saga/Rulesets/
   SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
 src/Saga/SagaFamily        the GameFamily (registered in config/families.php), and the plain values the hooks pass around:
                      CharacterState, Combatant, CombatState, CombatAction, CombatResult, DayContext, DayReport, RoundOutcome
-database/migrations/saga/     the Saga family's tables
+src/Controllers/SagaPagesController, src/Views/saga/   the player's pages: the character (made, read, its points spent) and the place
+database/migrations/saga/     the Saga family's tables (`saga_characters`, `saga_stats`, `saga_budgets`, `saga_days` from phase 2)
 rulesets/<key>/               each Saga ruleset is a package (docs/RULESETS.md):
   config.php                  stats, formulas, items, monsters, places, turn budgets
   src/                        its Ruleset class and its own services
@@ -162,6 +167,8 @@ interface SagaRulesetInterface
     // hooks; pure calculations on plain values, run inside the engine's transaction
     public function newCharacter(array $choices): CharacterState;
     public function maxHp(CharacterState $s): int;
+    public function advance(CharacterState $s, int $xp): CharacterState;           // experience, and the levels and points it earns (phase 2)
+    public function spend(CharacterState $s, array $points): CharacterState;       // stat points put into stats (phase 2)
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
     public function daily(CharacterState $s, DayContext $ctx): DayReport;
     public function defeat(CharacterState $s): CharacterState;
@@ -192,6 +199,11 @@ tests are repeatable.
   companions. A ruleset class overrides it for actions of its own.
 - Added: `maxHp()`, `defeat()` and `restart()` (see below), and `newCharacterChoices()` answers every choice group and not only a
   class.
+- Phase 2 added `advance()` and `spend()` (a character gains experience and then levels, and its player puts the points a level gives
+  into stats), a `points` value on `CharacterState` for the points not yet spent, and a `cost` for a place: the budgets a walk into it
+  spends. `defeat()` and `daily()` now also decide where a character stands, since the dead may only be in places for the dead or for
+  both: a character that fell where it may not stay is taken to the first place for the dead alone (else the first for both), and a new
+  day that raises it takes it back to the start.
 
 **Room for the parity work (0.10.0).** Wyrmhaven has to reach parity with the game it remakes, so the contract is shaped for what a
 full character RPG does, and none of it is built before it is needed:
@@ -220,11 +232,12 @@ full character RPG does, and none of it is built before it is needed:
 
 | Table | Holds |
 |-------|-------|
-| `saga_characters` | user, round, name, class, level, xp, hp and other current values, gold, bank, place, map, x, y, alive, flags (JSON) |
-| `saga_stats` | character, stat key, value (keeps the schema the same across games) |
+| `saga_characters` | user, round, name, level, xp, hp, gold, bank, place, alive, unspent stat points, score, the game day it last began, when it was last played, and what its player picked, its buffs, legacy and flags (JSON). Built in phase 2; the map position (map, x, y) comes with phase 5 |
+| `saga_stats` | character, stat key, value (keeps the schema the same across games). Built in phase 2 |
 | `saga_items` | catalogue, when not served from config |
 | `saga_inventory` | character, item, quantity, equipped slot, condition, extra (JSON: program strength, corruption) |
-| `saga_budgets` | character, budget key, left today |
+| `saga_budgets` | character, budget key, left today. Built in phase 2 |
+| `saga_days` | character, the number of its last new day, when it began and the notes it left for the player (JSON). One row for each character, replaced by the next day. Built in phase 2 |
 | `saga_fights` | log of fights and PvP for news, revenge lists and replays |
 | `saga_events_seen`, `saga_quests` | per-character event and quest progress |
 | `saga_groups`, `saga_group_members` | teams, gangs, clans |
@@ -308,6 +321,15 @@ over, up to a cap. The scheduler also runs the
 shared features' tasks (bank interest, daily titles, offers, random events) and ruleset ticks (loan collectors, money
 regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the core.
 
+**How a new day runs (phase 2).** Game days fall on a fixed grid: one begins at `day.hour` UTC and the next every `length_hours` after it
+(`DayClock`). Each character keeps the index of the last day it began, so a new day is a comparison of two whole numbers. The
+scheduler's `saga_days` task, run every minute, finds the characters of a running round whose last day is behind the clock and gives
+each one its next day in a transaction of its own: the ruleset's `daily()` hook gets the character and the day's number, and what it
+returns is stored with its notes. A character that is several days behind (a day of six hours, or a server that was down) is given each
+day in turn, so a budget that carries over and interest that is paid count every day, and a failure leaves that character owing the day
+for the next run without holding up anyone else. When everyone is up to date the modules are told (`round.daily`) and the ruleset's
+`roundEnd()` hook may end the round. A character made part-way through a day has begun it already and owes nothing for the days before.
+
 ## Per-game fit
 
 - **cafeteria:** characters have a score instead of xp, and items are foods (damage, cost, hit chance) and protections
@@ -339,15 +361,31 @@ the family can do. Its art, like the other demos', comes when the family is comp
    loads and is checked: `ConfigSagaRuleset` runs the default hooks from its config and `SagaRulesetSchema` names every problem it
    finds, with the cross-references (a class adds to stats that exist, a place sells items that exist, every place can be reached from
    where a character starts). `sagatest` (`tests/rulesets/saga.php`) is the made-up ruleset, with two classes, a choice of folk, six
-   levels, three items, two monsters, three places, a bank and a cycle. The family has no `Game` yet, so `start()` answers null, the
-   core's word for a game that is not written yet: the front page says the realm is being forged and the admin dashboard says no round can
-   start. The family's demo, **Brackenmoor** (`rulesets/brackenmoor`: a manifest, a config, its wording and a README, with no pictures yet),
+   levels, three items, two monsters, four places (one for the dead alone), a bank and a cycle. The family had no `Game` yet, so `start()` answered null, the
+   core's word for a game that is not written yet (phase 2 gave it one). The family's demo, **Brackenmoor** (`rulesets/brackenmoor`: a manifest, a config, its wording and a README, with no pictures yet),
    starts here too, as every family's demo does from the moment the family is added, and it is what the Game family card offers; `sagatest`
    is only the fallback for a server whose demo package is gone. The demo grows with each phase, so it always uses what the family can do,
    and its art comes when the family is complete. No tables were needed: the
    `saga_` tables and `database/migrations/saga/` come with phase 2, and `saga` is now a reserved ruleset key so no ruleset's own tables
    can take the prefix. How the contract came out against the draft is under [SagaRulesetInterface](#sagarulesetinterface).
-2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
+2. **Characters and places** ([#257](https://github.com/Dragonsys/realmforge/issues/257)). Create, stats, levels, budgets, daily reset, menu places,
+   news hooks. *Built.* `SagaFamily::start()` now answers a `Game` for any ruleset whose config is a whole game (an identity-only config still
+   answers null), so a round can start. A signed-in player makes a character at `/character`: a name and one pick for each choice group the
+   ruleset offers, shown with what each adds to the stats and budgets. The same page is the character sheet (level and experience, health,
+   gold in hand and in the bank, stats, what is left of each budget, the score and rank, when the next day begins, the notes of the last
+   one and its own news) and where a level's stat points are spent. `/place` shows where the character stands, who the place is for and
+   its exits, and a walk along a link spends the budgets the place's `cost` names; the dead and the living may only enter the places
+   `for` them, and a character that falls is taken to a place for the dead. The same three actions are in the JSON API (`create_character`,
+   `spend_points`, `move`) with `character` and `place` lists, and the pages run the actions the API runs. A new day (above) refills
+   budgets with their carry-over and cap, heals, raises the dead, pays interest and takes the raised back to the start; several game days
+   to a real day work, and so does catching up after a pause. News tells of new characters, levels reached and falls, the rankings
+   and Hall of Fame list characters by score with their level, and the round's end clears the characters. A Saga game says *character*
+   where the core says *empire*, and the core's own links to `/empire` land on the character page. The tables are `saga_characters`,
+   `saga_stats`, `saga_budgets` and `saga_days`. Not in this phase and left out on purpose: fights, items, shops, resting, the bank's deposits
+   and withdrawals (the places say what they are for and nothing more), the map, computer players, and round modifiers, goals and seasons
+   (a round started with one is refused). Several pieces that Orders had written for itself moved into the core so the two families share
+   them: `SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and the pages' `FormActions`. Brackenmoor 1.1.0 uses it: its
+   places cost journeys, and its wake stone is where the fallen wait.
 3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
 4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
 5. **Maps and encounters.** The core's map for a ruleset's grids and node graphs (the core has fog of war), encounter

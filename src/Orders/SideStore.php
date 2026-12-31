@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Orders;
 
 use RealmForge\Core\Database;
+use RealmForge\Core\SharedRanks;
 
 /**
  * What the Orders family reads about its sides (docs/ORDERS_PLAN.md#data-model, table `ord_sides`): who plays, how many are in play,
@@ -184,7 +185,7 @@ final class SideStore
             "SELECT s.side_id, s.name, s.status, s.score, (SELECT COUNT(*) FROM ord_units u WHERE u.side_id = s.side_id AND u.status = 'active') AS units
              FROM ord_sides s WHERE s.round_id = :r AND s.status <> 'out' ORDER BY $order, s.side_id LIMIT " . max(1, min(1000, $limit)),
             ['r' => $roundId]);
-        $ranks = self::sharedRanks($rows, $sort === 'units' ? ['units', 'score'] : ($this->tiebreak === 'units' ? ['score', 'units'] : ['score']));
+        $ranks = SharedRanks::of($rows, $sort === 'units' ? ['units', 'score'] : ($this->tiebreak === 'units' ? ['score', 'units'] : ['score']));
         $out = [];
         foreach ($rows as $i => $r) {
             $out[] = ['rank' => $ranks[$i], 'side_id' => (int)$r['side_id'], 'name' => (string)$r['name'], 'race' => null, 'land' => 0,
@@ -207,30 +208,10 @@ final class SideStore
              FROM ord_sides s JOIN users u ON u.user_id = s.user_id WHERE s.round_id = :r
              ORDER BY (s.status = 'out'), s.score DESC" . ($this->tiebreak === 'units' ? ', units DESC' : '') . ", s.side_id", ['r' => $roundId]);
         $rows = array_map(static fn(array $r): array => $r + ['gone' => $r['status'] === 'out' ? 1 : 0], $rows);
-        $ranks = self::sharedRanks($rows, ['gone', 'score', ...($this->tiebreak === 'units' ? ['units'] : [])]);
+        $ranks = SharedRanks::of($rows, ['gone', 'score', ...($this->tiebreak === 'units' ? ['units'] : [])]);
         return array_map(static fn(array $r, int $rank): array => ['side_id' => (int)$r['side_id'], 'name' => (string)$r['name'],
             'username' => (string)$r['username'], 'score' => (int)$r['score'], 'status' => (string)$r['status'], 'units' => (int)$r['units'],
             'rank' => $rank], $rows, $ranks);
-    }
-
-    /**
-     * The places of rows already in order: a row takes the place of the one before it when it matches that row in every one of $columns,
-     * and otherwise its own position, so a tie leaves a gap (1, 1, 3).
-     * @param list<array<string,mixed>> $rows
-     * @param list<string> $columns
-     * @return list<int>
-     */
-    private static function sharedRanks(array $rows, array $columns): array
-    {
-        $ranks = [];
-        foreach ($rows as $i => $row) {
-            $level = $i > 0;
-            foreach ($columns as $column) {
-                $level = $level && (int)$row[$column] === (int)$rows[$i - 1][$column];
-            }
-            $ranks[] = $level ? $ranks[$i - 1] : $i + 1;
-        }
-        return $ranks;
     }
 
     /** The ids of the round's sides that are not out of play, lowest first. @return list<int> */

@@ -17,9 +17,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   under `tests/rulesets/`, is the family's test ruleset. Like every family it also ships a demo from the start: Brackenmoor
   (`rulesets/brackenmoor`), a small moorland adventure with three stats, two callings and three places of origin, eight levels, eight
   items, four monsters and six places around a hamlet, all in its config and wording and without pictures (they come when the family
-  is complete). It is registered in `Rulesets::FAMILY_DEMOS`, so the admin's Game family card starts a switch to Saga with it. The
-  family has no game to run yet, so a server on a Saga ruleset shows the front page's "being forged" line and no round can start.
+  is complete). It is registered in `Rulesets::FAMILY_DEMOS`, so the admin's Game family card starts a switch to Saga with it.
   `saga` is now a reserved ruleset key ([#256](https://github.com/Dragonsys/realmforge/issues/256)).
+- Characters and places for the Saga family (phase 2 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A server that runs a Saga ruleset can now start
+  a round, and a signed-in player makes a character from the choices the ruleset offers (a name, a calling and where it is from), reads its
+  sheet, puts the stat points of a new level where they like, and walks between the places of the game. A walk follows a link from the
+  place the character stands in, only to a place that admits it (a place may be for the living, the dead or both) and only if it can
+  pay what the place costs in budgets, a new `cost` setting of a place. A new day runs from the scheduler for each character in a
+  transaction of its own: budgets refill with their carry-over and cap, health is restored, the fallen are raised and taken back to the
+  start, and the bank pays interest. A game day may be shorter than a real day, and a character that missed days (a server that was down) is
+  given each one in turn. News tells of new characters, levels reached and falls, and the rankings and Hall of Fame list characters with
+  their level. The same three actions are in the JSON API (`create_character`, `spend_points` and `move`, with `character` and `place`
+  lists). Fights, items, shops, resting and the bank's deposits wait for phase 3. The Saga tables (`saga_characters`, `saga_stats`,
+  `saga_budgets` and `saga_days`) come with the family's first migration, the `SagaRulesetInterface` gains `advance()` and `spend()`, and
+  Brackenmoor 1.1.0 makes its outer places cost journeys. Some code that only the Orders family had is now shared by both families
+  (`SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and `FormActions`) ([#257](https://github.com/Dragonsys/realmforge/issues/257)).
 - An Orders ruleset can narrow the places an order may name. An order that may name any place of the map used to be offered every one of
   them, which is a long list when it can only go on a few (a raise that can only go on one of the side's own homes showed 52 places when
   three would do). A ruleset class may now answer the optional `orderPlaces(BoardView $board, string $type)` hook with the places a side may

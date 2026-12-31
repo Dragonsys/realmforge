@@ -1177,6 +1177,24 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
   deletes the player's tokens.
 - The JSON API itself is described in [API.md](API.md).
 
+## Pieces the families share
+
+A family that is not the empire game has a handful of things to say the same way, so the core holds them and the Orders and Saga
+families use them alike (the empire family has its own, older ones):
+
+- `Core\SharedRanks::of(rows, columns)` gives each row of an ordered list its place: rows level on every column share one, and the next
+  place follows the gap (two on 400 are both 1 and the next is 3). A family's rankings and final standings both use it.
+- `Core\ClosedModuleHost` is the `ModuleHost` of a game whose players act only through the family's own pages: `play()` and
+  `forEmpire()` refuse with `module_off`. A family extends it to give its own class (`Orders\OrdersModuleHost`) or returns it as it is.
+- `Core\FamilyGameBasics` is a trait with the `FamilyGame` methods a family without round modifiers, goals, seasons, notes, a player
+  editor, switched-off pages, fallen lists or titles answers with nothing, and `redirectHome()`, a 301 to the game's home page for the
+  addresses the core and old links still use (`/empire`).
+- `Core\ApiParams` reads an action's parameters (`int`, `text`, `optional`, `map`) and refuses a missing or mistyped one with
+  `bad_param`.
+- `Controllers\FormActions` runs a page's form the way the JSON API runs the same action: it checks the sign-in and the form token,
+  turns the form's fields into the action's parameters, runs it, and goes back to the page with the family's `<prefix>.done.<action>`
+  notice or the refusal's `error.<key>` wording.
+
 ## Modules
 
 - The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,

@@ -84,11 +84,13 @@ final class SagaRulesetTest extends TestCase
         $this->assertContains('day.hour', $e->getMessage());
     }
 
-    public function testTheFamilyHasNoGameToRunYet(): void
+    public function testThePlayableRulesetsGetAGameAndAnIdentityGetsNone(): void
     {
         $db = new Database(['database' => []]);
         $family = new SagaFamily();
-        $this->assertNull($family->start($db, Rulesets::load('sagatest'), []), 'phase 1 has the contract and no game: the core says "not a whole game yet"');
+        $game = $family->start($db, Rulesets::load('sagatest'), []);
+        $this->assertTrue($game instanceof \RealmForge\Saga\Game, 'a ruleset with a whole config runs as a game');
+        $this->assertSame('/character', $game->homePath());
         $this->assertNull($family->start($db, ['key' => 'later', 'name' => 'Later', 'tagline' => 'Not yet.', 'family' => 'saga'], []));
         $this->assertThrows(InvalidRulesetException::class, fn() => $family->start($db, self::config(['stats' => []]), []));
         $this->assertNull($family->viewDir('sagatest'), 'the test ruleset is no package and has no templates');
@@ -182,7 +184,10 @@ final class SagaRulesetTest extends TestCase
         $this->assertSame(['level' => 1, 'hp' => 8, 'stats' => ['strength' => 3, 'agility' => 2, 'vitality' => 1], 'xp' => 10, 'gold' => [1, 4]], $r->monsters()['rat']);
         $this->assertSame(['rounds' => 5, 'mods' => ['defense' => 1.5, 'enemy_damage' => 0.8], 'survives_day' => false], $r->buffs()['ward']);
         $this->assertSame(['rounds' => -1, 'mods' => ['regen' => 2], 'survives_day' => true], $r->buffs()['vigil']);
-        $this->assertSame(['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket'], 'monsters' => [], 'sells' => ['club', 'jerkin', 'tonic'], 'for' => 'living'], $r->places()['camp']);
+        $this->assertSame(['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket', 'shrine'], 'monsters' => [], 'sells' => ['club', 'jerkin', 'tonic'], 'for' => 'living', 'cost' => []], $r->places()['camp']);
+        $this->assertSame(['moves' => 1], $r->places()['thicket']['cost']);
+        $this->assertSame(['moves' => 2], $r->places()['barrow']['cost']);
+        $this->assertSame('dead', $r->places()['shrine']['for']);
         $this->assertSame('both', $r->places()['barrow']['for']);
         $this->assertSame(['place' => 'camp', 'gold' => 50], $r->characters());
         $this->assertSame(['hit' => ['base' => 75, 'stat' => 'agility', 'per_point' => 2, 'min' => 10, 'max' => 95],
@@ -216,7 +221,7 @@ final class SagaRulesetTest extends TestCase
         $this->assertSame([], $r->newCharacterChoices(), 'no classes and no origins: nothing to choose');
         $this->assertSame(['xp' => [0, 50], 'max' => 2, 'points' => 0], $r->levels());
         $this->assertSame([], $r->itemTypes() + $r->items() + $r->monsters() + $r->buffs());
-        $this->assertSame(['camp' => ['actions' => [], 'links' => [], 'monsters' => [], 'sells' => [], 'for' => 'living']], $r->places());
+        $this->assertSame(['camp' => ['actions' => [], 'links' => [], 'monsters' => [], 'sells' => [], 'for' => 'living', 'cost' => []]], $r->places());
         $this->assertSame(['place' => 'camp', 'gold' => 0], $r->characters());
         $this->assertSame(['hit' => ['base' => 70, 'stat' => null, 'per_point' => 0, 'min' => 5, 'max' => 95],
             'damage' => ['stat' => 'strength', 'low' => 100, 'high' => 100, 'guard_stat' => null, 'guard' => 0, 'least' => 1]], $r->combat());
@@ -347,6 +352,8 @@ final class SagaRulesetTest extends TestCase
         $this->assertProblem("places.camp.actions names 'dance', which is not an action", $camp(['actions' => ['dance']]));
         $this->assertProblem("places.camp.actions names 'shop' twice", $camp(['actions' => ['shop', 'shop']]));
         $this->assertProblem('places.camp.for must be one of living, dead, both', $camp(['for' => 'ghost']));
+        $this->assertProblem('places.camp.cost', $camp(['cost' => ['gold' => 1]]));
+        $this->assertProblem('places.camp.cost', $camp(['cost' => ['moves' => 0]]));
         $this->assertProblem("places.camp.links names 'moon', which is not a place of the ruleset", $camp(['links' => ['moon']]));
         $this->assertProblem('places.camp.links names the place itself', $camp(['links' => ['camp', 'thicket']]));
         $this->assertProblem("places.camp.sells names 'axe', which is not an item of the ruleset", $camp(['sells' => ['axe']]));
@@ -362,7 +369,7 @@ final class SagaRulesetTest extends TestCase
     public function testCharactersAndCombatAreChecked(): void
     {
         $this->assertProblem('characters is missing', array_diff_key(self::config(), ['characters' => 1]));
-        $this->assertProblem('characters.place must be a place of the ruleset (camp, thicket, barrow)', self::config(['characters' => ['place' => 'moon']]));
+        $this->assertProblem('characters.place must be a place of the ruleset (camp, thicket, barrow, shrine)', self::config(['characters' => ['place' => 'moon']]));
         $this->assertProblem('characters.gold must be a whole number', self::config(['characters' => ['place' => 'camp', 'gold' => -5]]));
         $this->assertProblem('combat is missing', array_diff_key(self::config(), ['combat' => 1]));
         $this->assertProblem('combat.hit is missing', self::config(['combat' => ['damage' => ['stat' => 'strength']]]));
