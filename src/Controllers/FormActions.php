@@ -17,7 +17,9 @@ use RealmForge\Core\Session;
  * action's own, so the pages and the API can never disagree. A form with no valid token, or from a visitor, changes nothing: the first
  * goes back to the page with a notice, the second to the sign-in.
  *
- * A notice for a success is the family's `<prefix>.done.<action>` and for a refusal the engine's `error.<key>`.
+ * A notice for a success is the family's `<prefix>.done.<action>` and for a refusal the engine's `error.<key>`. What an action did may
+ * call for another notice than its own (a fight that ended): the words the family gives may name it as `done`. And a success may take the
+ * player to another page than the one the form was on, which the family says from the result.
  */
 final class FormActions
 {
@@ -34,9 +36,11 @@ final class FormActions
      * Run one of the family's actions from the posted form and go back to $back.
      * @param array<string,array{params:list<string>, run:callable(int,array<string,mixed>):mixed}> $actions FamilyGame::apiActions()
      * @param callable(array<string,mixed>):array<string,mixed> $params the form's fields (trimmed) turned into the action's parameters
-     * @param callable(string,array<string,mixed>):array<string,string|int> $words what the notice of a success says of the action's result
+     * @param callable(string,array<string,mixed>):array<string,string|int> $words what the notice of a success says of the action's result;
+     *     `done` in it is the suffix of the notice to use instead of the action's own
+     * @param ?callable(array<string,mixed>):string $next the page a success goes on to, from the action's result; $back when null
      */
-    public function run(array $actions, string $action, string $back, callable $params, callable $words): string
+    public function run(array $actions, string $action, string $back, callable $params, callable $words, ?callable $next = null): string
     {
         $player = $this->auth->player();
         if ($player === null) {
@@ -50,7 +54,14 @@ final class FormActions
         try {
             $given = array_filter($params($form), static fn(mixed $v): bool => $v !== null);
             $result = ($actions[$action]['run'])((int)$player['user_id'], $given);
-            $this->session->flash($this->lang->t($this->prefix . '.done.' . $action, $words($action, is_array($result) ? $result : [])));
+            $result = is_array($result) ? $result : [];
+            $said = $words($action, $result);
+            $done = (string)($said['done'] ?? $action);
+            unset($said['done']);
+            $this->session->flash($this->lang->t($this->prefix . '.done.' . $done, $said));
+            if ($next !== null) {
+                $back = $next($result);
+            }
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
         }

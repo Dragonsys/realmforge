@@ -1,6 +1,6 @@
 # RealmForge Saga: Design and Build Plan
 
-Status: in progress. Phase 1, the contract, and phase 2, characters and places, are built ([#256](https://github.com/Dragonsys/realmforge/issues/256), [#257](https://github.com/Dragonsys/realmforge/issues/257)): a round can start, players make characters and walk between places, and a new day refills their budgets; there are no fights or shops yet. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
+Status: in progress. Phases 1 to 3, the contract, characters and places, and items, shops and combat, are built ([#256](https://github.com/Dragonsys/realmforge/issues/256), [#257](https://github.com/Dragonsys/realmforge/issues/257), [#258](https://github.com/Dragonsys/realmforge/issues/258)): a round can start, players make characters, walk between places, shop, wear gear and fight monsters and each other, and a new day refills their budgets. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
 work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game, which starts in phase 1 and grows with each phase) and 0.10.0 Saga parity (#243,
@@ -100,14 +100,17 @@ src/Saga/            the Saga engine (ruleset-agnostic)
   DayService         each character's new day and revival, one transaction apiece (built in phase 2)
   CharacterStore, DayClock, Overview, SagaApi, RoundRules, Game   the tables' reader and writer, the arithmetic of game days, what a player
                      sees, the JSON API, the round's hooks and the family's FamilyGame (built in phase 2)
-  InventoryService   items, equipment slots, stacking, carry limits
-  CombatService      turn-based fights: PvE rounds, PvP against saved stats, group fights
-  PlaceService       menu places (town, shop, inn, bank), who may enter each and what a walk costs (phase 2 has the places and the walking; what
-                     a place offers comes with phase 3)
+  InventoryService, InventoryStore, Pack   what a character wears and carries: equipment slots, stacking, carry limits, using a remedy (built in phase 3)
+  FightService, DuelService, FightRound, FightStore   turn-based fights: a monster fight a round at a time that survives page loads, a duel against
+                     another character's saved stats played out at once, the round itself (built in phase 3); group fights come with the groups
+  PlaceService, PlaceOffers   menu places (town, shop, inn, bank), who may enter each and what a walk costs (phase 2), and what a place offers
+                     the character standing in it (phase 3)
+  CharacterTurn      the frame every player action runs in: one transaction, the character locked, the round open, no fight in the way (phase 3)
   MapService         movement and map-bound encounters on the core's map (`GameMap`: grid and graph kinds, fog of war)
   EncounterService   random and scripted encounters (data-driven)
   QuestService       quests, steps, rewards, quest points
-  EconomyService     shops, loans, lottery, prices (the bank is the shared `bank` feature)
+  EconomyService     shops (buying, selling, the stock a place offers) and the bank counter, built in phase 3; loans, the lottery and price
+                     changes come later (the bank here is the character's own account, and its daily interest is the ruleset's, from phase 2)
   GroupService       teams, gangs, clans; group bonuses and group fights
   RelationService    attitude between characters (players and NPCs); used by usurper
   NpcService         NPC characters that act on scheduler ticks (optional per ruleset)
@@ -116,8 +119,10 @@ src/Saga/Rulesets/
   SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
 src/Saga/SagaFamily        the GameFamily (registered in config/families.php), and the plain values the hooks pass around:
                      CharacterState, Combatant, CombatState, CombatAction, CombatResult, DayContext, DayReport, RoundOutcome
-src/Controllers/SagaPagesController, src/Views/saga/   the player's pages: the character (made, read, its points spent) and the place
-database/migrations/saga/     the Saga family's tables (`saga_characters`, `saga_stats`, `saga_budgets`, `saga_days` from phase 2)
+src/Controllers/SagaPagesController, SagaFightPagesController, src/Views/saga/   the player's pages: the character (made, read, its points
+                     spent), the place with its shop, bank, monsters and challengers, the inventory, the fight and the fight log
+database/migrations/saga/     the Saga family's tables (`saga_characters`, `saga_stats`, `saga_budgets`, `saga_days` from phase 2,
+                     `saga_inventory` and `saga_fights` from phase 3)
 rulesets/<key>/               each Saga ruleset is a package (docs/RULESETS.md):
   config.php                  stats, formulas, items, monsters, places, turn budgets
   src/                        its Ruleset class and its own services
@@ -151,13 +156,14 @@ interface SagaRulesetInterface
     public function newCharacterChoices(): array;    // choice group => option keys: `class`, then each origin group
     public function levels(): array;                 // xp table, top level, stat points per level
     public function itemTypes(): array;              // slot, stack, limit
-    public function items(): array;                  // type, price, min_level, bonus, heal
+    public function items(): array;                  // type, price, min_level, bonus, heal, buff
     public function monsters(): array;               // level, hp, stats, xp, gold range
     public function buffs(): array;                  // rounds, mods, survives_day
     public function places(): array;                 // actions, links, monsters, sells, for
     public function map(): ?array;                   // the core's `map` section, or null
     public function characters(): array;             // where a new character starts, and with how much gold
-    public function combat(): array;                 // hit chance and damage, from stats
+    public function combat(): array;                 // hit chance and damage from stats, what a fight costs, the chance of getting away
+    public function pvp(): ?array;                   // the rules of duels between characters, or null
     public function economy(): array;                // shop, bank (with interest), loans, lottery
     public function death(): array;                  // share of gold and experience lost
     public function cycle(): ?array;                 // a finished cycle and what it adds to the legacy, or null
@@ -169,7 +175,12 @@ interface SagaRulesetInterface
     public function maxHp(CharacterState $s): int;
     public function advance(CharacterState $s, int $xp): CharacterState;           // experience, and the levels and points it earns (phase 2)
     public function spend(CharacterState $s, array $points): CharacterState;       // stat points put into stats (phase 2)
+    public function combatant(CharacterState $s): Combatant;                       // the character as it fights: stats with its gear, hit points, buffs (phase 3)
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
+    public function regen(Combatant $c): int;                                      // hit points the buffs give or take at the start of a round (phase 3)
+    public function flee(CombatState $c, Random $random): bool;                   // whether a try at running gets away (phase 3)
+    public function reward(CharacterState $s, string $monster, Random $random): array;      // xp and gold for a beaten monster (phase 3)
+    public function duelPrize(CharacterState $winner, CharacterState $loser): array;       // gold and xp the winner of a duel takes (phase 3)
     public function daily(CharacterState $s, DayContext $ctx): DayReport;
     public function defeat(CharacterState $s): CharacterState;
     public function restart(CharacterState $s): CharacterState;
@@ -204,6 +215,17 @@ tests are repeatable.
   spends. `defeat()` and `daily()` now also decide where a character stands, since the dead may only be in places for the dead or for
   both: a character that fell where it may not stay is taken to the first place for the dead alone (else the first for both), and a new
   day that raises it takes it back to the start.
+- Phase 3 added what a fight and a shop need. `CharacterState` carries `equipment` (slot => item, read from the inventory and never
+  written with the character) so `maxHp()` and `combatant()` count what is worn, and `combatant()` turns a character into the plain
+  `Combatant` a hook fights with. `attack()` now applies the buffs' multipliers: the attacker's `attack` and the target's
+  `enemy_attack` on the raw blow, the target's `defense` and the attacker's `enemy_defense` on the guard, and the attacker's `damage`
+  and the target's `enemy_damage` on what is left, where a scale of 0 means no damage at all (the chance to hit is not touched).
+  `regen()` is what the buffs of a fighter heal or cost at the start of a round, `flee()` decides a try at running from the config's
+  chance, `reward()` rolls what a monster drops (its `xp`, and a whole number of gold from its range) and `duelPrize()` is a share of the
+  loser's gold and experience. Config grew with them: `combat.cost` (the budgets meeting a monster spends), `combat.flee` (the chance
+  of getting away, in percent; 0 is no running), `items.<key>.buff` (the buff using the item gives), the `pvp` section (`cost`,
+  `level_range`, `min_level`, `protect_seconds`, `max_rounds`, `gold_percent`, `xp_percent`) and the place action `pvp`. `stack` now means
+  the most of one item a character may hold, carried and worn together, and `limit` the most items of a kind.
 
 **Room for the parity work (0.10.0).** Wyrmhaven has to reach parity with the game it remakes, so the contract is shaped for what a
 full character RPG does, and none of it is built before it is needed:
@@ -212,7 +234,7 @@ full character RPG does, and none of it is built before it is needed:
   day's budgets, so a race and a specialty are two groups. `CharacterState::$choices` remembers what was picked.
 - *Timed effects.* A `buffs` section declares them (rounds, multipliers of attack, defense and damage, the enemy's own, regen, and
   whether they survive the night), a character and a `Combatant` carry them, and `daily()` drops the ones that do not last the
-  night. Phase 3's combat applies the multipliers.
+  night. Phase 3's combat applies the multipliers, and a buff loses a round at the end of each round of a fight.
 - *Companions and groups of foes.* `CombatState` holds a party and a list of foes, and a `CombatAction` names its actor and target,
   so neither needs a change to the contract.
 - *Many budgets and several days a real day.* `budgets` is any number of named budgets, each able to carry over up to a cap, and a
@@ -235,10 +257,10 @@ full character RPG does, and none of it is built before it is needed:
 | `saga_characters` | user, round, name, level, xp, hp, gold, bank, place, alive, unspent stat points, score, the game day it last began, when it was last played, and what its player picked, its buffs, legacy and flags (JSON). Built in phase 2; the map position (map, x, y) comes with phase 5 |
 | `saga_stats` | character, stat key, value (keeps the schema the same across games). Built in phase 2 |
 | `saga_items` | catalogue, when not served from config |
-| `saga_inventory` | character, item, quantity, equipped slot, condition, extra (JSON: program strength, corruption) |
+| `saga_inventory` | character, item, slot (empty for what is carried, the slot for what is worn), quantity. Built in phase 3; condition and extras, if a game wants them, come with that game |
 | `saga_budgets` | character, budget key, left today. Built in phase 2 |
 | `saga_days` | character, the number of its last new day, when it began and the notes it left for the player (JSON). One row for each character, replaced by the next day. Built in phase 2 |
-| `saga_fights` | log of fights and PvP for news, revenge lists and replays |
+| `saga_fights` | every fight, monster or duel: who fought and who it was against, the place, how it stands or how it ended, the foe's hit points, the blows (JSON) and what it paid or cost (JSON); one open fight to a character is kept by a unique key. Built in phase 3 |
 | `saga_events_seen`, `saga_quests` | per-character event and quest progress |
 | `saga_groups`, `saga_group_members` | teams, gangs, clans |
 | `saga_relations` | pairs of characters with an attitude score |
@@ -386,7 +408,25 @@ the family can do. Its art, like the other demos', comes when the family is comp
    (a round started with one is refused). Several pieces that Orders had written for itself moved into the core so the two families share
    them: `SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and the pages' `FormActions`. Brackenmoor 1.1.0 uses it: its
    places cost journeys, and its wake stone is where the fallen wait.
-3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
+3. **Items, shops, combat** ([#258](https://github.com/Dragonsys/realmforge/issues/258)). Inventory, equipment, turn-based PvE and PvP against saved stats,
+   fight log. *Built.* A character wears one item in each slot of the ruleset's item types and carries the rest; what it wears adds
+   to its stats and, through vitality, to its hit points. A place with the `shop` action sells its stock at the config's prices and buys
+   at the config's share, to the limits the item kinds set, and one with the `bank` action takes gold into the character's account and
+   gives it back; both are on the place page, which also lists the monsters to look for and, where the place allows `pvp`, the other
+   characters standing there. A fight against a monster costs what `combat.cost` says, then goes a round at a time on `/fight`: the
+   player strikes (or runs, if the ruleset lets anyone), the monster answers, the buffs lose a round. It is kept in `saga_fights`, so
+   closing the page does not end it, and while it lasts the character can do nothing else. A victory is paid through `award()` (experience
+   and gold, and the levels they bring), a defeat goes through `defeat()` with the ruleset's death rules, and the end of either is in the
+   same transaction as its last blow. A duel is played out at once against the other character's saved stats, with the gear it wears and
+   its full hit points and no buffs, whether its player is there or not; the winner takes a share of the loser's gold and experience and
+   the loser falls, and a duel that goes on past `pvp.max_rounds` is a draw that costs only what the challenge cost. The fight log lists a
+   character's fights, those it was challenged in too, and each one can be read blow by blow; the winners of duels are named in the public
+   news, and the loser and a draw hear of it in private. The same actions are in the JSON API (`buy`, `sell`, `deposit`, `withdraw`, `equip`,
+   `unequip`, `use_item`, `fight`, `attack`, `flee`, `pvp`) with `inventory`, `fight`, `fights` and `fights/{id}` lists, and the pages run the
+   actions the API runs. The tables are `saga_inventory` and `saga_fights`. Left out on purpose: resting at an inn or a healer and training
+   (the config has no price or effect for them yet, so the place actions `rest` and `train` still only say what the place is for), loans
+   and the lottery, groups, and clearing a character's things when a finished cycle restarts it. Brackenmoor 1.2.0 uses it: a stall at
+   Kettlewick, a bank, poultices and draughts that leave a buff behind, flight from monsters, and duels on the reed track and at Heathrise.
 4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
 5. **Maps and encounters.** The core's map for a ruleset's grids and node graphs (the core has fog of war), encounter
    tables; the JSON event format.

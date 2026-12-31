@@ -27,18 +27,18 @@ final class SagaRulesetSchema
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'day', 'budgets', 'stats', 'health', 'classes',
         'origins', 'levels', 'item_types', 'items', 'monsters', 'buffs', 'places', 'characters', 'combat', 'economy', 'death', 'cycle',
-        'groups', 'score', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme', 'images',
+        'groups', 'score', 'pvp', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme', 'images',
         'modules'];
 
     /** The sections that make it a game and not only an identity. */
     public const GAME_SECTIONS = ['day', 'budgets', 'stats', 'health', 'classes', 'origins', 'levels', 'item_types', 'items', 'monsters',
-        'buffs', 'places', 'characters', 'combat', 'economy', 'death', 'cycle', 'groups', 'score', 'map'];
+        'buffs', 'places', 'characters', 'combat', 'economy', 'death', 'cycle', 'groups', 'score', 'pvp', 'map'];
 
     /** A game day is a whole number of hours that divides the day, so it begins at the same hours every day. */
     public const LENGTHS = [1, 2, 3, 4, 6, 8, 12, 24];
 
     /** What a place may offer. */
-    public const ACTIONS = ['fight', 'shop', 'rest', 'bank', 'train'];
+    public const ACTIONS = ['fight', 'shop', 'rest', 'bank', 'train', 'pvp'];
 
     /** Whom a place is for: the living, the dead (a graveyard), or both. */
     public const PLACE_FOR = ['living', 'dead', 'both'];
@@ -67,18 +67,19 @@ final class SagaRulesetSchema
         $this->checkChoices($c, $stats, $budgets);
         $levels = $this->checkLevels($c['levels'] ?? null);
         $types = $this->checkItemTypes($c['item_types'] ?? null);
-        $items = $this->checkItems($c['items'] ?? null, $types, $stats, $levels);
+        $buffs = $this->checkBuffs($c['buffs'] ?? null);
+        $items = $this->checkItems($c['items'] ?? null, $types, $stats, $levels, $buffs);
         $monsters = $this->checkMonsters($c['monsters'] ?? null, $stats, $levels);
-        $this->checkBuffs($c['buffs'] ?? null);
         $bank = is_array($c['economy'] ?? null) && array_key_exists('bank', $c['economy']);
-        $places = $this->checkPlaces($c['places'] ?? null, $monsters, $items, $bank, $budgets);
+        $places = $this->checkPlaces($c['places'] ?? null, $monsters, $items, $bank, $budgets, is_array($c['pvp'] ?? null));
         $this->checkCharacters($c['characters'] ?? null, $places);
-        $this->checkCombat($c['combat'] ?? null, $stats);
+        $this->checkCombat($c['combat'] ?? null, $stats, $budgets);
         $this->checkEconomy($c['economy'] ?? null, $budgets);
         $this->checkDeath($c['death'] ?? null);
         $this->checkCycle($c['cycle'] ?? null);
         $this->checkGroups($c['groups'] ?? null);
         $this->checkScore($c['score'] ?? null);
+        $this->checkPvp($c['pvp'] ?? null, $budgets, $levels);
         $this->checkMap($c['map'] ?? null);
         $this->checkCore($c);
         return $this->errors;
@@ -307,14 +308,15 @@ final class SagaRulesetSchema
     /**
      * @param array<string,array<string,mixed>> $types
      * @param array<string,array<string,mixed>> $stats
+     * @param list<string> $buffs the keys of the ruleset's buffs
      * @return array<string,array<string,mixed>>
      */
-    private function checkItems(mixed $items, array $types, array $stats, int $topLevel): array
+    private function checkItems(mixed $items, array $types, array $stats, int $topLevel, array $buffs): array
     {
         if ($items === null) {
             return [];
         }
-        if (!$this->keyed($items, 'items', 'item key => settings (type, price, min_level, bonus, heal)')) {
+        if (!$this->keyed($items, 'items', 'item key => settings (type, price, min_level, bonus, heal, buff)')) {
             return [];
         }
         $ok = [];
@@ -324,7 +326,7 @@ final class SagaRulesetSchema
                 $this->error($p, 'is not a short lowercase key');
                 continue;
             }
-            if (!$this->settings($def, $p, ['type', 'price', 'min_level', 'bonus', 'heal'], true)) {
+            if (!$this->settings($def, $p, ['type', 'price', 'min_level', 'bonus', 'heal', 'buff'], true)) {
                 continue;
             }
             if (!is_string($def['type'] ?? null) || !isset($types[$def['type']])) {
@@ -334,6 +336,9 @@ final class SagaRulesetSchema
             $this->int($def, 'price', $p, 0, true, self::BIG);
             $this->int($def, 'min_level', $p, 1, false, max(1, $topLevel));
             $this->int($def, 'heal', $p, 0, false, 99999);
+            if (array_key_exists('buff', $def)) {
+                $this->oneOf($def['buff'], "$p.buff", $buffs, 'a buff of the ruleset');
+            }
             if (array_key_exists('bonus', $def)) {
                 $this->statMap($def['bonus'], "$p.bonus", $stats, -999, 999);
             }
@@ -382,14 +387,16 @@ final class SagaRulesetSchema
         return $ok;
     }
 
-    private function checkBuffs(mixed $buffs): void
+    /** @return list<string> the keys of the buffs that are well formed */
+    private function checkBuffs(mixed $buffs): array
     {
         if ($buffs === null) {
-            return;
+            return [];
         }
         if (!$this->keyed($buffs, 'buffs', 'buff key => settings (rounds, mods, survives_day)')) {
-            return;
+            return [];
         }
+        $ok = [];
         foreach ($buffs as $key => $def) {
             $p = "buffs.$key";
             if (preg_match(self::ITEM_KEY, (string)$key) !== 1) {
@@ -399,6 +406,7 @@ final class SagaRulesetSchema
             if (!$this->settings($def, $p, ['rounds', 'mods', 'survives_day'], true)) {
                 continue;
             }
+            $ok[] = (string)$key;
             if (array_key_exists('rounds', $def) && $def['rounds'] !== -1) {
                 $this->int($def, 'rounds', $p, 1, true, 100000);
             }
@@ -420,6 +428,7 @@ final class SagaRulesetSchema
                 }
             }
         }
+        return $ok;
     }
 
     // ------------------------------------------------------------------ places
@@ -430,7 +439,7 @@ final class SagaRulesetSchema
      * @param array<string,array<string,mixed>> $budgets
      * @return array<string,array<string,mixed>> the places as written (those that are well formed)
      */
-    private function checkPlaces(mixed $places, array $monsters, array $items, bool $hasBank, array $budgets): array
+    private function checkPlaces(mixed $places, array $monsters, array $items, bool $hasBank, array $budgets, bool $hasPvp): array
     {
         if (!$this->keyed($places, 'places', 'place key => settings (actions, links, monsters, sells, for, cost)')) {
             return [];
@@ -469,6 +478,9 @@ final class SagaRulesetSchema
             }
             if (in_array('bank', $actions, true) && !$hasBank) {
                 $this->error("$p.actions", 'names the bank action, and the ruleset has no economy.bank');
+            }
+            if (in_array('pvp', $actions, true) && !$hasPvp) {
+                $this->error("$p.actions", 'names the pvp action, and the ruleset has no pvp section');
             }
             $ok[(string)$key] = $def;
         }
@@ -518,12 +530,19 @@ final class SagaRulesetSchema
 
     // ------------------------------------------------------------------ combat
 
-    /** @param array<string,array<string,mixed>> $stats */
-    private function checkCombat(mixed $combat, array $stats): void
+    /**
+     * @param array<string,array<string,mixed>> $stats
+     * @param array<string,array<string,mixed>> $budgets
+     */
+    private function checkCombat(mixed $combat, array $stats, array $budgets): void
     {
-        if (!$this->settings($combat, 'combat', ['hit', 'damage'], true)) {
+        if (!$this->settings($combat, 'combat', ['hit', 'damage', 'cost', 'flee'], true)) {
             return;
         }
+        if (array_key_exists('cost', $combat)) {
+            $this->keyMap($combat['cost'], 'combat.cost', $budgets, 'a budget of the ruleset', 1, 1000);
+        }
+        $this->int($combat, 'flee', 'combat', 0, false, 100);
         $names = array_keys($stats);
         if ($this->settings($combat['hit'] ?? null, 'combat.hit', ['base', 'stat', 'per_point', 'min', 'max'], true)) {
             $h = $combat['hit'];
@@ -624,6 +643,26 @@ final class SagaRulesetSchema
             $this->error('groups.kind', 'must be one of ' . implode(', ', self::GROUP_KINDS));
         }
         $this->int($groups, 'max_size', 'groups', 2, false, 100);
+    }
+
+    /**
+     * The `pvp` section, when there is one: what a duel costs and who may fight in it, and what the winner takes.
+     * @param array<string,array<string,mixed>> $budgets
+     */
+    private function checkPvp(mixed $pvp, array $budgets, int $topLevel): void
+    {
+        if (!$this->settings($pvp, 'pvp', ['cost', 'level_range', 'min_level', 'protect_seconds', 'max_rounds', 'gold_percent', 'xp_percent'], false)) {
+            return;
+        }
+        if (array_key_exists('cost', $pvp)) {
+            $this->keyMap($pvp['cost'], 'pvp.cost', $budgets, 'a budget of the ruleset', 1, 1000);
+        }
+        $this->int($pvp, 'level_range', 'pvp', 0, false, 100);
+        $this->int($pvp, 'min_level', 'pvp', 1, false, max(1, $topLevel));
+        $this->int($pvp, 'protect_seconds', 'pvp', 0, false, 7 * 86400);
+        $this->int($pvp, 'max_rounds', 'pvp', 1, false, 500);
+        $this->int($pvp, 'gold_percent', 'pvp', 0, false, 100);
+        $this->int($pvp, 'xp_percent', 'pvp', 0, false, 100);
     }
 
     private function checkScore(mixed $score): void

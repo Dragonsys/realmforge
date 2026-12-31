@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Saga;
 
+use RealmForge\Controllers\SagaFightPagesController;
 use RealmForge\Controllers\SagaPagesController;
 use RealmForge\Core\Clock;
 use RealmForge\Core\ClosedModuleHost;
@@ -31,9 +32,11 @@ use RealmForge\Saga\Rulesets\SagaRulesetInterface;
 
 /**
  * The Saga family's services for one ruleset, built once per request (or test): what the core's pages, the scheduler and the JSON API
- * reach through FamilyGame (docs/SAGA_PLAN.md#architecture). Phase 1 was the contract; phase 2 makes it a game a player can start: a round
+ * reach through FamilyGame (docs/SAGA_PLAN.md#architecture). Phase 1 was the contract and phase 2 made it a game a player can start: a round
  * with characters (CharacterService), the places they walk between (PlaceService), the new day that refills their budgets (DayService),
- * their pages and API calls. Items, shops and fights come with phase 3, and the map with phase 5, so a Saga game has no map yet.
+ * their pages and API calls. Phase 3 adds what they do on the way: the gear they wear and use (InventoryService), the shop and the bank
+ * counter (EconomyService), fights against monsters (FightService) and against other characters' saved stats (DuelService), with the fight
+ * log. The map comes with phase 5, so a Saga game has no map yet.
  */
 final class Game implements FamilyGame, RoundHooks
 {
@@ -47,6 +50,12 @@ final class Game implements FamilyGame, RoundHooks
     public readonly CharacterService $characters;
     public readonly PlaceService $places;
     public readonly DayService $days;
+    public readonly InventoryService $inventory;
+    public readonly EconomyService $economy;
+    public readonly FightService $fighting;
+    public readonly DuelService $duels;
+    public readonly FightStore $fightStore;
+    private readonly PlaceOffers $offers;
     private readonly RoundRules $rules;
     private readonly Overview $overview;
     private readonly GamePaths $paths;
@@ -75,9 +84,18 @@ final class Game implements FamilyGame, RoundHooks
         $this->rounds = new RoundService($db, $ruleset->key(), $clock, $this->rules, $this->news, (array)($config['rounds'] ?? []), $this->hooks,
             null, $ruleset->roundNames(), $this->random);
         $this->characters = new CharacterService($db, $clock, $ruleset, $this->store, $this->news);
-        $this->places = new PlaceService($db, $clock, $ruleset, $this->store);
+        $this->fightStore = new FightStore($db);
+        $turn = new CharacterTurn($db, $clock, $ruleset, $this->store, $this->fightStore);
+        $stuff = new InventoryStore($db);
+        $round = new FightRound($ruleset, $this->random);
+        $this->places = new PlaceService($ruleset, $turn);
+        $this->inventory = new InventoryService($ruleset, $turn, $stuff);
+        $this->economy = new EconomyService($ruleset, $turn, $stuff);
+        $this->fighting = new FightService($ruleset, $turn, $this->characters, $this->fightStore, $round, $this->random);
+        $this->duels = new DuelService($ruleset, $turn, $this->store, $this->characters, $this->fightStore, $round, $this->news);
+        $this->offers = new PlaceOffers($ruleset, $this->economy, $this->duels, $this->fightStore);
         $this->days = new DayService($db, $clock, $ruleset, $this->store, $this->rounds, $this->random, $this->hooks);
-        $this->overview = new Overview($clock, $ruleset, $this->rounds, $this->store, $this->places, $this->news, $this->days->clock());
+        $this->overview = new Overview($clock, $ruleset, $this->rounds, $this->store, $this->places, $this->news, $this->days->clock(), $this->fightStore);
         $this->api = new SagaApi($this);
     }
 
@@ -225,14 +243,16 @@ final class Game implements FamilyGame, RoundHooks
 
     /**
      * The ruleset's navigation with the family's own links: the bar's "My empire" link goes to the core's /empire, which a Saga game
-     * answers with the character's page, so it is hidden and a Character link and a Place link take its place.
+     * answers with the character's page, so it is hidden and the Character, Place, Inventory and Fight log links take its place.
      */
     public function navigation(): array
     {
         $nav = $this->ruleset->navigation();
         $nav['hide'] = array_values(array_unique([...$nav['hide'], 'empire']));
         $own = [['key' => 'character', 'label' => 'page.character', 'path' => '/character', 'audience' => 'players'],
-            ['key' => 'place', 'label' => 'page.place', 'path' => '/place', 'audience' => 'players']];
+            ['key' => 'place', 'label' => 'page.place', 'path' => '/place', 'audience' => 'players'],
+            ['key' => 'inventory', 'label' => 'page.inventory', 'path' => '/inventory', 'audience' => 'players'],
+            ['key' => 'fights', 'label' => 'page.fights', 'path' => '/fights', 'audience' => 'players']];
         foreach (array_reverse($own) as $link) {
             if (!in_array($link['key'], array_column($nav['links'], 'key'), true)) {
                 array_unshift($nav['links'], $link);
@@ -292,13 +312,13 @@ final class Game implements FamilyGame, RoundHooks
         return $this->api->state($userId);
     }
 
-    /** create_character, spend_points and move (SagaApi). */
+    /** create_character, spend_points, move, buy, sell, deposit, withdraw, equip, unequip, use_item, fight, attack, flee and pvp (SagaApi). */
     public function apiActions(): array
     {
         return $this->api->actions();
     }
 
-    /** GET /api/v1/character and GET /api/v1/place (SagaApi). */
+    /** GET /api/v1/character, place, inventory, fight, fights and fights/{id} (SagaApi). */
     public function apiLists(): array
     {
         return $this->api->lists();
@@ -325,6 +345,18 @@ final class Game implements FamilyGame, RoundHooks
     }
 
     /**
+     * Where the player's character stands and what it can do there: `here` (the place and its exits) and what the place offers
+     * (PlaceOffers::of()).
+     * @return array<string,mixed>
+     * @throws GameError no_round, no_character
+     */
+    public function scene(int $userId): array
+    {
+        $c = $this->characterOf($userId);
+        return ['here' => $this->places->around($c->state)] + $this->offers->of($c, $this->clock->now());
+    }
+
+    /**
      * The player's character in the running round.
      * @throws GameError no_round, no_character
      */
@@ -344,6 +376,19 @@ final class Game implements FamilyGame, RoundHooks
         $router->post($this->paths->url('/character/points'), [$pages, 'points']);
         $router->get($this->paths->url('/place'), [$pages, 'place']);
         $router->post($this->paths->url('/place/move'), [$pages, 'move']);
+        foreach (['buy', 'sell', 'deposit', 'withdraw', 'fight', 'duel'] as $action) {
+            $router->post($this->paths->url('/place/' . $action), [$pages, $action]);
+        }
+        $router->get($this->paths->url('/inventory'), [$pages, 'inventory']);
+        foreach (['equip', 'unequip', 'use'] as $action) {
+            $router->post($this->paths->url('/inventory/' . $action), [$pages, $action]);
+        }
+        $fights = new SagaFightPagesController($web->view, $this, $web->players, $web->csrf, $web->session, $web->lang);
+        $router->get($this->paths->url('/fight'), [$fights, 'show']);
+        $router->post($this->paths->url('/fight/attack'), [$fights, 'attack']);
+        $router->post($this->paths->url('/fight/flee'), [$fights, 'flee']);
+        $router->get($this->paths->url('/fights'), [$fights, 'index']);
+        $router->get($this->paths->url('/fights/{id}'), [$fights, 'log']);
         // the core's own links to the player's game page name /empire
         if ($this->paths->url('/character') !== '/empire') {
             $router->get('/empire', $this->redirectHome(...));

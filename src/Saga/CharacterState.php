@@ -14,6 +14,9 @@ namespace RealmForge\Saga;
  *   as a race or a specialty): group key => option key.
  * - `buffs` holds timed effects, buff key => `rounds` left (-1 until removed) and whatever else the ruleset's own class keeps there.
  * - `points` is how many stat points the character has gained and not spent yet.
+ * - `equipment` is what the character wears or wields, slot => item key (the ruleset's `item_types` name the slots). It is read from the
+ *   inventory when the character is loaded and is never written with the character, so the hooks can count what the gear adds (maxHp(),
+ *   combatant()) without a database; the inventory service is what changes it.
  * - `legacy` holds what survives a restart of the character (`restart()`): how many cycles it finished, points to spend, and any permanent
  *   bonuses a ruleset class adds. It is never cleared by the engine.
  */
@@ -26,6 +29,7 @@ final readonly class CharacterState
      * @param array<string,array<string,mixed>> $buffs buff key => its values (`rounds` at least)
      * @param array<string,int> $legacy what a restart keeps
      * @param array<string,mixed> $flags the ruleset's own values
+     * @param array<string,string> $equipment slot => the item key worn or wielded there
      */
     public function __construct(
         public int $level,
@@ -42,6 +46,7 @@ final readonly class CharacterState
         public bool $alive = true,
         public array $flags = [],
         public int $points = 0,
+        public array $equipment = [],
     ) {}
 
     /**

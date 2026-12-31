@@ -1193,7 +1193,9 @@ families use them alike (the empire family has its own, older ones):
   `bad_param`.
 - `Controllers\FormActions` runs a page's form the way the JSON API runs the same action: it checks the sign-in and the form token,
   turns the form's fields into the action's parameters, runs it, and goes back to the page with the family's `<prefix>.done.<action>`
-  notice or the refusal's `error.<key>` wording.
+  notice or the refusal's `error.<key>` wording. A family may word a success as another notice than the action's own (the words it gives
+  for the result can name a `done` suffix, which a fight that ended uses) and may send the player on to another page than the one the
+  form was on, from the result.
 
 ## Modules
 

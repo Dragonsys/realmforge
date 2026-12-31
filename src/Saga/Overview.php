@@ -24,6 +24,7 @@ final class Overview
         private PlaceService $places,
         private NewsService $news,
         private DayClock $days,
+        private FightStore $fights,
     ) {}
 
     /**
@@ -43,7 +44,8 @@ final class Overview
     /**
      * One character in full. `xp_next` is the experience of the next level (null at the top one), `stats` each stat with its largest value,
      * `budgets` what is left of each with whether it carries over, `here` where the character stands and where it can go (PlaceService::around()),
-     * `last_day` the notes of its last new day (null before the first) and `next_day_at` when the next one begins.
+     * `last_day` the notes of its last new day (null before the first), `next_day_at` when the next one begins, `equipment` what it wears
+     * (slot => item), `gear` what that adds to each stat, `buffs` the effects on it (buff key => values) and `fight` the fight it is in (null when it is in none; see FightStore for what a fight holds).
      * @return array<string,mixed>
      */
     public function describe(StoredCharacter $c): array
@@ -62,6 +64,23 @@ final class Overview
             'xp_next' => $levels['xp'][$s->level] ?? null, 'hp' => $s->hp, 'max_hp' => $this->ruleset->maxHp($s), 'gold' => $s->gold, 'bank' => $s->bank,
             'alive' => $s->alive, 'points' => $s->points, 'stats' => $stats, 'budgets' => $budgets, 'choices' => $s->choices, 'score' => $c->score,
             'rank' => $this->characters->rank($c->roundId, $c->id), 'here' => $this->places->around($s), 'last_day' => $this->characters->lastDay($c->id),
-            'next_day_at' => $this->days->next($this->clock->now()), 'news' => $this->news->forSubject($c->roundId, $c->id, 10)];
+            'next_day_at' => $this->days->next($this->clock->now()), 'news' => $this->news->forSubject($c->roundId, $c->id, 10),
+            'equipment' => $s->equipment, 'gear' => $this->gear($s), 'buffs' => $s->buffs, 'fight' => $this->fights->open($c->id)];
+    }
+
+    /**
+     * What the worn gear adds to each stat (only the stats it changes).
+     * @return array<string,int>
+     */
+    private function gear(CharacterState $s): array
+    {
+        $items = $this->ruleset->items();
+        $gear = [];
+        foreach ($s->equipment as $item) {
+            foreach ($items[$item]['bonus'] ?? [] as $stat => $amount) {
+                $gear[$stat] = ($gear[$stat] ?? 0) + $amount;
+            }
+        }
+        return $gear;
     }
 }
