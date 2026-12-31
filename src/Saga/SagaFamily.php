@@ -8,8 +8,8 @@ use RealmForge\Core\Clock;
 use RealmForge\Core\Database;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameFamily;
-use RealmForge\Core\Rulesets;
 use RealmForge\Rulesets\InvalidRulesetException;
+use RealmForge\Rulesets\RulesetPackages;
 use RealmForge\Saga\Rulesets\ConfigSagaRuleset;
 use RealmForge\Saga\Rulesets\SagaRulesetInterface;
 use RealmForge\Saga\Rulesets\SagaRulesetSchema;
@@ -24,6 +24,8 @@ use RealmForge\Saga\Rulesets\SagaRulesetSchema;
  */
 final class SagaFamily implements GameFamily
 {
+    use RulesetPackages;
+
     public const KEY = 'saga';
 
     public function key(): string
@@ -42,12 +44,6 @@ final class SagaFamily implements GameFamily
         return null;
     }
 
-    public function viewDir(string $ruleset): ?string
-    {
-        $path = Rulesets::path($ruleset);
-        return $path !== null && is_dir("$path/views") ? "$path/views" : null;
-    }
-
     /**
      * The playable ruleset: the class its manifest names (rulesets/<key>/src/<Class>.php, namespace RealmForge\Rulesets\<Key>) when it
      * has one, otherwise ConfigSagaRuleset straight from its config.
@@ -60,17 +56,7 @@ final class SagaFamily implements GameFamily
         if (!is_string($config['class'] ?? null)) {
             return new ConfigSagaRuleset($config);
         }
-        $key = (string)$config['key'];
-        self::autoload('RealmForge\\Rulesets\\' . ucfirst($key) . '\\', (string)Rulesets::path($key) . '/src');
-        $class = 'RealmForge\\Rulesets\\' . ucfirst($key) . '\\' . $config['class'];
-        if (!class_exists($class)) {
-            throw new \LogicException("$class is not in the ruleset's src/{$config['class']}.php");
-        }
-        $ruleset = new $class($config);
-        if (!$ruleset instanceof SagaRulesetInterface) {
-            throw new \LogicException("$class must implement " . SagaRulesetInterface::class);
-        }
-        return $ruleset;
+        return self::packageRuleset($config, SagaRulesetInterface::class);
     }
 
     /**
@@ -81,23 +67,5 @@ final class SagaFamily implements GameFamily
     public static function playable(array $config): ?SagaRulesetInterface
     {
         return (new SagaRulesetSchema())->identityOnly($config) ? null : self::ruleset($config);
-    }
-
-    /** Load a ruleset package's classes, in $namespace, from its src/ folder. */
-    private static function autoload(string $namespace, string $src): void
-    {
-        static $registered = [];
-        if (isset($registered[$src]) || !is_dir($src)) {
-            return;
-        }
-        $registered[$src] = true;
-        spl_autoload_register(static function (string $class) use ($namespace, $src): void {
-            if (str_starts_with($class, $namespace)) {
-                $file = $src . '/' . str_replace('\\', '/', substr($class, strlen($namespace))) . '.php';
-                if (is_file($file)) {
-                    require $file;
-                }
-            }
-        });
     }
 }

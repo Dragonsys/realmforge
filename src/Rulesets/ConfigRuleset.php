@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 use RealmForge\Core\GameError;
-use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
 use RealmForge\Core\RoundNames;
-use RealmForge\Core\Themes;
 use RealmForge\Engine\ActionContext;
 use RealmForge\Engine\ActionResult;
 use RealmForge\Engine\Battle;
@@ -65,6 +63,8 @@ use RealmForge\Engine\World;
  */
 class ConfigRuleset implements RulesetInterface
 {
+    use ConfigSections;
+
     /** @var array<string,mixed> */
     protected readonly array $config;
 
@@ -364,49 +364,11 @@ class ConfigRuleset implements RulesetInterface
         ];
     }
 
-    public function navigation(): array
-    {
-        $n = $this->config['navigation'] ?? [];
-        $links = [];
-        foreach ($n['links'] ?? [] as $l) {
-            $links[] = ['key' => (string)$l['key'], 'label' => (string)$l['label'], 'path' => (string)$l['path'],
-                'audience' => (string)($l['audience'] ?? 'all')];
-        }
-        return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
-    }
-
-    public function paths(): array
-    {
-        $paths = $this->config['paths'] ?? [];
-        $out = [];
-        foreach (is_array($paths) ? $paths : [] as $from => $to) {
-            if (is_string($to) && (string)$from !== $to) {
-                $out[(string)$from] = $to;
-            }
-        }
-        return $out;
-    }
-
     public function rankingsHide(): array
     {
         $hide = $this->config['rankings']['hide'] ?? [];
         return is_array($hide) ? array_values(array_unique(array_filter(array_map('strval', $hide),
             static fn(string $k): bool => in_array($k, RulesetSchema::RANKING_HIDE, true)))) : [];
-    }
-
-    public function theme(): array
-    {
-        $themes = [];
-        foreach (is_array($this->config['themes'] ?? null) ? $this->config['themes'] : [] as $key => $def) {
-            $themes[(string)$key] = Themes::definition($def);
-        }
-        return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
-            'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
-    }
-
-    public function images(): array
-    {
-        return Images::normalize($this->config['images'] ?? null);
     }
 
     public function map(): ?array
@@ -437,27 +399,6 @@ class ConfigRuleset implements RulesetInterface
     public function sight(array $viewer, array $distances): ?array
     {
         return null;
-    }
-
-    public function layout(): array
-    {
-        $l = $this->config['layout'] ?? [];
-        $pages = [];
-        foreach ($l['pages'] ?? [] as $page => $set) {
-            $place = [];
-            foreach ($set['place'] ?? [] as $column => $keys) {
-                $place[(string)$column] = array_map('strval', $keys);
-            }
-            $pages[(string)$page] = ['columns' => (int)($set['columns'] ?? 1),
-                'proportion' => isset($set['proportion']) ? (string)$set['proportion'] : null, 'place' => $place];
-        }
-        return ['width' => isset($l['width']) ? (string)$l['width'] : null, 'pages' => $pages];
-    }
-
-    public function messages(): array
-    {
-        $m = $this->config['messages'] ?? [];
-        return ['players' => (bool)($m['players'] ?? true)];
     }
 
     public function worldMarket(): array

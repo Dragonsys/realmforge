@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Saga\Rulesets;
 
 use RealmForge\Core\MapSpec;
-use RealmForge\Core\Rulesets;
+use RealmForge\Rulesets\FamilySchemaChecks;
 use RealmForge\Saga\SagaFamily;
 
 /**
@@ -22,6 +22,8 @@ use RealmForge\Saga\SagaFamily;
  */
 final class SagaRulesetSchema
 {
+    use FamilySchemaChecks;
+
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'day', 'budgets', 'stats', 'health', 'classes',
         'origins', 'levels', 'item_types', 'items', 'monsters', 'buffs', 'places', 'characters', 'combat', 'economy', 'death', 'cycle',
@@ -54,33 +56,10 @@ final class SagaRulesetSchema
     private const MAX_LEVELS = 100;
     private const BIG = 1_000_000_000;
 
-    /** @var list<string> */
-    private array $errors = [];
-
-    /** @return list<string> problems with the identity part, which every ruleset file must have */
-    public function identity(array $c): array
-    {
-        $this->errors = [];
-        $this->checkIdentity($c);
-        return $this->errors;
-    }
-
-    /** Whether the config is still only an identity (a ruleset whose game is not written yet). */
-    public function identityOnly(array $c): bool
-    {
-        return array_intersect(self::GAME_SECTIONS, array_keys($c)) === [];
-    }
-
     /** @return list<string> every problem in a whole ruleset; empty when it is playable */
     public function validate(array $c): array
     {
-        $this->errors = [];
-        $this->checkIdentity($c);
-        foreach (array_keys($c) as $k) {
-            if (!in_array($k, self::SECTIONS, true)) {
-                $this->error((string)$k, 'is not a setting of a Saga ruleset (' . implode(', ', self::SECTIONS) . ')');
-            }
-        }
+        $this->startChecks($c, 'a Saga');
         $this->checkDay($c['day'] ?? null);
         $budgets = $this->checkBudgets($c['budgets'] ?? null);
         $stats = $this->checkStats($c['stats'] ?? null);
@@ -109,17 +88,8 @@ final class SagaRulesetSchema
 
     private function checkIdentity(array $c): void
     {
-        if (!is_string($c['key'] ?? null) || preg_match(Rulesets::KEY_PATTERN, $c['key']) !== 1) {
-            $this->error('key', 'must be a short lowercase word');
-        }
-        foreach (['name', 'tagline'] as $field) {
-            if (!is_string($c[$field] ?? null) || trim($c[$field]) === '') {
-                $this->error($field, 'must be text');
-            }
-        }
-        if (($c['family'] ?? null) !== SagaFamily::KEY) {
-            $this->error('family', 'must be ' . SagaFamily::KEY . ' (this schema checks Saga rulesets)');
-        }
+        $this->checkIdentityFields($c);
+        $this->checkFamily($c, SagaFamily::KEY, 'Saga');
     }
 
     // ------------------------------------------------------------------ the day, budgets and stats
@@ -679,20 +649,7 @@ final class SagaRulesetSchema
     /** The core's page sections: their shape only (see the class comment). */
     private function checkCore(array $c): void
     {
-        foreach (['round', 'messages', 'navigation', 'layout', 'theme', 'themes', 'images', 'modules'] as $name) {
-            if (array_key_exists($name, $c) && !is_array($c[$name])) {
-                $this->error($name, 'must be a list of settings');
-            }
-        }
-        if (is_array($c['messages'] ?? null) && array_key_exists('players', $c['messages']) && !is_bool($c['messages']['players'])) {
-            $this->error('messages.players', 'must be true or false');
-        }
-        if (array_key_exists('default_theme', $c) && $c['default_theme'] !== null && !is_string($c['default_theme'])) {
-            $this->error('default_theme', 'must be the key of a theme');
-        }
-        if (is_array($c['round'] ?? null) && array_key_exists('names', $c['round']) && !is_array($c['round']['names']) && !is_string($c['round']['names'])) {
-            $this->error('round.names', 'must be a list of names');
-        }
+        $this->checkCoreShape($c);
         $paths = $c['paths'] ?? null;
         if ($paths !== null && (!is_array($paths) || ($paths !== [] && array_is_list($paths)))) {
             $this->error('paths', 'must be a list of engine path => path');
@@ -718,42 +675,6 @@ final class SagaRulesetSchema
             return false;
         }
         return true;
-    }
-
-    /**
-     * Whether $value is a list of settings (an array that is not a list) with only $allowed keys; reports the problem if not.
-     * @param list<string> $allowed
-     * @phpstan-assert-if-true array<mixed> $value
-     */
-    private function settings(mixed $value, string $path, array $allowed, bool $required): bool
-    {
-        if ($value === null && !$required) {
-            return false;
-        }
-        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
-            $this->error($path, $value === null ? 'is missing' : 'must be a list of settings (' . implode(', ', $allowed) . ')');
-            return false;
-        }
-        foreach (array_keys($value) as $k) {
-            if (!in_array($k, $allowed, true)) {
-                $this->error("$path.$k", 'is not a setting here (' . implode(', ', $allowed) . ')');
-            }
-        }
-        return true;
-    }
-
-    /** @param array<mixed> $a */
-    private function int(array $a, string $key, string $path, int $min, bool $required, int $max): void
-    {
-        if (!array_key_exists($key, $a)) {
-            if ($required) {
-                $this->error("$path.$key", 'is missing');
-            }
-            return;
-        }
-        if (!is_int($a[$key]) || $a[$key] < $min || $a[$key] > $max) {
-            $this->error("$path.$key", "must be a whole number from $min to $max");
-        }
     }
 
     /** @param array<mixed> $a */
@@ -822,10 +743,5 @@ final class SagaRulesetSchema
         if (!is_string($value) || !in_array($value, $allowed, true)) {
             $this->error($path, 'must be ' . $what . ($allowed === [] ? '' : ' (' . implode(', ', $allowed) . ')'));
         }
-    }
-
-    private function error(string $path, string $message): void
-    {
-        $this->errors[] = "$path $message";
     }
 }
