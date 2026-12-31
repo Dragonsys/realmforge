@@ -198,7 +198,7 @@ another family from the dashboard's Game family card, which starts that family's
 | Empire | `src/Engine` | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Orders | `src/Orders` (built, 0.7.0) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
-| Saga | `src/Saga` (contract built in 0.8.0, game planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
+| Saga | `src/Saga` (contract, characters, places and the new day built in 0.8.0; fights and shops planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 | Manager | `src/Manager` (planned, 0.11.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
 
 **What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.

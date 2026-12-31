@@ -9,8 +9,8 @@ declare(strict_types=1);
  *
  * A character is a fighter or a scout, and comes from the hills or the marshes. It has three stats, spends ten fights and twenty
  * moves a day (moves it does not spend carry over, up to forty), and rests at a camp that has a shop and a bank. The camp leads to a
- * thicket with two kinds of monsters in it, and from there to a barrow where the dead may wander; every place can be reached from the
- * camp. Six levels, three items, one buff that outlasts the night, a share of gold and experience lost in a defeat, and a finished
+ * thicket with two kinds of monsters in it, and from there to a barrow where the dead may wander; a shrine beside the camp is for the
+ * dead alone. The thicket costs a move to walk to and the barrow two. Six levels, three items, one buff that outlasts the night, a share of gold and experience lost in a defeat, and a finished
  * cycle that gives one point to spend. A point of gold in thirty counts for the score.
  */
 return [
@@ -72,9 +72,10 @@ return [
     ],
 
     'places' => [
-        'camp' => ['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket'], 'sells' => ['club', 'jerkin', 'tonic']],
-        'thicket' => ['actions' => ['fight'], 'links' => ['camp', 'barrow'], 'monsters' => ['rat', 'wolf']],
-        'barrow' => ['actions' => ['rest'], 'links' => ['thicket'], 'for' => 'both'],
+        'camp' => ['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket', 'shrine'], 'sells' => ['club', 'jerkin', 'tonic']],
+        'thicket' => ['actions' => ['fight'], 'links' => ['camp', 'barrow'], 'monsters' => ['rat', 'wolf'], 'cost' => ['moves' => 1]],
+        'barrow' => ['actions' => ['rest'], 'links' => ['thicket'], 'for' => 'both', 'cost' => ['moves' => 2]],
+        'shrine' => ['actions' => ['rest'], 'links' => ['camp'], 'for' => 'dead'],
     ],
 
     'characters' => ['place' => 'camp', 'gold' => 50],

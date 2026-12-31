@@ -18,9 +18,9 @@ use RealmForge\Saga\Rulesets\SagaRulesetSchema;
  * The Saga family: character role-playing games on a daily budget of fights and moves (docs/SAGA_PLAN.md). A ruleset names it with
  * `"family": "saga"` in its manifest.
  *
- * Phase 1 builds the contract only. The family loads and checks a ruleset, but there are no characters, places or fights to run yet, so
- * start() answers null, the core's word for a game that is not written yet: the front page says the realm is being forged and the admin
- * dashboard says no round can start. Phase 2 (characters and places) brings the Game and its saga_ tables.
+ * Phase 1 built the contract and phase 2 makes it a game a player can start: characters, the places they walk between and the new day that
+ * refills their budgets (Game). A ruleset whose config is only an identity (a name and a tagline) has no game yet, and start() answers null,
+ * the core's word for that: the front page says the realm is being forged and the admin dashboard says no round can start.
  */
 final class SagaFamily implements GameFamily
 {
@@ -34,14 +34,14 @@ final class SagaFamily implements GameFamily
     }
 
     /**
-     * Always null while the family has no game of its own to run (phase 2). A config that tries to be a game and is wrong is a mistake
-     * that must be seen, so it is thrown, with every problem listed, and not hidden as "not ready".
+     * The running game, or null while the ruleset's config is only an identity (its game is not written yet). A config that tries to be a
+     * game and is wrong is a mistake that must be seen, so it is thrown, with every problem listed, and not hidden as "not ready".
      * @throws InvalidRulesetException
      */
     public function start(Database $db, array $ruleset, array $config, ?Clock $clock = null): ?FamilyGame
     {
-        self::playable($ruleset);
-        return null;
+        $rules = self::playable($ruleset);
+        return $rules === null ? null : new Game($db, $rules, $config, $clock ?? new Clock());
     }
 
     /**

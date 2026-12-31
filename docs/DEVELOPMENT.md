@@ -69,7 +69,8 @@ realmforge/
 │   │                      #   and MapDrawing (the map), BackupService, and the restore of a backup (RestoreService, RestoreJob,
 │   │                      #   DumpReader and BackupInspector, DumpError and RestoreError, SessionEpoch),
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
-│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), and the computer players'
+│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), the pieces two families share
+│   │                      #   (SharedRanks, ClosedModuleHost, FamilyGameBasics, ApiParams), and the computer players'
 │   │                      #   framework (ComputerPlayers, ComputerSettings, ComputerSchedule, ComputerNames, ComputerStrategy,
 │   │                      #   ComputerContext, ComputerMove, ComputerHost) and its optional language-model driver (ComputerLlm, ComputerLlmSettings,
 │   │                      #   ComputerLlmLog, ComputerChat, LlmStrategy, LlmTools, LlmText, LlmPrompts, LlmTransport and CurlLlmTransport, LlmAnswer)
@@ -77,8 +78,8 @@ realmforge/
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
 │   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; the Orders
-│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; AdminPage (the admin pages'
-│   │                      #   base) and ApiAnswer (an API answer with its own status)
+│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; the Saga family's SagaPages; AdminPage (the admin pages'
+│   │                      #   base), FormActions (a page's form run as the API runs its action) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
@@ -91,6 +92,11 @@ realmforge/
 │   │                      #   (the turn reports), Vision (the fog), PlaceOwners (who holds a place), OrdersApi and OrdersPaths, the
 │   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, LastCall) and Rulesets/ (OrdersRulesetInterface,
 │   │                      #   ConfigOrdersRuleset, OrdersRulesetSchema)
+│   ├── Saga/              # the Saga family (character RPGs), ruleset-agnostic: SagaFamily, Game (wires the services), CharacterStore,
+│   │                      #   CharacterService, PlaceService and DayService (see the table below), DayClock, Overview, SagaApi, RoundRules,
+│   │                      #   the plain values the hooks pass (CharacterState, StoredCharacter, Combatant, CombatState, CombatAction,
+│   │                      #   CombatResult, DayContext, DayReport, RoundOutcome) and Rulesets/ (SagaRulesetInterface, ConfigSagaRuleset,
+│   │                      #   SagaRulesetSchema)
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,
@@ -303,6 +309,16 @@ computer players with the empire family, and adds:
 | `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint |
 | `OrdersApi`, `OrdersPaths` | The family's side of the JSON API ([API.md](API.md#orders-games)) and the list of its pages' routes, which a ruleset's `paths` may rename |
 
+The Saga family's `Saga\Game` (the design is in [SAGA_PLAN.md](SAGA_PLAN.md#architecture)) shares `Players`, `RoundService` and `NewsService` too, and adds:
+
+| Service | What it does |
+|---------|--------------|
+| `CharacterStore` | The reads and writes of `saga_characters`, `saga_stats`, `saga_budgets` and `saga_days`, the rankings and final standings with their shared ranks, and the round purge |
+| `CharacterService` | Making a character from the ruleset's choices, giving it experience and the levels that earns, spending its stat points, and a defeat; each one transaction that takes the character's row first |
+| `PlaceService` | Where a character may go: the links, who a place admits (living, dead or both) and the budgets a walk costs |
+| `DayClock`, `DayService` | The arithmetic of game days (a grid from the day's hour), and the `saga_days` task: each character's new days, one transaction apiece, catching up on missed ones, then the `round.daily` hook and the ruleset's `roundEnd()` |
+| `Overview`, `SagaApi` | What a player sees of the round and their character, and the family's side of the JSON API ([API.md](API.md#saga-games)) |
+
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles),
 `OffersService` (offers a player may take or decline; `Grant` gives what an offer promises) and `EventsService`
@@ -347,7 +363,7 @@ that includes it, so its loops use names the page does not.
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A ruleset chosen in Admin → Ruleset
 takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`, and the Saga family `sagatest`.
 The installer never offers either, and the admin's Game family card starts a family's test ruleset (marked as a
-made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet shows "being
+made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet (a config that is only a name and a tagline) shows "being
 forged", with no game pages.
 
 **The old key `demo`:** the Empire demo, Hearthvale, had the key `demo` until 0.7.0. A caller that still passes it (an add-on's

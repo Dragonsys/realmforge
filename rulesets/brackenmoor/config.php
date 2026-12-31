@@ -8,14 +8,14 @@ declare(strict_types=1);
  * gold and rests at the hamlet. Everything in this file is data: the family turns it into a game, and the wording of every
  * class, item, monster and place is in lang/en.php.
  *
- * It is small on purpose, and it grows with the family. This is what phase 1 can express (the contract and its checks); each
- * later phase adds the sections that phase builds, so the demo keeps using every feature the family has.
+ * It is small on purpose, and it grows with the family. This is what phases 1 and 2 can use (the contract, characters, places and
+ * the new day); each later phase adds the sections that phase builds, so the demo keeps using every feature the family has.
  *
  * A character is a moorguard or a trapper, and comes from the fens, the uplands or the hamlet itself. It has three stats, spends
  * ten fights and twenty journeys a day (journeys it does not spend carry over, up to forty), and rests at Kettlewick, which has
  * a shop and a bank. Kettlewick leads to the reed track and the old causeway; the track climbs to Heathrise, which leads on to
- * the cairns, and the causeway ends at the drowned chapel. Every place can be reached from Kettlewick, and the dead wait at the
- * wake stone until the next day.
+ * the cairns, and the causeway is a dead end. Walking out costs journeys (one for the track and the causeway, two for the high
+ * ground), and walking home is free. The dead wait at the wake stone until the next day.
  */
 return [
     // a game day begins at 04:00 UTC and lasts 24 hours; a new day restores 60% of a character's hit points and raises the dead
@@ -79,11 +79,13 @@ return [
     'places' => [
         'kettlewick' => ['actions' => ['shop', 'rest', 'bank'], 'links' => ['reed_track', 'old_causeway', 'wake_stone'],
             'sells' => ['ash_cudgel', 'hand_axe', 'padded_coat', 'peat_charm', 'moss_poultice', 'bitterroot_draught']],
-        'reed_track' => ['actions' => ['fight'], 'links' => ['kettlewick', 'heathrise'], 'monsters' => ['bog_rat', 'gaunt_hound']],
-        'old_causeway' => ['actions' => ['fight'], 'links' => ['kettlewick'], 'monsters' => ['bog_rat', 'mire_wisp']],
-        'heathrise' => ['actions' => ['fight'], 'links' => ['reed_track', 'cairns'], 'monsters' => ['gaunt_hound', 'mire_wisp']],
+        'reed_track' => ['actions' => ['fight'], 'links' => ['kettlewick', 'heathrise'], 'monsters' => ['bog_rat', 'gaunt_hound'],
+            'cost' => ['moves' => 1]],
+        'old_causeway' => ['actions' => ['fight'], 'links' => ['kettlewick'], 'monsters' => ['bog_rat', 'mire_wisp'], 'cost' => ['moves' => 1]],
+        'heathrise' => ['actions' => ['fight'], 'links' => ['reed_track', 'cairns'], 'monsters' => ['gaunt_hound', 'mire_wisp'],
+            'cost' => ['moves' => 2]],
         'cairns' => ['actions' => ['fight', 'shop'], 'links' => ['heathrise'], 'monsters' => ['mire_wisp', 'cairn_stalker'],
-            'sells' => ['hide_jerkin', 'bone_spear']],
+            'sells' => ['hide_jerkin', 'bone_spear'], 'cost' => ['moves' => 2]],
         'wake_stone' => ['actions' => ['rest'], 'links' => ['kettlewick'], 'for' => 'dead'],
     ],
 

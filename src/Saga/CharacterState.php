@@ -13,6 +13,7 @@ namespace RealmForge\Saga;
  * - `choices` holds what the player picked when the character began, one entry per choice group (`class`, and any `origins` group such
  *   as a race or a specialty): group key => option key.
  * - `buffs` holds timed effects, buff key => `rounds` left (-1 until removed) and whatever else the ruleset's own class keeps there.
+ * - `points` is how many stat points the character has gained and not spent yet.
  * - `legacy` holds what survives a restart of the character (`restart()`): how many cycles it finished, points to spend, and any permanent
  *   bonuses a ruleset class adds. It is never cleared by the engine.
  */
@@ -40,6 +41,7 @@ final readonly class CharacterState
         public array $legacy = [],
         public bool $alive = true,
         public array $flags = [],
+        public int $points = 0,
     ) {}
 
     /**

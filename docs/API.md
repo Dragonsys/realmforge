@@ -201,6 +201,24 @@ An order is checked as it is written, against what the writer can know (the unit
 
 The other reads answer in an Orders game too, with sides in place of empires. `GET /api/v1/round` has one section, `pace`, with the `turn_hour` and the `turn_length`. `GET /api/v1/rankings` lists each side with its `rank` (sides that are level share one), `side_id`, `name`, `status`, `score` and the `units` it holds under `columns`, and takes `?sort=units`; its `fallen` is always empty. `news`, `rounds` and a past round's `results` and `hall-of-fame`, `map` (above) and `actions` work as they do for Empire games. `GET /api/v1/targets` is only for the Empire family.
 
+## Saga games
+
+A game of the Saga family (see [SAGA_PLAN.md](SAGA_PLAN.md)) has a character where an Empire game has an empire. [Tokens](#tokens), [Limits](#limits) and [Answers](#answers) work as they do for the other families, and the calls below are read from the caller's own character only: it is found from the token's account, never from a parameter.
+
+| Call | Answers |
+|------|---------|
+| `GET /api/v1/me` | The `player`, the `round` (null with none), whether it is `open` and the caller's `character` (null before it is made): `character_id`, `name`, `level`, `top_level`, `xp`, `xp_next` (null at the top level), `hp`, `max_hp`, `gold`, `bank`, `alive`, `points` (stat points to spend), `stats` (each with its `value` and `max`), `budgets` (each with what is `left`, whether it can `carry` and its `max`), `choices`, `score`, `rank`, `here` (the place, who it is `for`, its `actions` and its `exits`: each with its `place`, `cost`, whether the character `may` go and, if not, `why`), `last_day` (the number, time and notes of the last new day, null before the first), `next_day_at` and `news` |
+| `GET /api/v1/character` | `character`: the same object, refused with `no_character` before one is made |
+| `GET /api/v1/place` | `here`: where the character stands and where it can go |
+
+Actions:
+
+| Action | Parameters | Does |
+|--------|------------|------|
+| `create_character` | `name`, `choices` (an object: an option for every group the ruleset offers, `class` and each origin group) | Make the caller's character in the running round; answers `character_id` and `name`. Refused with `no_round`, `create_closed`, `already_created`, `bad_character_name`, `character_name_taken` and `bad_choice` |
+| `spend_points` | `points` (an object: stat key => whole number) | Put the points a level gave into stats, all or none; answers the `character`. Refused with `no_character`, `bad_stat`, `not_enough_points`, `stat_maxed` and `bad_param` |
+| `move` | `to` | Walk to a place the current one links to, spending what it costs; answers the `place`, what was `spent` and `here`. Refused with `no_character`, `round_closed`, `no_path`, `place_dead_only`, `place_living_only` and `not_enough_budget` |
+
 ## Example
 
 ```sh

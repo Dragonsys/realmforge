@@ -71,7 +71,7 @@ final class SagaRulesetSchema
         $monsters = $this->checkMonsters($c['monsters'] ?? null, $stats, $levels);
         $this->checkBuffs($c['buffs'] ?? null);
         $bank = is_array($c['economy'] ?? null) && array_key_exists('bank', $c['economy']);
-        $places = $this->checkPlaces($c['places'] ?? null, $monsters, $items, $bank);
+        $places = $this->checkPlaces($c['places'] ?? null, $monsters, $items, $bank, $budgets);
         $this->checkCharacters($c['characters'] ?? null, $places);
         $this->checkCombat($c['combat'] ?? null, $stats);
         $this->checkEconomy($c['economy'] ?? null, $budgets);
@@ -427,11 +427,12 @@ final class SagaRulesetSchema
     /**
      * @param array<string,array<string,mixed>> $monsters
      * @param array<string,array<string,mixed>> $items
+     * @param array<string,array<string,mixed>> $budgets
      * @return array<string,array<string,mixed>> the places as written (those that are well formed)
      */
-    private function checkPlaces(mixed $places, array $monsters, array $items, bool $hasBank): array
+    private function checkPlaces(mixed $places, array $monsters, array $items, bool $hasBank, array $budgets): array
     {
-        if (!$this->keyed($places, 'places', 'place key => settings (actions, links, monsters, sells, for)')) {
+        if (!$this->keyed($places, 'places', 'place key => settings (actions, links, monsters, sells, for, cost)')) {
             return [];
         }
         $ok = [];
@@ -441,8 +442,11 @@ final class SagaRulesetSchema
                 $this->error($p, 'is not a short lowercase key');
                 continue;
             }
-            if (!$this->settings($def, $p, ['actions', 'links', 'monsters', 'sells', 'for'], true)) {
+            if (!$this->settings($def, $p, ['actions', 'links', 'monsters', 'sells', 'for', 'cost'], true)) {
                 continue;
+            }
+            if (array_key_exists('cost', $def)) {
+                $this->keyMap($def['cost'], "$p.cost", $budgets, 'a budget of the ruleset', 1, 1000);
             }
             if (array_key_exists('for', $def) && !in_array($def['for'], self::PLACE_FOR, true)) {
                 $this->error("$p.for", 'must be one of ' . implode(', ', self::PLACE_FOR));

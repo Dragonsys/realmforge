@@ -187,15 +187,16 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertSame('hearthvale', $this->stored());
             $this->assertContains('<strong>Empire</strong> (running)', $this->section($back['body']));
 
-            // into the Saga family: its contract is built and its game is not, so the server runs its demo, which is "not a whole game yet"
+            // into the Saga family: it has a game now, so the server runs its demo with nothing worth a warning
             $saga = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'saga', 'confirm' => '1', 'from' => 'dashboard']);
             $this->assertContains('The server now runs Brackenmoor', $saga['body']);
             $this->assertSame('brackenmoor', $this->stored());
             $this->assertContains('<strong>Saga</strong> (running)', $this->section($saga['body']));
-            $this->assertContains('not a whole game yet, so no round can start', $saga['body']);
-            $this->assertContains('This realm is being forged', $http->request('GET', '/')['body']);
+            $this->assertNotContains('not a whole game yet', $saga['body']);
+            $this->assertNotContains('This realm is being forged', $http->request('GET', '/')['body']);
+            $this->assertTrue(self::$db->fetchValue("SHOW TABLES LIKE 'saga_characters'") === 'saga_characters', 'the Saga tables exist');
 
-            // and back again: a game that is not playable can still be left
+            // and back again
             $home = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'empire', 'confirm' => '1', 'from' => 'dashboard']);
             $this->assertContains('The server now runs Hearthvale', $home['body']);
         } finally {

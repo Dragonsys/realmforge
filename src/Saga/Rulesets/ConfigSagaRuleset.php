@@ -179,7 +179,7 @@ class ConfigSagaRuleset implements SagaRulesetInterface
         foreach ($this->config['places'] as $key => $def) {
             $out[(string)$key] = ['actions' => array_map('strval', $def['actions'] ?? []), 'links' => array_map('strval', $def['links'] ?? []),
                 'monsters' => array_map('strval', $def['monsters'] ?? []), 'sells' => array_map('strval', $def['sells'] ?? []),
-                'for' => (string)($def['for'] ?? 'living')];
+                'for' => (string)($def['for'] ?? 'living'), 'cost' => self::ints($def['cost'] ?? [])];
         }
         return $out;
     }
@@ -287,6 +287,35 @@ class ConfigSagaRuleset implements SagaRulesetInterface
         return max(1, $hp);
     }
 
+    public function advance(CharacterState $s, int $xp): CharacterState
+    {
+        if ($xp < 0) {
+            throw new \InvalidArgumentException('Experience is gained, never taken: use defeat() for what dying costs');
+        }
+        $levels = $this->levels();
+        $total = $s->xp + $xp;
+        $level = $s->level;
+        $points = $s->points;
+        while ($level < $levels['max'] && $total >= $levels['xp'][$level]) {
+            $level++;
+            $points += $levels['points'];
+        }
+        $grown = $s->with(['xp' => $total, 'level' => $level, 'points' => $points]);
+        return $this->withNewHp($s, $grown);
+    }
+
+    public function spend(CharacterState $s, array $points): CharacterState
+    {
+        $stats = $s->stats;
+        $spent = 0;
+        foreach ($points as $stat => $amount) {
+            $stats[$stat] = ($stats[$stat] ?? 0) + $amount;
+            $spent += $amount;
+        }
+        $grown = $s->with(['stats' => $stats, 'points' => $s->points - $spent]);
+        return $this->withNewHp($s, $grown);
+    }
+
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult
     {
         if ($a->kind !== CombatAction::ATTACK) {
@@ -363,7 +392,9 @@ class ConfigSagaRuleset implements SagaRulesetInterface
             }
         }
 
-        return new DayReport($s->with(['hp' => $hp, 'alive' => $alive, 'budgets' => $budgets, 'buffs' => $buffs, 'bank' => $bank]), $notes);
+        $place = $this->placeFor($s->place, $alive);
+
+        return new DayReport($s->with(['hp' => $hp, 'alive' => $alive, 'budgets' => $budgets, 'buffs' => $buffs, 'bank' => $bank, 'place' => $place]), $notes);
     }
 
     public function defeat(CharacterState $s): CharacterState
@@ -371,7 +402,7 @@ class ConfigSagaRuleset implements SagaRulesetInterface
         $death = $this->death();
         $floor = $this->levels()['xp'][$s->level - 1] ?? 0;
         return $s->with(['hp' => 0, 'alive' => false, 'gold' => $s->gold - intdiv($s->gold * $death['gold_lost_percent'], 100),
-            'xp' => max($floor, $s->xp - intdiv($s->xp * $death['xp_lost_percent'], 100))]);
+            'xp' => max($floor, $s->xp - intdiv($s->xp * $death['xp_lost_percent'], 100)), 'place' => $this->placeFor($s->place, false)]);
     }
 
     public function restart(CharacterState $s): CharacterState
@@ -395,6 +426,39 @@ class ConfigSagaRuleset implements SagaRulesetInterface
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * $after, with the hit points a living character's most gained between the two added to its hit points, so a level or a stat point
+     * is felt at once and not only after a night's rest.
+     */
+    private function withNewHp(CharacterState $before, CharacterState $after): CharacterState
+    {
+        return $before->alive ? $after->with(['hp' => $before->hp + max(0, $this->maxHp($after) - $this->maxHp($before))]) : $after;
+    }
+
+    /**
+     * Where a character stands once it is alive or dead: where it is when that place admits it, otherwise the first place for the dead
+     * (then one for both) for the dead, and where a new character starts for the living.
+     */
+    private function placeFor(?string $place, bool $alive): ?string
+    {
+        $places = $this->places();
+        $for = $places[$place ?? '']['for'] ?? null;
+        if ($for !== null && ($for === 'both' || $for === ($alive ? 'living' : 'dead'))) {
+            return $place;
+        }
+        if ($alive) {
+            return $this->characters()['place'];
+        }
+        foreach (['dead', 'both'] as $wanted) {
+            foreach ($places as $key => $def) {
+                if ($def['for'] === $wanted) {
+                    return $key;
+                }
+            }
+        }
+        return $place;
+    }
 
     /**
      * What a day's budget is for a character: the config's number plus what the character's choices add, never under 0.

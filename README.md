@@ -23,8 +23,8 @@ Brackenmoor, a small moorland adventure for the Saga family. The game rulesets a
 
 RealmForge is also the base for more engine families on the same core. **Orders** (sealed orders settled together at a
 fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and ships in 0.7.0, with Reedmere as its demo. **Saga**
-(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) has its contract and its demo ruleset, Brackenmoor, in the code, though
-no game to play yet. **Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is still a plan, and Manager
+(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) is being built: its contract, characters, places and the daily reset are in
+the code, and its demo ruleset, Brackenmoor, can be played that far (no fights or shops yet). **Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is still a plan, and Manager
 (running a sports club) is filed too.
 
 **Status:** version 0.7.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the

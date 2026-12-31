@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RealmForge\Orders;
 
+use RealmForge\Core\ApiParams;
 use RealmForge\Core\GameError;
 
 /**
@@ -60,8 +61,8 @@ final class OrdersApi
         return [
             'join' => ['params' => ['name', 'seat', 'choices'], 'run' => function (int $u, array $p) use ($g): array {
                 $round = $g->rounds->current() ?? throw new GameError('no_round');
-                $choices = array_filter(self::map($p, 'choices'), 'is_scalar');
-                return $g->joiner->join($round['round_id'], $u, self::optional($p, 'seat'), self::optional($p, 'name'), $choices);
+                $choices = array_filter(ApiParams::map($p, 'choices'), 'is_scalar');
+                return $g->joiner->join($round['round_id'], $u, ApiParams::optional($p, 'seat'), ApiParams::optional($p, 'name'), $choices);
             }],
             'set_order' => ['params' => ['unit', 'type', 'to', 'at', 'from', 'retreat'], 'run' => function (int $u, array $p) use ($g): array {
                 [$round, $side] = $g->sideOf($u);
@@ -84,31 +85,31 @@ final class OrdersApi
             }],
             'clear_order' => ['params' => ['unit'], 'run' => function (int $u, array $p) use ($g): array {
                 [$round, $side] = $g->sideOf($u);
-                return ['cleared' => $g->book->clear($round, $side, [self::int($p, 'unit')])];
+                return ['cleared' => $g->book->clear($round, $side, [ApiParams::int($p, 'unit')])];
             }],
             'clear_orders' => ['params' => [], 'run' => function (int $u, array $p) use ($g): array {
                 [$round, $side] = $g->sideOf($u);
                 return ['cleared' => $g->book->clearAll($round, $side)];
             }],
             'set_side_order' => ['params' => ['type', 'place', 'extra', 'slot'], 'run' => function (int $u, array $p) use ($g): array {
-                $slot = ($p['slot'] ?? null) === null || $p['slot'] === '' ? null : self::int($p, 'slot');
+                $slot = ($p['slot'] ?? null) === null || $p['slot'] === '' ? null : ApiParams::int($p, 'slot');
                 if ($slot === 0) {
                     throw new GameError('bad_param', ['param' => 'slot']);
                 }
                 [$round, $side] = $g->sideOf($u);
-                return ['order' => $g->book->setSide($round, $side, self::text($p, 'type'), self::optional($p, 'place'), self::map($p, 'extra'), $slot)];
+                return ['order' => $g->book->setSide($round, $side, ApiParams::text($p, 'type'), ApiParams::optional($p, 'place'), ApiParams::map($p, 'extra'), $slot)];
             }],
             'clear_side_order' => ['params' => ['slot'], 'run' => function (int $u, array $p) use ($g): array {
                 [$round, $side] = $g->sideOf($u);
-                return ['cleared' => $g->book->clearSide($round, $side, self::int($p, 'slot'))];
+                return ['cleared' => $g->book->clearSide($round, $side, ApiParams::int($p, 'slot'))];
             }],
             'rename_unit' => ['params' => ['unit', 'name'], 'run' => function (int $u, array $p) use ($g): array {
                 if (!$g->ruleset->sides()['rename_units']) {
                     throw new GameError('not_allowed');
                 }
                 [$round, $side] = $g->sideOf($u);
-                $unit = self::int($p, 'unit');
-                return ['unit' => $unit, 'name' => $g->units->rename($round, $side, $unit, self::text($p, 'name', false))];
+                $unit = ApiParams::int($p, 'unit');
+                return ['unit' => $unit, 'name' => $g->units->rename($round, $side, $unit, ApiParams::text($p, 'name', false))];
             }],
         ];
     }
@@ -129,56 +130,7 @@ final class OrdersApi
         if (!is_array($extra) || ($extra !== [] && array_is_list($extra))) {
             throw new GameError('bad_param', ['param' => 'extra']);
         }
-        return new OrderDraft(self::int($p, 'unit'), self::text($p, 'type'), self::optional($p, 'to'), self::optional($p, 'at'),
-            self::optional($p, 'from'), $retreat, $extra);
-    }
-
-    /** A whole number: a JSON integer or digits in a string (a form sends text). @param array<string,mixed> $p */
-    public static function int(array $p, string $name): int
-    {
-        $v = $p[$name] ?? null;
-        if (is_string($v) && preg_match('/^\d{1,18}$/', $v) === 1) {
-            return (int)$v;
-        }
-        if (!is_int($v) || $v < 0) {
-            throw new GameError('bad_param', ['param' => $name]);
-        }
-        return $v;
-    }
-
-    /** Text; with $required false a missing parameter is an empty string. @param array<string,mixed> $p */
-    public static function text(array $p, string $name, bool $required = true): string
-    {
-        $v = $p[$name] ?? null;
-        if ($v === null && !$required) {
-            return '';
-        }
-        if (!is_string($v) || ($required && trim($v) === '')) {
-            throw new GameError('bad_param', ['param' => $name]);
-        }
-        return trim($v);
-    }
-
-    /** Text that may be left out: null for a missing or empty parameter. @param array<string,mixed> $p */
-    public static function optional(array $p, string $name): ?string
-    {
-        $v = $p[$name] ?? null;
-        if ($v === null || $v === '') {
-            return null;
-        }
-        if (!is_string($v)) {
-            throw new GameError('bad_param', ['param' => $name]);
-        }
-        return trim($v) === '' ? null : trim($v);
-    }
-
-    /** A JSON object; a missing parameter is an empty one. @param array<string,mixed> $p @return array<string,mixed> */
-    public static function map(array $p, string $name): array
-    {
-        $v = $p[$name] ?? [];
-        if (!is_array($v) || ($v !== [] && array_is_list($v))) {
-            throw new GameError('bad_param', ['param' => $name]);
-        }
-        return $v;
+        return new OrderDraft(ApiParams::int($p, 'unit'), ApiParams::text($p, 'type'), ApiParams::optional($p, 'to'), ApiParams::optional($p, 'at'),
+            ApiParams::optional($p, 'from'), $retreat, $extra);
     }
 }

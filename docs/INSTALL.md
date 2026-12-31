@@ -40,8 +40,8 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
    is sound, its family is one the engine has and its engine range takes this version (a fresh copy has the
-   `hearthvale`, `reedmere` and `brackenmoor` rulesets, the demos of the Empire, Orders and Saga families; the Saga family has no game to play
-   yet, so a server that runs `brackenmoor` shows the "being forged" page). The admin panel can switch to
+   `hearthvale`, `reedmere` and `brackenmoor` rulesets, the demos of the Empire, Orders and Saga families; the Saga family is still being built, so a server that runs `brackenmoor`
+   lets players make a character and walk the moor, and has no fights or shops yet). The admin panel can switch to
    another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a live game,
    so for a production server copy a real game from the add-on rulesets into `rulesets/` and install that.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and

@@ -1520,8 +1520,9 @@ turn before the lock. An optional `computer` section tells it what is worth havi
 A Saga ruleset names `"family": "saga"` in its manifest. Its `config.php` is checked by `Saga\Rulesets\SagaRulesetSchema`, which
 lists every problem it finds with the path of the setting ("stats.strength.start must be from the stat's min, 1, to its max,
 50"), and `Saga\Rulesets\ConfigSagaRuleset` runs a game from it. The family itself is still being built
-([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phase 1 gives the contract and no game, so a server that runs a Saga ruleset shows the
-front page's "being forged" line and cannot start a round yet. [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
+([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phase 2 gives it characters, places and the new day, so a server that runs a Saga ruleset can
+start a round, players make characters and walk between the places, and a new day refills their budgets. Fights, items and shops come
+with phase 3, and a ruleset whose config is only an identity (a name and a tagline) is still "being forged". [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
 `tests/rulesets/saga.php` (`sagatest`) is the engine tests' own, with made-up numbers. The demo uses what each phase of the family builds and
 grows with it; its pictures come only once the family is complete, so for now its look is the colours of its `theme`. The ruleset's text (names of places, items, monsters and classes) goes in its lang
 file, so the config holds keys and numbers only. Every section but the first five is optional, a key is a short lowercase word, and
@@ -1540,7 +1541,7 @@ a number that is not a whole number in its range is refused.
 | `items` | Optional. Item key => `type` (one of `item_types`), `price`, `min_level` (default 1), `bonus` (stat key => bonus while it is worn) and `heal` (hit points it restores when used) |
 | `monsters` | Optional. Monster key => `level`, `hp`, `stats` (the same keys as a character's; one left out counts as 0), `xp` and `gold` (`[low, high]`) |
 | `buffs` | Optional. Buff key => `rounds` (how many, or -1 until removed), `mods` (`attack`, `defense`, `damage`, `enemy_attack`, `enemy_defense` and `enemy_damage` as multipliers from 0 to 10, and `regen` as hit points a round, which may be negative) and `survives_day` (default false: a new day removes it) |
-| `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`) and `for` (`living`, the default, `dead` or `both`). `bank` needs `economy.bank`, and every place must be reachable from the starting place |
+| `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`), `for` (`living`, the default, `dead` or `both`: who may enter it) and `cost` (budget key => 1 to 1000, what walking into the place spends, nothing by default). A character walks only along `links` from the place it stands in, and only to a place that admits it and that it can pay for. `bank` needs `economy.bank`, and every place must be reachable from the starting place |
 | `characters` | `place` where a new character starts, and its `gold` (default 0) |
 | `combat` | `hit`: `base` percent chance, `stat` and `per_point` (percent for each point of the stat the attacker has over the target), and the chance's `min` and `max` (default 5 and 95). `damage`: the attacker's `stat`, scaled by a roll from `low` to `high` percent (default 100), less `guard` percent of the target's `guard_stat`, and never under `least` (default 1) |
 | `economy` | Optional. `shop.sell_percent` (default 50), `bank` (`interest_min` and `interest_max` percent a day, `cap`: no interest at or over it, `debt`: a negative balance is charged too, default true, and `needs_spent`: `{budget, left}`, no interest while more than `left` of that budget is unused), `loans` (`max`, `interest_percent`) and `lottery` (`ticket`, `prize_percent`) |
@@ -1553,6 +1554,13 @@ a number that is not a whole number in its range is refused.
 The core's sections (`round`, `messages`, `navigation`, `layout`, `theme`, `themes`, `images`, `modules`) are read as they are for
 the other families, and `paths` takes an engine path => the ruleset's own path; the schema checks their shape for now.
 
+**What the pages say.** The ruleset's lang file names what the config holds by key: `stat.<key>`, `budget.<key>`, `class.<key>` (with
+`class.<key>.about` for a line about it), `origin.<group>` for the question a group asks and `origin.<group>.<key>` for each answer, and
+`place.<key>` with `place.<key>.about`. A key with no name is shown capitalised. The engine words the rest (the character page, the
+place page, news such as a new character or a level reached, the notes of a new day, every refusal), and a ruleset may reword any of it
+by setting the same key. A Saga game says *character* where the core says *empire* (`term.character`), unless the ruleset sets its own
+`term.empire`.
+
 **Own rules of a Saga game.** A game with rules of its own names a class in the manifest, extends `Saga\Rulesets\ConfigSagaRuleset`
 in the namespace `RealmForge\Rulesets\<Key>`, and overrides the hooks it needs. They are pure calculations on plain values and run
 inside the engine's transaction, so they return what should change and never write:
@@ -1560,6 +1568,9 @@ inside the engine's transaction, so they return what should change and never wri
 - `newCharacter(array $choices)` answers the `CharacterState` a character begins as. `$choices` has an option for every group
   `newCharacterChoices()` offers (`class`, then each `origins` group); a missing or unknown one throws `InvalidArgumentException`.
 - `maxHp(CharacterState $s)` is the most hit points the character may have now.
+- `advance(CharacterState $s, int $xp)` adds experience and the levels it earns, with the stat points each gives (`levels.points`) and the hit
+  points the new level brings, and `spend(CharacterState $s, array $points)` puts points into stats (stat key => amount). The engine checks
+  who may spend what (enough points, a stat that exists, nothing past its `max`) before it calls them.
 - `attack(CombatState $c, CombatAction $a, Random $random)` plays one blow. The state is a party (the character first, then any
   companions) and its foes, each a `Combatant` of stats and hit points, and the action names the side, the actor and the target.
   The default rolls one die for the chance to hit and a second for the damage, both through `$random`; override it for an action
@@ -1571,7 +1582,8 @@ inside the engine's transaction, so they return what should change and never wri
 - `defeat(CharacterState $s)` is the character after dying, `restart(CharacterState $s)` the same character begun again after a
   finished cycle (the same choices, a fresh start, and a legacy that has grown), `score(CharacterState $s)` its score, and
   `roundEnd(array $characters)` whether the round ends now: a `RoundOutcome` naming a winning character's id or a reason, or null to
-  go on.
+  go on. A hook that moves a character to another place (`daily()` when it raises the dead, `defeat()`) keeps it where it is when its place
+  admits it, and otherwise takes it to the start place (the living) or to the first place `for` the dead, then the first `for` both.
 
 ## Own rules
 

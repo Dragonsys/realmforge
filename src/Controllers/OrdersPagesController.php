@@ -22,6 +22,8 @@ use RealmForge\Orders\OrderWords;
  */
 final class OrdersPagesController
 {
+    private readonly FormActions $forms;
+
     public function __construct(
         private View $view,
         private Game $game,
@@ -29,7 +31,9 @@ final class OrdersPagesController
         private Csrf $csrf,
         private Session $session,
         private Lang $lang,
-    ) {}
+    ) {
+        $this->forms = new FormActions($auth, $csrf, $session, $lang, $game->paths(), 'orders');
+    }
 
     public function show(): string
     {
@@ -161,29 +165,13 @@ final class OrdersPagesController
     // ------------------------------------------------------------------ helpers
 
     /**
-     * Run an action from a form, as the JSON API runs it, and go back to the page with what happened: the form's fields are turned
-     * into the action's parameters, and a refusal is shown in the notice with the API's wording.
+     * Run an action from a form, as the JSON API runs it (FormActions), and go back to the Orders page with what happened: the form's
+     * fields are turned into the action's parameters, and a refusal is shown in the notice with the API's wording.
      * @param callable(array<string,mixed>):array<string,mixed> $params
      */
     private function act(string $action, callable $params): string
     {
-        $player = $this->auth->player();
-        if ($player === null) {
-            return $this->redirect('/login');
-        }
-        if (!$this->csrf->validRequest()) {
-            $this->session->flash($this->lang->t('error.form_expired'), 'error');
-            return $this->redirect('/orders');
-        }
-        $form = array_map(static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v, $_POST);
-        try {
-            $given = array_filter($params($form), static fn(mixed $v): bool => $v !== null);
-            $result = ($this->game->apiActions()[$action]['run'])((int)$player['user_id'], $given);
-            $this->session->flash($this->lang->t('orders.done.' . $action, $this->words($action, is_array($result) ? $result : [])));
-        } catch (GameError $e) {
-            $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
-        }
-        return $this->redirect('/orders');
+        return $this->forms->run($this->game->apiActions(), $action, '/orders', $params, $this->words(...));
     }
 
     /**
