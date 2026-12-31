@@ -1,9 +1,9 @@
 # RealmForge Saga: Design and Build Plan
 
-Status: planned. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
+Status: in progress. Phase 1, the contract, is built ([#256](https://github.com/Dragonsys/realmforge/issues/256)); the family loads and checks a ruleset but has no game to run yet. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
 "Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
-work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game) and 0.10.0 Saga parity (#243,
+work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game, which starts in phase 1 and grows with each phase) and 0.10.0 Saga parity (#243,
 #268-#273), with Traders' 0.9.0 between them (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). The Orders family, released in
 0.7.0, is the working example of a second family on this core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
@@ -43,7 +43,7 @@ work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, it
    family would write its own strategy and host for characters, and a family with none answers null. Since 0.7.0 it also
    gives them a game family switch on the admin dashboard, a family's own admin pages (`FamilyAdminPages`), a map viewer made of
    several things, shared ranks in final standings, and a demo game per family (`Rulesets::FAMILY_DEMOS`): Saga ships a small
-   demo of its own, and until it does the switch offers its made-up test game. Saga answers the
+   demo of its own, Brackenmoor (`rulesets/brackenmoor`), which the switch starts with. Saga answers the
    family's side of each: `roundInfo()`, `roundModifiers()`, `roundGoals()`, `roundSeasons()`, `navigation()`,
    `layout()`, `theme()`, `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()`, `paths()`,
    `computers()` and the rest of `FamilyGame`.
@@ -110,6 +110,8 @@ src/Saga/            the Saga engine (ruleset-agnostic)
   ScriptRunner       runs event and quest scripts (see below)
 src/Saga/Rulesets/
   SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
+src/Saga/SagaFamily        the GameFamily (registered in config/families.php), and the plain values the hooks pass around:
+                     CharacterState, Combatant, CombatState, CombatAction, CombatResult, DayContext, DayReport, RoundOutcome
 database/migrations/saga/     the Saga family's tables
 rulesets/<key>/               each Saga ruleset is a package (docs/RULESETS.md):
   config.php                  stats, formulas, items, monsters, places, turn budgets
@@ -123,38 +125,96 @@ The engine never names a game. Anything one game needs that no other does lives 
 
 ## SagaRulesetInterface
 
-Drafted here; the first ruleset (`cafeteria`) and the `test` Saga ruleset settle it, as phase 3 did for empires.
+Phase 1 ([#256](https://github.com/Dragonsys/realmforge/issues/256)) built the contract, and the `sagatest` ruleset in
+`tests/rulesets/saga.php` settles it the way `orderstest` settled the Orders one. `cafeteria` and phases 2 and 3 may still add
+hooks or fill the value classes out; the file's docblock says so. The draft that stood here first named `turnModel()`, `maps()` and
+a `groups()` that took no part in anything, and handed the hooks plain arrays. What was built:
 
 ```php
 interface SagaRulesetInterface
 {
     public function key(): string;
     public function name(): string;
-    public function family(): string;                  // 'saga'
-    public function turnModel(): TurnModel;            // daily budgets in version 1
-    public function budgets(): array;                  // daily budgets: fights, moves, searches, throws...
-    public function stats(): array;                    // stat keys, ranges, derived stats
-    public function classes(): array;                  // classes or roles (may be empty)
-    public function levels(): array;                   // XP table or formula, level-up gains
-    public function itemTypes(): array;                // slots, stacking, carry limits
-    public function items(): array;                    // catalogue (or a content file reference)
-    public function monsters(): array;
-    public function places(): array;                   // menu places and their actions
-    public function maps(): array;                     // grid maps, may be empty
-    public function economy(): array;                  // shops, bank, loans, lottery settings
-    public function groups(): ?array;                  // team, gang or clan rules, or null
-    // hooks; pure calculations on plain state, run inside the engine's transaction
-    public function newCharacterChoices(): array;
+    public function family(): string;                // 'saga'
+    // data, read from the config with the defaults filled in
+    public function day(): array;                    // hour, length_hours, heal_percent, revive
+    public function budgets(): array;                // per_day, carry, max: fights, moves, searches, throws...
+    public function stats(): array;                  // min, max, start
+    public function health(): array;                 // base, per_level, per_stat
+    public function classes(): array;                // may be empty
+    public function origins(): array;                // other choices at the start: a race, a specialty... (may be empty)
+    public function newCharacterChoices(): array;    // choice group => option keys: `class`, then each origin group
+    public function levels(): array;                 // xp table, top level, stat points per level
+    public function itemTypes(): array;              // slot, stack, limit
+    public function items(): array;                  // type, price, min_level, bonus, heal
+    public function monsters(): array;               // level, hp, stats, xp, gold range
+    public function buffs(): array;                  // rounds, mods, survives_day
+    public function places(): array;                 // actions, links, monsters, sells, for
+    public function map(): ?array;                   // the core's `map` section, or null
+    public function characters(): array;             // where a new character starts, and with how much gold
+    public function combat(): array;                 // hit chance and damage, from stats
+    public function economy(): array;                // shop, bank (with interest), loans, lottery
+    public function death(): array;                  // share of gold and experience lost
+    public function cycle(): ?array;                 // a finished cycle and what it adds to the legacy, or null
+    public function groups(): ?array;                // team, gang or clan rules, or null
+    public function scoring(): array;
+    // the core's sections: navigation(), paths(), rankingsHide(), layout(), theme(), images(), messages(), roundNames(), modules()
+    // hooks; pure calculations on plain values, run inside the engine's transaction
     public function newCharacter(array $choices): CharacterState;
+    public function maxHp(CharacterState $s): int;
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
     public function daily(CharacterState $s, DayContext $ctx): DayReport;
+    public function defeat(CharacterState $s): CharacterState;
+    public function restart(CharacterState $s): CharacterState;
     public function score(CharacterState $s): int;
-    public function roundEnd(array $characters): ?RoundOutcome;   // a winner (Food Fight score, The Clans' throne)
+    public function roundEnd(array $characters): ?RoundOutcome;   // by character id; a winner or a reason
 }
 ```
 
-`ConfigSagaRuleset` implements it from config, checked by `SagaRulesetSchema`; a game overrides only what differs.
-Randomness goes through an injected `Random` (the core's `src/Core/Random.php`) so tests are repeatable.
+`ConfigSagaRuleset` implements it from config, checked by `SagaRulesetSchema`; a game overrides only what differs. Every number
+in the default hooks comes from the config. Randomness goes through an injected `Random` (the core's `src/Core/Random.php`) so
+tests are repeatable.
+
+**Where it differs from the draft.**
+
+- `turnModel(): TurnModel` is gone. `TurnModel` is the empire family's (`DailyTurns`, `ContinuousWithActions`, `WorldCalendar`, with
+  pace keys of their own), and Saga has one model, daily budgets, so `day()` says when a game day begins and how long it is. A
+  `length_hours` of 6 gives four game days to a real day, and `hour` shifts where they start.
+- `maps()` is `map()`: the core's own `map` section (`MapSpec`), checked by the core's rules and read as `null` when a ruleset has
+  none. What a Saga game puts on the map comes with phase 5.
+- The draft's `levels()` and `itemTypes()` returned loose arrays; they are fixed shapes now (the docblocks give them), and the
+  stats, health, buffs, combat settings, death and cycle are sections of their own so a hook never invents a number.
+- The value classes the draft named are small `final readonly` classes in `src/Saga/`: `CharacterState`, `CombatState` (a party and
+  its foes, each a list of `Combatant`), `CombatAction`, `CombatResult`, `DayContext`, `DayReport` and `RoundOutcome`. The core has
+  no round outcome that fits (the Orders one names a side), so Saga has its own, naming a character. A character's name, player and
+  round are the service's business and not the ruleset's, so `CharacterState` holds none of them.
+- `attack()` resolves one blow, for whoever the action names, so one hook serves a fight against one foe, a group, or a party with
+  companions. A ruleset class overrides it for actions of its own.
+- Added: `maxHp()`, `defeat()` and `restart()` (see below), and `newCharacterChoices()` answers every choice group and not only a
+  class.
+
+**Room for the parity work (0.10.0).** Wyrmhaven has to reach parity with the game it remakes, so the contract is shaped for what a
+full character RPG does, and none of it is built before it is needed:
+
+- *Choices beyond classes.* `origins` is any number of choice groups next to `classes`, each option adding to stats and to the
+  day's budgets, so a race and a specialty are two groups. `CharacterState::$choices` remembers what was picked.
+- *Timed effects.* A `buffs` section declares them (rounds, multipliers of attack, defense and damage, the enemy's own, regen, and
+  whether they survive the night), a character and a `Combatant` carry them, and `daily()` drops the ones that do not last the
+  night. Phase 3's combat applies the multipliers.
+- *Companions and groups of foes.* `CombatState` holds a party and a list of foes, and a `CombatAction` names its actor and target,
+  so neither needs a change to the contract.
+- *Many budgets and several days a real day.* `budgets` is any number of named budgets, each able to carry over up to a cap, and a
+  class or origin may add to one. `day.length_hours` sets the length of the game day. A ruleset class adds a random daily bonus or
+  penalty to a budget by overriding `daily()`.
+- *Interest.* `economy.bank` rolls a rate between a lowest and a highest percent each day, pays nothing on a balance at or over a
+  cap or to a character that left too many of a budget unspent, and may charge a negative balance too.
+- *Death and coming back.* `death` sets what dying costs, `day.revive` says whether a new day raises the dead, `defeat()` applies it,
+  and a place may be `for` the living, the dead or both, which is where a graveyard goes.
+- *A cycle with a legacy.* `cycle` and `restart()` begin a finished character again with the same choices, one more cycle and the
+  cycle's points added to `CharacterState::$legacy`, which a restart keeps. What is bought with the points is a ruleset class's
+  business, in `legacy` and `flags`.
+- *Fights against saved stats.* A `Combatant` is only stats and hit points, so another player's saved character fights the same way
+  a monster does.
 
 ## Shared data model
 
@@ -242,7 +302,9 @@ The engine parses a small, safe condition language (`gold >= 10 and level > 3`, 
 ## Turns and time
 
 Version 1 uses daily budgets. Each ruleset defines named budgets (fights, moves, searches, throws, runs) that reset at
-the daily tick, which is the Saga counterpart of the empire family's DailyTurns model. The scheduler also runs the
+the daily tick, which is the Saga counterpart of the empire family's DailyTurns model. A ruleset's `day` section sets the hour a
+game day begins and its length (a divisor of 24, so a game may run several days to a real day), and a budget may carry what is left
+over, up to a cap. The scheduler also runs the
 shared features' tasks (bank interest, daily titles, offers, random events) and ruleset ticks (loan collectors, money
 regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the core.
 
@@ -268,9 +330,23 @@ regeneration in NetRunner systems, NPC actions in Usurper). Rounds come from the
 ## Build phases
 
 Each phase ends with passing tests and, from phase 3 on, a playable state. The GitHub milestones split them: 0.8.0 Saga
-base first, and 0.10.0 Saga parity after Traders' 0.9.0.
+base first, and 0.10.0 Saga parity after Traders' 0.9.0. The demo, Brackenmoor, began in phase 1 and each phase after it adds what that
+phase builds to its config and wording (places and a first day in phase 2, shops and fights in phase 3, and so on), so it always uses what
+the family can do. Its art, like the other demos', comes when the family is complete.
 
-1. **Saga contract.** `SagaRulesetInterface`, config schema, and a `test` Saga ruleset with made-up numbers.
+1. **Saga contract** ([#256](https://github.com/Dragonsys/realmforge/issues/256)). `SagaRulesetInterface`, config schema, and a `test` Saga
+   ruleset with made-up numbers. *Built.* `SagaFamily` is registered in `config/families.php`, and a ruleset that names `"family": "saga"` now
+   loads and is checked: `ConfigSagaRuleset` runs the default hooks from its config and `SagaRulesetSchema` names every problem it
+   finds, with the cross-references (a class adds to stats that exist, a place sells items that exist, every place can be reached from
+   where a character starts). `sagatest` (`tests/rulesets/saga.php`) is the made-up ruleset, with two classes, a choice of folk, six
+   levels, three items, two monsters, three places, a bank and a cycle. The family has no `Game` yet, so `start()` answers null, the
+   core's word for a game that is not written yet: the front page says the realm is being forged and the admin dashboard says no round can
+   start. The family's demo, **Brackenmoor** (`rulesets/brackenmoor`: a manifest, a config, its wording and a README, with no pictures yet),
+   starts here too, as every family's demo does from the moment the family is added, and it is what the Game family card offers; `sagatest`
+   is only the fallback for a server whose demo package is gone. The demo grows with each phase, so it always uses what the family can do,
+   and its art comes when the family is complete. No tables were needed: the
+   `saga_` tables and `database/migrations/saga/` come with phase 2, and `saga` is now a reserved ruleset key so no ruleset's own tables
+   can take the prefix. How the contract came out against the draft is under [SagaRulesetInterface](#sagarulesetinterface).
 2. **Characters and places.** Create, stats, levels, budgets, daily reset, menu places, news hooks.
 3. **Items, shops, combat.** Inventory, equipment, turn-based PvE and PvP against saved stats, fight log.
 4. **`cafeteria` ruleset.** Proves the engine end to end; first closed test round.
@@ -286,7 +362,9 @@ base first, and 0.10.0 Saga parity after Traders' 0.9.0.
 
 The rules are the same as for the empire family: PHPUnit-style tests in `tests/php/`, every formula tested, every
 action tested inside a transaction, a seeded `Random` for repeatable fights, and a bot round per ruleset (bots play a
-simulated month) to catch runaway economies before a real round.
+simulated month) to catch runaway economies before a real round. The engine's own tests run on `sagatest`, which lives under
+`tests/` like `test` and `orderstest`, is never listed by the installer, and may be run by a test server with `game.ruleset` set to
+`sagatest`.
 
 ## Open questions
 

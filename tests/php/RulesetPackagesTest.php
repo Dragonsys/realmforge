@@ -105,7 +105,7 @@ final class RulesetPackagesTest extends TestCase
         $this->assertContains('tagline must be 1 to 200', implode('|', $this->problemsOf('plain', ['tagline' => null])));
         $this->assertContains('author must be', implode('|', $this->problemsOf('plain', ['author' => null])));
         $this->assertContains('version must look like 1.2.3', implode('|', $this->problemsOf('plain', ['version' => 'one'])));
-        $this->assertContains('family must be one this engine has (empire', implode('|', $this->problemsOf('plain', ['family' => 'saga'])));
+        $this->assertContains('family must be one this engine has (empire', implode('|', $this->problemsOf('plain', ['family' => 'traders'])));
         $this->assertContains('engine must be a version range', implode('|', $this->problemsOf('plain', ['engine' => '>=0.1'])));
         $this->assertContains('it needs engine ^9.0, and this engine is ' . Version::VERSION,
             implode('|', $this->problemsOf('plain', ['engine' => '^9.0'])));
@@ -194,7 +194,7 @@ final class RulesetPackagesTest extends TestCase
             }
         }
         $this->assertTrue(count($tables) > 20);
-        foreach (array_unique([...$tables, 'mod', 'schema']) as $word) {
+        foreach (array_unique([...$tables, 'mod', 'schema', 'saga']) as $word) {
             $this->assertTrue(in_array($word, Rulesets::RESERVED, true), "$word is reserved");
         }
     }
@@ -223,7 +223,7 @@ final class RulesetPackagesTest extends TestCase
 
     public function testTheDemoRulesetIsAWholeGame(): void
     {
-        $this->assertSame(['hearthvale', 'reedmere'], array_keys(Rulesets::offered()[0]), 'the engine ships one demo for each of its families');
+        $this->assertSame(['brackenmoor', 'hearthvale', 'reedmere'], array_keys(Rulesets::offered()[0]), 'the engine ships one demo for each of its families');
         $demo = EmpireFamily::ruleset('hearthvale');
         $this->assertSame('Hearthvale', $demo->name());
         $this->assertTrue($demo->units() !== [] && $demo->ops() !== [] && $demo->treaties() !== []);

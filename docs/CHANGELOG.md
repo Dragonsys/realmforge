@@ -7,6 +7,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The Saga family's contract, a test ruleset and its demo (phase 1 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A ruleset that names `"family": "saga"` now
+  loads and is checked: `SagaRulesetInterface` is the contract, `ConfigSagaRuleset` runs the plain game from the config file (a
+  character begins from its class and the other choices it made, a blow hits and hurts by the stats the config names, a new day
+  refills budgets, heals, raises the dead and pays the bank's interest, a defeat costs gold and experience, a finished cycle begins
+  again with a legacy), and `SagaRulesetSchema` names every problem in that file, with the cross-references between stats, classes,
+  items, monsters and places. The contract leaves room for races and specialties beside classes, timed buffs, companions and groups of
+  foes, several budgets, interest and a reset cycle. `SagaFamily` is registered in `config/families.php` and `sagatest`, a made-up game
+  under `tests/rulesets/`, is the family's test ruleset. Like every family it also ships a demo from the start: Brackenmoor
+  (`rulesets/brackenmoor`), a small moorland adventure with three stats, two callings and three places of origin, eight levels, eight
+  items, four monsters and six places around a hamlet, all in its config and wording and without pictures (they come when the family
+  is complete). It is registered in `Rulesets::FAMILY_DEMOS`, so the admin's Game family card starts a switch to Saga with it. The
+  family has no game to run yet, so a server on a Saga ruleset shows the front page's "being forged" line and no round can start.
+  `saga` is now a reserved ruleset key ([#256](https://github.com/Dragonsys/realmforge/issues/256)).
 - An Orders ruleset can narrow the places an order may name. An order that may name any place of the map used to be offered every one of
   them, which is a long list when it can only go on a few (a raise that can only go on one of the side's own homes showed 52 places when
   three would do). A ruleset class may now answer the optional `orderPlaces(BoardView $board, string $type)` hook with the places a side may

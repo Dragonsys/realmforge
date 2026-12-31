@@ -6,14 +6,16 @@ engine. A server runs one ruleset at a time. The design is in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#engine-releases-and-add-ons); this page is for admins who install rulesets
 and for people who write them.
 
-The engine ships one example ruleset for each of its two game families, so a fresh install has a game to play and ruleset
+The engine ships one example ruleset for each of its three game families, so a fresh install has a game to play and ruleset
 authors have a working model. [`rulesets/hearthvale`](../rulesets/hearthvale) (Hearthvale; its key was `demo` before 0.7.0)
 is the Empire family's: a small realm that uses nearly every config section (all but `computer`, `messages`, `modules`,
 `paths` and `rankings`). [`rulesets/reedmere`](../rulesets/reedmere) (Reedmere) is the Orders family's: four fen-houses
 fighting for the crossings of a river delta, a whole game from its config file alone (see
 [Own rules of an Orders game](#own-rules-of-an-orders-game)). The game rulesets (`baronies`, `glassfalcon`, `sovereign`,
 `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
-[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules).
+[Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). [`rulesets/brackenmoor`](../rulesets/brackenmoor) (Brackenmoor) is the Saga family's: a small moorland adventure that
+starts with the family's first phase and grows with each one. The family's contract is built but it has no game to play yet, so
+the demo is a config file and its wording and nothing else (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)).
 
 ## Contents
 
@@ -33,6 +35,7 @@ fighting for the crossings of a river delta, a whole game from its config file a
 - [The map](#the-map)
 - [Templates](#templates)
 - [Computer players](#computer-players)
+- [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)
 - [Own rules](#own-rules)
 - [Tables](#tables)
 - [Testing a ruleset](#testing-a-ruleset)
@@ -75,14 +78,15 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire and `reedmere`, Reedmere, for Orders), when it is offered. The
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire, `reedmere`, Reedmere, for Orders and `brackenmoor`, Brackenmoor, for Saga), when it is offered. The
 installer, the Ruleset page and the Admin page mark a demo with a Demo tag (`Rulesets::isDemo()`) and say it is not meant for a
 production server, and the Admin page warns while the server runs one. A
 family without a demo starts with the first of its installed packages by key, and the admin can pick another of them on the
 Ruleset page afterwards. A family with no package at all starts with its made-up test ruleset, named in
-`Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders), labelled as a test game; both families ship a demo, so
-this only happens on a server where the demo package has been removed. A family with none of these is not offered. Once the
-server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed,
+`Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga), labelled as a test game. Every
+family ships a demo, so this only happens on a server where the demo package has been removed. A switch to Saga starts Brackenmoor,
+which is not a whole game yet: the front page says the realm is being forged and no round can start. A family with none of these is not offered. Once the
+server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed, Saga shows Brackenmoor,
 and Empire shows the installed Empire packages and never `test`.
 
 Both forms post to the same address (`/admin/ruleset`), with the same form token, the same administrator role, the same
@@ -143,7 +147,7 @@ key, so nothing can stand in for Hearthvale under the old name.
 | `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
-| `family` | The engine family it runs on (`empire`, the default, or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, `sides.min_to_win`, the fewest sides in play before a round can be won (1 to 200, default 2), and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`), name the ruleset's own order types (`orders.extra`: a plain key for an order given to a unit, or a list of settings `type`, `scope` (`unit`, the default, or `side`), `place` and, for the side scope, `per_turn` (1 to 20, default 1); a side order is one a side gives as a whole with no unit to carry it and takes its `place` as `required`, the default, `optional` or `none`, see [Orders a side gives without a unit](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit), and an order given to a unit takes it as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map), with no setting leaving the place to the ruleset's own check, see [Orders given to a unit that the ruleset adds](ORDERS_PLAN.md#orders-given-to-a-unit-that-the-ruleset-adds)) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (equal scores are level); sides that are still level share a rank, and the one that joined first gets no place for it; what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
+| `family` | The engine family it runs on (`empire`, the default, `saga` (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)) or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, `sides.min_to_win`, the fewest sides in play before a round can be won (1 to 200, default 2), and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`), name the ruleset's own order types (`orders.extra`: a plain key for an order given to a unit, or a list of settings `type`, `scope` (`unit`, the default, or `side`), `place` and, for the side scope, `per_turn` (1 to 20, default 1); a side order is one a side gives as a whole with no unit to carry it and takes its `place` as `required`, the default, `optional` or `none`, see [Orders a side gives without a unit](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit), and an order given to a unit takes it as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map), with no setting leaving the place to the ruleset's own check, see [Orders given to a unit that the ruleset adds](ORDERS_PLAN.md#orders-given-to-a-unit-that-the-ruleset-adds)) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (equal scores are level); sides that are still level share a rank, and the one that joined first gets no place for it; what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
@@ -1511,6 +1515,64 @@ turn before the lock. An optional `computer` section tells it what is worth havi
 - **Reedmere** sets `values.terrain.staithe` and a harder raider and a gentler turtle (its `config.php`).
 
 
+## The config of a Saga ruleset
+
+A Saga ruleset names `"family": "saga"` in its manifest. Its `config.php` is checked by `Saga\Rulesets\SagaRulesetSchema`, which
+lists every problem it finds with the path of the setting ("stats.strength.start must be from the stat's min, 1, to its max,
+50"), and `Saga\Rulesets\ConfigSagaRuleset` runs a game from it. The family itself is still being built
+([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phase 1 gives the contract and no game, so a server that runs a Saga ruleset shows the
+front page's "being forged" line and cannot start a round yet. [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
+`tests/rulesets/saga.php` (`sagatest`) is the engine tests' own, with made-up numbers. The demo uses what each phase of the family builds and
+grows with it; its pictures come only once the family is complete, so for now its look is the colours of its `theme`. The ruleset's text (names of places, items, monsters and classes) goes in its lang
+file, so the config holds keys and numbers only. Every section but the first five is optional, a key is a short lowercase word, and
+a number that is not a whole number in its range is refused.
+
+| Section | What it holds |
+|---------|---------------|
+| `day` | `hour` (0 to 23, UTC) when a game day begins, `length_hours` (a divisor of 24, default 24; 6 gives four game days to a real day), `heal_percent` (0 to 100, default 100) of a character's hit points a new day restores, and `revive` (default true): whether a new day raises the dead |
+| `budgets` | Budget key => `per_day`, `carry` (default false: what is left over goes into the next day) and `max` (the most a carried budget holds, default `per_day`; only with `carry`). Fights, moves, searches and the like; at least one |
+| `stats` | Stat key => `min` (default 1), `max` (default 99) and `start`. At least one |
+| `health` | `base`, `per_level` (for each level after the first, default 0) and `per_stat` (stat key => hit points for each point of it). The most a character may have is worked out from these |
+| `classes` | Optional. Class key => `stats` (stat key => bonus at the start, may be negative) and `budgets` (budget key => what it adds to each day's). A player picks one when a character begins |
+| `origins` | Optional. Choice group => option => the same settings as a class: a race, a specialty, a calling. A character picks one option of every group. The group may not be called `class` |
+| `levels` | `xp`: the experience each level needs, as a list starting with 0 (so the top level is the number of entries, 2 to 100), and `points` (stat points a new level gives, default 0) |
+| `item_types` | Optional. Type key => `slot` (where it is worn or wielded, or null), `stack` (how many share a place, default 1) and `limit` (the most a character may carry, or null) |
+| `items` | Optional. Item key => `type` (one of `item_types`), `price`, `min_level` (default 1), `bonus` (stat key => bonus while it is worn) and `heal` (hit points it restores when used) |
+| `monsters` | Optional. Monster key => `level`, `hp`, `stats` (the same keys as a character's; one left out counts as 0), `xp` and `gold` (`[low, high]`) |
+| `buffs` | Optional. Buff key => `rounds` (how many, or -1 until removed), `mods` (`attack`, `defense`, `damage`, `enemy_attack`, `enemy_defense` and `enemy_damage` as multipliers from 0 to 10, and `regen` as hit points a round, which may be negative) and `survives_day` (default false: a new day removes it) |
+| `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`) and `for` (`living`, the default, `dead` or `both`). `bank` needs `economy.bank`, and every place must be reachable from the starting place |
+| `characters` | `place` where a new character starts, and its `gold` (default 0) |
+| `combat` | `hit`: `base` percent chance, `stat` and `per_point` (percent for each point of the stat the attacker has over the target), and the chance's `min` and `max` (default 5 and 95). `damage`: the attacker's `stat`, scaled by a roll from `low` to `high` percent (default 100), less `guard` percent of the target's `guard_stat`, and never under `least` (default 1) |
+| `economy` | Optional. `shop.sell_percent` (default 50), `bank` (`interest_min` and `interest_max` percent a day, `cap`: no interest at or over it, `debt`: a negative balance is charged too, default true, and `needs_spent`: `{budget, left}`, no interest while more than `left` of that budget is unused), `loans` (`max`, `interest_percent`) and `lottery` (`ticket`, `prize_percent`) |
+| `death` | Optional. `gold_lost_percent` and `xp_lost_percent` (0 to 100): what a defeat costs. Experience never falls under what the character's level needs |
+| `cycle` | Optional. `points` (default 1): what each finished cycle adds to a character's legacy |
+| `groups` | Optional. `kind` (`team`, `gang` or `clan`) and `max_size` |
+| `score` | Optional. `level` (points for each level, default 100) and `gold_per_point` (one point for each so much gold in hand and in the bank; leave it out and gold does not count) |
+| `map` | Optional. The core's [map](#the-map) section |
+
+The core's sections (`round`, `messages`, `navigation`, `layout`, `theme`, `themes`, `images`, `modules`) are read as they are for
+the other families, and `paths` takes an engine path => the ruleset's own path; the schema checks their shape for now.
+
+**Own rules of a Saga game.** A game with rules of its own names a class in the manifest, extends `Saga\Rulesets\ConfigSagaRuleset`
+in the namespace `RealmForge\Rulesets\<Key>`, and overrides the hooks it needs. They are pure calculations on plain values and run
+inside the engine's transaction, so they return what should change and never write:
+
+- `newCharacter(array $choices)` answers the `CharacterState` a character begins as. `$choices` has an option for every group
+  `newCharacterChoices()` offers (`class`, then each `origins` group); a missing or unknown one throws `InvalidArgumentException`.
+- `maxHp(CharacterState $s)` is the most hit points the character may have now.
+- `attack(CombatState $c, CombatAction $a, Random $random)` plays one blow. The state is a party (the character first, then any
+  companions) and its foes, each a `Combatant` of stats and hit points, and the action names the side, the actor and the target.
+  The default rolls one die for the chance to hit and a second for the damage, both through `$random`; override it for an action
+  the config cannot say, such as a skill.
+- `daily(CharacterState $s, DayContext $ctx)` is what a new day does: it refills the budgets (adding what a character's choices
+  give), heals, raises the dead when `day.revive` says so, drops the buffs that do not survive the day and rolls the bank's
+  interest. It answers a `DayReport`: the character after the day and notes, each a `key` and its `params`, worded from
+  `note.<key>`.
+- `defeat(CharacterState $s)` is the character after dying, `restart(CharacterState $s)` the same character begun again after a
+  finished cycle (the same choices, a fresh start, and a legacy that has grown), `score(CharacterState $s)` its score, and
+  `roundEnd(array $characters)` whether the round ends now: a `RoundOutcome` naming a winning character's id or a reason, or null to
+  go on.
+
 ## Own rules
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
@@ -1859,7 +1921,7 @@ server moves to another ruleset. The rules for migration files are in [DEVELOPME
 ## Testing a ruleset
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance (the Orders
-family's tests use `orderstest`, in `tests/rulesets/orders.php`). It lives
+family's tests use `orderstest`, in `tests/rulesets/orders.php`, and the Saga family's `sagatest`, in `tests/rulesets/saga.php`). It lives
 under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
 raiders, debt, net worth, offers, events and others) add theirs to its config themselves. `tests/rulesets/bare.php` has
 no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
@@ -1878,5 +1940,5 @@ Rulesets are trusted PHP, like modules: a config file is PHP, and a ruleset's cl
 engine cannot tell good code from bad, and it keeps no list of rulesets it has reviewed, so a ruleset you add is yours to
 judge. Install only rulesets you have read or whose author you trust.
 
-The two demo rulesets are written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
+The three demo rulesets are written new under RealmForge's license, CC BY-NC-SA 4.0 or later. A ruleset add-on states its
 own license in its manifest.

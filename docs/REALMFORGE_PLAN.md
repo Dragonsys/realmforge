@@ -127,7 +127,7 @@ config/families.php, features.php   game families (empire and orders), shared fe
 database/migrations/           core/, then shared/ (the shared features' tables), then the running family's (empire/ or
                                orders/); a ruleset's own migrations/ run last
 lang/engine/en.php             the engine's player-facing text
-tests/php/, tests/rulesets/    the test suite and the made-up rulesets the tests run on (`test`, and `orderstest` for Orders)
+tests/php/, tests/rulesets/    the test suite and the made-up rulesets the tests run on (`test`, `orderstest` for Orders and `sagatest` for Saga)
 modules/<name>/                module add-ons (see Modules)
 rulesets/<key>/                ruleset add-ons, one self-contained package each (docs/RULESETS.md):
   ruleset.json                 manifest: key, name, tagline, version, family, engine range, author, license
@@ -198,7 +198,7 @@ another family from the dashboard's Game family card, which starts that family's
 | Empire | `src/Engine` | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Orders | `src/Orders` (built, 0.7.0) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
-| Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
+| Saga | `src/Saga` (contract built in 0.8.0, game planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 | Manager | `src/Manager` (planned, 0.11.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
 
 **What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.
@@ -210,7 +210,7 @@ it made these changes:
 2. The family-neutral classes moved from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
    `NewsService`. `RoundService` was split into a core round lifecycle (open, close, archive, Hall of Fame) and the
    empire's hooks (`RoundHooks`: new empire, score).
-3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire` and `orders`, later `saga`). Each ruleset reports
+3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire`, `orders` and `saga`). Each ruleset reports
    its family; `Rulesets::load()` builds the right ruleset type and `App` wires that family's game, controllers and
    views. `RulesetInterface` stays the empire contract; Saga gets its own interface.
 4. Migrations are split by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages)
@@ -373,7 +373,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   ships with the engine too, while the tests keep using their own copy, `tests/rulesets/test.php`.
 - **The `reedmere` ruleset** is the Orders family's demo, shipped the same way (a config file, its wording, painted pictures and a
   README, with no class). A server that switches to the Orders family starts with it, and the tests keep using their own made-up
-  `orderstest` (`tests/rulesets/orders.php`). Each family gets a demo of its own when it is built.
+  `orderstest` (`tests/rulesets/orders.php`). Each family gets a demo of its own from the moment it is added.
+- **The `brackenmoor` ruleset** is the Saga family's demo, a small moorland adventure (a manifest, a config, its wording and a README; no
+  pictures until the family is complete). It started with phase 1 of the family, when there was no game to play, and grows with each phase.
 - **The add-ons repository** is [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
   (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) and the extra modules live there, each
   package versioned and released on its own with the engine version it needs. The five identity-only rulesets moved

@@ -24,7 +24,7 @@ realmforge/
 ├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
-│   ├── families.php       # the engine families this checkout ships (empire, orders; later saga, traders)
+│   ├── families.php       # the engine families this checkout ships (empire, orders, saga; later traders)
 │   ├── features.php       # the shared features and the families that may use them
 │   └── local.php          # this server's settings, written by the installer; not in git
 ├── database/migrations/
@@ -47,7 +47,7 @@ realmforge/
 │                          #   text, with the Orders family's own rules and persona in orders/
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
-│                          #   hearthvale and reedmere ship with the engine, the game rulesets come from the add-ons repository
+│                          #   hearthvale, reedmere and brackenmoor ship with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
@@ -106,8 +106,8 @@ realmforge/
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
 │   ├── modules/           # the small modules (bettor, watcher, footera, footerb) that the module tests use as fixtures
 │   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, bare.php (no
-│                          #   land, units or buildings), clock.php (a daily clock) and orders.php (`orderstest`, the Orders
-│                          #   family's); never offered by the installer
+│                          #   land, units or buildings), clock.php (a daily clock), orders.php (`orderstest`, the Orders
+│                          #   family's) and saga.php (`sagatest`, the Saga family's); never offered by the installer
 ├── phpstan.neon.dist      # PHPStan settings (level 5)
 └── sonar-project.properties   # SonarQube Cloud settings
 ```
@@ -345,7 +345,7 @@ that includes it, so its loops use names the page does not.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A ruleset chosen in Admin → Ruleset
-takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`.
+takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`, and the Saga family `sagatest`.
 The installer never offers either, and the admin's Game family card starts a family's test ruleset (marked as a
 made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet shows "being
 forged", with no game pages.
@@ -358,7 +358,7 @@ lives in code, and use `hearthvale` everywhere else.
 
 A ruleset is an add-on package in `rulesets/<key>/`: a manifest, a config file with every game number, and
 optionally its wording, templates, a stylesheet, classes and tables. [RULESETS.md](RULESETS.md) is the guide, with
-every config section; `rulesets/hearthvale` is the working example for the Empire family, and `rulesets/reedmere` (a short config file and no class) is the one for Orders.
+every config section; `rulesets/hearthvale` is the working example for the Empire family, `rulesets/reedmere` (a short config file and no class) is the one for Orders, and `rulesets/brackenmoor` (a config file and its wording) is the one for Saga.
 
 ## Tests
 
