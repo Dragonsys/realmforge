@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace RealmForge\Orders\Rulesets;
 
-use RealmForge\Core\Images;
 use RealmForge\Core\MapSpec;
 use RealmForge\Core\Random;
-use RealmForge\Core\RoundNames;
-use RealmForge\Core\Themes;
 use RealmForge\Orders\Board;
 use RealmForge\Orders\BoardView;
 use RealmForge\Orders\OrderDraft;
@@ -18,6 +15,7 @@ use RealmForge\Orders\SideSeat;
 use RealmForge\Orders\SideStart;
 use RealmForge\Orders\SideState;
 use RealmForge\Orders\TurnOutcome;
+use RealmForge\Rulesets\ConfigFamilySections;
 use RealmForge\Rulesets\InvalidRulesetException;
 
 /**
@@ -33,6 +31,8 @@ use RealmForge\Rulesets\InvalidRulesetException;
  */
 class ConfigOrdersRuleset implements OrdersRulesetInterface
 {
+    use ConfigFamilySections;
+
     /** How many sides must be in play before a round can be won, when `sides.min_to_win` is not set. */
     public const MIN_TO_WIN = 2;
 
@@ -165,79 +165,6 @@ class ConfigOrdersRuleset implements OrdersRulesetInterface
     }
 
     // ------------------------------------------------------------------ the core's sections
-
-    public function navigation(): array
-    {
-        $n = $this->config['navigation'] ?? [];
-        $links = [];
-        foreach ($n['links'] ?? [] as $l) {
-            $links[] = ['key' => (string)$l['key'], 'label' => (string)$l['label'], 'path' => (string)$l['path'],
-                'audience' => (string)($l['audience'] ?? 'all')];
-        }
-        return ['hide' => array_map('strval', $n['hide'] ?? []), 'order' => array_map('strval', $n['order'] ?? []), 'links' => $links];
-    }
-
-    public function paths(): array
-    {
-        $out = [];
-        foreach (is_array($this->config['paths'] ?? null) ? $this->config['paths'] : [] as $from => $to) {
-            if (is_string($to) && (string)$from !== $to) {
-                $out[(string)$from] = $to;
-            }
-        }
-        return $out;
-    }
-
-    public function rankingsHide(): array
-    {
-        return [];
-    }
-
-    public function layout(): array
-    {
-        $l = $this->config['layout'] ?? [];
-        $pages = [];
-        foreach ($l['pages'] ?? [] as $page => $set) {
-            $place = [];
-            foreach ($set['place'] ?? [] as $column => $keys) {
-                $place[(string)$column] = array_map('strval', $keys);
-            }
-            $pages[(string)$page] = ['columns' => (int)($set['columns'] ?? 1),
-                'proportion' => isset($set['proportion']) ? (string)$set['proportion'] : null, 'place' => $place];
-        }
-        return ['width' => isset($l['width']) ? (string)$l['width'] : null, 'pages' => $pages];
-    }
-
-    public function theme(): array
-    {
-        $themes = [];
-        foreach (is_array($this->config['themes'] ?? null) ? $this->config['themes'] : [] as $key => $def) {
-            $themes[(string)$key] = Themes::definition($def);
-        }
-        return ['base' => Themes::definition($this->config['theme'] ?? null), 'themes' => $themes,
-            'default' => isset($this->config['default_theme']) ? (string)$this->config['default_theme'] : null];
-    }
-
-    public function images(): array
-    {
-        return Images::normalize($this->config['images'] ?? null);
-    }
-
-    public function messages(): array
-    {
-        return ['players' => (bool)($this->config['messages']['players'] ?? true)];
-    }
-
-    public function roundNames(): array
-    {
-        $names = $this->config['round']['names'] ?? [];
-        return RoundNames::parseList(is_array($names) || is_string($names) ? $names : []);
-    }
-
-    public function modules(): mixed
-    {
-        return $this->config['modules'] ?? null;
-    }
 
     public function computer(): array
     {

@@ -7,8 +7,9 @@ games, where you build up an empire of land, people and armies on a daily budget
 alliances, and fight your way to the top of the Hall of Fame before the round ends.
 
 It ships as an engine, and each game is a **ruleset**, an add-on package that runs on it. A server runs one ruleset at a
-time, and the admin can switch to another between rounds. The engine comes with two demo rulesets: `hearthvale`, Hearthvale, a
-small realm that uses every feature of the empire family, and `reedmere`, Reedmere, a small river delta for the Orders family. The game rulesets are released on their own in
+time, and the admin can switch to another between rounds. The engine comes with three demo rulesets, one for each of its families: `hearthvale`, Hearthvale, a
+small realm that uses every feature of the empire family, `reedmere`, Reedmere, a small river delta for the Orders family, and `brackenmoor`,
+Brackenmoor, a small moorland adventure for the Saga family. The game rulesets are released on their own in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
 | Ruleset | Game | Setting |
@@ -22,8 +23,9 @@ small realm that uses every feature of the empire family, and `reedmere`, Reedme
 
 RealmForge is also the base for more engine families on the same core. **Orders** (sealed orders settled together at a
 fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and ships in 0.7.0, with Reedmere as its demo. **Saga**
-(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
-[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) are still plans, and Manager (running a sports club) is filed too.
+(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) has its contract and its demo ruleset, Brackenmoor, in the code, though
+no game to play yet. **Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is still a plan, and Manager
+(running a sports club) is filed too.
 
 **Status:** version 0.7.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
 Orders family is complete and playable on Reedmere. It has accounts, empires or sides, land, units, buildings, all three

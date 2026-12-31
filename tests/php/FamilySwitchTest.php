@@ -48,6 +48,9 @@ final class FamilySwitchTest extends DbTestCase
         $this->assertNull($sw->targetKey('Reedmere'), 'only the exact key');
         $this->assertNull($sw->targetKey('orderstest'), 'the Orders family has a package, so its test ruleset is not offered');
         $this->assertNull($sw->targetKey('test'), 'empire has packages, so its test ruleset is not offered');
+        $this->assertNull($sw->targetKey('sagatest'), 'the Saga family has its demo package, so its test ruleset is not offered');
+        $this->assertSame('brackenmoor', $sw->targetKey('brackenmoor'));
+        $this->assertSame([], $sw->problems('test', 'brackenmoor'), 'the Saga demo is offered like the others');
     }
 
     public function testAFamilyIsResolvedToItsStartingGame(): void
@@ -55,7 +58,8 @@ final class FamilySwitchTest extends DbTestCase
         $sw = $this->switcher();
         $this->assertSame('hearthvale', $sw->startingKey('empire'));
         $this->assertSame('reedmere', $sw->startingKey('orders'));
-        $this->assertNull($sw->startingKey('saga'));
+        $this->assertSame('brackenmoor', $sw->startingKey('saga'));
+        $this->assertNull($sw->startingKey('traders'));
         $this->assertNull($sw->startingKey('../..'));
     }
 

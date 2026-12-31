@@ -15,6 +15,7 @@ use RealmForge\Rulesets\InvalidRoundModifiers;
 use RealmForge\Rulesets\InvalidRulesetException;
 use RealmForge\Rulesets\RoundModifiers;
 use RealmForge\Rulesets\RulesetInterface;
+use RealmForge\Rulesets\RulesetPackages;
 
 /**
  * The empire family: the demo ruleset, and the add-ons baronies, glassfalcon, sovereign, shires, cornerkings and seventh
@@ -22,6 +23,8 @@ use RealmForge\Rulesets\RulesetInterface;
  */
 final class EmpireFamily implements GameFamily
 {
+    use RulesetPackages;
+
     public const KEY = 'empire';
 
     public function key(): string
@@ -46,12 +49,6 @@ final class EmpireFamily implements GameFamily
             $rules = self::playable($key);
         }
         return $rules === null ? null : new Game($db, $rules, $config, $clock ?? new Clock());
-    }
-
-    public function viewDir(string $ruleset): ?string
-    {
-        $dir = Rulesets::path($ruleset) . '/views';
-        return Rulesets::path($ruleset) !== null && is_dir($dir) ? $dir : null;
     }
 
     /**
@@ -89,24 +86,6 @@ final class EmpireFamily implements GameFamily
             throw new \LogicException("$class must implement RulesetInterface");
         }
         return $ruleset;
-    }
-
-    /** Load a ruleset package's classes, in $namespace, from its src/ folder. */
-    private static function autoload(string $namespace, string $src): void
-    {
-        static $registered = [];
-        if (isset($registered[$src]) || !is_dir($src)) {
-            return;
-        }
-        $registered[$src] = true;
-        spl_autoload_register(static function (string $class) use ($namespace, $src): void {
-            if (str_starts_with($class, $namespace)) {
-                $file = $src . '/' . str_replace('\\', '/', substr($class, strlen($namespace))) . '.php';
-                if (is_file($file)) {
-                    require $file;
-                }
-            }
-        });
     }
 
     /**

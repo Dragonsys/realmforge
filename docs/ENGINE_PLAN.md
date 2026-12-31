@@ -1812,8 +1812,9 @@ home on a graph map, stops standing on ground it holds and backs its attacks
   running a sports club (#244, #274-#279, demo #317) and 1.0.0 (#83, add-ons installed from GitHub, and #289, play between
   servers). Each family gets its own plan when its turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md) was 0.7.0's, and the Manager
   plan is the first issue of its milestone (#274), while [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md)
-  start with 0.8.0 and 0.9.0. Each family ships a small demo game of its own with its first release, as Hearthvale and Reedmere do
-  (`Rulesets::FAMILY_DEMOS`), and until it has one the family switch offers its made-up test game.
+  start with 0.8.0 and 0.9.0. Each family ships a small demo game of its own from the moment the family is added, as Hearthvale, Reedmere and
+  Saga's Brackenmoor do (`Rulesets::FAMILY_DEMOS`); the demo grows with each phase, its art comes when the family is complete, and the
+  family switch offers a family's made-up test game only while it has no demo.
 - **Considered and set aside.** A Tabletop family, with board and card games played as matches, was filed and then dropped
   ([#387](https://github.com/Dragonsys/realmforge/issues/387)). With more than two players a sequential game leaves everyone
   waiting on one person, every game would need a rules engine of its own where the other families need only a ruleset, it would
