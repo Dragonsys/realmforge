@@ -9,6 +9,7 @@ use RealmForge\Core\Random;
 use RealmForge\Rulesets\ConfigFamilySections;
 use RealmForge\Rulesets\InvalidRulesetException;
 use RealmForge\Saga\CharacterState;
+use RealmForge\Saga\Combatant;
 use RealmForge\Saga\CombatAction;
 use RealmForge\Saga\CombatResult;
 use RealmForge\Saga\CombatState;
@@ -23,7 +24,8 @@ use RealmForge\Saga\RoundOutcome;
  * The config is checked by SagaRulesetSchema when the ruleset is built, so every accessor can trust what it reads and only has to fill
  * in the defaults. The default hooks are the plain game, and every number in them comes from the config:
  * - a character begins at level 1 with the starting stats, the choices' bonuses, full hit points, the starting gold and place;
- * - a blow hits by a chance that follows one stat and does damage that follows another, less the target's guard (see combat());
+ * - a blow hits by a chance that follows one stat and does damage that follows another, less the target's guard (see combat()), and the
+ *   buffs of the two fighters scale it; the gear a character wears adds to its stats;
  * - a new day refills the budgets, heals, lets the dead rise when `day.revive` says so, drops the buffs that do not last, and rolls the
  *   bank's interest;
  * - dying costs a share of gold and experience, a restart keeps the choices and grows the legacy, and the score is points for levels
@@ -144,7 +146,7 @@ class ConfigSagaRuleset implements SagaRulesetInterface
         $out = [];
         foreach (is_array($this->config['items'] ?? null) ? $this->config['items'] : [] as $key => $def) {
             $out[(string)$key] = ['type' => (string)$def['type'], 'price' => (int)$def['price'], 'min_level' => (int)($def['min_level'] ?? 1),
-                'bonus' => self::ints($def['bonus'] ?? []), 'heal' => (int)($def['heal'] ?? 0)];
+                'bonus' => self::ints($def['bonus'] ?? []), 'heal' => (int)($def['heal'] ?? 0), 'buff' => isset($def['buff']) ? (string)$def['buff'] : null];
         }
         return $out;
     }
@@ -199,13 +201,27 @@ class ConfigSagaRuleset implements SagaRulesetInterface
     {
         $h = $this->config['combat']['hit'];
         $d = $this->config['combat']['damage'];
+        $cost = self::ints($this->config['combat']['cost'] ?? []);
         return [
             'hit' => ['base' => (int)$h['base'], 'stat' => isset($h['stat']) ? (string)$h['stat'] : null, 'per_point' => (int)($h['per_point'] ?? 0),
                 'min' => (int)($h['min'] ?? 5), 'max' => (int)($h['max'] ?? 95)],
             'damage' => ['stat' => (string)$d['stat'], 'low' => (int)($d['low'] ?? 100), 'high' => (int)($d['high'] ?? 100),
                 'guard_stat' => isset($d['guard_stat']) ? (string)$d['guard_stat'] : null, 'guard' => (int)($d['guard'] ?? 0),
                 'least' => (int)($d['least'] ?? 1)],
+            'cost' => $cost,
+            'flee' => (int)($this->config['combat']['flee'] ?? 0),
         ];
+    }
+
+    public function pvp(): ?array
+    {
+        $p = $this->config['pvp'] ?? null;
+        if (!is_array($p)) {
+            return null;
+        }
+        return ['cost' => self::ints($p['cost'] ?? []), 'level_range' => (int)($p['level_range'] ?? 2), 'min_level' => (int)($p['min_level'] ?? 1),
+            'protect_seconds' => (int)($p['protect_seconds'] ?? 0), 'max_rounds' => (int)($p['max_rounds'] ?? 30),
+            'gold_percent' => (int)($p['gold_percent'] ?? 10), 'xp_percent' => (int)($p['xp_percent'] ?? 10)];
     }
 
     public function economy(): array
@@ -281,10 +297,16 @@ class ConfigSagaRuleset implements SagaRulesetInterface
     {
         $h = $this->health();
         $hp = $h['base'] + $h['per_level'] * ($s->level - 1);
+        $stats = $this->effective($s);
         foreach ($h['per_stat'] as $stat => $per) {
-            $hp += $per * ($s->stats[$stat] ?? 0);
+            $hp += $per * ($stats[$stat] ?? 0);
         }
         return max(1, $hp);
+    }
+
+    public function combatant(CharacterState $s): Combatant
+    {
+        return new Combatant($this->effective($s), max(0, $s->hp), $s->buffs);
     }
 
     public function advance(CharacterState $s, int $xp): CharacterState
@@ -340,11 +362,46 @@ class ConfigSagaRuleset implements SagaRulesetInterface
             return new CombatResult(false, 0, $target->hp, $target->hp <= 0);
         }
         $d = $rules['damage'];
-        $raw = $attacker->stat($d['stat']) * $random->between($d['low'], $d['high']) / 100;
-        $guard = $d['guard_stat'] === null ? 0.0 : $target->stat($d['guard_stat']) * $d['guard'] / 100;
-        $damage = max($d['least'], (int)floor($raw - $guard));
+        // what the buffs of the two fighters do: the blow starts from the attacker's attack (and the enemy_attack the target's buffs put on it),
+        // the guard is the target's defense (and the attacker's enemy_defense), and the damage that is left is scaled last
+        $raw = $attacker->stat($d['stat']) * $random->between($d['low'], $d['high']) / 100 * $this->factor($attacker, 'attack') * $this->factor($target, 'enemy_attack');
+        $guard = $d['guard_stat'] === null ? 0.0
+            : $target->stat($d['guard_stat']) * $d['guard'] / 100 * $this->factor($target, 'defense') * $this->factor($attacker, 'enemy_defense');
+        $scale = $this->factor($attacker, 'damage') * $this->factor($target, 'enemy_damage');
+        $damage = $scale <= 0 ? 0 : max($d['least'], (int)floor(($raw - $guard) * $scale));
         $left = max(0, $target->hp - $damage);
         return new CombatResult(true, $damage, $left, $left === 0);
+    }
+
+    public function regen(Combatant $c): int
+    {
+        $gain = 0;
+        foreach (array_keys($c->buffs) as $key) {
+            $gain += (int)($this->buffs()[$key]['mods']['regen'] ?? 0);
+        }
+        return $gain;
+    }
+
+    public function flee(CombatState $c, Random $random): bool
+    {
+        return $random->between(1, 100) <= $this->combat()['flee'];
+    }
+
+    public function reward(CharacterState $s, string $monster, Random $random): array
+    {
+        $m = $this->monsters()[$monster] ?? throw new \InvalidArgumentException("There is no monster called '$monster'");
+        [$low, $high] = $m['gold'];
+        // a whole number from $low to $high, every one as likely as the next
+        return ['xp' => $m['xp'], 'gold' => min($high, (int)floor($random->between($low, $high + 1)))];
+    }
+
+    public function duelPrize(CharacterState $winner, CharacterState $loser): array
+    {
+        $pvp = $this->pvp();
+        if ($pvp === null) {
+            return ['gold' => 0, 'xp' => 0];
+        }
+        return ['gold' => intdiv(max(0, $loser->gold) * $pvp['gold_percent'], 100), 'xp' => intdiv($loser->xp * $pvp['xp_percent'], 100)];
     }
 
     public function daily(CharacterState $s, DayContext $ctx): DayReport
@@ -426,6 +483,32 @@ class ConfigSagaRuleset implements SagaRulesetInterface
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * A character's stats with what its worn items add (never under 0): the stats a fight and its hit points are worked out from.
+     * @return array<string,int>
+     */
+    protected function effective(CharacterState $s): array
+    {
+        $stats = $s->stats;
+        $items = $this->items();
+        foreach ($s->equipment as $item) {
+            foreach ($items[$item]['bonus'] ?? [] as $stat => $bonus) {
+                $stats[$stat] = max(0, ($stats[$stat] ?? 0) + $bonus);
+            }
+        }
+        return $stats;
+    }
+
+    /** The product of one multiplier over a fighter's buffs: 1 when none of them changes it. */
+    private function factor(Combatant $c, string $mod): float
+    {
+        $product = 1.0;
+        foreach (array_keys($c->buffs) as $key) {
+            $product *= (float)($this->buffs()[$key]['mods'][$mod] ?? 1);
+        }
+        return $product;
+    }
 
     /**
      * $after, with the hit points a living character's most gained between the two added to its hit points, so a level or a stat point

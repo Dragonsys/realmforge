@@ -131,7 +131,7 @@ final class SagaRulesetTest extends TestCase
         $lang = new \RealmForge\Core\Lang('brackenmoor');
         $keys = [];
         foreach (['stats' => 'stat', 'budgets' => 'budget', 'classes' => 'class', 'item_types' => 'itemtype', 'items' => 'item',
-            'monsters' => 'monster', 'places' => 'place'] as $section => $prefix) {
+            'monsters' => 'monster', 'places' => 'place', 'buffs' => 'buff'] as $section => $prefix) {
             foreach (array_keys($config[$section]) as $key) {
                 $keys[] = "$prefix.$key";
             }
@@ -147,6 +147,11 @@ final class SagaRulesetTest extends TestCase
         }
         foreach (array_keys($config['places']) as $key) {
             $keys[] = "place.$key.about";
+        }
+        foreach ($config['item_types'] as $type) {
+            if (isset($type['slot'])) {
+                $keys[] = 'slot.' . $type['slot'];
+            }
         }
         $this->assertTrue(count($keys) > 30);
         foreach ($keys as $key) {
@@ -179,19 +184,23 @@ final class SagaRulesetTest extends TestCase
         $this->assertSame(['xp' => [0, 100, 250, 450, 700, 1000], 'max' => 6, 'points' => 2], $r->levels());
         $this->assertSame(['slot' => 'hand', 'stack' => 1, 'limit' => null], $r->itemTypes()['weapon']);
         $this->assertSame(['slot' => null, 'stack' => 20, 'limit' => 40], $r->itemTypes()['potion']);
-        $this->assertSame(['type' => 'armor', 'price' => 40, 'min_level' => 2, 'bonus' => ['vitality' => 1], 'heal' => 0], $r->items()['jerkin']);
-        $this->assertSame(['type' => 'potion', 'price' => 10, 'min_level' => 1, 'bonus' => [], 'heal' => 15], $r->items()['tonic']);
+        $this->assertSame(['type' => 'armor', 'price' => 40, 'min_level' => 2, 'bonus' => ['vitality' => 1], 'heal' => 0, 'buff' => null], $r->items()['jerkin']);
+        $this->assertSame(['type' => 'potion', 'price' => 10, 'min_level' => 1, 'bonus' => [], 'heal' => 15, 'buff' => null], $r->items()['tonic']);
+        $this->assertSame(['type' => 'potion', 'price' => 25, 'min_level' => 2, 'bonus' => [], 'heal' => 0, 'buff' => 'ward'], $r->items()['elixir']);
         $this->assertSame(['level' => 1, 'hp' => 8, 'stats' => ['strength' => 3, 'agility' => 2, 'vitality' => 1], 'xp' => 10, 'gold' => [1, 4]], $r->monsters()['rat']);
         $this->assertSame(['rounds' => 5, 'mods' => ['defense' => 1.5, 'enemy_damage' => 0.8], 'survives_day' => false], $r->buffs()['ward']);
         $this->assertSame(['rounds' => -1, 'mods' => ['regen' => 2], 'survives_day' => true], $r->buffs()['vigil']);
-        $this->assertSame(['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket', 'shrine'], 'monsters' => [], 'sells' => ['club', 'jerkin', 'tonic'], 'for' => 'living', 'cost' => []], $r->places()['camp']);
+        $this->assertSame(['actions' => ['shop', 'rest', 'bank'], 'links' => ['thicket', 'shrine'], 'monsters' => [], 'sells' => ['club', 'jerkin', 'tonic', 'elixir'], 'for' => 'living', 'cost' => []], $r->places()['camp']);
         $this->assertSame(['moves' => 1], $r->places()['thicket']['cost']);
         $this->assertSame(['moves' => 2], $r->places()['barrow']['cost']);
         $this->assertSame('dead', $r->places()['shrine']['for']);
         $this->assertSame('both', $r->places()['barrow']['for']);
         $this->assertSame(['place' => 'camp', 'gold' => 50], $r->characters());
         $this->assertSame(['hit' => ['base' => 75, 'stat' => 'agility', 'per_point' => 2, 'min' => 10, 'max' => 95],
-            'damage' => ['stat' => 'strength', 'low' => 80, 'high' => 120, 'guard_stat' => 'vitality', 'guard' => 40, 'least' => 1]], $r->combat());
+            'damage' => ['stat' => 'strength', 'low' => 80, 'high' => 120, 'guard_stat' => 'vitality', 'guard' => 40, 'least' => 1],
+            'cost' => ['fights' => 1], 'flee' => 50], $r->combat());
+        $this->assertSame(['cost' => ['fights' => 1], 'level_range' => 2, 'min_level' => 1, 'protect_seconds' => 60, 'max_rounds' => 20,
+            'gold_percent' => 10, 'xp_percent' => 10], $r->pvp());
         $this->assertSame(['shop' => ['sell_percent' => 40],
             'bank' => ['interest_min' => 1, 'interest_max' => 3, 'cap' => 5000, 'debt' => true, 'needs_spent' => ['budget' => 'fights', 'left' => 6]],
             'loans' => ['max' => 100, 'interest_percent' => 5], 'lottery' => ['ticket' => 5, 'prize_percent' => 80]], $r->economy());
@@ -224,7 +233,9 @@ final class SagaRulesetTest extends TestCase
         $this->assertSame(['camp' => ['actions' => [], 'links' => [], 'monsters' => [], 'sells' => [], 'for' => 'living', 'cost' => []]], $r->places());
         $this->assertSame(['place' => 'camp', 'gold' => 0], $r->characters());
         $this->assertSame(['hit' => ['base' => 70, 'stat' => null, 'per_point' => 0, 'min' => 5, 'max' => 95],
-            'damage' => ['stat' => 'strength', 'low' => 100, 'high' => 100, 'guard_stat' => null, 'guard' => 0, 'least' => 1]], $r->combat());
+            'damage' => ['stat' => 'strength', 'low' => 100, 'high' => 100, 'guard_stat' => null, 'guard' => 0, 'least' => 1],
+            'cost' => [], 'flee' => 0], $r->combat());
+        $this->assertNull($r->pvp());
         $this->assertSame(['shop' => ['sell_percent' => 50], 'bank' => null, 'loans' => null, 'lottery' => null], $r->economy());
         $this->assertSame(['gold_lost_percent' => 0, 'xp_lost_percent' => 0], $r->death());
         $this->assertNull($r->cycle());
@@ -503,6 +514,88 @@ final class SagaRulesetTest extends TestCase
         $this->assertFalse($try(30, 4, 96.0));
         $this->assertTrue($try(1, 40, 10.0), 'the chance 75 - 78 is held at 10');
         $this->assertFalse($try(1, 40, 11.0));
+    }
+
+    /** The damage of one blow of a strength 10 attacker against a target with 5 vitality (a guard of 2), every roll in the middle of its range. */
+    private function buffed(array $own, array $theirs): int
+    {
+        $r = self::ruleset(['buffs' => self::config()['buffs'] + [
+            'rage' => ['rounds' => 3, 'mods' => ['attack' => 1.5, 'enemy_defense' => 0.5, 'damage' => 2.0]],
+            'iron' => ['rounds' => 3, 'mods' => ['defense' => 2.0, 'enemy_attack' => 0.5, 'enemy_damage' => 0.0]],
+            'dull' => ['rounds' => 3, 'mods' => ['enemy_attack' => 0.5]],
+            'plain' => ['rounds' => 3],
+        ]]);
+        $hero = new Combatant(['strength' => 10, 'agility' => 6], 40, array_fill_keys($own, ['rounds' => 3]));
+        $foe = new Combatant(['agility' => 4, 'vitality' => 5], 30, array_fill_keys($theirs, ['rounds' => 3]));
+        $result = $r->attack(new CombatState([$hero], [$foe]), new CombatAction(), new SagaDice([1.0, 100.0]));
+        $this->assertTrue($result->hit, 'a buff does not change who is hit');
+        return $result->damage;
+    }
+
+    public function testBuffsChangeTheBlowTheWayTheirModsSay(): void
+    {
+        $this->assertSame(8, $this->buffed([], []), '10 less a guard of 2');
+        $this->assertSame(8, $this->buffed(['plain'], ['plain']), 'a buff without mods changes nothing');
+        $this->assertSame(28, $this->buffed(['rage'], []), 'attack 1.5 and damage 2, with the guard of 2 halved by enemy_defense: (15 - 1) * 2');
+        $this->assertSame(0, $this->buffed([], ['iron']), 'a foe whose damage is scaled to nothing takes none, and that is not the least damage of 1');
+        $this->assertSame(3, $this->buffed([], ['dull']), 'enemy_attack halves the 10 before the guard: 5 - 2');
+    }
+
+    public function testRegenFleeingRewardsAndPrizesAreCalculatedFromTheConfig(): void
+    {
+        $r = self::ruleset();
+        $this->assertSame(0, $r->regen(new Combatant(['strength' => 1], 5)));
+        $this->assertSame(2, $r->regen(new Combatant(['strength' => 1], 5, ['vigil' => ['rounds' => -1]])));
+        $this->assertSame(1, self::ruleset(['buffs' => ['vigil' => ['mods' => ['regen' => 3]], 'sting' => ['mods' => ['regen' => -2]]] + self::config()['buffs']])
+            ->regen(new Combatant(['strength' => 1], 5, ['vigil' => ['rounds' => -1], 'sting' => ['rounds' => 2]])), 'buffs add up, and one may take hit points away');
+
+        $state = new CombatState([new Combatant(['strength' => 1], 5)], [new Combatant(['strength' => 1], 5)]);
+        $this->assertTrue($r->flee($state, new SagaDice([50.0])), 'the chance is 50 and a roll of 50 gets away');
+        $this->assertFalse($r->flee($state, new SagaDice([51.0])));
+        $this->assertFalse(self::ruleset(['combat' => ['flee' => 0] + self::config()['combat']])->flee($state, new SagaDice([1.0])), 'a chance of nothing is never enough');
+
+        $hero = self::scout();
+        $this->assertSame(['xp' => 10, 'gold' => 1], $r->reward($hero, 'rat', new SagaDice([1.0])));
+        $this->assertSame(['xp' => 10, 'gold' => 4], $r->reward($hero, 'rat', new SagaDice([4.99])), 'every whole number from 1 to 4 is as likely as the next');
+        $this->assertSame(['xp' => 10, 'gold' => 4], $r->reward($hero, 'rat', new SagaDice([5.0])), 'and the top of the range is held at 4');
+        $this->assertThrows(\InvalidArgumentException::class, fn() => $r->reward($hero, 'dragon', new SagaDice([])));
+
+        $loser = $hero->with(['gold' => 123, 'xp' => 255]);
+        $this->assertSame(['gold' => 12, 'xp' => 25], $r->duelPrize($hero, $loser), 'a tenth of each, rounded down');
+        $this->assertSame(['gold' => 0, 'xp' => 0], $r->duelPrize($hero, $loser->with(['gold' => -4, 'xp' => 0])));
+        $this->assertSame(['gold' => 0, 'xp' => 0], self::ruleset(['pvp' => null, 'places' => ['camp' => ['actions' => ['rest'], 'links' => []]]])->duelPrize($hero, $loser), 'a ruleset without duels pays nothing');
+    }
+
+    public function testWornGearCountsInTheStatsAHeroFightsWithAndInItsHitPoints(): void
+    {
+        $r = self::ruleset();
+        $bare = self::scout();
+        $geared = $bare->with(['equipment' => ['hand' => 'club', 'body' => 'jerkin']]);
+        $this->assertSame($bare->stats['strength'] + 2, $r->combatant($geared)->stats['strength']);
+        $this->assertSame($bare->stats['vitality'] + 1, $r->combatant($geared)->stats['vitality']);
+        $this->assertSame($r->maxHp($bare) + 3, $r->maxHp($geared), 'a point of vitality is worth 3 hit points');
+        $this->assertSame($bare->hp, $r->combatant($geared)->hp, 'the hit points it has are not changed');
+        $this->assertSame(['ward' => ['rounds' => 2]], $r->combatant($bare->with(['buffs' => ['ward' => ['rounds' => 2]]]))->buffs, 'buffs come along');
+        $this->assertSame(0, $r->combatant($bare->with(['hp' => -5]))->hp, 'and a fighter is never below nothing');
+    }
+
+    public function testThePhaseThreeSettingsAreChecked(): void
+    {
+        $this->assertProblem('items.club.buff must be a buff of the ruleset (ward, vigil)', self::with('items', ['club' => ['buff' => 'nope']]));
+        $this->assertProblem('combat.cost.runs is not a budget of the ruleset (fights, moves)', self::with('combat', ['cost' => ['runs' => 1]]));
+        $this->assertProblem('combat.cost.fights must be a whole number from 1 to 1000', self::with('combat', ['cost' => ['fights' => 0]]));
+        $this->assertProblem('combat.flee must be a whole number from 0 to 100', self::with('combat', ['flee' => 101]));
+        $this->assertProblem('pvp.loot is not a setting here', self::with('pvp', ['loot' => 1]));
+        $this->assertProblem('pvp.cost.runs is not a budget of the ruleset (fights, moves)', self::with('pvp', ['cost' => ['runs' => 1]]));
+        $this->assertProblem('pvp.level_range must be a whole number from 0 to 100', self::with('pvp', ['level_range' => -1]));
+        $this->assertProblem('pvp.min_level must be a whole number from 1 to 6', self::with('pvp', ['min_level' => 9]));
+        $this->assertProblem('pvp.protect_seconds must be a whole number from 0 to 604800', self::with('pvp', ['protect_seconds' => -1]));
+        $this->assertProblem('pvp.max_rounds must be a whole number from 1 to 500', self::with('pvp', ['max_rounds' => 0]));
+        $this->assertProblem('pvp.gold_percent must be a whole number from 0 to 100', self::with('pvp', ['gold_percent' => 101]));
+        $this->assertProblem('pvp.xp_percent must be a whole number from 0 to 100', self::with('pvp', ['xp_percent' => 'x']));
+        $this->assertProblem('pvp must be a list of settings', self::config(['pvp' => 5]));
+        $this->assertProblem('places.thicket.actions names the pvp action, and the ruleset has no pvp section', self::config(['pvp' => null]));
+        $this->assertSame([], self::problems(self::config(['pvp' => null, 'places' => ['camp' => ['actions' => ['rest'], 'links' => []]]])), 'a ruleset may have no duels at all');
     }
 
     public function testADefeatedTargetAndTheLeastDamage(): void

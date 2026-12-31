@@ -6,6 +6,7 @@ namespace RealmForge\Saga\Rulesets;
 
 use RealmForge\Core\Random;
 use RealmForge\Saga\CharacterState;
+use RealmForge\Saga\Combatant;
 use RealmForge\Saga\CombatAction;
 use RealmForge\Saga\CombatResult;
 use RealmForge\Saga\CombatState;
@@ -19,8 +20,9 @@ use RealmForge\Saga\RoundOutcome;
  * own extends that class and overrides only the hooks it needs.
  *
  * The hooks are pure calculations on plain values, and they run inside the engine's transaction: they return what should change and
- * never write. This is the contract as phase 1 settles it; phases 2 and 3 (characters and places, then items, shops and combat) may
- * add hooks and fill the value classes out as they build the services that call them.
+ * never write. This is the contract as phase 1 settled it; phase 2 added `advance()` and `spend()`, and phase 3 (items, shops and
+ * combat) added `combatant()`, `regen()`, `flee()`, `reward()` and `duelPrize()`, the `pvp()` section, the `buff` an item may give and the
+ * `cost` and `flee` of `combat()`. Later phases may add more as they build the services that call them.
  */
 interface SagaRulesetInterface
 {
@@ -85,16 +87,17 @@ interface SagaRulesetInterface
     public function levels(): array;
 
     /**
-     * The kinds of item: the `slot` one is worn or wielded in (null for none), how many of it stack in one place (`stack`, 1 for no
-     * stacking) and how many a character may carry at most (`limit`, null for no limit).
+     * The kinds of item: the `slot` one is worn or wielded in (null for none), how many of one item a character may hold at most
+     * (`stack`, 1 for one of each: a spare is carried or worn, never both unless the stack allows two) and how many items of the kind it
+     * may hold in all (`limit`, null for no limit). What is worn counts with what is carried.
      * @return array<string,array{slot:?string, stack:int, limit:?int}>
      */
     public function itemTypes(): array;
 
     /**
      * The catalogue: each item's `type`, `price`, the lowest `min_level` that may use it, the `bonus` it gives to stats while it is
-     * worn, and how much it `heal`s when it is used.
-     * @return array<string,array{type:string, price:int, min_level:int, bonus:array<string,int>, heal:int}>
+     * worn, how much it `heal`s when it is used and the `buff` (a key of buffs()) it puts on the one who uses it, or null for none.
+     * @return array<string,array{type:string, price:int, min_level:int, bonus:array<string,int>, heal:int, buff:?string}>
      */
     public function items(): array;
 
@@ -108,13 +111,14 @@ interface SagaRulesetInterface
     /**
      * The timed effects a fight or an event can put on a character (`buffs` section): how many `rounds` they last (-1 until removed),
      * what they `mods` (multipliers of attack, defense, damage and the enemy's, and `regen`) and whether they last through a new day.
-     * Phase 3's combat reads the mods; daily() only drops the buffs that do not survive the day.
+     * A buff's rounds count down in fights, one for each round played, and it is gone at 0 (a buff with -1 lasts until the new day takes it,
+     * or for good with `survives_day`). The mods are what a fight's blow and the start of its round read: see attack() and regen().
      * @return array<string,array{rounds:int, mods:array<string,int|float>, survives_day:bool}>
      */
     public function buffs(): array;
 
     /**
-     * The places and what each offers: its `actions` (fight, shop, rest, bank, train), the places it `links` to, the `monsters` it
+     * The places and what each offers: its `actions` (fight, shop, rest, bank, train, pvp), the places it `links` to, the `monsters` it
      * fights, the items it `sells`, whom it is `for` (`living`, `dead` or `both`), and what a character spends of its budgets (`cost`,
      * budget key => amount) to walk there from a place that links to it.
      * @return array<string,array{actions:list<string>, links:list<string>, monsters:list<string>, sells:list<string>, for:string, cost:array<string,int>}>
@@ -131,9 +135,21 @@ interface SagaRulesetInterface
      * The plain fight: `hit` (the `base` chance in percent, moved by `per_point` for each point of `stat` the attacker has over the
      * target, kept between `min` and `max`) and `damage` (the attacker's `stat` scaled by a roll between `low` and `high` percent, less
      * `guard` percent of the target's `guard_stat`, and never under `least`).
-     * @return array{hit:array{base:int, stat:?string, per_point:int, min:int, max:int}, damage:array{stat:string, low:int, high:int, guard_stat:?string, guard:int, least:int}}
+     *
+     * Around the blow: `cost` is what meeting a monster spends (budget key => amount), and `flee` is the percent chance that running
+     * from a fight works (0 when a fight cannot be fled).
+     * @return array{hit:array{base:int, stat:?string, per_point:int, min:int, max:int}, damage:array{stat:string, low:int, high:int, guard_stat:?string, guard:int, least:int}, cost:array<string,int>, flee:int}
      */
     public function combat(): array;
+
+    /**
+     * Duels against another character's saved stats, or null for a game with none: what one `cost` (budget key => amount), the most
+     * levels apart two may be (`level_range`), the lowest level that may fight or be fought (`min_level`), how long after a duel the
+     * one who was attacked cannot be attacked again (`protect_seconds`), the rounds after which a duel is called a draw (`max_rounds`),
+     * and the share of the loser's gold in hand (`gold_percent`) and of its experience (`xp_percent`) the winner takes.
+     * @return ?array{cost:array<string,int>, level_range:int, min_level:int, protect_seconds:int, max_rounds:int, gold_percent:int, xp_percent:int}
+     */
+    public function pvp(): ?array;
 
     /**
      * Shops, the bank, loans and the lottery. `shop.sell_percent` is the share of the price a shop pays for an item; `bank`, `loans`
@@ -217,11 +233,39 @@ interface SagaRulesetInterface
     public function spend(CharacterState $s, array $points): CharacterState;
 
     /**
+     * A character as a fighter: its stats with what its gear adds, its hit points as they are now and its buffs. A monster needs no such
+     * hook, since a monster's stats are what the config says; another player's saved character fights as this answers for it.
+     */
+    public function combatant(CharacterState $s): Combatant;
+
+    /**
      * One blow of a fight: the actor named in $a strikes the target named in $a. The rolls are made through $random, so a test that
-     * fixes it fixes the fight. A ruleset class overrides this for kinds of action of its own.
+     * fixes it fixes the fight. The buffs of the two fighters count: the attacker's `attack` multiplies the blow it starts from and the
+     * target's `defense` its guard, `damage` multiplies what is dealt, and what each says of the enemy (`enemy_attack`, `enemy_defense`,
+     * `enemy_damage`) is the same multiplier on the other side. A ruleset class overrides this for kinds of action of its own.
      * @throws \InvalidArgumentException for an action the ruleset does not know, or an actor or target that is not in the fight
      */
     public function attack(CombatState $c, CombatAction $a, Random $random): CombatResult;
+
+    /** The hit points a fighter's buffs give it (or take, when negative) at the start of a round. */
+    public function regen(Combatant $c): int;
+
+    /** Whether running from this fight works, rolled through $random. The engine has checked that the ruleset lets a fight be fled. */
+    public function flee(CombatState $c, Random $random): bool;
+
+    /**
+     * What a victory over a monster pays the character: the experience, and the gold, which is rolled through $random between the
+     * monster's low and high.
+     * @return array{xp:int, gold:int}
+     */
+    public function reward(CharacterState $s, string $monster, Random $random): array;
+
+    /**
+     * What the winner of a duel takes, given both characters as they were before it: the gold it takes from the loser's hand and the
+     * experience it gains. The engine never takes more gold than the loser has in hand. The loser's own cost is defeat()'s.
+     * @return array{gold:int, xp:int}
+     */
+    public function duelPrize(CharacterState $winner, CharacterState $loser): array;
 
     /**
      * What a new day does to a character: budgets, hit points, the dead rising (and going back to where a new character starts when they

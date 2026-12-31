@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Tests;
 
 use RealmForge\Core\Clock;
+use RealmForge\Core\GameError;
 use RealmForge\Core\Rulesets;
 use RealmForge\Saga\Game;
 use RealmForge\Saga\Rulesets\ConfigSagaRuleset;
@@ -29,6 +30,8 @@ abstract class SagaGameCase extends DbTestCase
 
     protected Clock $clock;
     protected Game $game;
+    /** The dice every roll of the game goes through: queue numbers to decide a roll, else every roll is the lowest the ruleset asks for. */
+    protected FixedRandom $dice;
     protected int $round = 0;
     private int $users = 0;
 
@@ -50,7 +53,8 @@ abstract class SagaGameCase extends DbTestCase
     protected function start(array $changes = []): void
     {
         $this->db()->execute('DELETE FROM rounds');
-        $this->game = new Game($this->db(), $this->ruleset(array_replace(Rulesets::load('sagatest'), $changes)), static::$config, $this->clock, new FixedRandom());
+        $this->dice = new FixedRandom();
+        $this->game = new Game($this->db(), $this->ruleset(array_replace(Rulesets::load(static::RULESET), $changes)), static::$config, $this->clock, $this->dice);
         $this->round = $this->game->rounds->start('Round 1', 10);
     }
 
@@ -80,6 +84,41 @@ abstract class SagaGameCase extends DbTestCase
     {
         $made = $this->game->characters->create($this->round, $this->user('p'), $name, ['class' => $class, 'folk' => $folk]);
         return $this->game->store->find($made['character_id']) ?? throw new \LogicException('the character was just made');
+    }
+
+    /** An action that is turned away with the refusal of that key (its parameters are in the error that comes back). */
+    protected function assertRefused(callable $do, string $key): GameError
+    {
+        $e = $this->assertThrows(GameError::class, $do);
+        $this->assertSame($key, $e->key);
+        return $e;
+    }
+
+    /** Close the round the way its end does: nothing in it can be played any more. */
+    protected function endRound(): void
+    {
+        $this->db()->execute("UPDATE rounds SET status = 'ended' WHERE round_id = :r", ['r' => $this->round]);
+    }
+
+    /** The character moved to a place without walking there, as a fight or a shop needs it. */
+    protected function put(StoredCharacter $c, string $place): StoredCharacter
+    {
+        return $this->set($c, ['place' => $place]);
+    }
+
+    /** What the character carries (item => how many) and wears (slot => item), as the inventory reports it. @return array{carried:array<string,int>, worn:array<string,string>} */
+    protected function packOf(int $characterId): array
+    {
+        $things = $this->game->inventory->things($characterId);
+        $carried = array_column($things['carried'], 'quantity', 'item');
+        ksort($carried);
+        return ['carried' => $carried, 'worn' => array_map(static fn(array $i): string => $i['item'], $things['worn'])];
+    }
+
+    /** The id of the user that plays the character. */
+    protected function ownerOf(StoredCharacter $c): int
+    {
+        return (int)$this->db()->fetchValue('SELECT user_id FROM saga_characters WHERE character_id = :c', ['c' => $c->id]);
     }
 
     /** The character as it is stored now. */

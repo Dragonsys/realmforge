@@ -32,6 +32,21 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `saga_budgets` and `saga_days`) come with the family's first migration, the `SagaRulesetInterface` gains `advance()` and `spend()`, and
   Brackenmoor 1.1.0 makes its outer places cost journeys. Some code that only the Orders family had is now shared by both families
   (`SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and `FormActions`) ([#257](https://github.com/Dragonsys/realmforge/issues/257)).
+- Items, shops and combat for the Saga family (phase 3 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A character now wears gear in the slots of the
+  ruleset's item types (what it wears adds to its stats and, through vitality, its hit points), buys and sells at the prices and buying share
+  of the config in a place with a shop, keeps gold in the bank, and uses remedies that heal and leave a buff behind. Meeting a monster
+  spends the budgets `combat.cost` names and begins a fight that is played a round at a time on a page of its own: the player strikes
+  or tries to run, the monster answers, the buffs apply their multipliers and regenerate, and the fight is kept between page loads. A
+  victory pays experience and gold, which can bring a level, and a defeat takes what the ruleset's death rules say, each in the same
+  transaction as the last blow. In a place with the `pvp` action a character can challenge another that stands there: the duel is played
+  out at once against that character's saved stats, gear and full health, whether or not its player is about, the winner takes a share of
+  the loser's gold and experience, and both sides are told in the news and can read the fight blow by blow in the fight log. The same
+  actions are in the JSON API (`buy`, `sell`, `deposit`, `withdraw`, `equip`, `unequip`, `use_item`, `fight`, `attack`, `flee` and `pvp`,
+  with the `inventory`, `fight`, `fights` and `fights/{id}` lists, and the place's offers). The config gains `combat.cost`, `combat.flee`,
+  `items.<key>.buff` and a `pvp` section, and the `SagaRulesetInterface` gains `pvp()`, `combatant()`, `regen()`, `flee()`, `reward()` and
+  `duelPrize()`; `attack()` now applies the buffs' multipliers. The tables are `saga_inventory` and `saga_fights`. Resting at an inn or
+  a healer, training, loans and the lottery are not built yet. Brackenmoor 1.2.0 plays: a stall and a bank at Kettlewick, poultices and
+  draughts, a chance to flee, and duels on the reed track and at Heathrise ([#258](https://github.com/Dragonsys/realmforge/issues/258)).
 - An Orders ruleset can narrow the places an order may name. An order that may name any place of the map used to be offered every one of
   them, which is a long list when it can only go on a few (a raise that can only go on one of the side's own homes showed 52 places when
   three would do). A ruleset class may now answer the optional `orderPlaces(BoardView $board, string $type)` hook with the places a side may

@@ -73,19 +73,20 @@ final class CharacterService
     }
 
     /**
-     * Give a character experience (a victory, an errand, a prize): the ruleset's advance() adds it and the levels it earns, and a level
-     * reached is told in the news. This is what the fights of phase 3 call; nothing in a player's own hands gives experience yet.
+     * Give a character experience and gold (a victory, an errand, a prize): the ruleset's advance() adds the experience and the levels it
+     * earns, and a level reached is told in the news. This is what a won fight calls; the gold is added as it is, and never takes the
+     * purse below nothing.
      * @return StoredCharacter the character as it is now
      * @throws GameError no_character
      */
-    public function award(int $characterId, int $xp): StoredCharacter
+    public function award(int $characterId, int $xp, int $gold = 0): StoredCharacter
     {
-        return $this->change($characterId, function (StoredCharacter $c) use ($xp): CharacterState {
+        return $this->change($characterId, function (StoredCharacter $c) use ($xp, $gold): CharacterState {
             $grown = $this->ruleset->advance($c->state, $xp);
             if ($grown->level > $c->state->level) {
                 $this->news->post($c->roundId, $c->id, 'saga_level', ['name' => $c->name, 'level' => $grown->level], true, $c->name);
             }
-            return $grown;
+            return $gold === 0 ? $grown : $grown->with(['gold' => max(0, $grown->gold + $gold)]);
         });
     }
 
@@ -126,15 +127,18 @@ final class CharacterService
     }
 
     /**
-     * A character falls: the ruleset's defeat() takes its share of gold and experience and puts it where the dead go. Nothing a player can
-     * do ends a character yet; this is what the fights of phase 3 call.
+     * A character falls: the ruleset's defeat() takes its share of gold and experience and puts it where the dead go. This is what a lost
+     * fight calls.
+     * @param ?string $event the public news line that tells of it (`news.<event>`, given the character's `name` and $params), or null when
+     *     the caller tells it itself, as a duel does
+     * @param array<string,int|string> $params
      * @throws GameError no_character
      */
-    public function defeat(int $characterId): StoredCharacter
+    public function defeat(int $characterId, ?string $event = 'saga_fell', array $params = []): StoredCharacter
     {
-        return $this->change($characterId, function (StoredCharacter $c): CharacterState {
-            if ($c->state->alive) {
-                $this->news->post($c->roundId, $c->id, 'saga_fell', ['name' => $c->name], true, $c->name);
+        return $this->change($characterId, function (StoredCharacter $c) use ($event, $params): CharacterState {
+            if ($c->state->alive && $event !== null) {
+                $this->news->post($c->roundId, $c->id, $event, ['name' => $c->name] + $params, true, $c->name);
             }
             return $c->state->alive ? $this->ruleset->defeat($c->state) : $c->state;
         });

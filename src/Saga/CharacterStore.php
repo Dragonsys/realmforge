@@ -10,7 +10,8 @@ use RealmForge\Core\SharedRanks;
 /**
  * What the Saga family reads and writes about characters (docs/SAGA_PLAN.md#shared-data-model, tables `saga_characters`, `saga_stats`,
  * `saga_budgets` and `saga_days`): it turns the rows into the plain CharacterState the ruleset's hooks work on and back. It is the one
- * place that writes those tables, always inside the caller's transaction; a service that changes a character takes its row with
+ * place that writes those tables (it only reads the gear a character wears, from `saga_inventory`, which InventoryStore writes), always
+ * inside the caller's transaction; a service that changes a character takes its row with
  * find(..., lock: true) first, so two actions on one character (a move and a new day) never overlap.
  */
 final class CharacterStore
@@ -25,7 +26,20 @@ final class CharacterStore
     {
         $row = $this->db->fetchOne('SELECT ' . self::COLUMNS . ' FROM saga_characters WHERE character_id = :c' . ($lock ? ' FOR UPDATE' : ''), ['c' => $characterId]);
         return $row === null ? null : $this->hydrate([$row], $this->values('saga_stats', 'stat', 'value', 'character_id = :c', ['c' => $characterId]),
-            $this->values('saga_budgets', 'budget', 'remaining', 'character_id = :c', ['c' => $characterId]))[0];
+            $this->values('saga_budgets', 'budget', 'remaining', 'character_id = :c', ['c' => $characterId]),
+            $this->worn('character_id = :c', ['c' => $characterId]))[0];
+    }
+
+    /**
+     * Take the rows of several characters in the order of their ids, for an action that changes more than one (a duel). Taking them the
+     * same way round every time is what keeps two such actions from each holding what the other waits for.
+     * @param list<int> $characterIds
+     */
+    public function lock(array $characterIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $characterIds)));
+        sort($ids);
+        $this->db->fetchAll('SELECT character_id FROM saga_characters WHERE character_id IN (' . implode(',', $ids) . ') ORDER BY character_id FOR UPDATE');
     }
 
     /** The player's character in a round, or null. */
@@ -44,11 +58,23 @@ final class CharacterStore
         $rows = $this->db->fetchAll('SELECT ' . self::COLUMNS . ' FROM saga_characters WHERE round_id = :r ORDER BY character_id', ['r' => $roundId]);
         $stats = $this->values('saga_stats', 'stat', 'value', 'character_id IN (SELECT character_id FROM saga_characters WHERE round_id = :r)', ['r' => $roundId]);
         $budgets = $this->values('saga_budgets', 'budget', 'remaining', 'character_id IN (SELECT character_id FROM saga_characters WHERE round_id = :r)', ['r' => $roundId]);
+        $worn = $this->worn('character_id IN (SELECT character_id FROM saga_characters WHERE round_id = :r)', ['r' => $roundId]);
         $out = [];
-        foreach ($this->hydrate($rows, $stats, $budgets) as $c) {
+        foreach ($this->hydrate($rows, $stats, $budgets, $worn) as $c) {
             $out[$c->id] = $c;
         }
         return $out;
+    }
+
+    /**
+     * The living characters of a round that stand in a place, other than one, strongest first: who a character there could look to challenge.
+     * @return list<array{character_id:int, name:string, level:int}>
+     */
+    public function standingAt(int $roundId, string $place, int $exceptId): array
+    {
+        return array_map(static fn(array $r): array => ['character_id' => (int)$r['character_id'], 'name' => (string)$r['name'], 'level' => (int)$r['level']],
+            $this->db->fetchAll('SELECT character_id, name, level FROM saga_characters WHERE round_id = :r AND place = :p AND alive = 1 AND character_id <> :e
+                ORDER BY level DESC, name LIMIT 50', ['r' => $roundId, 'p' => $place, 'e' => $exceptId]));
     }
 
     /** Whether a character of the round has this name already (compared as the database does, without regard to case). */
@@ -196,16 +222,17 @@ final class CharacterStore
      * @param list<array<string,mixed>> $rows
      * @param array<int,array<string,int>> $stats character id => stat => value
      * @param array<int,array<string,int>> $budgets character id => budget => what is left
+     * @param array<int,array<string,string>> $worn character id => slot => the item worn there
      * @return list<StoredCharacter>
      */
-    private function hydrate(array $rows, array $stats, array $budgets): array
+    private function hydrate(array $rows, array $stats, array $budgets, array $worn): array
     {
         $out = [];
         foreach ($rows as $r) {
             $id = (int)$r['character_id'];
             $state = new CharacterState((int)$r['level'], (int)$r['xp'], $stats[$id] ?? [], (int)$r['hp'], (int)$r['gold'], (int)$r['bank'],
                 $r['place'] === null ? null : (string)$r['place'], $budgets[$id] ?? [], self::decoded($r['choices']), self::decoded($r['buffs']),
-                array_map('intval', self::decoded($r['legacy'])), (int)$r['alive'] === 1, self::decoded($r['flags']), (int)$r['points']);
+                array_map('intval', self::decoded($r['legacy'])), (int)$r['alive'] === 1, self::decoded($r['flags']), (int)$r['points'], $worn[$id] ?? []);
             $out[] = new StoredCharacter($id, (int)$r['round_id'], (int)$r['user_id'], (string)$r['name'], $state, (int)$r['day_idx'], (int)$r['score'],
                 (int)$r['created_at'], (int)$r['acted_at']);
         }
@@ -222,6 +249,20 @@ final class CharacterStore
         $out = [];
         foreach ($this->db->fetchAll("SELECT character_id, $keyColumn AS k, $valueColumn AS v FROM $table WHERE $where ORDER BY $keyColumn", $params) as $r) {
             $out[(int)$r['character_id']][(string)$r['k']] = (int)$r['v'];
+        }
+        return $out;
+    }
+
+    /**
+     * What characters wear: character id => slot => item key, from the inventory rows that have a slot.
+     * @param array<string,mixed> $params
+     * @return array<int,array<string,string>>
+     */
+    private function worn(string $where, array $params): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll("SELECT character_id, slot, item FROM saga_inventory WHERE slot <> '' AND $where ORDER BY slot", $params) as $r) {
+            $out[(int)$r['character_id']][(string)$r['slot']] = (string)$r['item'];
         }
         return $out;
     }

@@ -14,8 +14,8 @@ fighting for the crossings of a river delta, a whole game from its config file a
 [Own rules of an Orders game](#own-rules-of-an-orders-game)). The game rulesets (`baronies`, `glassfalcon`, `sovereign`,
 `shires`, `cornerkings`, `seventh`) live in the add-ons repository,
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). [`rulesets/brackenmoor`](../rulesets/brackenmoor) (Brackenmoor) is the Saga family's: a small moorland adventure that
-starts with the family's first phase and grows with each one. The family's contract is built but it has no game to play yet, so
-the demo is a config file and its wording and nothing else (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)).
+starts with the family's first phase and grows with each one. A character can walk its places, shop, bank, wear gear, fight monsters and duel
+other characters, and the demo is a config file and its wording and nothing else (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)).
 
 ## Contents
 
@@ -1520,9 +1520,8 @@ turn before the lock. An optional `computer` section tells it what is worth havi
 A Saga ruleset names `"family": "saga"` in its manifest. Its `config.php` is checked by `Saga\Rulesets\SagaRulesetSchema`, which
 lists every problem it finds with the path of the setting ("stats.strength.start must be from the stat's min, 1, to its max,
 50"), and `Saga\Rulesets\ConfigSagaRuleset` runs a game from it. The family itself is still being built
-([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phase 2 gives it characters, places and the new day, so a server that runs a Saga ruleset can
-start a round, players make characters and walk between the places, and a new day refills their budgets. Fights, items and shops come
-with phase 3, and a ruleset whose config is only an identity (a name and a tagline) is still "being forged". [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
+([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phases 2 and 3 give it characters, places, the new day, gear, shops and fights, so a server that runs a Saga ruleset can
+start a round, players make characters, walk between the places, shop, wear gear, fight monsters and each other, and a new day refills their budgets. A ruleset whose config is only an identity (a name and a tagline) is still "being forged". [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
 `tests/rulesets/saga.php` (`sagatest`) is the engine tests' own, with made-up numbers. The demo uses what each phase of the family builds and
 grows with it; its pictures come only once the family is complete, so for now its look is the colours of its `theme`. The ruleset's text (names of places, items, monsters and classes) goes in its lang
 file, so the config holds keys and numbers only. Every section but the first five is optional, a key is a short lowercase word, and
@@ -1537,13 +1536,14 @@ a number that is not a whole number in its range is refused.
 | `classes` | Optional. Class key => `stats` (stat key => bonus at the start, may be negative) and `budgets` (budget key => what it adds to each day's). A player picks one when a character begins |
 | `origins` | Optional. Choice group => option => the same settings as a class: a race, a specialty, a calling. A character picks one option of every group. The group may not be called `class` |
 | `levels` | `xp`: the experience each level needs, as a list starting with 0 (so the top level is the number of entries, 2 to 100), and `points` (stat points a new level gives, default 0) |
-| `item_types` | Optional. Type key => `slot` (where it is worn or wielded, or null), `stack` (how many share a place, default 1) and `limit` (the most a character may carry, or null) |
-| `items` | Optional. Item key => `type` (one of `item_types`), `price`, `min_level` (default 1), `bonus` (stat key => bonus while it is worn) and `heal` (hit points it restores when used) |
+| `item_types` | Optional. Type key => `slot` (where it is worn or wielded, or null: one item to a slot), `stack` (the most of one item a character may hold, carried and worn together, default 1) and `limit` (the most items of the kind it may hold, or null) |
+| `items` | Optional. Item key => `type` (one of `item_types`), `price`, `min_level` (default 1), `bonus` (stat key => bonus while it is worn), `heal` (hit points it restores when used) and `buff` (a key of `buffs` that using it puts on the character; an item with a `heal` or a `buff` can be used) |
 | `monsters` | Optional. Monster key => `level`, `hp`, `stats` (the same keys as a character's; one left out counts as 0), `xp` and `gold` (`[low, high]`) |
 | `buffs` | Optional. Buff key => `rounds` (how many, or -1 until removed), `mods` (`attack`, `defense`, `damage`, `enemy_attack`, `enemy_defense` and `enemy_damage` as multipliers from 0 to 10, and `regen` as hit points a round, which may be negative) and `survives_day` (default false: a new day removes it) |
-| `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`), `for` (`living`, the default, `dead` or `both`: who may enter it) and `cost` (budget key => 1 to 1000, what walking into the place spends, nothing by default). A character walks only along `links` from the place it stands in, and only to a place that admits it and that it can pay for. `bank` needs `economy.bank`, and every place must be reachable from the starting place |
+| `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`, `pvp`; `rest` and `train` only mark what the place is for so far, they do nothing yet, and `pvp` needs the `pvp` section), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`), `for` (`living`, the default, `dead` or `both`: who may enter it) and `cost` (budget key => 1 to 1000, what walking into the place spends, nothing by default). A character walks only along `links` from the place it stands in, and only to a place that admits it and that it can pay for. `bank` needs `economy.bank`, and every place must be reachable from the starting place |
 | `characters` | `place` where a new character starts, and its `gold` (default 0) |
-| `combat` | `hit`: `base` percent chance, `stat` and `per_point` (percent for each point of the stat the attacker has over the target), and the chance's `min` and `max` (default 5 and 95). `damage`: the attacker's `stat`, scaled by a roll from `low` to `high` percent (default 100), less `guard` percent of the target's `guard_stat`, and never under `least` (default 1) |
+| `combat` | `hit`: `base` percent chance, `stat` and `per_point` (percent for each point of the stat the attacker has over the target), and the chance's `min` and `max` (default 5 and 95). `damage`: the attacker's `stat`, scaled by a roll from `low` to `high` percent (default 100), less `guard` percent of the target's `guard_stat`, and never under `least` (default 1). `cost`: the budgets meeting a monster spends (budget key => 1 to 1000; none by default, so fights are free). `flee`: the chance in percent that a try at running away works (0 to 100, default 0: nobody can run) |
+| `pvp` | Optional. The rules of duels between characters, in a place with the `pvp` action: `cost` (budget key => what a challenge spends), `level_range` (the most levels apart two characters may be, default 2), `min_level` (the lowest level that may duel or be challenged, default 1), `protect_seconds` (how long a character that was challenged is left alone, default 0), `max_rounds` (a duel not decided by then is a draw, default 30), and `gold_percent` and `xp_percent` (the share of the loser's gold in hand and experience the winner takes, default 10 each) |
 | `economy` | Optional. `shop.sell_percent` (default 50), `bank` (`interest_min` and `interest_max` percent a day, `cap`: no interest at or over it, `debt`: a negative balance is charged too, default true, and `needs_spent`: `{budget, left}`, no interest while more than `left` of that budget is unused), `loans` (`max`, `interest_percent`) and `lottery` (`ticket`, `prize_percent`) |
 | `death` | Optional. `gold_lost_percent` and `xp_lost_percent` (0 to 100): what a defeat costs. Experience never falls under what the character's level needs |
 | `cycle` | Optional. `points` (default 1): what each finished cycle adds to a character's legacy |
@@ -1556,7 +1556,7 @@ the other families, and `paths` takes an engine path => the ruleset's own path; 
 
 **What the pages say.** The ruleset's lang file names what the config holds by key: `stat.<key>`, `budget.<key>`, `class.<key>` (with
 `class.<key>.about` for a line about it), `origin.<group>` for the question a group asks and `origin.<group>.<key>` for each answer, and
-`place.<key>` with `place.<key>.about`. A key with no name is shown capitalised. The engine words the rest (the character page, the
+`place.<key>` with `place.<key>.about`, `itemtype.<key>`, `slot.<slot>`, `item.<key>`, `buff.<key>` and `monster.<key>`. A key with no name is shown capitalised. The engine words the rest (the character page, the
 place page, news such as a new character or a level reached, the notes of a new day, every refusal), and a ruleset may reword any of it
 by setting the same key. A Saga game says *character* where the core says *empire* (`term.character`), unless the ruleset sets its own
 `term.empire`.
@@ -1573,8 +1573,14 @@ inside the engine's transaction, so they return what should change and never wri
   who may spend what (enough points, a stat that exists, nothing past its `max`) before it calls them.
 - `attack(CombatState $c, CombatAction $a, Random $random)` plays one blow. The state is a party (the character first, then any
   companions) and its foes, each a `Combatant` of stats and hit points, and the action names the side, the actor and the target.
-  The default rolls one die for the chance to hit and a second for the damage, both through `$random`; override it for an action
-  the config cannot say, such as a skill.
+  The default rolls one die for the chance to hit and a second for the damage, both through `$random`, and applies the buffs of
+  the two fighters (`attack`, `defense` and `damage` of the attacker's, and the `enemy_` multipliers of the target's); override it for
+  an action the config cannot say, such as a skill.
+- `combatant(CharacterState $s)` turns a character into what it fights as: its stats with the bonus of what it wears, its hit
+  points and its buffs. `regen(Combatant $c)` is the hit points the buffs of a fighter give (or take, if negative) at the start of a
+  round, `flee(CombatState $c, Random $random)` whether a try at running gets away (by `combat.flee` unless overridden),
+  `reward(CharacterState $s, string $monster, Random $random)` the `xp` and `gold` a beaten monster drops (its `xp`, and a whole number of
+  gold from its range) and `duelPrize(CharacterState $winner, CharacterState $loser)` the `gold` and `xp` the winner of a duel takes.
 - `daily(CharacterState $s, DayContext $ctx)` is what a new day does: it refills the budgets (adding what a character's choices
   give), heals, raises the dead when `day.revive` says so, drops the buffs that do not survive the day and rolls the bank's
   interest. It answers a `DayReport`: the character after the day and notes, each a `key` and its `params`, worded from

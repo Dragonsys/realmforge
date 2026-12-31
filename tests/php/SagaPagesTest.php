@@ -80,6 +80,7 @@ final class SagaPagesTest extends TestCase
 
     private function signUp(HttpServer $http, string $name): void
     {
+        self::$db?->execute('DELETE FROM rate_limits'); // only a few sign-ups an hour are allowed from one address
         $csrf = HttpServer::csrf($http->request('GET', '/signup')['body']);
         $posted = $http->request('POST', '/signup', ['csrf_token' => $csrf, 'username' => $name, 'email' => "$name@example.test",
             'password' => 'password-123', 'password_confirm' => 'password-123']);
@@ -125,7 +126,7 @@ final class SagaPagesTest extends TestCase
     {
         $http = $this->server();
         try {
-            foreach (['/character', '/place'] as $path) {
+            foreach (['/character', '/place', '/inventory', '/fight', '/fights', '/fights/1'] as $path) {
                 $r = $http->request('GET', $path);
                 $this->assertSame([303, '/login'], [$r['status'], $r['headers']['location'] ?? ''], $path);
             }
@@ -242,6 +243,149 @@ final class SagaPagesTest extends TestCase
             $this->assertContains('Dee', $rankings);
         } finally {
             $http->stop();
+        }
+    }
+
+    /** Sign up, make a fighter from the hills, and walk to a place. */
+    private function newHero(HttpServer $http, string $username, string $name, ?string $walkTo = null): void
+    {
+        $this->signUp($http, $username);
+        $this->submit($http, '/character', '/character/create', ['name' => $name, 'choice' => ['class' => 'fighter', 'folk' => 'hills']]);
+        if ($walkTo !== null) {
+            $this->submit($http, '/place', '/place/move', ['to' => $walkTo]);
+        }
+    }
+
+    public function testAPlayerShopsAndUsesTheBankOnThePlacePage(): void
+    {
+        $http = $this->server();
+        try {
+            $this->newHero($http, 'fay', 'Fay');
+            $page = $http->request('GET', '/place')['body'];
+            $this->assertContains('The shop', $page);
+            $this->assertContains('You have 50 gold in hand.', $page);
+            $this->assertContains('name="item" value="club"', $page);
+            $this->assertContains('You need to be level 2.', $page, 'what it may not buy says why');
+            $bought = $this->submit($http, '/place', '/place/buy', ['item' => 'club']);
+            $this->assertContains('You buy Club for 30 gold.', $bought['body']);
+            $this->assertContains('You have 20 gold in hand.', $bought['body']);
+            $this->assertContains('What you could sell here', $bought['body']);
+            $this->assertContains('You cannot afford it.', $bought['body'], 'a second club is shown as out of reach');
+            $refused = $this->submit($http, '/place', '/place/buy', ['item' => 'jerkin']);
+            $this->assertContains('You need to be level 2 to use Jerkin.', $refused['body']);
+            $sold = $this->submit($http, '/place', '/place/sell', ['item' => 'club']);
+            $this->assertContains('You sell Club for 12 gold.', $sold['body']);
+            $deposit = $this->submit($http, '/place', '/place/deposit', ['amount' => '10']);
+            $this->assertContains('You put 10 gold in the bank.', $deposit['body']);
+            $this->assertContains('You have 22 gold in hand and 10 in the bank.', $deposit['body']);
+            $broke = $this->submit($http, '/place', '/place/withdraw', ['amount' => '50']);
+            $this->assertContains('That takes 50 gold and the bank holds 10 for you.', $broke['body']);
+            $back = $this->submit($http, '/place', '/place/withdraw', ['amount' => '10']);
+            $this->assertContains('You take 10 gold out of the bank.', $back['body']);
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testAPlayerPutsGearOnAndUsesARemedyOnTheInventoryPage(): void
+    {
+        $http = $this->server();
+        try {
+            $this->newHero($http, 'gil', 'Gil');
+            $empty = $http->request('GET', '/inventory')['body'];
+            $this->assertContains('Your pack is empty.', $empty);
+            $this->assertContains('<strong>Hand</strong>', $empty);
+            $this->submit($http, '/place', '/place/buy', ['item' => 'club']);
+            $this->submit($http, '/place', '/place/buy', ['item' => 'tonic']);
+            $pack = $http->request('GET', '/inventory');
+            $this->assertContains('name="item" value="club"', $pack['body']);
+            $this->assertContains('(Weapon, +2 Strength)', $pack['body']);
+            $worn = $this->submit($http, '/inventory', '/inventory/equip', ['item' => 'club']);
+            $this->assertContains('You put on Club.', $worn['body']);
+            $this->assertContains('9', $worn['body'], 'the strength with the club');
+            $healed = $this->submit($http, '/inventory', '/inventory/use', ['item' => 'tonic']);
+            $this->assertContains('You are not hurt.', $healed['body']);
+            $off = $this->submit($http, '/inventory', '/inventory/unequip', ['slot' => 'hand']);
+            $this->assertContains('You take off Club.', $off['body']);
+            $again = $this->submit($http, '/inventory', '/inventory/unequip', ['slot' => 'hand']);
+            $this->assertContains('You wear nothing in that place.', $again['body']);
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testAFightIsPlayedOnThePageAndLeavesALog(): void
+    {
+        $http = $this->server();
+        try {
+            $this->newHero($http, 'hob', 'Hob', 'thicket');
+            $this->assertSame([303, '/place'], [$http->request('GET', '/fight')['status'], $http->request('GET', '/fight')['headers']['location'] ?? ''], 'no fight, nothing to show');
+            $place = $http->request('GET', '/place')['body'];
+            $this->assertContains('Look for a fight', $place);
+            $this->assertContains('level 2, 18 health', $place);
+            $begun = $this->submit($http, '/place', '/place/fight', ['monster' => 'rat']);
+            $this->assertContains('A fight begins against Rat.', $begun['body']);
+            $this->assertContains('You face Rat. Nothing has happened yet.', $begun['body']);
+            $this->assertContains('action="/fight/attack"', $begun['body']);
+            $this->assertContains('action="/fight/flee"', $begun['body']);
+            $busy = $http->request('GET', '/place')['body'];
+            $this->assertContains('You are in the middle of a fight', $busy);
+            $this->assertContains('Back to the fight', $busy);
+            $walk = $this->submit($http, '/place', '/place/move', ['to' => 'camp']);
+            $this->assertContains('You are in the middle of a fight. Finish it first.', $walk['body']);
+
+            $page = $begun;
+            for ($presses = 0; $presses < 60 && str_contains($page['body'], 'action="/fight/attack"'); $presses++) {
+                $page = $this->submit($http, '/fight', '/fight/attack', []);
+            }
+            $this->assertContains('<h1>Fight against Rat</h1>', $page['body'], 'a fight that is over goes on to its log');
+            $this->assertContains('<h3>Round 1</h3>', $page['body']);
+            $won = str_contains($page['body'], 'You have won the fight against Rat.');
+            $this->assertTrue($won || str_contains($page['body'], 'You have lost the fight against Rat.'));
+            $this->assertContains($won ? 'It brought' : 'It cost', $page['body'], 'the log says what the end paid or cost');
+            $list = $http->request('GET', '/fights')['body'];
+            $this->assertContains('<h1>Fight log</h1>', $list);
+            $this->assertContains($won ? 'Won' : 'Lost', $list);
+            $this->assertSame([303, '/place'], [$http->request('GET', '/fight')['status'], $http->request('GET', '/fight')['headers']['location'] ?? '']);
+        } finally {
+            $http->stop();
+        }
+    }
+
+    public function testACharacterIsChallengedOnThePlacePageAndBothReadTheLog(): void
+    {
+        $http = $this->server();
+        $other = $this->server();
+        $stranger = $this->server();
+        try {
+            $this->newHero($http, 'ivy', 'Ivy', 'thicket');
+            $this->newHero($other, 'jax', 'Jax', 'thicket');
+            $place = $http->request('GET', '/place')['body'];
+            $this->assertContains('Challenge someone', $place);
+            $this->assertContains('<strong>Jax</strong>', $place);
+            $jax = $this->characterId('jax');
+            $log = $this->submit($http, '/place', '/place/duel', ['target' => (string)$jax]);
+            $this->assertContains('<h1>Duel with Jax</h1>', $log['body']);
+            $this->assertContains('<h3>Round 1</h3>', $log['body']);
+            $mine = $http->request('GET', '/fights')['body'];
+            $this->assertContains('you challenged it', $mine);
+            $theirs = $other->request('GET', '/fights')['body'];
+            $this->assertContains('it challenged you', $theirs);
+            preg_match('#/fights/(\d+)#', $theirs, $m);
+            $seen = $other->request('GET', '/fights/' . ($m[1] ?? '0'));
+            $this->assertSame(200, $seen['status']);
+            $this->assertContains('<h1>Duel with Ivy</h1>', $seen['body']);
+            $this->assertContains('<h3>Round 1</h3>', $seen['body']);
+
+            $this->newHero($stranger, 'kit', 'Kit');
+            $closed = $stranger->request('GET', '/fights/' . ($m[1] ?? '0'));
+            $this->assertSame(404, $closed['status'], 'a fight is read only by those who were in it');
+            $this->assertContains('There is no such fight.', $closed['body']);
+            $this->assertSame(404, $http->request('GET', '/fights/x')['status']);
+        } finally {
+            $http->stop();
+            $other->stop();
+            $stranger->stop();
         }
     }
 

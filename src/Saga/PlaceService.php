@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace RealmForge\Saga;
 
-use RealmForge\Core\Clock;
-use RealmForge\Core\Database;
 use RealmForge\Core\GameError;
 use RealmForge\Saga\Rulesets\SagaRulesetInterface;
 
@@ -15,16 +13,14 @@ use RealmForge\Saga\Rulesets\SagaRulesetInterface;
  * ruleset's `for` (the living, the dead or both): the dead may enter only the places for the dead and for both, and the living the places
  * for the living and for both.
  *
- * What a place offers (fights, shops, the bank, training) is the work of the phases after this one; phase 2 gives the place, its
- * description and its exits, and says in `actions` what the ruleset has put there, so a page can tell what is still to come.
+ * What a place offers (fights, shops, the bank, duels) is built on top of this: `actions` says what the ruleset has put there, and
+ * PlaceOffers gives what a character can do of each where it stands. A character in the middle of a fight cannot walk away from it.
  */
 final class PlaceService
 {
     public function __construct(
-        private Database $db,
-        private Clock $clock,
         private SagaRulesetInterface $ruleset,
-        private CharacterStore $characters,
+        private CharacterTurn $turn,
     ) {}
 
     /** Whether a place that is `for` the living, the dead or both admits a character that is alive or dead. */
@@ -51,7 +47,7 @@ final class PlaceService
             $why = null;
             if (!self::admits($target['for'], $s->alive)) {
                 $why = $target['for'] === 'dead' ? 'dead_only' : 'living_only';
-            } elseif (self::short($target['cost'], $s->budgets) !== null) {
+            } elseif (Budgets::short($target['cost'], $s->budgets) !== null) {
                 $why = 'budget';
             }
             $exits[] = ['place' => $to, 'cost' => $target['cost'], 'may' => $why === null, 'why' => $why];
@@ -62,16 +58,11 @@ final class PlaceService
     /**
      * The character walks to a place its own place links to: the budgets the place costs are spent, and it is there.
      * @return array{place:string, spent:array<string,int>}
-     * @throws GameError no_character, round_closed, no_path, place_living_only, place_dead_only, not_enough_budget
+     * @throws GameError no_character, round_closed, in_fight, no_path, place_living_only, place_dead_only, not_enough_budget
      */
     public function move(int $characterId, string $to): array
     {
-        return $this->db->transaction(function () use ($characterId, $to): array {
-            $c = $this->characters->find($characterId, true) ?? throw new GameError('no_character');
-            $now = $this->clock->now();
-            if ($this->characters->roundOpen($c->roundId, $now) !== true) {
-                throw new GameError('round_closed');
-            }
+        return $this->turn->run($characterId, function (StoredCharacter $c, int $now) use ($to): array {
             $places = $this->ruleset->places();
             if (!in_array($to, $places[$c->state->place ?? '']['links'] ?? [], true)) {
                 throw new GameError('no_path', ['place' => $to]);
@@ -80,33 +71,12 @@ final class PlaceService
             if (!self::admits($target['for'], $c->state->alive)) {
                 throw new GameError($target['for'] === 'dead' ? 'place_dead_only' : 'place_living_only', ['place' => $to]);
             }
-            $short = self::short($target['cost'], $c->state->budgets);
+            $short = Budgets::short($target['cost'], $c->state->budgets);
             if ($short !== null) {
                 throw new GameError('not_enough_budget', $short);
             }
-            $budgets = $c->state->budgets;
-            foreach ($target['cost'] as $budget => $amount) {
-                $budgets[$budget] -= $amount;
-            }
-            $state = $c->state->with(['place' => $to, 'budgets' => $budgets]);
-            $this->characters->save($c->id, $state, $this->ruleset->score($state), null, $now);
+            $this->turn->save($c, $c->state->with(['place' => $to, 'budgets' => Budgets::spend($target['cost'], $c->state->budgets)]), $now);
             return ['place' => $to, 'spent' => $target['cost']];
         });
-    }
-
-    /**
-     * The first budget a cost asks more of than is left: its key, what is needed and what is there; null when it can all be paid.
-     * @param array<string,int> $cost
-     * @param array<string,int> $budgets
-     * @return ?array{budget:string, need:int, have:int}
-     */
-    private static function short(array $cost, array $budgets): ?array
-    {
-        foreach ($cost as $budget => $amount) {
-            if (($budgets[$budget] ?? 0) < $amount) {
-                return ['budget' => $budget, 'need' => $amount, 'have' => $budgets[$budget] ?? 0];
-            }
-        }
-        return null;
     }
 }

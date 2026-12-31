@@ -5,14 +5,15 @@ declare(strict_types=1);
 /**
  * Brackenmoor, the Saga family's demo (docs/SAGA_PLAN.md, docs/RULESETS.md). A character lives on a stretch of wet heath
  * around a hamlet: it spends a day's fights and journeys on the tracks and the high ground, sells what it finds, banks its
- * gold and rests at the hamlet. Everything in this file is data: the family turns it into a game, and the wording of every
- * class, item, monster and place is in lang/en.php.
+ * gold and challenges other characters on the tracks. Everything in this file is data: the family turns it into a game, and the
+ * wording of every class, item, monster and place is in lang/en.php.
  *
- * It is small on purpose, and it grows with the family. This is what phases 1 and 2 can use (the contract, characters, places and
- * the new day); each later phase adds the sections that phase builds, so the demo keeps using every feature the family has.
+ * It is small on purpose, and it grows with the family. This is what phases 1 to 3 can use (the contract, characters, places, the
+ * new day, gear, the shop and the bank, fights against monsters and duels); each later phase adds the sections that phase builds, so
+ * the demo keeps using every feature the family has.
  *
  * A character is a moorguard or a trapper, and comes from the fens, the uplands or the hamlet itself. It has three stats, spends
- * ten fights and twenty journeys a day (journeys it does not spend carry over, up to forty), and rests at Kettlewick, which has
+ * ten fights, two duels and twenty journeys a day (journeys it does not spend carry over, up to forty), and Kettlewick has
  * a shop and a bank. Kettlewick leads to the reed track and the old causeway; the track climbs to Heathrise, which leads on to
  * the cairns, and the causeway is a dead end. Walking out costs journeys (one for the track and the causeway, two for the high
  * ground), and walking home is free. The dead wait at the wake stone until the next day.
@@ -23,6 +24,7 @@ return [
 
     'budgets' => [
         'fights' => ['per_day' => 10],
+        'duels' => ['per_day' => 2],
         'moves' => ['per_day' => 20, 'carry' => true, 'max' => 40],
     ],
 
@@ -65,8 +67,14 @@ return [
         'padded_coat' => ['type' => 'armor', 'price' => 30, 'bonus' => ['grit' => 1]],
         'hide_jerkin' => ['type' => 'armor', 'price' => 120, 'min_level' => 3, 'bonus' => ['grit' => 3]],
         'peat_charm' => ['type' => 'charm', 'price' => 60, 'min_level' => 2, 'bonus' => ['cunning' => 2]],
-        'moss_poultice' => ['type' => 'remedy', 'price' => 8, 'heal' => 15],
-        'bitterroot_draught' => ['type' => 'remedy', 'price' => 22, 'min_level' => 3, 'heal' => 40],
+        'moss_poultice' => ['type' => 'remedy', 'price' => 8, 'heal' => 15, 'buff' => 'mended'],
+        'bitterroot_draught' => ['type' => 'remedy', 'price' => 22, 'min_level' => 3, 'heal' => 40, 'buff' => 'bitter_strength'],
+    ],
+
+    // a poultice keeps knitting you together for six rounds, and a draught adds two fifths to the force of your blows for five
+    'buffs' => [
+        'mended' => ['rounds' => 6, 'mods' => ['regen' => 3]],
+        'bitter_strength' => ['rounds' => 5, 'mods' => ['damage' => 1.4]],
     ],
 
     'monsters' => [
@@ -79,10 +87,10 @@ return [
     'places' => [
         'kettlewick' => ['actions' => ['shop', 'rest', 'bank'], 'links' => ['reed_track', 'old_causeway', 'wake_stone'],
             'sells' => ['ash_cudgel', 'hand_axe', 'padded_coat', 'peat_charm', 'moss_poultice', 'bitterroot_draught']],
-        'reed_track' => ['actions' => ['fight'], 'links' => ['kettlewick', 'heathrise'], 'monsters' => ['bog_rat', 'gaunt_hound'],
+        'reed_track' => ['actions' => ['fight', 'pvp'], 'links' => ['kettlewick', 'heathrise'], 'monsters' => ['bog_rat', 'gaunt_hound'],
             'cost' => ['moves' => 1]],
         'old_causeway' => ['actions' => ['fight'], 'links' => ['kettlewick'], 'monsters' => ['bog_rat', 'mire_wisp'], 'cost' => ['moves' => 1]],
-        'heathrise' => ['actions' => ['fight'], 'links' => ['reed_track', 'cairns'], 'monsters' => ['gaunt_hound', 'mire_wisp'],
+        'heathrise' => ['actions' => ['fight', 'pvp'], 'links' => ['reed_track', 'cairns'], 'monsters' => ['gaunt_hound', 'mire_wisp'],
             'cost' => ['moves' => 2]],
         'cairns' => ['actions' => ['fight', 'shop'], 'links' => ['heathrise'], 'monsters' => ['mire_wisp', 'cairn_stalker'],
             'sells' => ['hide_jerkin', 'bone_spear'], 'cost' => ['moves' => 2]],
@@ -93,11 +101,20 @@ return [
     'characters' => ['place' => 'kettlewick', 'gold' => 40],
 
     // a blow hits 70% of the time, 2 points more for each point of cunning over the target's (never under 10 or over 95); it does 80
-    // to 120 percent of the attacker's might, less 35 percent of the target's grit, and never under 1
+    // to 120 percent of the attacker's might, less 35 percent of the target's grit, and never under 1. Meeting a monster costs a
+    // fight, and a character gets away from one a little more often than not
     'combat' => [
+        'cost' => ['fights' => 1],
+        'flee' => 55,
         'hit' => ['base' => 70, 'stat' => 'cunning', 'per_point' => 2, 'min' => 10, 'max' => 95],
         'damage' => ['stat' => 'might', 'low' => 80, 'high' => 120, 'guard_stat' => 'grit', 'guard' => 35, 'least' => 1],
     ],
+
+    // a duel costs one of the day's two and is open to characters from level 2 who stand within two levels of each other. A character
+    // that was challenged is left alone for half an hour. Rounds are capped at 30, and the winner takes a tenth of the loser's gold in
+    // hand and a twentieth of the experience
+    'pvp' => ['cost' => ['duels' => 1], 'level_range' => 2, 'min_level' => 2, 'protect_seconds' => 1800, 'max_rounds' => 30,
+        'gold_percent' => 10, 'xp_percent' => 5],
 
     // the shop buys at 45% of the price; the bank pays 1 to 2 percent a day, but not on 4,000 or more, and not to a character
     // that left more than five fights unspent

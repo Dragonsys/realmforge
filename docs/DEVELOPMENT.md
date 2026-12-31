@@ -78,7 +78,7 @@ realmforge/
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
 │   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; the Orders
-│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; the Saga family's SagaPages; AdminPage (the admin pages'
+│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; the Saga family's SagaPages and SagaFightPages; AdminPage (the admin pages'
 │   │                      #   base), FormActions (a page's form run as the API runs its action) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
@@ -93,7 +93,8 @@ realmforge/
 │   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, LastCall) and Rulesets/ (OrdersRulesetInterface,
 │   │                      #   ConfigOrdersRuleset, OrdersRulesetSchema)
 │   ├── Saga/              # the Saga family (character RPGs), ruleset-agnostic: SagaFamily, Game (wires the services), CharacterStore,
-│   │                      #   CharacterService, PlaceService and DayService (see the table below), DayClock, Overview, SagaApi, RoundRules,
+│   │                      #   CharacterService, PlaceService, EconomyService, InventoryService, FightService, DuelService and DayService (see the table
+│   │                      #   below), CharacterTurn, DayClock, Overview, PlaceOffers, FightStory, SagaApi, RoundRules,
 │   │                      #   the plain values the hooks pass (CharacterState, StoredCharacter, Combatant, CombatState, CombatAction,
 │   │                      #   CombatResult, DayContext, DayReport, RoundOutcome) and Rulesets/ (SagaRulesetInterface, ConfigSagaRuleset,
 │   │                      #   SagaRulesetSchema)
@@ -313,9 +314,13 @@ The Saga family's `Saga\Game` (the design is in [SAGA_PLAN.md](SAGA_PLAN.md#arch
 
 | Service | What it does |
 |---------|--------------|
-| `CharacterStore` | The reads and writes of `saga_characters`, `saga_stats`, `saga_budgets` and `saga_days`, the rankings and final standings with their shared ranks, and the round purge |
+| `CharacterStore` | The reads and writes of `saga_characters`, `saga_stats`, `saga_budgets` and `saga_days` (and the worn gear, read from `saga_inventory`), the rankings and final standings with their shared ranks, and the round purge |
 | `CharacterService` | Making a character from the ruleset's choices, giving it experience and the levels that earns, spending its stat points, and a defeat; each one transaction that takes the character's row first |
-| `PlaceService` | Where a character may go: the links, who a place admits (living, dead or both) and the budgets a walk costs |
+| `PlaceService`, `PlaceOffers` | Where a character may go: the links, who a place admits (living, dead or both) and the budgets a walk costs; and what the place the character stands in offers it (monsters, the shop's stock, the bank counter, who it may challenge), each with whether it may take it up and why not |
+| `CharacterTurn` | The frame a player's action runs in: one transaction, the character's row locked (and another's, for a duel, in the order of their ids), the round open and no fight in the way, then the character saved with its new score and counted as playing |
+| `EconomyService` | The shop (buying and selling at the config's prices, to the stack and limit of each kind) and the bank counter (deposit and withdraw) |
+| `InventoryService`, `InventoryStore`, `Pack` | What a character wears and carries (`saga_inventory`): wearing, taking off, using a remedy, and the counts the shop checks |
+| `FightService`, `DuelService`, `FightRound`, `FightStore`, `Budgets` | Fights (`saga_fights`): meeting a monster for the budgets it costs, the rounds that follow (the same `FightRound` plays a duel's rounds), the victory or defeat settled in the round's own transaction, a duel against another character's saved stats, and the fight log |
 | `DayClock`, `DayService` | The arithmetic of game days (a grid from the day's hour), and the `saga_days` task: each character's new days, one transaction apiece, catching up on missed ones, then the `round.daily` hook and the ruleset's `roundEnd()` |
 | `Overview`, `SagaApi` | What a player sees of the round and their character, and the family's side of the JSON API ([API.md](API.md#saga-games)) |
 

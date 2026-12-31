@@ -5,8 +5,8 @@ declare(strict_types=1);
 /**
  * Brackenmoor's wording. It names what config.php holds by key: the stats ('stat.<key>'), the budgets ('budget.<key>'), the classes
  * ('class.<key>'), the choices a character makes at the start ('origin.<group>' for the question and 'origin.<group>.<key>' for each
- * answer), the item types ('itemtype.<key>'), the items ('item.<key>'), the monsters ('monster.<key>') and the places ('place.<key>',
- * with a line about each in 'place.<key>.about'). Anything without a name here is shown as its key, capitalised.
+ * answer), the item types ('itemtype.<key>') and their slots ('slot.<slot>'), the items ('item.<key>'), the effects they leave ('buff.<key>'),
+ * the monsters ('monster.<key>') and the places ('place.<key>', with a line about each in 'place.<key>.about'). Anything without a name here is shown as its key, capitalised.
  */
 return [
     // the three things a character is made of
@@ -16,6 +16,7 @@ return [
 
     // what a day gives
     'budget.fights' => 'Fights',
+    'budget.duels' => 'Duels',
     'budget.moves' => 'Journeys',
 
     // the calling a character takes up
@@ -34,6 +35,9 @@ return [
     'origin.kin.townborn.about' => 'Born in the hamlet, and glad of any excuse to be out of it. Always one more fight in you.',
 
     // what can be carried
+    'slot.hand' => 'In hand',
+    'slot.body' => 'On the body',
+    'slot.neck' => 'Round the neck',
     'itemtype.weapon' => 'Weapon',
     'itemtype.armor' => 'Armour',
     'itemtype.charm' => 'Charm',
@@ -47,6 +51,10 @@ return [
     'item.peat_charm' => 'Peat charm',
     'item.moss_poultice' => 'Moss poultice',
     'item.bitterroot_draught' => 'Bitterroot draught',
+
+    // what a remedy leaves behind for a few rounds
+    'buff.mended' => 'Mended',
+    'buff.bitter_strength' => 'Bitter strength',
 
     // what lives out there
     'monster.bog_rat' => 'Bog rat',
