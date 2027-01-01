@@ -78,7 +78,7 @@ Fuel-Starved and Sudden Death / Ironman. Teams win, and rounds end.
 gameplay settings, bans, announcements, maintenance mode, performance metrics, and backup and restore. A REST API
 reaches every action, with token login and rate limits.
 
-The full checklist is kept in `docs/TRADERS_PARITY.md` (written in phase 1), with one line per bnt-enhanced feature
+The full checklist is kept in [TRADERS_PARITY.md](TRADERS_PARITY.md) (written in phase 1), with one line per bnt-enhanced feature
 giving its spec and its status.
 
 ## Architecture
