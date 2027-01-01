@@ -3,7 +3,8 @@
 Status: built, and released in RealmForge 0.7.0 on 2026-12-29. Phases 1 to 4 made the family
 ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248), [#249](https://github.com/Dragonsys/realmforge/issues/249)),
 and what came after them is in the sections headed "After phase 4" under [Build phases](#build-phases): a settle hook that can
-act, orders a side gives without a unit, computer players, ties and the fewest sides, who holds a place, and beaten sides.
+act, orders a side gives without a unit, computer players, ties and the fewest sides, who holds a place, and beaten sides. One more
+piece came in 0.8.0: a ruleset may narrow the places an order may name ([#359](https://github.com/Dragonsys/realmforge/issues/359)).
 The engine's own demo for the family, Reedmere, shipped with it. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
@@ -202,6 +203,7 @@ interface OrdersRulesetInterface
     public function unitTypes(): array;                  // power, whether it moves, the terrain it may enter, a limit
     public function orderTypes(): array;                 // hold and move, support when enabled, plus the ruleset's extra ones
     public function sideOrders(): array;                 // the extra types a side gives as a whole, with no unit: place rule and count a turn
+    public function unitOrders(): array;                 // the extra types a unit is given: where each may name its place (none, adjacent or any)
     public function resolution(): array;                 // dislodged: destroy or retreat, and how many places a retreat may list
     public function idle(): array;                       // when a silent side goes dormant, and when it drops out
     public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
@@ -217,6 +219,7 @@ interface OrdersRulesetInterface
     public function startSide(SideSeat $seat, array $choices): SideStart;     // the units and places a new side begins with
     public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult; // after movement
+    public function orderPlaces(BoardView $board, string $type): ?array;     // optional: the places an order of this type may name, or null for every place
     public function placeOwners(Board $board, array $sides): array;           // optional: place key => id of the side that holds it
     public function beaten(SideState $side, Board $board): bool;              // optional: can this side never act again? default false
     public function score(SideState $side): int;
@@ -1107,7 +1110,7 @@ Built for [#333](https://github.com/Dragonsys/realmforge/issues/333); the design
 - `Orders\Game::computers()` answers the service instead of `null`; `schedule()` registers `computer_orders` and `computer_players`. `SideStore::retire()` is new.
 - The core's `LlmPrompts` takes a prompt folder, personality notes and a name for what the player runs per family, `LlmStrategy` reads a `side` view as it
   reads an `empire`, and `LlmTools` takes lists (`retreat`) and maps (`extra`). The admin page and the disclosure line say "side" for an Orders game.
-- Reedmere has a `computer` section and is version 1.2.0.
+- Reedmere gained a `computer` section (its version 1.2.0).
 
 ### After phase 4: ties and the fewest sides
 
@@ -1182,7 +1185,8 @@ Built for [#349](https://github.com/Dragonsys/realmforge/issues/349), [#364](htt
   has joined.
 
 The family shipped in engine version 0.7.0 (a new family and additive core changes, so a minor version), with phases 1 to 4 and everything above
-released together. The next engine release, 0.8.0, is the Saga family's.
+released together, apart from the narrowing of order places, which came with 0.8.0, the Saga family's release. That release also lets
+every ruleset word how a round ended on the Hall of Fame ([#366](https://github.com/Dragonsys/realmforge/issues/366)), and Reedmere 1.3.0 does.
 
 ## Testing
 

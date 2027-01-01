@@ -74,12 +74,12 @@ has something to play straight away and a ruleset author has a working example t
   column on a phone), and a small stylesheet in `assets/style.css` sets the brand's spacing and the card headings. The
   admin pages keep the engine's own layout and style.
 - **Colours and themes:** players pick from three themes on the Preferences page: Hearth (the default, warm and dark),
-  Moonlit (dark blue, with a painting of the valley by moonlight behind the page, `assets/moonlit.webp`) and Parchment (light, with a
+  Moonlit (dark blue, with a picture of the valley by moonlight behind the page, `assets/moonlit.webp`) and Parchment (light, with a
   serif font and its own sheet, `assets/parchment.css`). All start from a `theme` section that sets a font. The admin
   may offer fewer of them or change the default under **Settings**.
 - **Pictures:** there is a logo in the header, a banner on the front page and the Round page, and a favicon (a hearth
   fire under a crescent moon, in a gilded ring). Each race, land type, building, unit, resource, op (all ten) and
-  attack type (all five) has a small painted picture beside it, from the `images` section; the ground of the map has
+  attack type (all five) has a small picture beside it, from the `images` section; the ground of the map has
   one too. The pictures are WebP files in `assets/`, on a transparent background, and a thing with no picture is shown
   by its name alone.
 - **The map:** a map of the vale, nine by seven hexagons of meadow, forest, hills, marsh and lake, is generated when a
@@ -139,7 +139,7 @@ Version 1.22.0 needs RealmForge 0.6. In it, alliances elect a steward for a week
 steward leaves or when half the members file a motion of no confidence, and their leaders may set wars and treaties
 between alliances. Allies may also pool their raids and marches in a group attack, with up to three in it and each
 taking 80% of its share of the spoils. Version 1.23.0 needs RealmForge 0.6 and offers eight names for rounds that start
-on their own (`round.names`). Version 1.23.1 also runs on RealmForge 0.7. Version 1.24.0 has new painted pictures, in the
+on their own (`round.names`). Version 1.23.1 also runs on RealmForge 0.7. Version 1.24.0 has new pictures, in the
 style of the add-on games, and a picture for every op and every kind of attack. Version 1.25.0 plays the same and
 only moves the ruleset's key and folder from `demo` to `hearthvale`, to match its name; a server that still says
 `demo` keeps working. Version 1.25.1 also runs on RealmForge 0.8, and no longer on 0.6. Version 1.26.0 words how a round ended in its own voice, on the Hall of Fame. The ruleset's numbers keep a test round short and lively, but they are not balanced for a real

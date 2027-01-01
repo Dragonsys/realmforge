@@ -40,9 +40,8 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
    is sound, its family is one the engine has and its engine range takes this version (a fresh copy has the
-   `hearthvale`, `reedmere` and `brackenmoor` rulesets, the demos of the Empire, Orders and Saga families; the Saga family is still being built, so a server that runs `brackenmoor`
-   lets players make a character and walk the moor, and has no fights or shops yet). The admin panel can switch to
-   another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a live game,
+   `hearthvale`, `reedmere` and `brackenmoor` rulesets, the demos of the Empire, Orders and Saga families). The admin
+   panel can switch to another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a live game,
    so for a production server copy a real game from the add-on rulesets into `rulesets/` and install that.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
    saves the settings in `config/local.php`. It also creates a key for the timed tasks and shows it once.
@@ -96,8 +95,9 @@ real visitor addresses. Leave it empty without a proxy, since anyone can send th
 
 ## Timed tasks
 
-The game runs timed tasks: turn accrual or the daily clock (in an Orders game, settling each turn at its fixed hour),
-the daily and nightly runs, offers and events, battles, group attacks, alliance elections, ops and housekeeping. Run them every minute in one of two ways:
+The game runs timed tasks: turn accrual or the daily clock (in an Orders game, settling each turn at its fixed hour, and
+in a Saga game, giving each character its new day), the daily and nightly runs, offers and events, battles, group
+attacks, alliance elections, ops and housekeeping. Run them every minute in one of two ways:
 
 - **Over HTTP**, for hosts where cron cannot easily run PHP (on Synology: Control Panel -> Task Scheduler ->
   User-defined script):
@@ -123,7 +123,9 @@ not cluster at the moments the task runs. It does nothing until a target is set.
 its own cron line ([The language model](#the-language-model-optional)).
 An Orders game registers the same task, and a second one, `computer_orders`, that calls every computer that still has orders to write in the
 last stretch before the orders lock (between five minutes and two hours, a twelfth of the turn), whatever its own hours say, so no computer's
-side goes silent for a turn.
+side goes silent for a turn. A Saga game registers `saga_days`, which gives every character that is owed a new day its
+budgets, healing and bank interest, one transaction for each character, and catches up a character that missed days
+because the server was down. It is safe to run more often or twice at once.
 
 A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
 dashboard shows each task's last run and the latest results.
@@ -164,8 +166,9 @@ drops the Secure flag on plain-HTTP requests, while HTTPS requests keep it. Neve
 
 ## Computer players
 
-A small game can have rivals the game plays itself (see [Computer players](CORE_SPEC.md#computer-players)). Open
-**Computer players** in the admin menu (`/admin/computer-players`):
+A small Empire or Orders game can have rivals the game plays itself (see [Computer players](CORE_SPEC.md#computer-players)).
+A Saga game has none yet, and shows no Computer players page. Open **Computer players** in the admin menu
+(`/admin/computer-players`):
 
 - **Settings** (administrator): how many to keep in a round (0 is none), the mix of personalities (builder, raider,
   trader, turtle) and difficulties (easy, normal, hard), and whether human players may attack them and cast ops on
@@ -277,7 +280,7 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. The game rulesets are released in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). To add one, copy its package into `rulesets/`. The
 admin panel's **Ruleset** page lists the games of the family the server runs and switches the server to one of them
-between rounds. To run a game of another family (Empire or Orders), use the **Game family** card on the admin
+between rounds. To run a game of another family (Empire, Orders or Saga), use the **Game family** card on the admin
 dashboard, which starts that family's demo (or its own test game, when it has no package). Either way the game world is
 recreated, while accounts, messages and past rounds' Hall of Fame stay (each past round still reads in the words of the
 game it was played with), and modules that do not support the new ruleset are switched off. Make a backup first. A
@@ -290,8 +293,9 @@ elsewhere work the same way. Rulesets are trusted PHP, so install only rulesets 
 Modules add features to the game; [MODULES.md](MODULES.md) lists what they can do. Copy a module's folder into
 `modules/`, then install it and switch it on from the admin panel's **Modules** page. A module is accepted when its
 own manifest names an `engine` range that takes this version and a module API the core offers, and its families and
-rulesets take this server's. The engine keeps no list of approved modules. A module written before 0.7.0 needs the line
-`"engine": "^0.7"` in its `module.json`. Modules are trusted PHP, so install only modules you trust.
+rulesets take this server's. The engine keeps no list of approved modules. A module written before 0.7.0 needs an
+`engine` line in its `module.json`, and before 1.0 a range takes only its own minor release: `"engine": "^0.7"` does not
+take 0.8, so a module that runs on both says `"^0.7 || ^0.8"`. Modules are trusted PHP, so install only modules you trust.
 
 ## Upgrading
 

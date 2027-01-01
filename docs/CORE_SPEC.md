@@ -107,7 +107,8 @@ which the rest of the code calls.
 - A `rounds` task runs every minute and ends rounds whose time is up, and an admin can end one early. A round can also
   end from play: `RoundService::close()` moves its end to now in the transaction of what ended it (an action, a fall
   that leaves too few, a goal), with a reason key and an optional declared winner. The caller then runs `endDue()` after
-  the commit, since ending clears play data. The first close wins, and the task is the backstop. A ruleset may also ask
+  the commit, since ending clears play data (the Saga family closes from its new-day task, once every character has its day and
+  the ruleset's `roundEnd()` says the round is over, and runs `endDue()` right after). The first close wins, and the task is the backstop. A ruleset may also ask
   to be consulted in the last days of a round with an end date (`round.end.days_left`): from then on the engine asks the
   ruleset's `fewRemain()` after a fall and in each daily run, however many subjects are in play, and a null answer
   changes nothing, so the question can be asked again the next day.
@@ -300,7 +301,8 @@ The dashboard's **Game family** card lists every family in `config/families.php`
 `lang/engine/en.php`, with `family.<key>.about` for a sentence on what its games are like; a family without a line is shown
 under its key), marks the one the server runs (`ruleset.family`) and offers the other families, not their games. A switch to
 a family starts its first game, which `Rulesets::starting()` works out: the family's demo from `Rulesets::FAMILY_DEMOS`
-(`hearthvale` for Empire, `reedmere` for Orders, `brackenmoor` for Saga) when `Rulesets::offered()` lets it through, else the made-up test ruleset `Rulesets::TEST_RULESETS`
+(`hearthvale` for Empire, `reedmere` for Orders, `brackenmoor` for Saga) when `Rulesets::offered()` lets it through, else the
+first other package of the family by key, else the made-up test ruleset `Rulesets::TEST_RULESETS`
 names for it (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga), which `Rulesets::switchable()` gives only to a family with no offered package and
 marks `test => true` so the card can say it is not a real game, else nothing: such a family is listed with a note and is
 not offered. The form posts `family=<key>` to `POST /admin/ruleset` (administrator role, form token, the confirmation box)
@@ -522,17 +524,19 @@ name is escaped with `e()`.
   (spaces for underscores; `page()` capitalises).
 - A ruleset's lang file overrides any of them and the engine's file is the fallback (the existing rule).
 - A family may also stand one term in for another. `lang/family/<family>.php` returns term key => the key it reads as
-  (`lang/family/orders.php`: `term.empire` => `term.side`, `term.empires` => `term.sides`), and `Lang` applies it when the
+  (`lang/family/orders.php`: `term.empire` => `term.side`, `term.empires` => `term.sides`; `lang/family/saga.php`: `term.empire` =>
+  `term.character`, `term.empires` => `term.characters`), and `Lang` applies it when the
   ruleset is loaded, to each key the ruleset's own file leaves out and only where the second key has a wording. `Lang` finds
   the family from the ruleset's manifest (its fourth constructor argument is for tests), so the core's pages say "house" in
-  an Orders game that calls its sides houses without any view naming a family. The Empire family has no such file.
+  an Orders game that calls its sides houses, and "character" (the engine's `term.character`) in a Saga game, without any view
+  naming a family. The Empire family has no such file.
 - `Lang::andList($items)` joins names the way a sentence does ("North", "North and South", "North, South and East"), with the
   joining word from the lang key `word.and`.
 - `Lang::forRuleset($key)` gives the words of another ruleset in the same locale, or this `Lang` when it is the same one. The
   Hall of Fame and a past round's page use it, so a round reads in the words of the game it was played with even after the
   server has switched to another; a ruleset the server no longer has is read in the running game's words.
 - `Lang::thing($family, $plural)` is what an admin page calls a player's place in the running round: `family.<family>.thing`
-  and `.things` (an Orders game's side in the ruleset's own word, a plain "empire" in an Empire game), else the empire term. The
+  and `.things` (an Orders game's side in the ruleset's own word, a Saga game's plain "character", a plain "empire" in an Empire game), else the empire term. The
   admin dashboard's round box (`family.<family>.round_clears`), the Computer players, Map and Navigation pages use it.
 - A parameter whose value arrives already worded, such as a name a player typed or a date with its time zone, is printed as it
   is: `Lang::LITERAL` lists those parameters (`name`, `round`, `who`, `starts`, `wait`, and so on), so its text is never read
@@ -579,7 +583,8 @@ name is escaped with `e()`.
 
 - A family's game pages have engine paths (the empire family's are `Engine\EmpirePaths::ROUTES`: `/empire`, everything under
   it, and `/messages` with `/messages/{id}`; the Orders family's are `Orders\OrdersPaths::ROUTES`: `/orders` with its forms, and
-  `/reports` with `/reports/{turn}`). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
+  `/reports` with `/reports/{turn}`; the Saga family's pages are `/character` with its forms, `/place`, `/inventory`, `/fight` and
+  `/fights`, which `Saga\Game::routes()` writes out itself, with no list constant yet). A ruleset's `paths` section (`RulesetInterface::paths()`, docs/RULESETS.md#paths)
   gives some of them other addresses. `Core\GamePaths`, which a family hands out as `FamilyGame::paths()`, is the one place
   that turns an engine path into the ruleset's address; the core and the family never write a game path by hand.
 - `GamePaths::url($path)`: `$path` is an engine path starting with one `/`, with a query string or fragment allowed and `{name}`
@@ -596,10 +601,13 @@ name is escaped with `e()`.
   against the game's pages. `Navigation` takes the game's `GamePaths` and prints a link to a game page (its own, a ruleset's or a
   module's) at the mapped path while checking `pagesOff()` and the hide and order keys by the engine path. `FamilyGame::homePath()`
   is the mapped empire path. A module gets it as `ModuleContext::gameUrl($path)`.
-- Each family's `Game::routes()` registers every route of its list (`EmpirePaths::ROUTES` or `OrdersPaths::ROUTES`) at its mapped path, and, for each route the map renamed, its
+- The Empire and Orders families' `Game::routes()` each register every route of the family's list (`EmpirePaths::ROUTES` or `OrdersPaths::ROUTES`) at its mapped path, and, for each route the map renamed, its
   default path too, answering a redirect to the mapped path with the query string kept: 301 for GET and HEAD, 308 for POST
   (the method and the form body are kept). A default path that is another route's mapped path (a swap) is not redirected.
-  `OnceForms` records only a 302 or 303 redirect, so a post moved by a 308 does not use up its one-time token.
+  `OnceForms` records only a 302 or 303 redirect, so a post moved by a 308 does not use up its one-time token. The Saga family
+  does the lighter part only: it registers its pages at their mapped paths and maps the core's `/empire` link to the character page
+  (`GamePaths` gets `'empire' => <the character page's address>` beside the ruleset's own map); while that page is not at `/empire`, `/empire`
+  answers a 301 to it (`FamilyGameBasics::redirectHome()`). Its schema checks the shape of `paths` but not yet the clashes below.
 - Checks (`RulesetSchema::checkPaths()`): see docs/RULESETS.md#paths. Two routes whose mapped paths could answer the same
   request, a value starting with a reserved segment and a key that is not the start of a game path are refused when the
   ruleset loads. A module's routes (`/m/<name>/...`) and a ruleset class's (`/r/<key>/...`) cannot clash, because `m` and `r`
@@ -758,7 +766,7 @@ file about itself and, when the admin turns the listing on or off, sends the lis
 
 The map is core and family-neutral (docs/ENGINE_PLAN.md 0.5.0, batch 3). A game family has a map when its ruleset has a `map`
 section (`RulesetInterface::map()`, the section with its defaults from `MapSpec::normalize()`; the schema's `checkMap()`
-uses `MapSpec::problems()`). The core stores places and what stands on them and never an empire: an occupant is a kind
+uses `MapSpec::problems()`). The Saga family has no map yet: its `map()` answers null until phase 5 of its plan. The core stores places and what stands on them and never an empire: an occupant is a kind
 (`empire`, `camp`, `item` or `unit`), an id the family knows, a place, and for an item or a unit an owner (kind and id). A `unit`
 is one of the many pieces a side moves about the map, as in the Orders family; a place holds one of them, as it holds one
 camp.
@@ -903,7 +911,8 @@ Where `combat.group.enabled` is on (see [RULESETS.md](RULESETS.md#group-attacks)
 ## Computer players
 
 Computer players are accounts the game plays itself, so a small game has rivals ([#73](https://github.com/Dragonsys/realmforge/issues/73)).
-The framework is in `src/Core` and knows no game; each family supplies a strategy and a host. The built-in strategy needs nothing
+The framework is in `src/Core` and knows no game; each family that has computer players supplies a strategy and a host (the Empire and Orders families do; the Saga family
+has none yet). The built-in strategy needs nothing
 else; an optional language-model driver is described in [its own section](#the-language-model-driver).
 
 - **Accounts.** `users.computer` is 1 for a computer account (migration `core/0017_computer_players.sql`). It has an ordinary
@@ -984,7 +993,7 @@ else; an optional language-model driver is described in [its own section](#the-l
   a session now sets as a person's sign-in does (a session that plays is a visit; a sleeping wake sets nothing), so no account has a
   never-seen value that gives a computer away. There is no online list and no public last-seen column. Only the admin pages (the player
   list and page, the Computer players page) and the disclosure line (`disclosure`) say that a computer is a computer.
-- **Scheduler task** `computer_players` (both families, every minute, its own transactions): `ComputerPlayers::run()`
+- **Scheduler task** `computer_players` (the Empire and Orders families, every minute, its own transactions): `ComputerPlayers::run()`
   tops the round up about every ten minutes (`computer_topup` remembers when) and wakes the players that are due, oldest
   first, up to the admin's `batch` (default 5), within 120 seconds. People act at any second, while a task run happens
   at a single one, so a run with a sleeper wakes each player at its own second. The sleeper is
@@ -1196,17 +1205,25 @@ families use them alike (the empire family has its own, older ones):
   notice or the refusal's `error.<key>` wording. A family may word a success as another notice than the action's own (the words it gives
   for the result can name a `done` suffix, which a fight that ended uses) and may send the player on to another page than the one the
   form was on, from the result.
+- The ruleset side has its own shared traits in `src/Rulesets`. `ConfigSections` gives a config-backed ruleset the core's page sections
+  (navigation, paths, layout, theme, images and messages) straight from its config, and `ConfigFamilySections` adds what the Orders and
+  Saga rulesets share beyond them (no rankings column to hide, the round names, the `modules` section). `IdentityChecks` is the check
+  of a config's key, name and tagline that every schema makes, and `FamilySchemaChecks` builds on it with the checks the Orders and Saga
+  schemas have in common. `RulesetPackages` is what every family does with a ruleset package: find its `views` folder and load the
+  class its manifest names from `src/`.
 
 ## Modules
 
 - The core's hook points are `player.signup`, `player.login`, `news.posted`, `round.ended`, `round.daily`,
   `offer.posted` and `offer.accepted` (listen) and `nav.links`, `footer.links` (API 2), `admin.menu` (filter); each family adds its own
-  (`FamilyGame::hooks()`; the Orders family's are `orders.set` and `orders.resolved`, both listen and both API 2). Handlers
+  (`FamilyGame::hooks()`; the Orders family's are `orders.set` and `orders.resolved`, both listen and both API 2; the Saga family has none yet and fires the core's, `round.daily` included). Handlers
   run by priority, lowest first, then in the order added. A handler that throws is
   logged and skipped; a filter that throws leaves the value as it was. Listeners run inside the action's transaction
   (not `round.daily`, which the empire family fires after its daily run, outside any, and not `player.signup` and
   `player.login`, which run after the account change is saved). The Orders family fires `round.daily` after a settled turn,
   inside the settlement's transaction, and only when its turns are a day long.
+  The Saga family fires `round.daily` once a round's characters have all been given a game day, from its `saga_days` task, outside any
+  transaction; its `empires` are the characters' ids.
 - Filtered links are kept only when they are `[path, label]` pairs whose path starts with a single `/`.
 - A manifest is checked for its name (the folder's), title, version, author, license, `engine` range, module API version (1 to
   `Modules::API`), class file, families and rulesets (this server's, or `*`), `needs_ruleset_entry` (optional bool,
@@ -1261,7 +1278,8 @@ families use them alike (the empire family has its own, older ones):
   turn cost and `allow` (resources, meters, `pool.<key>`; `module_not_allowed`). A move's `settle()` may not take the
   balance below nothing (`not_enough`); a round pool pays in or out in the move's transaction and never below empty
   (`pool_short`). Whatever fails rolls the whole move back. The Orders family's host (`Orders\OrdersModuleHost`) plays nothing:
-  a side acts only by writing its own sealed orders, so its `play()` and `forEmpire()` both refuse with `module_off`.
+  a side acts only by writing its own sealed orders, so its `play()` and `forEmpire()` both refuse with `module_off`. The Saga family returns `Core\ClosedModuleHost` itself, which
+  refuses the same way until the family has calls a module may make for a character.
 - A module changes a character from a hook through `Core\EmpireChange`, which is bound to the module so the
   ruleset's `modules.<name>.allow` for it applies. `empire.turn_ended` (the empire family) is fired from
   `TurnService::apply()`, so for every tick (`turn`, `economy`, `day`, `nightly`), and carries `change`, an
@@ -1319,8 +1337,8 @@ families use them alike (the empire family has its own, older ones):
 ### Migrations
 
 - SQL files live in `database/migrations/<folder>/`, and a ruleset's own in `rulesets/<key>/migrations/`. A ruleset's
-  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder,
-  then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
+  migrations are `core/`, then `shared/` (the shared features' tables, for every family), then its family's folder
+  (`empire/`, `orders/` or `saga/`), then its own folder (each folder once), each folder in file-name order. A migration's name is `folder/file` without
   `.sql`.
 - Applied migrations are recorded (name, checksum, time) in `schema_migrations`, created when first needed. The
   checksum is a SHA-1 of the file with Windows line endings made Unix, so checkouts on either agree; an applied file

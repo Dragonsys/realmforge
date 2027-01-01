@@ -32,7 +32,12 @@ its computer players ([#333](https://github.com/Dragonsys/realmforge/issues/333)
 Reedmere, the Orders family's demo game ([#313](https://github.com/Dragonsys/realmforge/issues/313), [#331](https://github.com/Dragonsys/realmforge/issues/331)),
 the example ruleset renamed `hearthvale` ([#318](https://github.com/Dragonsys/realmforge/issues/318)), rulesets and modules that
 decide for themselves whether they suit the engine ([#327](https://github.com/Dragonsys/realmforge/issues/327)) and several smaller hooks
-for rulesets, all built.
+for rulesets, all built. 0.8.0 came on 2026-12-31 with the Saga family's base
+([#241](https://github.com/Dragonsys/realmforge/issues/241), built in [#256](https://github.com/Dragonsys/realmforge/issues/256)
+to [#258](https://github.com/Dragonsys/realmforge/issues/258), designed in [SAGA_PLAN.md](SAGA_PLAN.md)), Brackenmoor, its demo
+game ([#315](https://github.com/Dragonsys/realmforge/issues/315)), and two engine features beside it: a narrower choice of places
+for an Orders order ([#359](https://github.com/Dragonsys/realmforge/issues/359)) and a line on the Hall of Fame that says how a round
+ended ([#366](https://github.com/Dragonsys/realmforge/issues/366)), all built.
 
 RealmForge 0.1.0 shipped a complete empire engine, and the `hearthvale` ruleset (called "the demo" in the parts below that were
 written before it was renamed) uses every part of it. The game rulesets in
@@ -48,6 +53,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 - [0.5.0: names, images and maps](#050-names-images-and-maps)
 - [0.6.0: computer players, nations and paths](#060-computer-players-nations-and-paths)
 - [0.7.0: the Orders family](#070-the-orders-family)
+- [0.8.0: the Saga base](#080-the-saga-base)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -79,6 +85,7 @@ in which parts, and what the engine offers for each item. The item numbers are t
 | **0.5.0** | Names, images and maps (released 2026-12-20) | issues #171, #70, #177, #203, #178, #72, #199, #204, and #207, #209, #211, #188, #189, #197 | Rulesets with pictures; map games (sectors, hex and grid battlefields), and Traders' sectors |
 | **0.6.0** | Computer players, nations and paths (released 2026-12-21) | issues #73, #223, #225, #227, #232, #235 (computer players), #228 (nations), #229 (group attacks), #230, #206, #282, and the fixes #231, #236 | Small games with rivals from the start; alliances that elect leaders and fight together; a game's own page addresses |
 | **0.7.0** | The Orders family (released 2026-12-29) | issues #239, #245-#249, #324, #326, #337, #338, #343, #346, #348, #349, #351, #353, #358, #364, #365, #374 (the family), #333, #335, #336 (its computer players), #312, #313, #331, #318, #363 (family switch, demos, rename), #327, and #290, #291, #299, #300, #303, #304, #307, #352, #360, #367, #369, #373, #377, #379, #380 | Sealed-order games settled together at a fixed hour; a server that can switch families; rulesets and modules that name the engine they suit |
+| **0.8.0** | The Saga base (released 2026-12-31) | issues #241, #256, #257, #258 (the family), #315 (its demo), #359 and #366 (an Orders hook and the Hall of Fame's line on how a round ended), and #387 (Tabletop dropped from the docs) | Character RPGs: a round of characters who walk between places, wear gear, shop, bank and fight; Saga parity and the LotGD-style `wyrm` game on top of it |
 | Later | Play between servers | 30 (nations and group attacks on one server were built in 0.6.0), and what is left of 31 | Nations and group attacks between servers |
 
 The order follows the add-ons' suggested order. Items 8, 10, 11, 14 and 16 are needed by four or more rulesets, so
@@ -847,7 +854,8 @@ gets a `ModuleError`, and one that names a version 2 hook point is not loaded, w
 (`Hooks` gets a map of the API version each point came in).
 
 - **The host.** A core interface `Core\ModuleHost`, reached as `$this->module->host()`, with the empire family's
-  `Engine\EmpireModuleHost`; Saga and Traders write their own. Its one entry is `play(int $userId, string $kind,
+  `Engine\EmpireModuleHost`. The Orders and Saga families use `Core\ClosedModuleHost` for now, which refuses every move with
+  `module_off`, and Traders will write its own. The host's one entry is `play(int $userId, string $kind,
   callable $move, array $options = []): array`. It runs `$move(Play $play)` in one transaction after checking that the
   round is open, the empire exists and is in play, and the ruleset allows the module (below). `options` may name a
   `turns` cost (a number or a range, rolled with `Random` and paid through `TurnService`, as an action's; a
@@ -1804,17 +1812,76 @@ home on a graph map, stops standing on ground it holds and backs its attacks
   [#297](https://github.com/Dragonsys/realmforge/issues/297)), and the docs and in-game text were reworded
   ([#293](https://github.com/Dragonsys/realmforge/issues/293)).
 
+## 0.8.0: the Saga base
+
+0.8.0 was released on 2026-12-31. It brings the third game family, the character RPGs of Saga, up to a base that a player can
+already play: a round of characters who walk between places, wear gear, shop, bank and fight. The family's design and build
+phases are in [SAGA_PLAN.md](SAGA_PLAN.md) (phases 1 to 3 are built; the rest is 0.10.0's); this section only says how the
+release was cut up. Every new setting defaults to today's behaviour, so a ruleset of another family plays as on 0.7. The
+Hearthvale and Reedmere demos and the War Chronicle module also run on 0.8 (`^0.7 || ^0.8`).
+
+### Part 1: the family ([#241](https://github.com/Dragonsys/realmforge/issues/241))
+
+Built in three phases, each its own change, with the demo game growing in step ([#315](https://github.com/Dragonsys/realmforge/issues/315)).
+
+- *The contract and the demo* ([#256](https://github.com/Dragonsys/realmforge/issues/256)). `SagaFamily` is registered in
+  `config/families.php`, `SagaRulesetInterface` is what a ruleset implements, `ConfigSagaRuleset` plays the whole game from its
+  config and `SagaRulesetSchema` checks that file and names every problem, cross-references between stats, classes, items,
+  monsters and places included. The contract leaves room for races and specialties, timed buffs, companions and groups of foes,
+  several budgets, interest and a reset cycle. `sagatest`, a made-up game under `tests/rulesets/`, is the family's test ruleset,
+  and `saga` is a reserved ruleset key. Brackenmoor (`rulesets/brackenmoor`), a small moorland adventure, is the family's demo
+  and is registered in `Rulesets::FAMILY_DEMOS`, so the admin's Game family card starts a switch to Saga with it. It has no
+  pictures yet: its art comes when the family is complete.
+- *Characters, places and the new day* ([#257](https://github.com/Dragonsys/realmforge/issues/257)). A player makes a character
+  from the choices the ruleset offers, reads its sheet, spends the stat points of a new level and walks between places. A walk
+  follows a link to a place that admits the character (the living, the dead or both) and costs what the place's `cost` says in
+  budgets. The scheduler runs a new day for each character in its own transaction: budgets refill with their carry-over and cap,
+  health is restored, the fallen are raised, and the bank pays interest; a character that missed days is given each in turn. News,
+  rankings and the Hall of Fame list characters with their level. The JSON API has `create_character`, `spend_points` and `move`.
+  The first migration, `database/migrations/saga/0001_characters.sql`, adds `saga_characters`, `saga_stats`, `saga_budgets` and
+  `saga_days`, and `SagaRulesetInterface` gains `advance()` and `spend()`. What the Orders family had on its own and Saga also
+  needed became shared code: `SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and `FormActions`.
+- *Items, shops and combat* ([#258](https://github.com/Dragonsys/realmforge/issues/258)). A character wears gear in the slots of
+  the ruleset's item types, buys and sells in a place with a shop, keeps gold in the bank and uses remedies that heal and leave a
+  buff behind. Meeting a monster spends the budgets `combat.cost` names and starts a fight played a round at a time on a page of
+  its own, with strike or flee, the monster's answer, buffs and regeneration; a victory pays experience and gold and a defeat
+  takes what the death rules say, in the same transaction as the last blow. In a place with the `pvp` action a character may
+  challenge another standing there, and the duel is played out at once against that character's saved stats. The JSON API gains
+  `buy`, `sell`, `deposit`, `withdraw`, `equip`, `unequip`, `use_item`, `fight`, `attack`, `flee` and `pvp`. The config gains
+  `combat.cost`, `combat.flee`, `items.<key>.buff` and a `pvp` section; the interface gains `pvp()`, `combatant()`, `regen()`,
+  `flee()`, `reward()` and `duelPrize()`. The migration is `saga/0002_items_and_fights.sql` (`saga_inventory` and `saga_fights`).
+  Brackenmoor 1.2.0 plays all of it. Resting at an inn or a healer, training, loans and the lottery are not built yet, and maps,
+  encounters, quests and the rest wait for Saga parity.
+
+### Part 2: two engine features beside it
+
+- **Narrowing the places an Orders order may name** ([#359](https://github.com/Dragonsys/realmforge/issues/359)). An order that
+  may name any place of the map used to be offered all of them. An Orders ruleset class may now answer the optional
+  `orderPlaces(BoardView $board, string $type)` hook with the places a side may name for an order type; the orders page offers
+  just those, an order with nowhere to go is left out, and the computer players choose from the same list. A ruleset that
+  leaves the hook alone is played as before.
+- **How a round ended** ([#366](https://github.com/Dragonsys/realmforge/issues/366)). The latest round on the Hall of Fame and
+  each past round's page carry a line that closes the story, worded from the round's stored end reason, who finished first and
+  any goal ("Thornwick was the first to reach 5,000 silver and took The Long Winter"). The engine's `hall.ended.<reason>.<placed>`,
+  `hall.ended.<reason>` and `hall.ended.<placed>` lines are the default for the Empire and Orders families, and a ruleset overrides
+  any of them in its own lang file (`Core\RoundEndLine`). `Lang::measure()` words a goal's measure for the Round page and this line.
+  A round that ended before its reason was kept shows no line.
+
+### Part 3: the docs
+
+Tabletop, a family of board and card games played as matches, was dropped ([#387](https://github.com/Dragonsys/realmforge/issues/387),
+see "Considered and set aside" below), and the later families moved up a release: Traders is 0.9.0, Saga parity 0.10.0 and Manager
+0.11.0.
+
 ## Later
 
-- **The filed order after 0.7.0.** The milestones on GitHub are, in order: 0.8.0 Saga base (#241, #256-#258, demo #315, with two
-  engine features beside it, #359 for narrowing the places an Orders order may name and #366 for saying how a round ended in
-  the Hall of Fame), 0.9.0 Traders (#242, #259-#267, demo #316), 0.10.0 Saga parity (#243, #268-#273), 0.11.0 Manager,
-  running a sports club (#244, #274-#279, demo #317) and 1.0.0 (#83, add-ons installed from GitHub, and #289, play between
-  servers). Each family gets its own plan when its turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md) was 0.7.0's, and the Manager
-  plan is the first issue of its milestone (#274), while [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md)
-  start with 0.8.0 and 0.9.0. Each family ships a small demo game of its own from the moment the family is added, as Hearthvale, Reedmere and
-  Saga's Brackenmoor do (`Rulesets::FAMILY_DEMOS`); the demo grows with each phase, its art comes when the family is complete, and the
-  family switch offers a family's made-up test game only while it has no demo.
+- **The filed order after 0.8.0.** The milestones on GitHub are, in order: 0.9.0 Traders (#242, #259-#267, demo #316), 0.10.0 Saga
+  parity (#243, #268-#273), 0.11.0 Manager, running a sports club (#244, #274-#279, demo #317) and 1.0.0 (#83, add-ons installed
+  from GitHub, and #289, play between servers). Each family gets its own plan when its turn comes: [ORDERS_PLAN.md](ORDERS_PLAN.md)
+  was 0.7.0's, [SAGA_PLAN.md](SAGA_PLAN.md) covers 0.8.0 and 0.10.0, and [TRADERS_PLAN.md](TRADERS_PLAN.md) starts with 0.9.0. The
+  Manager plan is the first issue of its milestone (#274). Each family ships a small demo game of its own from the moment the family
+  is added, as Hearthvale, Reedmere and Saga's Brackenmoor do (`Rulesets::FAMILY_DEMOS`); the demo grows with each phase, its art comes
+  when the family is complete, and the family switch offers a family's made-up test game only while it has no demo.
 - **Considered and set aside.** A Tabletop family, with board and card games played as matches, was filed and then dropped
   ([#387](https://github.com/Dragonsys/realmforge/issues/387)). With more than two players a sequential game leaves everyone
   waiting on one person, every game would need a rules engine of its own where the other families need only a ruleset, it would

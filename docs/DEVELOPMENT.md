@@ -36,6 +36,8 @@ realmforge/
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat, nations, group attacks)
 │   ├── orders/            # the Orders family's tables (`ord_`): sides, units, turns, sealed orders, results, events and reports
+│   ├── saga/              # the Saga family's tables (`saga_`): characters with their stats and budgets, the notes of each new
+│   │                      #   day, what a character owns and wears, and the log of its fights
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -90,13 +92,13 @@ realmforge/
 │   │                      #   orders), TurnService, TurnClock and Settlement (the turns and what settling one does), the Resolver
 │   │                      #   with its steps (OrderNormaliser, SupportMap, MoveSolver, Dislodgement), ReportBuilder and ReportService
 │   │                      #   (the turn reports), Vision (the fog), PlaceOwners (who holds a place), OrdersApi and OrdersPaths, the
-│   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, LastCall) and Rulesets/ (OrdersRulesetInterface,
+│   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, OrdersPlan, LastCall) and Rulesets/ (OrdersRulesetInterface,
 │   │                      #   ConfigOrdersRuleset, OrdersRulesetSchema)
 │   ├── Saga/              # the Saga family (character RPGs), ruleset-agnostic: SagaFamily, Game (wires the services), CharacterStore,
 │   │                      #   CharacterService, PlaceService, EconomyService, InventoryService, FightService, DuelService and DayService (see the table
 │   │                      #   below), CharacterTurn, DayClock, Overview, PlaceOffers, FightStory, SagaApi, RoundRules,
 │   │                      #   the plain values the hooks pass (CharacterState, StoredCharacter, Combatant, CombatState, CombatAction,
-│   │                      #   CombatResult, DayContext, DayReport, RoundOutcome) and Rulesets/ (SagaRulesetInterface, ConfigSagaRuleset,
+│   │                      #   CombatResult, RoundResult, DayContext, DayReport, RoundOutcome) and Rulesets/ (SagaRulesetInterface, ConfigSagaRuleset,
 │   │                      #   SagaRulesetSchema)
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
@@ -144,8 +146,8 @@ which:
 9. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
 10. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
-The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire`, the default, or
-`orders`). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
+The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire`, the default,
+`orders` or `saga`). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
 (`Core\FamilyGame`), which adds its own timed tasks and pages; the core pages (front page, rankings, news, round
 settings, accounts, admin) reach the game only through that interface. `src/Core` never names a family's code, and
 `tests/php/CoreSeparationTest.php` fails if it does.
@@ -185,7 +187,7 @@ that changed after it was applied).
 
 - Tables every family uses go in `database/migrations/core/NNNN_what.sql`, a shared feature's tables (made for every
   family) in `database/migrations/shared/NNNN_<feature>.sql`, and a family's tables in
-  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`). Ruleset tables come with the ruleset's package
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`, `saga/`). Ruleset tables come with the ruleset's package
   (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The
   Migrator applies core, then shared, then the family, then the ruleset.
 - The first comment line is the summary Admin shows.
@@ -223,6 +225,11 @@ settles the open turn once its deadline has passed (two runners settle a turn on
 turn and does not catch up in a burst). `computer_orders` runs every minute and wakes the computer players that still have
 orders to write in the last stretch before the orders lock, and `computer_players` is the same task as in the empire
 family.
+
+The Saga family registers one task in `Saga\Game::schedule()`, `saga_days`. It runs every minute and gives each character that
+owes one its new day (`DayService`), in a transaction of its own for each character, so it runs outside the clock's. It compares the
+day each character last began with the clock's day, so running it more often, less often or twice at once changes nothing, and a
+server that was down gives a character every day it missed, in turn. A Saga game has no computer players yet.
 
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
@@ -307,7 +314,7 @@ computer players with the empire family, and adds:
 | `Resolver` and its steps (`OrderNormaliser`, `SupportMap`, `MoveSolver`, `Dislodgement`) | Settling a turn: a pure function of the `Board` and the orders, with no database, clock or dice |
 | `Settlement` | What a settlement does to the database, in the turn's one transaction: the results, the units on the map, the ruleset's `settle()`, `beaten()` and `roundEnd()` hooks, the scores and the reports |
 | `ReportBuilder`, `ReportService`, `ReportWords`, `Vision` | The turn report of each side: the events, the fog each side had, the stored reports and their wording |
-| `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint |
+| `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint. The ruleset's optional `orderPlaces()` hook, which narrows the places an order type may name, is read by `OrderBook` and offered to the orders page and the computer players by `Orders\Game::orderPlaces()` |
 | `OrdersApi`, `OrdersPaths` | The family's side of the JSON API ([API.md](API.md#orders-games)) and the list of its pages' routes, which a ruleset's `paths` may rename |
 
 The Saga family's `Saga\Game` (the design is in [SAGA_PLAN.md](SAGA_PLAN.md#architecture)) shares `Players`, `RoundService` and `NewsService` too, and adds:

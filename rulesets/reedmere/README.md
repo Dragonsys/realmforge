@@ -16,7 +16,7 @@
 Reedmere is the example ruleset of the Orders family, the way Hearthvale is for the Empire family. It is a small game
 you can play from the first evening, and a short config file (no class, no extra tables) that shows an author how a
 sealed-orders game is put together. Its pictures live in `assets/`: a heron medallion for the header and the tab
-icon, a banner of the delta, a painted tile for each terrain on the map and a portrait of each unit, all listed in
+icon, a banner of the delta, a tile for each terrain on the map and a portrait of each unit, all listed in
 the `images` section of `config.php`.
 
 **The delta.** The map is eight columns by six rows, mirrored left to right and top to bottom. A wide channel runs
@@ -54,7 +54,7 @@ the top level shows in the Hall of Fame as a shared first place. The engine's fa
 
 ## State
 
-Version 1.0.0 was the first Reedmere and needs RealmForge 0.7. Version 1.1.0 added its painted pictures, and version
+Version 1.0.0 was the first Reedmere and needs RealmForge 0.7. Version 1.1.0 added its pictures, and version
 1.2.0 the `computer` hints for computer players. Version 1.2.1 also runs on RealmForge 0.8. Version 1.3.0 words how a round ended in the delta's voice, on the Hall of Fame.
 
 ## Installing

@@ -84,6 +84,7 @@ No quirk from section 18 is reproduced. The migrations share only plain words wi
 | `tests/rulesets/*.php` | Made-up numbers and an identity in original wording; no names, text or data tables from the originals. The five identity-only game rulesets audited here moved to the add-ons repository in phase 8b |
 | `rulesets/hearthvale/**` (called `rulesets/demo` until 0.7.0) | Added in phase 8b: RealmForge's own example ruleset, its numbers from `tests/rulesets/test.php` and its wording written new |
 | `rulesets/reedmere/**` | RealmForge's own Orders demo ruleset: a delta, houses, units and wording written new for it, with no names, places, text or data from any original game |
+| `rulesets/brackenmoor/**` | RealmForge's own Saga demo ruleset: a moorland hamlet, its callings, items, monsters and places, and wording written new for it, with no names, places, text or data from Legend of the Green Dragon or any other original game |
 | `lang/engine/en.php` | RealmForge's own wording |
 | `database/migrations/**` | RealmForge's own schema; see the engine section for the comparison with Promisance's tables |
 | `tests/**` | Tests and the test runner were written for RealmForge's own behaviour |
