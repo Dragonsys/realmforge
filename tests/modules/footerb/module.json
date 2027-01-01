@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
-    "engine": "^0.7 || ^0.8",
+    "engine": "^0.8 || ^0.9",
     "api": 2,
     "class": "Footerb",
     "families": ["empire"],

@@ -90,7 +90,7 @@ final class ModulesTest extends DbTestCase
     {
         [$manifest, $problems] = $this->modules()->manifest('chronicle');
         $this->assertSame([], $problems);
-        $this->assertSame('1.3.1', $manifest['version']);
+        $this->assertSame('1.3.2', $manifest['version']);
 
         $this->assertSame(["it does not support this server's family (saga)"],
             $this->modules(family: 'saga')->manifest('chronicle')[1]);
@@ -127,9 +127,9 @@ final class ModulesTest extends DbTestCase
         // what a module's files hold is the module's own business: the shipped chronicle, changed, installs just the same
         file_put_contents("$this->dir/chronicle/views/chronicle.php", "<?php echo 'changed';\n", FILE_APPEND);
         file_put_contents("$this->dir/chronicle/extra.txt", "mine\n");
-        $this->assertSame('1.3.1', $this->modules()->install('chronicle'));
+        $this->assertSame('1.3.2', $this->modules()->install('chronicle'));
         $this->modules()->enable('chronicle');
-        $this->assertSame(['chronicle' => ['version' => '1.3.1', 'enabled' => true], 'homebrew' => ['version' => '0.1.0', 'enabled' => true]],
+        $this->assertSame(['chronicle' => ['version' => '1.3.2', 'enabled' => true], 'homebrew' => ['version' => '0.1.0', 'enabled' => true]],
             $this->modules()->installed());
     }
 

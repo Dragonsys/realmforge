@@ -2,9 +2,9 @@
     "key": "hearthvale",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.26.0",
+    "version": "1.26.1",
     "family": "empire",
-    "engine": "^0.7 || ^0.8",
+    "engine": "^0.8 || ^0.9",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }

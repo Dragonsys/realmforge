@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `reedmere` |
-| Version | 1.3.0 |
+| Version | 1.3.1 |
 | Family | orders |
-| Engine | RealmForge `^0.7 \|\| ^0.8` |
+| Engine | RealmForge `^0.8 \|\| ^0.9` |
 | Turn model | One turn a day, settled at 20:00 UTC |
 | License | CC BY-NC-SA 4.0 |
 
@@ -55,7 +55,7 @@ the top level shows in the Hall of Fame as a shared first place. The engine's fa
 ## State
 
 Version 1.0.0 was the first Reedmere and needs RealmForge 0.7. Version 1.1.0 added its pictures, and version
-1.2.0 the `computer` hints for computer players. Version 1.2.1 also runs on RealmForge 0.8. Version 1.3.0 words how a round ended in the delta's voice, on the Hall of Fame.
+1.2.0 the `computer` hints for computer players. Version 1.2.1 also runs on RealmForge 0.8. Version 1.3.0 words how a round ended in the delta's voice, on the Hall of Fame. Version 1.3.1 also runs on RealmForge 0.9, and no longer on 0.7.
 
 ## Installing
 
