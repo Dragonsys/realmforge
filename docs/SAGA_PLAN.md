@@ -2,7 +2,7 @@
 
 Status: in progress. Phases 1 to 3, the contract, characters and places, and items, shops and combat, are built ([#256](https://github.com/Dragonsys/realmforge/issues/256), [#257](https://github.com/Dragonsys/realmforge/issues/257), [#258](https://github.com/Dragonsys/realmforge/issues/258)): a round can start, players make characters, walk between places, shop, wear gear and fight monsters and each other, and a new day refills their budgets. Written 2026-12-10. Saga is one of RealmForge's engine families beyond the empire games: browser **character RPGs** played on a
 daily turn budget, built on the same core as the empire engine (see [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md),
-"Game families"). Phase 4b (core separation), which it needed, is done, so Saga can start at any time. On GitHub the
+"Game families"). Phase 4b (core separation), which it needed, is done. On GitHub the
 work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, its demo game, which starts in phase 1 and grows with each phase) and 0.10.0 Saga parity (#243,
 #268-#273), with Traders' 0.9.0 between them (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). The Orders family, released in
 0.7.0, is the working example of a second family on this core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
@@ -42,19 +42,20 @@ work is filed as two milestones, 0.8.0 Saga base (#241, #256-#258, with #315, it
    `ComputerStrategy`, `ComputerContext`, `ComputerHost` and `LlmTools`). That framework is family-neutral, so a Saga
    family would write its own strategy and host for characters, and a family with none answers null. Since 0.7.0 it also
    gives them a game family switch on the admin dashboard, a family's own admin pages (`FamilyAdminPages`), a map viewer made of
-   several things, shared ranks in final standings, and a demo game per family (`Rulesets::FAMILY_DEMOS`): Saga ships a small
-   demo of its own, Brackenmoor (`rulesets/brackenmoor`), which the switch starts with. Saga answers the
+   several things, shared ranks in final standings, and a demo game per family (`Rulesets::FAMILY_DEMOS`). Saga's own small
+   demo, Brackenmoor (`rulesets/brackenmoor`), arrives with Saga's first release, 0.8.0, and the switch starts with it. Saga answers the
    family's side of each: `roundInfo()`, `roundModifiers()`, `roundGoals()`, `roundSeasons()`, `navigation()`,
    `layout()`, `theme()`, `images()`, `map()`, `mapSubject()`, `playerEditor()`, `moduleHost()`, `paths()`,
    `computers()` and the rest of `FamilyGame`.
 
    Shared features (REALMFORGE_PLAN, "Shared features") such as the bank, round pools, daily titles, offers and
    round-wide random events come from `src/Shared` instead of being built again. Saga registers its family in
-   `config/families.php` (a `GameFamily` whose game implements `FamilyGame`) and adds itself to `config/features.php`
-   for the features it uses. It also writes their adapters: `Purse` for the pools and the bank (a character's gold and
+   `config/families.php` (a `GameFamily` whose game implements `FamilyGame`), which phase 1 did. Using the shared features
+   is not built yet: Saga will add itself to `config/features.php` for the features it uses (today each lists only
+   `empire`) and write their adapters: `Purse` for the pools and the bank (a character's gold and
    bank as resources), `Ranked` and `Boons` for daily titles, and `Roster`, `Strike` and those same contracts for
-   offers and events (each feature's `needs()` lists the contracts it requires). Its owners are `Owner` values of
-   kind `character`.
+   offers and events (each feature's `needs()` lists the contracts it requires). Its owners will be `Owner` values of
+   kind `character`. The bank it has today is the character's own account, with the ruleset's daily interest.
 5. Same stack and rules as the empire family: PHP 8.4+, MariaDB 10.11+ / MySQL 8.4+, no framework, no third-party
    runtime dependencies, the project's license (CC BY-NC-SA 4.0 or later, see
    [CLEAN_ROOM.md](CLEAN_ROOM.md)), transactions around every action, tests for every formula.
@@ -115,6 +116,8 @@ src/Saga/            the Saga engine (ruleset-agnostic)
   RelationService    attitude between characters (players and NPCs); used by usurper
   NpcService         NPC characters that act on scheduler ticks (optional per ruleset)
   ScriptRunner       runs event and quest scripts (see below)
+                     (MapService, EncounterService, QuestService, GroupService, RelationService, NpcService and ScriptRunner
+                     are planned, with no code yet; loans and the lottery come with the economy extras)
 src/Saga/Rulesets/
   SagaRulesetInterface, ConfigSagaRuleset, SagaRulesetSchema
 src/Saga/SagaFamily        the GameFamily (registered in config/families.php), and the plain values the hooks pass around:
@@ -136,8 +139,8 @@ The engine never names a game. Anything one game needs that no other does lives 
 ## SagaRulesetInterface
 
 Phase 1 ([#256](https://github.com/Dragonsys/realmforge/issues/256)) built the contract, and the `sagatest` ruleset in
-`tests/rulesets/saga.php` settles it the way `orderstest` settled the Orders one. `cafeteria` and phases 2 and 3 may still add
-hooks or fill the value classes out; the file's docblock says so. The draft that stood here first named `turnModel()`, `maps()` and
+`tests/rulesets/saga.php` settles it the way `orderstest` settled the Orders one. Phases 2 and 3 added hooks and filled the value
+classes out (below), and `cafeteria` and the later phases may add more; the file's docblock says so. The draft that stood here first named `turnModel()`, `maps()` and
 a `groups()` that took no part in anything, and handed the hooks plain arrays. What was built:
 
 ```php
@@ -266,6 +269,9 @@ full character RPG does, and none of it is built before it is needed:
 | `saga_relations` | pairs of characters with an attitude score |
 | `saga_loans` | loans, when a ruleset uses them (bank accounts are the shared bank's tables) |
 
+The tables with no note on their row (`saga_items`, `saga_events_seen`, `saga_quests`, `saga_groups`, `saga_group_members`,
+`saga_relations` and `saga_loans`) are planned and not built.
+
 Core tables (`users`, `rounds`, `news`, `messages`, and the map's `maps`, `map_places`, `map_links` and `map_occupants`,
 where a character would be an occupant) are shared with the empire family.
 
@@ -383,7 +389,7 @@ the family can do. Its art, like the other demos', comes when the family is comp
    loads and is checked: `ConfigSagaRuleset` runs the default hooks from its config and `SagaRulesetSchema` names every problem it
    finds, with the cross-references (a class adds to stats that exist, a place sells items that exist, every place can be reached from
    where a character starts). `sagatest` (`tests/rulesets/saga.php`) is the made-up ruleset, with two classes, a choice of folk, six
-   levels, three items, two monsters, four places (one for the dead alone), a bank and a cycle. The family had no `Game` yet, so `start()` answered null, the
+   levels, four items, two monsters, four places (one for the dead alone), a bank and a cycle. The family had no `Game` yet, so `start()` answered null, the
    core's word for a game that is not written yet (phase 2 gave it one). The family's demo, **Brackenmoor** (`rulesets/brackenmoor`: a manifest, a config, its wording and a README, with no pictures yet),
    starts here too, as every family's demo does from the moment the family is added, and it is what the Game family card offers; `sagatest`
    is only the fallback for a server whose demo package is gone. The demo grows with each phase, so it always uses what the family can do,

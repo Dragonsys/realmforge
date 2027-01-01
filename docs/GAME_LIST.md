@@ -136,10 +136,10 @@ The fields are defined in [the protocol][fields]. This is where RealmForge takes
 | `description` | The admin's description |
 | `language` | The language the pages are in (`Lang::locale()`, `en` today) |
 | `engine` | `key` `realmforge`, `name` `RealmForge`, `version` the engine's version without a pre-release suffix (`0.8.0-dev` is `0.8.0`) |
-| `game` | The running ruleset's `key` and `name`, and its family (`empire` or `orders`) as `family` |
+| `game` | The running ruleset's `key` and `name`, and its family (`empire`, `orders` or `saga`) as `family` |
 | `signup_open` | `true` while a round is running (or a tournament is taking sign-ups) and the ruleset has not closed joining (`FamilyGame::signupOpen()`); `false` with no round |
-| `players` | The empires in play in the running round, or the sides in an Orders game (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |
-| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` when the admin hides the active player count (it does not depend on `players`), never more than `players` when both are sent. In an Orders game a side counts when it joined, or wrote an order, in those days |
+| `players` | The empires in play in the running round, the sides in an Orders game or the characters in a Saga game (`FamilyGame::playerCount()`), `0` with no round, `null` when the admin hides the player count |
+| `active_players` | The empires in play whose last turn was spent, or that were founded, in the last 7 days (`GameListing::ACTIVE_DAYS`, `FamilyGame::activePlayerCount()`); the same rule as the War page's idle check (`last_turn_at`, else the founding time). `0` with no round, `null` when the admin hides the active player count (it does not depend on `players`), never more than `players` when both are sent. In an Orders game a side counts when it joined, or wrote an order, in those days, and in a Saga game a character counts when it was made, or acted, in those days |
 | `round` | The running round's `name`, `starts_at` and `ends_at`; left out when no round is running |
 | `icon` | The game's address plus the ruleset's favicon (`images.favicon`, with its version in the query, so a new favicon is a new address for the list; see [the icon][icon]); left out when the ruleset has none |
 | `updated_at` | The later of the time the admin last saved the Game list settings and the start of the running round (once it has started); the time of the request when neither is known |

@@ -237,6 +237,8 @@ Actions:
 
 While a character is in a fight every action but `attack` and `flee` is refused with `in_fight`, and every action here is refused with `round_closed` once the round is over.
 
+The other reads answer in a Saga game too, with characters in place of empires. `GET /api/v1/round` has one section, `pace`, with the hour a game day begins (`day_hour`) and how long it lasts (`day_length`). `GET /api/v1/rankings` lists each character with its `rank` (characters that are level share one), `character_id`, `name`, `status` (`alive` or `dead`), `score` and its `level` under `columns`, and takes `?sort=level` (level, then experience) in place of the default order by score; its `fallen` is always empty. `news`, `rounds`, a past round's `results` and `hall-of-fame`, and `actions` work as they do for the other families. A Saga game has no map yet, so `GET /api/v1/map` and `GET /api/v1/targets` are not there.
+
 ## Example
 
 ```sh

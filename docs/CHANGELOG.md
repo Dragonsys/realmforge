@@ -3,7 +3,7 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 0.8.0-dev
+## [0.8.0] - 2026-12-31
 
 ### Added
 
@@ -28,7 +28,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   start, and the bank pays interest. A game day may be shorter than a real day, and a character that missed days (a server that was down) is
   given each one in turn. News tells of new characters, levels reached and falls, and the rankings and Hall of Fame list characters with
   their level. The same three actions are in the JSON API (`create_character`, `spend_points` and `move`, with `character` and `place`
-  lists). Fights, items, shops, resting and the bank's deposits wait for phase 3. The Saga tables (`saga_characters`, `saga_stats`,
+  lists). Fights, items, shops and the bank's deposits follow in the next entry. The Saga tables (`saga_characters`, `saga_stats`,
   `saga_budgets` and `saga_days`) come with the family's first migration, the `SagaRulesetInterface` gains `advance()` and `spend()`, and
   Brackenmoor 1.1.0 makes its outer places cost journeys. Some code that only the Orders family had is now shared by both families
   (`SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and `FormActions`) ([#257](https://github.com/Dragonsys/realmforge/issues/257)).
@@ -64,8 +64,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The engine's demos and its example module also run on RealmForge 0.8: Hearthvale is version 1.25.1 and Reedmere 1.2.1
-  (both `^0.7 || ^0.8`), and the War Chronicle is 1.3.1 (`^0.7 || ^0.8`).
+- The engine's demos and its example module also run on RealmForge 0.8: Hearthvale (now 1.26.0) and Reedmere (now 1.3.0) both name
+  `^0.7 || ^0.8`, and so does the War Chronicle (1.3.1).
 - The planned Tabletop family (board and card games played as matches) is dropped from the docs, and the later families move up
   a release: 0.8.0 is now the Saga base, 0.9.0 Traders, 0.10.0 Saga parity and 0.11.0 Manager
   ([#387](https://github.com/Dragonsys/realmforge/issues/387)).
@@ -1908,6 +1908,7 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.8.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.5.0

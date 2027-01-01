@@ -85,7 +85,7 @@ family without a demo starts with the first of its installed packages by key, an
 Ruleset page afterwards. A family with no package at all starts with its made-up test ruleset, named in
 `Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga), labelled as a test game. Every
 family ships a demo, so this only happens on a server where the demo package has been removed. A switch to Saga starts Brackenmoor,
-which is not a whole game yet: the front page says the realm is being forged and no round can start. A family with none of these is not offered. Once the
+which plays (characters, places, gear, shops, fights and duels) but has no pictures yet. A family with none of these is not offered. Once the
 server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed, Saga shows Brackenmoor,
 and Empire shows the installed Empire packages and never `test`.
 
@@ -93,8 +93,9 @@ Both forms post to the same address (`/admin/ruleset`), with the same form token
 confirmation box and the same refusals (a round is running, or the package does not fit this engine). The family form posts a family
 key, and the server works out the starting game again from it, so what the form says about the game is never used; an
 unknown family, the family that already runs, and a ruleset posted for another family are all refused. The switch runs the
-new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders, and switching back to
-Empire lands on Hearthvale and a switch to Orders lands on Reedmere.
+new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders and the Saga tables (`saga_...`)
+after a switch to Saga. Switching back to Empire lands on Hearthvale, a switch to Orders lands on Reedmere and a switch to Saga
+lands on Brackenmoor.
 
 ## A ruleset's package
 
@@ -113,8 +114,8 @@ rulesets/<key>/
 ```
 
 The key is 2 to 20 lower-case letters or digits, starting with a letter, and is the folder's name. It names the
-ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`, `round`
-and others; the full list is `Rulesets::RESERVED`). Only the manifest and the config file are required, though every
+ruleset's tables (`<key>_...`), so a key may not be the first word of an engine table (`api`, `empire`, `land`, `round`,
+`saga` and others; the full list is `Rulesets::RESERVED`). Only the manifest and the config file are required, though every
 package should have a README. The Hearthvale ruleset has a manifest, a config file, its wording, its assets (a stylesheet, a
 stylesheet and an image for its themes, and its pictures) and a README.
 
@@ -133,9 +134,9 @@ key, so nothing can stand in for Hearthvale under the old name.
     "key": "hearthvale",
     "name": "Hearthvale",
     "tagline": "A small valley realm to try every part of the engine: farm, build, trade, raid and make treaties.",
-    "version": "1.25.0",
+    "version": "1.26.0",
     "family": "empire",
-    "engine": "^0.6 || ^0.7",
+    "engine": "^0.7 || ^0.8",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0"
 }
@@ -400,7 +401,7 @@ ruleset that ends a round with its own reason `crown` needs no line, and reads b
 ("{winner} took the crown with {score} holdfasts"). A line may use `{round}`, `{reason}` (the reason's own `reason.<key>`
 wording), `{winner}` (the names, joined with "and" when first place is shared), `{player}`, `{score}`, `{others}` (how many
 more share first place) and, for a round played for a goal, `{target}`, `{value}` and `{goal_measure}`. A round that ended
-before its reason was kept (before engine 0.4.0) shows no line. The same words serve the Empire and Orders families, and
+before its reason was kept (before engine 0.4.0) shows no line. The same words serve the Empire, Orders and Saga families, and
 `{term.empire}` and `{term.empires}` follow the family's own words for a player. Hearthvale and Reedmere word `time` and
 `admin` in their own voices, and Hearthvale also `remaining` and `goal`. The line is made by `RealmForge\Core\RoundEndLine`.
 
@@ -721,6 +722,8 @@ engine's word.
 | `page.actions` | Actions | the ruleset's own actions page; a ruleset's other action pages are `page.<page key>` too |
 | `page.rankings`, `page.news`, `page.round`, `page.map`, `page.hall_of_fame` | Rankings, News, Round, Map, Hall of Fame | the top bar, the page titles and the places that name them |
 | `page.tokens`, `page.preferences`, `page.privacy` | API tokens, Preferences, Privacy | the top bar, the page titles, and the footer's Privacy link |
+| `term.character`, `term.characters` | character, characters | what a player runs in a Saga game: the core's `term.empire` and `term.empires` read as these there (see below) |
+| `page.character`, `page.place`, `page.inventory`, `page.fight`, `page.fights` | Character, Place, Inventory, Fight, Fight log | a Saga game's own pages: the top bar, the page titles and the places that name them |
 | `ranking.score`, `ranking.population`, `ranking.networth`, `ranking.title_points` | Score, Population, Net worth, Title points | the headings of the rankings table on the front page and the Rankings page, and `ranking.score` also heads the fallen table's score column; the Land heading is `term.land`, and a ranking column's own heading is `ranking.<key>` |
 | `ranking.fallen.fate`, `ranking.fallen.cause`, `ranking.fallen.when` | Fate, Cause, When | the headings of the fallen empires' table below the rankings |
 
@@ -760,7 +763,8 @@ speak of `term.empire` and `term.empires`. So in the Orders family those two rea
 unless the ruleset's own `lang/en.php` sets them: a house game that says `term.side` => `house` is not told "your
 empire" by the core, and the capital letter and the article follow ("A house", "a house"). A ruleset that does set
 `term.empire` keeps its word. The fallback is a data file, `lang/family/<family>.php` (term key => the key it reads as; the
-Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family.
+Empire family has none), which `Lang` applies when the ruleset is loaded, so a view never names a family. The Saga family has
+one too: there `term.empire` and `term.empires` read as `term.character` and `term.characters`.
 
 The Hall of Fame follows the same words: an Orders round's list is headed `hall.side` ("Top {term.sides}", so "Top houses"), its
 score column carries `ranking.score` like the Rankings page, and a past round is worded with the ruleset it was played with. A
@@ -768,7 +772,7 @@ round's final standings leave out the Land column when no side has any. The
 admin dashboard's round box reads `family.<family>.round_clears` (`family.orders.round_clears` names the sides, their units,
 orders and reports, and the map; `family.empire.round_clears` keeps the Empire wording).
 The Map, Navigation and Computer players pages of the admin call a player's place `family.<family>.thing` (and `.things`): the
-ruleset's side term in an Orders game, a plain "empire" in an Empire game.
+ruleset's side term in an Orders game, "character" in a Saga game and a plain "empire" in an Empire game.
 
 **Founding, notices and the front page.** A few sentences of the Empire pages and the front page are lines a ruleset can reword
 when "realm" is not its word for what a player runs. `done.found` is the flash after founding (`{name}`), `found.intro` the line
@@ -810,7 +814,10 @@ hides, orders and (for its own links) adds it:
 | `privacy` | the footer's Privacy link | everyone; it can be hidden but has no place in the bar, so `order` refuses it |
 
 The engine's order is the one in the table, with the modules' and the ruleset's links between `hall_of_fame` and
-`empire`. The sign-in, sign-out and admin controls are not links of the bar: they always follow it. A ruleset's
+`empire`. The sign-in, sign-out and admin controls are not links of the bar: they always follow it. An Orders or a Saga game
+has no empire page, so it hides the `empire` link and puts links of its own in front of the ruleset's (`orders` and `reports` for
+Orders; `character`, `place`, `inventory` and `fights` for Saga, worded as `page.<key>`); a link of the ruleset with the same key
+takes the place of the family's. Those two families' schemas check only the shape of the `navigation` section for now. A ruleset's
 `navigation` section:
 
 | Key | Meaning |
@@ -857,7 +864,9 @@ one. The form takes the admin's session and the form token like every admin form
 
 The empire family serves its game pages at fixed engine paths: `/empire` and everything under it, and `/messages` (with
 `/messages/{id}`). The Orders family's are `/orders` (with `/orders/join`, `/orders/order`, `/orders/side-order` and
-`/orders/rename` under it) and `/reports` (with `/reports/{turn}`). A ruleset may show them at its own paths with the
+`/orders/rename` under it) and `/reports` (with `/reports/{turn}`). A Saga game's are `/character` (with `/character/create` and `/character/points`), `/place`
+(with `/place/move` and the actions of the place), `/inventory`, `/fight` and `/fights` (with `/fights/{id}`); its schema checks the
+shape of `paths` and not yet the keys. A ruleset may show them at its own paths with the
 `paths` section, so that a game about street-food vendors has its Empire page at `/cart` and its Actions page at
 `/cart/street`. Nothing set: every page stays where it was.
 
@@ -1519,13 +1528,17 @@ turn before the lock. An optional `computer` section tells it what is worth havi
 
 A Saga ruleset names `"family": "saga"` in its manifest. Its `config.php` is checked by `Saga\Rulesets\SagaRulesetSchema`, which
 lists every problem it finds with the path of the setting ("stats.strength.start must be from the stat's min, 1, to its max,
-50"), and `Saga\Rulesets\ConfigSagaRuleset` runs a game from it. The family itself is still being built
-([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)): phases 2 and 3 give it characters, places, the new day, gear, shops and fights, so a server that runs a Saga ruleset can
-start a round, players make characters, walk between the places, shop, wear gear, fight monsters and each other, and a new day refills their budgets. A ruleset whose config is only an identity (a name and a tagline) is still "being forged". [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to copy from, and
-`tests/rulesets/saga.php` (`sagatest`) is the engine tests' own, with made-up numbers. The demo uses what each phase of the family builds and
-grows with it; its pictures come only once the family is complete, so for now its look is the colours of its `theme`. The ruleset's text (names of places, items, monsters and classes) goes in its lang
-file, so the config holds keys and numbers only. Every section but the first five is optional, a key is a short lowercase word, and
-a number that is not a whole number in its range is refused.
+50"), and `Saga\Rulesets\ConfigSagaRuleset` runs a game from it. The family is built in phases
+([SAGA_PLAN.md](SAGA_PLAN.md#build-phases)), and the first three are done: the contract, then characters, places and the new day,
+then gear, shops, the bank, fights and duels. So a server that runs a Saga ruleset can start a round, players make characters, walk
+between the places, shop, wear gear, fight monsters and each other, and a new day refills their budgets. A ruleset whose config is
+only an identity (a name and a tagline) is still "being forged"; one that tries to be a game and has problems is refused with
+every problem listed. [`rulesets/brackenmoor`](../rulesets/brackenmoor), the family's demo, is a whole config with its wording to
+copy from, and `tests/rulesets/saga.php` (`sagatest`) is the engine tests' own, with made-up numbers. The demo uses what each phase
+of the family builds and grows with it; its pictures come only once the family is complete, so for now its look is the colours of
+its `theme`. The ruleset's text (names of places, items, monsters and classes) goes in its lang file, so the config holds keys and
+numbers only. A config that is a game needs `day`, `budgets`, `stats`, `health`, `levels`, `places`, `characters` and `combat`;
+every other section is optional. A key is a short lowercase word, and a number that is not a whole number in its range is refused.
 
 | Section | What it holds |
 |---------|---------------|
@@ -1536,10 +1549,10 @@ a number that is not a whole number in its range is refused.
 | `classes` | Optional. Class key => `stats` (stat key => bonus at the start, may be negative) and `budgets` (budget key => what it adds to each day's). A player picks one when a character begins |
 | `origins` | Optional. Choice group => option => the same settings as a class: a race, a specialty, a calling. A character picks one option of every group. The group may not be called `class` |
 | `levels` | `xp`: the experience each level needs, as a list starting with 0 (so the top level is the number of entries, 2 to 100), and `points` (stat points a new level gives, default 0) |
-| `item_types` | Optional. Type key => `slot` (where it is worn or wielded, or null: one item to a slot), `stack` (the most of one item a character may hold, carried and worn together, default 1) and `limit` (the most items of the kind it may hold, or null) |
+| `item_types` | Optional. Type key => `slot` (where it is worn or wielded, one item to a slot; null for an item that is only carried), `stack` (the most of one item a character may hold, carried and worn together, default 1) and `limit` (the most items of the kind it may hold, or null) |
 | `items` | Optional. Item key => `type` (one of `item_types`), `price`, `min_level` (default 1), `bonus` (stat key => bonus while it is worn), `heal` (hit points it restores when used) and `buff` (a key of `buffs` that using it puts on the character; an item with a `heal` or a `buff` can be used) |
-| `monsters` | Optional. Monster key => `level`, `hp`, `stats` (the same keys as a character's; one left out counts as 0), `xp` and `gold` (`[low, high]`) |
-| `buffs` | Optional. Buff key => `rounds` (how many, or -1 until removed), `mods` (`attack`, `defense`, `damage`, `enemy_attack`, `enemy_defense` and `enemy_damage` as multipliers from 0 to 10, and `regen` as hit points a round, which may be negative) and `survives_day` (default false: a new day removes it) |
+| `monsters` | Optional. Monster key => `level`, `hp`, `stats` (the same keys as a character's; one left out counts as 0), `xp` (default 0) and `gold` (`[low, high]`, default `[0, 0]`) |
+| `buffs` | Optional. Buff key => `rounds` (how many rounds of a fight it lasts; -1, the default, counts none down, so it stays until a new day takes it or for good with `survives_day`), `mods` (`attack`, `defense`, `damage`, `enemy_attack`, `enemy_defense` and `enemy_damage` as multipliers from 0 to 10, and `regen` as hit points a round, which may be negative) and `survives_day` (default false: a new day removes it) |
 | `places` | Place key => `actions` (`fight`, `shop`, `rest`, `bank`, `train`, `pvp`; `rest` and `train` only mark what the place is for so far, they do nothing yet, and `pvp` needs the `pvp` section), `links` (the places it leads to), `monsters` (a place with `fight` must list some, and only such a place may), `sells` (the same for `shop`), `for` (`living`, the default, `dead` or `both`: who may enter it) and `cost` (budget key => 1 to 1000, what walking into the place spends, nothing by default). A character walks only along `links` from the place it stands in, and only to a place that admits it and that it can pay for. `bank` needs `economy.bank`, and every place must be reachable from the starting place |
 | `characters` | `place` where a new character starts, and its `gold` (default 0) |
 | `combat` | `hit`: `base` percent chance, `stat` and `per_point` (percent for each point of the stat the attacker has over the target), and the chance's `min` and `max` (default 5 and 95). `damage`: the attacker's `stat`, scaled by a roll from `low` to `high` percent (default 100), less `guard` percent of the target's `guard_stat`, and never under `least` (default 1). `cost`: the budgets meeting a monster spends (budget key => 1 to 1000; none by default, so fights are free). `flee`: the chance in percent that a try at running away works (0 to 100, default 0: nobody can run) |
@@ -1549,10 +1562,11 @@ a number that is not a whole number in its range is refused.
 | `cycle` | Optional. `points` (default 1): what each finished cycle adds to a character's legacy |
 | `groups` | Optional. `kind` (`team`, `gang` or `clan`) and `max_size` |
 | `score` | Optional. `level` (points for each level, default 100) and `gold_per_point` (one point for each so much gold in hand and in the bank; leave it out and gold does not count) |
-| `map` | Optional. The core's [map](#the-map) section |
+| `map` | Optional. The core's [map](#the-map) section, checked in full; a Saga game has no map page and puts nothing on a map yet |
 
 The core's sections (`round`, `messages`, `navigation`, `layout`, `theme`, `themes`, `images`, `modules`) are read as they are for
-the other families, and `paths` takes an engine path => the ruleset's own path; the schema checks their shape for now.
+the other families, and `paths` takes an engine path => the ruleset's own path; the schema checks their shape for now. Of `round` a Saga game uses only
+`names` so far: it has no round modifiers, goals or seasons, and a round started with one is refused.
 
 **What the pages say.** The ruleset's lang file names what the config holds by key: `stat.<key>`, `budget.<key>`, `class.<key>` (with
 `class.<key>.about` for a line about it), `origin.<group>` for the question a group asks and `origin.<group>.<key>` for each answer, and
@@ -1574,8 +1588,9 @@ inside the engine's transaction, so they return what should change and never wri
 - `attack(CombatState $c, CombatAction $a, Random $random)` plays one blow. The state is a party (the character first, then any
   companions) and its foes, each a `Combatant` of stats and hit points, and the action names the side, the actor and the target.
   The default rolls one die for the chance to hit and a second for the damage, both through `$random`, and applies the buffs of
-  the two fighters (`attack`, `defense` and `damage` of the attacker's, and the `enemy_` multipliers of the target's); override it for
-  an action the config cannot say, such as a skill.
+  the two fighters: the attacker's `attack` scales the blow, the target's `defense` the guard it sets against it and the attacker's
+  `damage` what is finally dealt. The `enemy_` multipliers of a fighter's buffs work the same way on the other fighter (a target's
+  `enemy_attack` weakens the blow that lands on it). Override it for an action the config cannot say, such as a skill.
 - `combatant(CharacterState $s)` turns a character into what it fights as: its stats with the bonus of what it wears, its hit
   points and its buffs. `regen(Combatant $c)` is the hit points the buffs of a fighter give (or take, if negative) at the start of a
   round, `flee(CombatState $c, Random $random)` whether a try at running gets away (by `combat.flee` unless overridden),
@@ -1945,12 +1960,14 @@ raiders, debt, net worth, offers, events and others) add theirs to its config th
 no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
 ruleset on a daily clock. When you add to the schema, test the new setting either way and work the expected numbers
 out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play the `test` ruleset: set
-`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`).
+`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`), and `orderstest` and `sagatest` the same way.
 
-A ruleset package is checked by loading it: `new ConfigRuleset($config)` (or the ruleset's own class) lists every
-problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the
-package: the manifest, the engine range and the files the package says it has (its class, its config and its themes' pictures). A server whose ruleset's config has problems treats the game
-as not playable yet and shows "being forged", the same as a config that holds only `turn_model`.
+A ruleset package is checked by loading it: `new ConfigRuleset($config)` (`ConfigOrdersRuleset` or `ConfigSagaRuleset` for the other families, or the ruleset's
+own class) lists every problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the
+package: the manifest, the engine range and the files the package says it has (its class, its config and its themes' pictures). An Empire server whose ruleset's config has problems treats
+the game as not playable yet and shows "being forged", the same as a config that holds only `turn_model`. The Orders and Saga
+families are stricter: only a config with none of the family's game sections is "being forged", and one that tries to be a game
+and has problems is an error that lists every one of them.
 
 ## Trust
 
