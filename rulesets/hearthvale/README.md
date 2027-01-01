@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `hearthvale` |
-| Version | 1.26.0 |
+| Version | 1.26.1 |
 | Family | empire |
-| Engine | RealmForge `^0.7 \|\| ^0.8` |
+| Engine | RealmForge `^0.8 \|\| ^0.9` |
 | Turn model | Daily turns (24 a day, up to 120 banked) |
 | License | CC BY-NC-SA 4.0 |
 
@@ -142,7 +142,7 @@ taking 80% of its share of the spoils. Version 1.23.0 needs RealmForge 0.6 and o
 on their own (`round.names`). Version 1.23.1 also runs on RealmForge 0.7. Version 1.24.0 has new pictures, in the
 style of the add-on games, and a picture for every op and every kind of attack. Version 1.25.0 plays the same and
 only moves the ruleset's key and folder from `demo` to `hearthvale`, to match its name; a server that still says
-`demo` keeps working. Version 1.25.1 also runs on RealmForge 0.8, and no longer on 0.6. Version 1.26.0 words how a round ended in its own voice, on the Hall of Fame. The ruleset's numbers keep a test round short and lively, but they are not balanced for a real
+`demo` keeps working. Version 1.25.1 also runs on RealmForge 0.8, and no longer on 0.6. Version 1.26.0 words how a round ended in its own voice, on the Hall of Fame. Version 1.26.1 also runs on RealmForge 0.9, and no longer on 0.7. The ruleset's numbers keep a test round short and lively, but they are not balanced for a real
 game.
 
 ## Installing

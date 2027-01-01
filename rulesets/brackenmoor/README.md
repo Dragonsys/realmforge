@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Key | `brackenmoor` |
-| Version | 1.2.0 |
+| Version | 1.2.1 |
 | Family | saga |
-| Engine | RealmForge `^0.8` |
+| Engine | RealmForge `^0.8 \|\| ^0.9` |
 | Day | Begins at 04:00 UTC and lasts 24 hours |
 | License | CC BY-NC-SA 4.0 |
 
@@ -74,7 +74,7 @@ Version 1.2.0 is the Brackenmoor of phase 3. It is the first one that is a whole
 the config are used by a running game, a fight is played a round at a time, and two places allow duels. Poultices and draughts are the
 first effects that last over rounds (two new `buffs`), a character has a chance to flee, and duels have their own daily budget. Rest
 and training have no effect yet. Version 1.1.0 made the outer places cost journeys and brought the fallen back to the hamlet, and
-1.0.0 was the first Brackenmoor, with the config and nothing to run it.
+1.0.0 was the first Brackenmoor, with the config and nothing to run it. Version 1.2.1 also runs on RealmForge 0.9.
 
 ## Installing
 
