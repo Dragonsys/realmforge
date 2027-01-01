@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased] - 0.9.0-dev
 
+### Added
+
+- The Traders parity checklist, [docs/TRADERS_PARITY.md](TRADERS_PARITY.md) (phase 1 of [docs/TRADERS_PLAN.md](TRADERS_PLAN.md)). It lists
+  every feature of bnt-enhanced 3.3.0-dev, one row each with a short spec, the build phase that delivers it and its status (most are
+  still to do, the core already covers some, and bnt-enhanced's own planned features are marked later). It also records the gaps in
+  bnt-enhanced, the new names that replace the ones taken from the original game, and the questions I still have to decide
+  ([#259](https://github.com/Dragonsys/realmforge/issues/259)).
+
 ### Changed
 
 - The engine's demos and its example module also run on RealmForge 0.9: Hearthvale is version 1.26.1, Reedmere 1.3.1 and
