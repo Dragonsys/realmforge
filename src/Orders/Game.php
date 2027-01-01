@@ -29,7 +29,7 @@ use RealmForge\Core\ModuleHost;
 use RealmForge\Core\Messages;
 use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\NewsService;
-use RealmForge\Core\PlayerEditor;
+use RealmForge\Core\FamilyGameBasics;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
 use RealmForge\Core\RoundHooks;
@@ -54,6 +54,8 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  */
 final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
 {
+    use FamilyGameBasics;
+
     /** The family's hook points, besides the core's (Hooks::CORE). Both listen, and both came in module API 2. */
     public const HOOKS = [
         // {round_id, turn_no, side_id, units, slots, cleared}: a side wrote or changed (cleared false) or took back (cleared true) the orders of
@@ -118,7 +120,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $this->joiner = new SideService($db, $clock, $ruleset, $this->sides, $this->units, $this->news, $this->lang, $scorer);
         $this->api = new OrdersApi($this);
         $this->rules = new RoundRules($this->map, $this->turns, $this->sides, $scorer, max(1, (int)($config['rounds']['hall_of_fame'] ?? 10)));
-        $this->startComputers($db, $clock);
+        [$this->computers, $this->lastCall] = $this->startComputers($db, $clock);
     }
 
     // ------------------------------------------------------------------ the core's services
@@ -165,17 +167,6 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return $this->sides->rankings($roundId, $limit, $sort);
     }
 
-    /** A side that is out of play is left out of the rankings; the family lists none of them as fallen yet (phase 2 keeps when a side went out). */
-    public function fallen(int $roundId): array
-    {
-        return [];
-    }
-
-    public function titles(int $roundId): array
-    {
-        return [];
-    }
-
     public function playerCount(int $roundId): int
     {
         return $this->sides->countInPlay($roundId);
@@ -198,16 +189,6 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return $round !== null && $this->sides->forPlayer($round['round_id'], $userId) !== null;
     }
 
-    public function notes(int $userId): array
-    {
-        return [];
-    }
-
-    public function playerEditor(): ?PlayerEditor
-    {
-        return null;
-    }
-
     public function computers(): ComputerPlayers
     {
         return $this->computers;
@@ -216,18 +197,19 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
     /**
      * The computer players service (docs/CORE_SPEC.md#computer-players): the core's, with this family's host (OrdersHost) and strategy
      * (OrdersStrategy). Orders have no inbox, so the chat part of the service has no messages to answer, and the model, when it is switched on,
-     * is given the Orders wording of its prompts.
+     * is given the Orders wording of its prompts. Returns the service and the last-call task that goes with it.
+     * @return array{ComputerPlayers, LastCall}
      */
-    private function startComputers(Database $db, Clock $clock): void
+    private function startComputers(Database $db, Clock $clock): array
     {
         $host = new OrdersHost($this, $this->lang, $this->random());
         $messages = new Messages($db, $clock);
         $messages->allowPlayers(false);
         $llm = new ComputerLlm($db, $clock, new ComputerLlmSettings($db, $clock, $this->config), new ComputerLlmLog($db, $clock));
         $prompts = new LlmPrompts(null, 'orders', OrdersStrategy::LLM_PERSONALITIES, 'side');
-        $this->computers = new ComputerPlayers($db, $clock, $this->players, new ComputerSettings($db, $clock, $this->config), $this, $host,
+        $computers = new ComputerPlayers($db, $clock, $this->players, new ComputerSettings($db, $clock, $this->config), $this, $host,
             $this->random(), $llm, new ComputerChat($db, $clock, $messages, $llm, $host, $prompts, $this->random(), $this->lang), $prompts);
-        $this->lastCall = new LastCall($this, $this->computers, $clock);
+        return [$computers, new LastCall($this, $computers, $clock)];
     }
 
     // ------------------------------------------------------------------ the round
@@ -245,36 +227,6 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
             ['key' => 'turn_length', 'label' => $this->lang->t('round.row.orders_turn_length'),
                 'value' => $this->lang->duration($turns['length_hours'] * 3600), 'data' => $turns['length_hours']],
         ]]];
-    }
-
-    public function roundModifiers(): array
-    {
-        return [];
-    }
-
-    public function roundModifiersOf(int $roundId): array
-    {
-        return [];
-    }
-
-    public function roundGoals(): array
-    {
-        return [];
-    }
-
-    public function roundGoalOf(int $roundId): ?array
-    {
-        return null;
-    }
-
-    public function roundSeasons(): array
-    {
-        return [];
-    }
-
-    public function roundSeasonOf(int $roundId): ?array
-    {
-        return null;
     }
 
     // RoundHooks: the core calls these through RoundService; RoundRules does the work.
@@ -372,11 +324,6 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         return $this->ruleset->images();
     }
 
-    public function pagesOff(): array
-    {
-        return [];
-    }
-
     // ------------------------------------------------------------------ the map
 
     public function map(): GameMap
@@ -432,6 +379,31 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
     private function holders(int $roundId): array
     {
         return $this->owners?->of($roundId) ?? [];
+    }
+
+    /**
+     * The places the ruleset narrows an order to for a side, for the orders page and the computer players' view: each order type that may
+     * name any place of the map (a unit's with `place` `any`, and a side's own that takes a place) the ruleset's `orderPlaces()` hook gave a
+     * list for, with that list. A type missing from the answer may name every place. A ruleset with no hook of its own is never asked.
+     * @return array<string,list<string>> order type => the places it may name
+     */
+    public function orderPlaces(int $roundId, int $sideId): array
+    {
+        if ((new \ReflectionMethod($this->ruleset, 'orderPlaces'))->getDeclaringClass()->getName() === ConfigOrdersRuleset::class) {
+            return [];
+        }
+        $types = [];
+        foreach ($this->ruleset->unitOrders() as $type => $rule) {
+            if ($rule['place'] === 'any') {
+                $types[] = (string)$type;
+            }
+        }
+        foreach ($this->ruleset->sideOrders() as $type => $rule) {
+            if ($rule['place'] !== 'none') {
+                $types[] = (string)$type;
+            }
+        }
+        return $types === [] ? [] : $this->book->narrowedPlaces($roundId, $sideId, $types);
     }
 
     // ------------------------------------------------------------------ the task
@@ -573,21 +545,11 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         $router->get($this->paths->url('/reports'), [$reports, 'index']);
         $router->get($this->paths->url('/reports/{turn}'), [$reports, 'show']);
         if ($this->paths->url('/orders') !== '/orders') {
-            $router->get('/orders', $this->redirect(...));
+            $router->get('/orders', $this->redirectHome(...));
         }
         // the core's own links to the player's game page name /empire
         if ($this->paths->url('/orders') !== '/empire') {
-            $router->get('/empire', $this->redirect(...));
+            $router->get('/empire', $this->redirectHome(...));
         }
-    }
-
-    /** A 301 to the Orders page at the ruleset's address, with the query string kept. */
-    private function redirect(): string
-    {
-        $query = (string)($_SERVER['QUERY_STRING'] ?? '');
-        if (!headers_sent()) {
-            header('Location: ' . $this->homePath() . ($query === '' ? '' : '?' . $query), true, 301);
-        }
-        return '';
     }
 }

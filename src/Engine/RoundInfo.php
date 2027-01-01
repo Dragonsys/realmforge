@@ -520,13 +520,7 @@ final class RoundInfo
      */
     private function measureName(string $measure): string
     {
-        [, $item] = array_pad(explode('.', $measure, 2), 2, null);
-        return match (true) {
-            $item !== null => $this->lang->name($item),
-            $this->lang->has("measure.$measure") => $this->lang->t("measure.$measure"),
-            $this->lang->has("ranking.$measure") => $this->lang->t("ranking.$measure"),
-            default => $this->kindName($measure),
-        };
+        return $this->lang->measure($measure);
     }
 
     /**

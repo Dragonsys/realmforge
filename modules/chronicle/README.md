@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Name | `chronicle` |
-| Version | 1.3.0 |
+| Version | 1.3.1 |
 | Module API | 2 |
 | Families | empire |
 | Rulesets | all (`*`) |
@@ -24,14 +24,14 @@ attack's transaction, and `nav.links` adds the menu link.
 
 ## State
 
-This is version 1.3.0. It shipped with RealmForge 0.1.0 as 1.0.0 and stayed unchanged through 0.4.0, and it now needs
-RealmForge 0.7 (`"engine": "^0.7"`). Version 1.1.0 added a banner at the top of its page, the module's first use of its own
+This is version 1.3.1. It shipped with RealmForge 0.1.0 as 1.0.0 and stayed unchanged through 0.4.0, and it now needs
+RealmForge 0.7 or 0.8 (`"engine": "^0.7 || ^0.8"`). Version 1.1.0 added a banner at the top of its page, the module's first use of its own
 pictures (an `assets/` folder and an `images` section in `module.json`,
 [MODULES.md](../../docs/MODULES.md#images)). Pictures came in module API 2, so the module moved from API 1 to API 2,
-though it uses nothing else from API 2. Version 1.1.1 reworded this README. Version 1.2.0 swapped the banner for a painted
+though it uses nothing else from API 2. Version 1.1.1 reworded this README. Version 1.2.0 swapped the banner for a new
 one of a campaign table under lamplight, a slim WebP file in the same shape as the add-on modules' banners. A server
 with no picture for it (the file removed, or the module not serving its files) shows the page as it was. Version 1.3.0
-adds the `engine` range that every module's `module.json` now has to name.
+adds the `engine` range that every module's `module.json` now has to name, and 1.3.1 widens it to take RealmForge 0.8.
 
 ## Installing
 

@@ -47,10 +47,11 @@ final class OrdersStrategyTest extends TestCase
      * @param list<array<string,mixed>> $rankings
      * @param array<string,int> $owners the side that holds each held place, as the map shows it
      * @param bool $graph whether the map is a graph: the same places and neighbours, but no middle to head for
+     * @param array<string,list<string>> $orderPlaces the places the ruleset narrows each of its orders to, as the host's view gives them (none: the view has no such section)
      * @return array{0:OrdersStrategy, 1:ComputerContext}
      */
     private function board(array $own, array $foes = [], string $personality = 'builder', string $difficulty = 'normal', ?Random $random = null,
-        array $changes = [], array $orders = [], array $refused = [], array $rankings = [], array $owners = [], bool $graph = false): array
+        array $changes = [], array $orders = [], array $refused = [], array $rankings = [], array $owners = [], bool $graph = false, array $orderPlaces = []): array
     {
         $config = array_replace($this->config, $changes);
         $ruleset = new ConfigOrdersRuleset($config);
@@ -87,7 +88,8 @@ final class OrdersStrategyTest extends TestCase
         $view = ['round' => ['round_id' => 1], 'turn' => ['turn_no' => 1, 'orders_open' => true, 'deadline' => 100000],
             'side' => ['side_id' => 1, 'name' => 'North', 'seat' => 'north', 'status' => 'active', 'score' => 0, 'rank' => 1, 'units' => $units,
                 'orders' => $orders, 'side_orders' => []],
-            'map' => ['kind' => $graph ? 'graph' : 'grid', 'width' => 4, 'height' => 3, 'places' => $places, 'adjacent' => $adjacent], 'rankings' => $rankings];
+            'map' => ['kind' => $graph ? 'graph' : 'grid', 'width' => 4, 'height' => 3, 'places' => $places, 'adjacent' => $adjacent], 'rankings' => $rankings]
+            + ($orderPlaces === [] ? [] : ['order_places' => $orderPlaces]);
         $actions = ['join' => ['name', 'seat'], 'set_order' => ['unit', 'type', 'to', 'at', 'from', 'retreat'], 'clear_order' => ['unit'],
             'set_side_order' => ['type', 'place', 'extra', 'slot'], 'clear_side_order' => ['slot']];
         $context = new ComputerContext(7, $personality, $difficulty, $view, $actions, 1000, 0, 0, $refused, $random ?? new FixedRandom([], 0.0),
@@ -507,6 +509,45 @@ final class OrdersStrategyTest extends TestCase
         $this->assertSame(['rally', '3_1'], [$rally[92]['type'], $rally[92]['to'] ?? null], 'the unit beside the rival aims at it');
         $this->assertTrue($rally[91]['type'] !== 'rally', 'the one two steps away cannot');
     }
+
+    public function testAnOrderNamesOnlyAPlaceTheRulesetNarrowsItTo(): void
+    {
+        $own = [[91, 'footman', '2_2'], [92, 'footman', '3_2']];
+        $given = function (array $hint, array $narrowed) use ($own): array {
+            [$strategy, $c] = $this->board($own, [['3_1', 'footman', 2]], 'turtle', 'hard', new FixedRandom([], 0.0), ['computer' => ['orders' => $hint]],
+                orderPlaces: $narrowed);
+            return self::orders($strategy->decide($c));
+        };
+        $recall = ['recall' => ['weight' => 10, 'place' => 'own']];
+
+        // with no list, or a list that has the place it aims at, it goes where it would have gone
+        foreach ($given($recall, []) as $id => $o) {
+            $this->assertSame(['recall', $own[$id === 91 ? 0 : 1][2]], [$o['type'], $o['to']]);
+        }
+        foreach ($given($recall, ['recall' => ['2_2', '3_2', '0_0']]) as $id => $o) {
+            $this->assertSame(['recall', $own[$id === 91 ? 0 : 1][2]], [$o['type'], $o['to']], 'its own place is on the list');
+        }
+        // a list that leaves out the places it aims at sends the order to the nearest place on it
+        foreach ($given($recall, ['recall' => ['0_0', '1_0', '2_1']]) as $o) {
+            $this->assertSame(['recall', '2_1'], [$o['type'], $o['to']], 'the listed place nearest its units');
+        }
+        // an empty list leaves the order nowhere to go, so it is not given
+        foreach ($given($recall, ['recall' => []]) as $o) {
+            $this->assertTrue($o['type'] !== 'recall', 'a type that needs a place is not given with none on its list');
+        }
+        // an order of the side's own is narrowed the same way, and of the listed places the one the ruleset values most is taken first
+        $muster = static fn(array $moves): array => array_values(array_filter($moves, static fn(ComputerMove $m): bool => $m->action === 'set_side_order'));
+        $hint = ['orders' => ['muster' => ['weight' => 10, 'place' => 'valued']], 'values' => ['places' => ['0_0' => 9, '1_0' => 5], 'terrain' => []]];
+        [$strategy, $c] = $this->board($own, [], 'turtle', 'hard', new FixedRandom([], 0.0), ['computer' => $hint], orderPlaces: ['muster' => ['2_1', '1_0']]);
+        $moves = $muster($strategy->decide($c));
+        $this->assertSame(2, count($moves), 'a muster for each slot');
+        foreach ($moves as $m) {
+            $this->assertSame('1_0', $m->params['place'], 'it aims at 0_0, which is not on the list, so it takes the listed place worth most');
+        }
+        [$strategy, $c] = $this->board($own, [], 'turtle', 'hard', new FixedRandom([], 0.0), ['computer' => $hint], orderPlaces: ['muster' => []]);
+        $this->assertSame([], $muster($strategy->decide($c)), 'an order that has to name a place is not given with none on its list');
+    }
+
     // ------------------------------------------------------------------ personality, difficulty, the dice
 
     public function testThePersonalityChangesWhatItDoes(): void

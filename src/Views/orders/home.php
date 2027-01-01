@@ -2,8 +2,8 @@
 /**
  * @var ?array $round @var bool $open @var ?array $turn @var ?array $side @var ?array $flash
  * @var ?array $join the join form: `mode` and the `seats` (key, name, taken); only for a player with no side
- * @var ?list<array> $units the side's units, each with its places, its order in words and its `extras`, the ruleset's own order types it may be given, each with the `place` it takes (`none`, `adjacent` or `any`); only for a side
- * @var ?list<array{type:string, label:string, place:string, per_turn:int, used:int}> $side_kinds the kinds of order the side gives as a whole
+ * @var ?list<array> $units the side's units, each with its places, its order in words and its `extras`, the ruleset's own order types it may be given, each with the `place` it takes (`none`, `adjacent` or `any`) and, for an `any` type the ruleset narrows, the `places` it may name (key => label; else null); only for a side
+ * @var ?list<array{type:string, label:string, place:string, per_turn:int, used:int, places:?array<string,string>}> $side_kinds the kinds of order the side gives as a whole, each with the `places` the ruleset narrows it to (null: every place)
  * @var ?list<array> $side_gave the orders the side gave as a whole for this turn, each with its `slot`, `type` and `summary` in words
  * @var ?array<string,string> $side_places every place of the map, key => label, for those that name one
  * @var bool $support @var int $retreats how many places a retreat may list (0: none) @var bool $rename
@@ -87,7 +87,7 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                     <label for="<?= e($key . '_place') ?>"><?= e($lang->t('orders.place')) ?></label>
                     <select id="<?= e($key . '_place') ?>" name="place" <?= $kind['place'] === 'required' ? 'required' : '' ?>>
                         <option value=""><?= e($lang->t('orders.no_place')) ?></option>
-                        <?php foreach ($side_places as $place => $label): ?>
+                        <?php foreach ($kind['places'] ?? $side_places as $place => $label): ?>
                             <option value="<?= e((string)$place) ?>"><?= e($label) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -127,19 +127,25 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                 // these too): the place for a move or a support, where the supported unit starts for a support of a move, and the fall-back
                 // places for any order
                 $fields = ['hold' => [], 'move' => ['place'], 'support_hold' => ['place'], 'support_move' => ['place', 'from']];
-                // the ruleset's own orders of a unit: each takes no place, one next to the unit, or one anywhere on the map
+                // the ruleset's own orders of a unit: each takes no place, one next to the unit, or one anywhere on the map. A type whose
+                // places the ruleset narrows has a list of its own (`place_any_<type>`); the others share the full one (`place_any`)
                 $usesReach = count($types) > 1;
                 $usesAny = false;
                 $anyType = false;
+                $narrowed = [];
                 foreach ($u['extras'] as $x) {
                     $types[] = $x['type'];
-                    $fields[$x['type']] = match ($x['place']) {
-                        'none' => [],
-                        'any' => ['place_any'],
+                    $hasList = $x['place'] === 'any' && $x['places'] !== null;
+                    $fields[$x['type']] = match (true) {
+                        $x['place'] === 'none' => [],
+                        $hasList => ['place_any_' . $x['type']],
+                        $x['place'] === 'any' => ['place_any'],
                         default => ['place'],
                     };
                     $usesReach = $usesReach || $x['place'] === 'adjacent';
-                    if ($x['place'] === 'any') {
+                    if ($hasList) {
+                        $narrowed[$x['type']] = $x['places'];
+                    } elseif ($x['place'] === 'any') {
                         $usesAny = true;
                         $anyType = $anyType || $x['type'] === $current;
                     }
@@ -189,6 +195,17 @@ $field = static fn(string $unit, string $name): string => 'unit' . $unit . '_' .
                             </select>
                         </div>
                     <?php endif; ?>
+                    <?php foreach ($narrowed as $type => $places): ?>
+                        <div class="order-field" data-field="<?= e('place_any_' . $type) ?>">
+                            <label for="<?= e($field($id, 'place_any_' . $type)) ?>"><?= e($lang->t('orders.place')) ?></label>
+                            <select id="<?= e($field($id, 'place_any_' . $type)) ?>" name="<?= e('place_any_' . $type) ?>">
+                                <option value=""><?= e($lang->t('orders.no_place')) ?></option>
+                                <?php foreach ($places as $key => $label): ?>
+                                    <option value="<?= e((string)$key) ?>" <?= $type === $current && (string)$key === $chosen ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endforeach; ?>
                     <?php for ($i = 0; $i < $retreats && $u['reach'] !== []; $i++): ?>
                         <div class="order-field" data-field="fallback">
                             <label for="<?= e($field($id, 'retreat' . $i)) ?>"><?= e($lang->t('orders.retreat_choice', ['n' => $i + 1])) ?></label>

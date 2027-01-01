@@ -35,6 +35,8 @@ use RealmForge\Shared\Features;
  */
 final class RulesetSchema
 {
+    use IdentityChecks;
+
     /** The engine columns of the rankings table a ruleset may hide with `rankings.hide`. */
     public const RANKING_HIDE = ['land', 'population', 'networth', 'title_points'];
 
@@ -491,14 +493,7 @@ final class RulesetSchema
 
     private function checkIdentity(array $c): void
     {
-        if (!is_string($c['key'] ?? null) || preg_match(Rulesets::KEY_PATTERN, $c['key']) !== 1) {
-            $this->error('key', 'must be a short lowercase word');
-        }
-        foreach (['name', 'tagline'] as $field) {
-            if (!is_string($c[$field] ?? null) || trim($c[$field]) === '') {
-                $this->error($field, 'must be text');
-            }
-        }
+        $this->checkIdentityFields($c);
         if (($c['family'] ?? Rulesets::DEFAULT_FAMILY) !== EmpireFamily::KEY) {
             $this->error('family', 'must be empire (this schema checks empire rulesets)');
         }

@@ -24,7 +24,7 @@ realmforge/
 ├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
-│   ├── families.php       # the engine families this checkout ships (empire, orders; later saga, traders)
+│   ├── families.php       # the engine families this checkout ships (empire, orders, saga; later traders)
 │   ├── features.php       # the shared features and the families that may use them
 │   └── local.php          # this server's settings, written by the installer; not in git
 ├── database/migrations/
@@ -36,6 +36,8 @@ realmforge/
 │   ├── empire/            # the empire family's tables: empires and what they own, and everything they do to each
 │   │                      #   other (combat, ops, diplomacy, markets, raiders, the daily clock, defeat, nations, group attacks)
 │   ├── orders/            # the Orders family's tables (`ord_`): sides, units, turns, sealed orders, results, events and reports
+│   ├── saga/              # the Saga family's tables (`saga_`): characters with their stats and budgets, the notes of each new
+│   │                      #   day, what a character owns and wears, and the log of its fights
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -47,7 +49,7 @@ realmforge/
 │                          #   text, with the Orders family's own rules and persona in orders/
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
-│                          #   hearthvale and reedmere ship with the engine, the game rulesets come from the add-ons repository
+│                          #   hearthvale, reedmere and brackenmoor ship with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
@@ -69,7 +71,8 @@ realmforge/
 │   │                      #   and MapDrawing (the map), BackupService, and the restore of a backup (RestoreService, RestoreJob,
 │   │                      #   DumpReader and BackupInspector, DumpError and RestoreError, SessionEpoch),
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
-│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), and the computer players'
+│   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), the pieces two families share
+│   │                      #   (SharedRanks, ClosedModuleHost, FamilyGameBasics, ApiParams), and the computer players'
 │   │                      #   framework (ComputerPlayers, ComputerSettings, ComputerSchedule, ComputerNames, ComputerStrategy,
 │   │                      #   ComputerContext, ComputerMove, ComputerHost) and its optional language-model driver (ComputerLlm, ComputerLlmSettings,
 │   │                      #   ComputerLlmLog, ComputerChat, LlmStrategy, LlmTools, LlmText, LlmPrompts, LlmTransport and CurlLlmTransport, LlmAnswer)
@@ -77,8 +80,8 @@ realmforge/
 │   │                      #   Game (the empire), EmpirePages (war, day plans, diplomacy, market, messages,
 │   │                      #   actions), Admin, AdminTools and AdminPlayer, Api, Cron, GameList, Modules, Navigation, Preferences, Restore,
 │   │                      #   Privacy, Ruleset, RulesetAssets, ModuleAssets, Map, AdminMap, AdminComputer, Setup, Theme, Token; the Orders
-│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; AdminPage (the admin pages'
-│   │                      #   base) and ApiAnswer (an API answer with its own status)
+│   │                      #   family's OrdersPages, ReportsPages and AdminTurn; the Saga family's SagaPages and SagaFightPages; AdminPage (the admin pages'
+│   │                      #   base), FormActions (a page's form run as the API runs its action) and ApiAnswer (an API answer with its own status)
 │   ├── Services/          # Migrator
 │   ├── Engine/            # the empire family, ruleset-agnostic: EmpireFamily, Game (wires the services), the
 │   │                      #   tick types, EmpireStore, EmpireService, MilitaryService, LandService, TurnService,
@@ -89,8 +92,14 @@ realmforge/
 │   │                      #   orders), TurnService, TurnClock and Settlement (the turns and what settling one does), the Resolver
 │   │                      #   with its steps (OrderNormaliser, SupportMap, MoveSolver, Dislodgement), ReportBuilder and ReportService
 │   │                      #   (the turn reports), Vision (the fog), PlaceOwners (who holds a place), OrdersApi and OrdersPaths, the
-│   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, LastCall) and Rulesets/ (OrdersRulesetInterface,
+│   │                      #   computer players' Computer/ (OrdersStrategy, OrdersHost, OrdersPlan, LastCall) and Rulesets/ (OrdersRulesetInterface,
 │   │                      #   ConfigOrdersRuleset, OrdersRulesetSchema)
+│   ├── Saga/              # the Saga family (character RPGs), ruleset-agnostic: SagaFamily, Game (wires the services), CharacterStore,
+│   │                      #   CharacterService, PlaceService, EconomyService, InventoryService, FightService, DuelService and DayService (see the table
+│   │                      #   below), CharacterTurn, DayClock, Overview, PlaceOffers, FightStory, SagaApi, RoundRules,
+│   │                      #   the plain values the hooks pass (CharacterState, StoredCharacter, Combatant, CombatState, CombatAction,
+│   │                      #   CombatResult, RoundResult, DayContext, DayReport, RoundOutcome) and Rulesets/ (SagaRulesetInterface, ConfigSagaRuleset,
+│   │                      #   SagaRulesetSchema)
 │   ├── Shared/            # shared features, written once against family-neutral contracts (Contracts/):
 │   │                      #   Feature and Features (config/features.php), Pools, Bank, Titles, Offers (with Grant)
 │   │                      #   and Events, and the contracts in Contracts/ (Owner, Purse, Wallet, Roster, Ranked,
@@ -106,8 +115,8 @@ realmforge/
 │   ├── php/               # *Test.php, TestCase, DbTestCase, HttpServer
 │   ├── modules/           # the small modules (bettor, watcher, footera, footerb) that the module tests use as fixtures
 │   └── rulesets/          # test.php, the made-up ruleset every engine test runs on, bare.php (no
-│                          #   land, units or buildings), clock.php (a daily clock) and orders.php (`orderstest`, the Orders
-│                          #   family's); never offered by the installer
+│                          #   land, units or buildings), clock.php (a daily clock), orders.php (`orderstest`, the Orders
+│                          #   family's) and saga.php (`sagatest`, the Saga family's); never offered by the installer
 ├── phpstan.neon.dist      # PHPStan settings (level 5)
 └── sonar-project.properties   # SonarQube Cloud settings
 ```
@@ -137,8 +146,8 @@ which:
 9. answers the game list's listing, `/.well-known/game-listing.json`, with no session (404 unless the admin listed the game);
 10. builds the controllers, registers the routes and dispatches, with every POST passing through `OnceForms`.
 
-The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire`, the default, or
-`orders`). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
+The server's ruleset names its **engine family** (`family` in its manifest, `ruleset.json`; `empire`, the default,
+`orders` or `saga`). `config/families.php` maps each family to a `Core\GameFamily` class. The family builds the running game
 (`Core\FamilyGame`), which adds its own timed tasks and pages; the core pages (front page, rankings, news, round
 settings, accounts, admin) reach the game only through that interface. `src/Core` never names a family's code, and
 `tests/php/CoreSeparationTest.php` fails if it does.
@@ -178,7 +187,7 @@ that changed after it was applied).
 
 - Tables every family uses go in `database/migrations/core/NNNN_what.sql`, a shared feature's tables (made for every
   family) in `database/migrations/shared/NNNN_<feature>.sql`, and a family's tables in
-  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`). Ruleset tables come with the ruleset's package
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`, `saga/`). Ruleset tables come with the ruleset's package
   (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The
   Migrator applies core, then shared, then the family, then the ruleset.
 - The first comment line is the summary Admin shows.
@@ -216,6 +225,11 @@ settles the open turn once its deadline has passed (two runners settle a turn on
 turn and does not catch up in a burst). `computer_orders` runs every minute and wakes the computer players that still have
 orders to write in the last stretch before the orders lock, and `computer_players` is the same task as in the empire
 family.
+
+The Saga family registers one task in `Saga\Game::schedule()`, `saga_days`. It runs every minute and gives each character that
+owes one its new day (`DayService`), in a transaction of its own for each character, so it runs outside the clock's. It compares the
+day each character last began with the clock's day, so running it more often, less often or twice at once changes nothing, and a
+server that was down gives a character every day it missed, in turn. A Saga game has no computer players yet.
 
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
@@ -300,8 +314,22 @@ computer players with the empire family, and adds:
 | `Resolver` and its steps (`OrderNormaliser`, `SupportMap`, `MoveSolver`, `Dislodgement`) | Settling a turn: a pure function of the `Board` and the orders, with no database, clock or dice |
 | `Settlement` | What a settlement does to the database, in the turn's one transaction: the results, the units on the map, the ruleset's `settle()`, `beaten()` and `roundEnd()` hooks, the scores and the reports |
 | `ReportBuilder`, `ReportService`, `ReportWords`, `Vision` | The turn report of each side: the events, the fog each side had, the stored reports and their wording |
-| `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint |
+| `PlaceOwners` | The ruleset's optional `placeOwners()` hook, checked, for the map's tint. The ruleset's optional `orderPlaces()` hook, which narrows the places an order type may name, is read by `OrderBook` and offered to the orders page and the computer players by `Orders\Game::orderPlaces()` |
 | `OrdersApi`, `OrdersPaths` | The family's side of the JSON API ([API.md](API.md#orders-games)) and the list of its pages' routes, which a ruleset's `paths` may rename |
+
+The Saga family's `Saga\Game` (the design is in [SAGA_PLAN.md](SAGA_PLAN.md#architecture)) shares `Players`, `RoundService` and `NewsService` too, and adds:
+
+| Service | What it does |
+|---------|--------------|
+| `CharacterStore` | The reads and writes of `saga_characters`, `saga_stats`, `saga_budgets` and `saga_days` (and the worn gear, read from `saga_inventory`), the rankings and final standings with their shared ranks, and the round purge |
+| `CharacterService` | Making a character from the ruleset's choices, giving it experience and the levels that earns, spending its stat points, and a defeat; each one transaction that takes the character's row first |
+| `PlaceService`, `PlaceOffers` | Where a character may go: the links, who a place admits (living, dead or both) and the budgets a walk costs; and what the place the character stands in offers it (monsters, the shop's stock, the bank counter, who it may challenge), each with whether it may take it up and why not |
+| `CharacterTurn` | The frame a player's action runs in: one transaction, the character's row locked (and another's, for a duel, in the order of their ids), the round open and no fight in the way, then the character saved with its new score and counted as playing |
+| `EconomyService` | The shop (buying and selling at the config's prices, to the stack and limit of each kind) and the bank counter (deposit and withdraw) |
+| `InventoryService`, `InventoryStore`, `Pack` | What a character wears and carries (`saga_inventory`): wearing, taking off, using a remedy, and the counts the shop checks |
+| `FightService`, `DuelService`, `FightRound`, `FightStore`, `Budgets` | Fights (`saga_fights`): meeting a monster for the budgets it costs, the rounds that follow (the same `FightRound` plays a duel's rounds), the victory or defeat settled in the round's own transaction, a duel against another character's saved stats, and the fight log |
+| `DayClock`, `DayService` | The arithmetic of game days (a grid from the day's hour), and the `saga_days` task: each character's new days, one transaction apiece, catching up on missed ones, then the `round.daily` hook and the ruleset's `roundEnd()` |
+| `Overview`, `SagaApi` | What a player sees of the round and their character, and the family's side of the JSON API ([API.md](API.md#saga-games)) |
 
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles),
@@ -345,9 +373,9 @@ that includes it, so its loops use names the page does not.
 
 **Playing the `test` ruleset:** a test server can run the made-up ruleset. Set `'game' => ['ruleset' => 'test']` in
 `config/local.php` (or `REALMFORGE_RULESET=test`), then start a round in Admin. A ruleset chosen in Admin → Ruleset
-takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`.
+takes precedence over `config/local.php`; `REALMFORGE_RULESET` overrides both. The Orders family has its own, `orderstest`, and the Saga family `sagatest`.
 The installer never offers either, and the admin's Game family card starts a family's test ruleset (marked as a
-made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet shows "being
+made-up game) only when that family has no package of its own. A server whose ruleset is not a whole game yet (a config that is only a name and a tagline) shows "being
 forged", with no game pages.
 
 **The old key `demo`:** the Empire demo, Hearthvale, had the key `demo` until 0.7.0. A caller that still passes it (an add-on's
@@ -358,7 +386,7 @@ lives in code, and use `hearthvale` everywhere else.
 
 A ruleset is an add-on package in `rulesets/<key>/`: a manifest, a config file with every game number, and
 optionally its wording, templates, a stylesheet, classes and tables. [RULESETS.md](RULESETS.md) is the guide, with
-every config section; `rulesets/hearthvale` is the working example for the Empire family, and `rulesets/reedmere` (a short config file and no class) is the one for Orders.
+every config section; `rulesets/hearthvale` is the working example for the Empire family, `rulesets/reedmere` (a short config file and no class) is the one for Orders, and `rulesets/brackenmoor` (a config file and its wording) is the one for Saga.
 
 ## Tests
 

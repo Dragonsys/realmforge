@@ -122,10 +122,10 @@ is in the namespace `RealmForge\Modules\<Name>`, where `<Name>` is the module na
     "name": "chronicle",
     "title": "War chronicle",
     "description": "A public page of the round's latest battles, with a link in the menu. The example module in docs/MODULES.md.",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "author": "Dragonsys",
     "license": "CC BY-NC-SA 4.0",
-    "engine": "^0.7",
+    "engine": "^0.7 || ^0.8",
     "api": 2,
     "images": {"banner": "banner.webp"},
     "class": "Chronicle",
@@ -212,7 +212,8 @@ Listeners of game events (the family's points, `news.posted`, `offer.posted`, `o
 inside the action's database transaction, so what they write is kept or rolled back with the action. `player.signup`
 and `player.login` run after the account change is saved, and in the Empire family `round.daily` runs outside any
 transaction (a module changes each empire in a transaction of its own,
-[below](#changing-an-empire-from-a-hook)); in an Orders game it runs inside the settlement's.
+[below](#changing-an-empire-from-a-hook)); in an Orders game it runs inside the settlement's, and in a Saga game outside any, as in the
+Empire family.
 
 ## Hook points
 
@@ -224,7 +225,7 @@ Core points, in every family:
 | `player.login` | listen | `user_id` |
 | `news.posted` | listen | `round_id`, `subject_id`, `event`, `params`, `public` |
 | `round.ended` | listen | `round_id`, `name`, `winner` (the first place's name, or null; also null when first place was shared), `reason` (`time`, `admin`, `remaining`, `goal` or the key the game gave), and `shared` (the names that share first place) only when it was shared |
-| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. In the Empire family it fires outside any transaction, and a module changes each empire with `host()->forEmpire()`. An Orders game fires it only when its turns are a day long (`turns.length_hours` 24), after each settled turn, inside the settlement's transaction: `day` is then the turn's number and `empires` the ids of the sides in play, and there is no `forEmpire()` to use there |
+| `round.daily` (API 2) | listen | `round_id`, `day` (the round's day number: 1 on the day it started), `empires` (the ids of the empires in play, lowest first): the game's daily run is done. In the Empire family it fires outside any transaction, and a module changes each empire with `host()->forEmpire()`. An Orders game fires it only when its turns are a day long (`turns.length_hours` 24), after each settled turn, inside the settlement's transaction: `day` is then the turn's number and `empires` the ids of the sides in play, and there is no `forEmpire()` to use there. A Saga game fires it when a round's characters have all been given a game day, outside any transaction: `day` is the round's day number and `empires` the ids of its characters, and `forEmpire()` refuses there too |
 | `offer.posted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `expires_at`: a shared offer was posted (inside the action's transaction) |
 | `offer.accepted` (API 2) | listen | `round_id`, `owner` (key), `owner_kind`, `owner_id`, `offer_id`, `kind`, `paid`, `gave` (resources), `effects` (or null): an offer was taken |
 | `nav.links` | filter | a list of `[path, label]` links for the site menu; context `player` (or null) |
@@ -283,8 +284,9 @@ The empire family's points:
 | `empire.turn_ended` (API 2) | listen | `kind` (`turn`, `economy`, `day` or `nightly`), `empire_id`, `round_id`, `action` (the focus action the tick ran with, or null), `events` (the tick's own events, not added up) and `change` (what the listeners change the empire with: see [below](#changing-an-empire-from-a-hook)); fires once for each tick, inside the empire's transaction |
 | `empire.defeated` (API 2) | listen | `empire_id`, `round_id`, `state` (`dead` or `out`), `reason` (a key the ruleset words as `reason.<key>`), `by` (the empire that brought it down, or null); fires in the transaction of the change that brought the empire down, after its status is saved |
 
-A module that names a point its game does not have is not loaded. The Saga and Traders families will add their
-own points (new day, battle rounds and so on; moves, trades and port visits), as the Orders family has added its two.
+A module that names a point its game does not have is not loaded. The Saga family has no points of its own yet
+(it fires the core's, with `round.daily` as its new day), and the Traders family is still to come; each will add points of its
+own (battle rounds and so on; moves, trades and port visits), as the Orders family has added its two.
 
 ## API versions
 
@@ -333,7 +335,9 @@ together: the turn cost, the stake, whatever the move settled, the state it kept
 This is the Empire family's host. An Orders game has no stake or turn cost to charge, and a side plays by writing sealed
 orders, which a module may not write for a player, so there `play()` and `forEmpire()` both refuse with `module_off`, which
 is also what any module without an entry in the ruleset's `modules` section gets. A module in an Orders game listens to its
-two points and reads the map; it does not play.
+two points and reads the map; it does not play. A Saga game has no host calls yet either: its characters act through the family's
+own pages and actions, so `play()` and `forEmpire()` refuse with `module_off` there as well, and a module listens to the core's points
+only (Saga has no map yet, so `map()` answers null).
 
 `$kind` is a short lower-case word for the sort of move (`slots`, `ticket`); the move reads it as `$play->kind()`.
 The options are:

@@ -86,8 +86,8 @@ giving its spec and its status.
 ```
 src/Core/              shared, including modules
 src/Shared/            shared features allowed per family (REALMFORGE_PLAN, "Shared features"): the bank, round
-                       pools, daily titles, offers, random events. Traders registers in
-                       config/families.php and config/features.php and writes adapters: Purse (credits) for
+                       pools, daily titles, offers, random events. Traders will register in
+                       config/families.php and config/features.php and write adapters: Purse (credits) for
                        the pools and the bank, Ranked and Boons for daily titles, and Roster and Strike for
                        offers and events. Its owners are Owner values of kind ship or player
 src/Traders/           the Traders engine
@@ -143,9 +143,9 @@ reaches parity.
 9. **`frontier`.**
 10. **Data import** from bnt-enhanced; first public round; bnt-enhanced retired.
 
-Phase 4b, which Traders needed, is done, so Traders can start at any time and will run alongside the Empire and Saga
-work. On GitHub the work is filed as the milestone 0.10.0 Traders (#242, #259-#267, and #316 for its demo game), after 0.8.0 Tabletop
-and 0.9.0 Saga base, and before 0.11.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). Orders, released in 0.7.0, is the
+Phase 4b, which Traders needed, is done, and the Orders family (0.7.0) and the Saga base (0.8.0) already run on the core, so
+Traders can start at any time. On GitHub the work is filed as the milestone 0.9.0 Traders (#242, #259-#267, and #316 for its demo game), after 0.8.0 Saga
+base and before 0.10.0 Saga parity (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)). Orders, released in 0.7.0, is the
 working example of a second family on the core ([ORDERS_PLAN.md](ORDERS_PLAN.md)).
 
 ## Open questions

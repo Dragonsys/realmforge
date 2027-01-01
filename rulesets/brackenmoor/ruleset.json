@@ -1,0 +1,10 @@
+{
+    "key": "brackenmoor",
+    "name": "Brackenmoor",
+    "tagline": "A small moorland adventure: pick a calling, walk the tracks out of a hamlet, fight what lives on the heath and grow stronger a day at a time.",
+    "version": "1.2.0",
+    "family": "saga",
+    "engine": "^0.8",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0"
+}

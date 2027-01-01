@@ -3,6 +3,73 @@
 All notable changes to RealmForge. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-31
+
+### Added
+
+- The Saga family's contract, a test ruleset and its demo (phase 1 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A ruleset that names `"family": "saga"` now
+  loads and is checked: `SagaRulesetInterface` is the contract, `ConfigSagaRuleset` runs the plain game from the config file (a
+  character begins from its class and the other choices it made, a blow hits and hurts by the stats the config names, a new day
+  refills budgets, heals, raises the dead and pays the bank's interest, a defeat costs gold and experience, a finished cycle begins
+  again with a legacy), and `SagaRulesetSchema` names every problem in that file, with the cross-references between stats, classes,
+  items, monsters and places. The contract leaves room for races and specialties beside classes, timed buffs, companions and groups of
+  foes, several budgets, interest and a reset cycle. `SagaFamily` is registered in `config/families.php` and `sagatest`, a made-up game
+  under `tests/rulesets/`, is the family's test ruleset. Like every family it also ships a demo from the start: Brackenmoor
+  (`rulesets/brackenmoor`), a small moorland adventure with three stats, two callings and three places of origin, eight levels, eight
+  items, four monsters and six places around a hamlet, all in its config and wording and without pictures (they come when the family
+  is complete). It is registered in `Rulesets::FAMILY_DEMOS`, so the admin's Game family card starts a switch to Saga with it.
+  `saga` is now a reserved ruleset key ([#256](https://github.com/Dragonsys/realmforge/issues/256)).
+- Characters and places for the Saga family (phase 2 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A server that runs a Saga ruleset can now start
+  a round, and a signed-in player makes a character from the choices the ruleset offers (a name, a calling and where it is from), reads its
+  sheet, puts the stat points of a new level where they like, and walks between the places of the game. A walk follows a link from the
+  place the character stands in, only to a place that admits it (a place may be for the living, the dead or both) and only if it can
+  pay what the place costs in budgets, a new `cost` setting of a place. A new day runs from the scheduler for each character in a
+  transaction of its own: budgets refill with their carry-over and cap, health is restored, the fallen are raised and taken back to the
+  start, and the bank pays interest. A game day may be shorter than a real day, and a character that missed days (a server that was down) is
+  given each one in turn. News tells of new characters, levels reached and falls, and the rankings and Hall of Fame list characters with
+  their level. The same three actions are in the JSON API (`create_character`, `spend_points` and `move`, with `character` and `place`
+  lists). Fights, items, shops and the bank's deposits follow in the next entry. The Saga tables (`saga_characters`, `saga_stats`,
+  `saga_budgets` and `saga_days`) come with the family's first migration, the `SagaRulesetInterface` gains `advance()` and `spend()`, and
+  Brackenmoor 1.1.0 makes its outer places cost journeys. Some code that only the Orders family had is now shared by both families
+  (`SharedRanks`, `ClosedModuleHost`, `FamilyGameBasics`, `ApiParams` and `FormActions`) ([#257](https://github.com/Dragonsys/realmforge/issues/257)).
+- Items, shops and combat for the Saga family (phase 3 of [docs/SAGA_PLAN.md](SAGA_PLAN.md)). A character now wears gear in the slots of the
+  ruleset's item types (what it wears adds to its stats and, through vitality, its hit points), buys and sells at the prices and buying share
+  of the config in a place with a shop, keeps gold in the bank, and uses remedies that heal and leave a buff behind. Meeting a monster
+  spends the budgets `combat.cost` names and begins a fight that is played a round at a time on a page of its own: the player strikes
+  or tries to run, the monster answers, the buffs apply their multipliers and regenerate, and the fight is kept between page loads. A
+  victory pays experience and gold, which can bring a level, and a defeat takes what the ruleset's death rules say, each in the same
+  transaction as the last blow. In a place with the `pvp` action a character can challenge another that stands there: the duel is played
+  out at once against that character's saved stats, gear and full health, whether or not its player is about, the winner takes a share of
+  the loser's gold and experience, and both sides are told in the news and can read the fight blow by blow in the fight log. The same
+  actions are in the JSON API (`buy`, `sell`, `deposit`, `withdraw`, `equip`, `unequip`, `use_item`, `fight`, `attack`, `flee` and `pvp`,
+  with the `inventory`, `fight`, `fights` and `fights/{id}` lists, and the place's offers). The config gains `combat.cost`, `combat.flee`,
+  `items.<key>.buff` and a `pvp` section, and the `SagaRulesetInterface` gains `pvp()`, `combatant()`, `regen()`, `flee()`, `reward()` and
+  `duelPrize()`; `attack()` now applies the buffs' multipliers. The tables are `saga_inventory` and `saga_fights`. Resting at an inn or
+  a healer, training, loans and the lottery are not built yet. Brackenmoor 1.2.0 plays: a stall and a bank at Kettlewick, poultices and
+  draughts, a chance to flee, and duels on the reed track and at Heathrise ([#258](https://github.com/Dragonsys/realmforge/issues/258)).
+- An Orders ruleset can narrow the places an order may name. An order that may name any place of the map used to be offered every one of
+  them, which is a long list when it can only go on a few (a raise that can only go on one of the side's own homes showed 52 places when
+  three would do). A ruleset class may now answer the optional `orderPlaces(BoardView $board, string $type)` hook with the places a side may
+  name for an order type. The orders page then offers just those, an order with nowhere to go is left out, and the computer players pick their
+  place from the same list. A ruleset that does not override the hook is offered and played as before
+  ([#359](https://github.com/Dragonsys/realmforge/issues/359)).
+- A line on a round's Hall of Fame that says how the round ended, so the story is closed for the players once the news page
+  has gone quiet: "Thornwick was the first to reach 5,000 silver and took The Long Winter", or "The year turned on The
+  Barley Moon, and Brightmere stood highest with a score of 940". The latest round on the Hall of Fame and each past round's
+  page show it, worded from the round's stored end reason, who finished first and any goal, by the lang of the ruleset the
+  round was played with. The engine's `hall.ended.<reason>.<placed>`, `hall.ended.<reason>` and `hall.ended.<placed>` lines
+  are the default for the Empire and Orders families, and a ruleset overrides any of them in its own lang file. A round that
+  ended before its reason was kept shows no line. Hearthvale (1.26.0) and Reedmere (1.3.0) word the endings in their own
+  voices. `Lang::measure()` now words a goal's measure for both the Round page and this line ([#366](https://github.com/Dragonsys/realmforge/issues/366)).
+
+### Changed
+
+- The engine's demos and its example module also run on RealmForge 0.8: Hearthvale (now 1.26.0) and Reedmere (now 1.3.0) both name
+  `^0.7 || ^0.8`, and so does the War Chronicle (1.3.1).
+- The planned Tabletop family (board and card games played as matches) is dropped from the docs, and the later families move up
+  a release: 0.8.0 is now the Saga base, 0.9.0 Traders, 0.10.0 Saga parity and 0.11.0 Manager
+  ([#387](https://github.com/Dragonsys/realmforge/issues/387)).
+
 ## [0.7.0] - 2026-12-29
 
 ### Added
@@ -1841,6 +1908,7 @@ every feature, the admin panel, modules, rulesets as add-on packages, the `demo`
 - A ruleset's own class (`src/Rulesets/<Name>/<Name>Ruleset.php`) was never found, because the class name was built
   wrong; no ruleset has one yet ([#15](https://github.com/Dragonsys/realmforge/issues/15)).
 
+[0.8.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Dragonsys/realmforge/releases/tag/v0.5.0

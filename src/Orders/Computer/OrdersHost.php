@@ -51,7 +51,8 @@ final class OrdersHost implements ComputerHost
     /**
      * What the player's side sees: `round`, `turn` (with `orders_open`), `side` (its units with the places each may reach, its orders and the
      * orders it gave as a whole), `map` (the places it may see, each with its terrain, whether it is in sight, the units on it and who holds it; and who
-     * is next to whom), `rankings` (public) and `last_report` (the counts of its newest report).
+     * is next to whom), `order_places` (the places the ruleset narrows an order of its own to, by order type; a type that is not there may name
+     * any place), `rankings` (public) and `last_report` (the counts of its newest report).
      */
     public function computerView(int $userId): array
     {
@@ -62,6 +63,7 @@ final class OrdersHost implements ComputerHost
         }
         $roundId = (int)$view['round']['round_id'];
         $out['map'] = $this->mapOf($roundId, $userId);
+        $out['order_places'] = $view['side']['status'] === 'out' ? [] : $this->game->orderPlaces($roundId, (int)$view['side']['side_id']);
         $out['rankings'] = array_map(static fn(array $r): array => ['rank' => $r['rank'], 'side_id' => $r['side_id'], 'name' => $r['name'],
             'score' => $r['score'], 'units' => $r['columns']['units'] ?? 0], $this->game->sides->rankings($roundId, 50));
         $reports = $this->game->reports->list($roundId, (int)$view['side']['side_id']);

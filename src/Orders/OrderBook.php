@@ -568,6 +568,41 @@ final class OrderBook
     }
 
     /**
+     * The places the ruleset's `orderPlaces()` hook narrows each of these order types to, for a side: only the types it gave a list for are
+     * here, and a type it answered null for (any place of the map) is left out. The list is checked before it is used: a value that is not the key
+     * of a place of the map is dropped, and so is a repeat, and a hook that throws is logged and counts as no answer. Nothing is written.
+     * @param list<string> $types
+     * @return array<string,list<string>> order type => the places it may name
+     */
+    public function narrowedPlaces(int $roundId, int $sideId, array $types): array
+    {
+        $out = [];
+        try {
+            $facts = $this->facts->of($roundId);
+            $view = $this->viewOf($roundId, $sideId, $facts, $this->units->owned($roundId, $sideId));
+            foreach ($types as $type) {
+                // A ruleset's answer is checked rather than trusted, whatever its docblock promises.
+                /** @var array<mixed>|null $answer */
+                $answer = $this->ruleset->orderPlaces($view, $type);
+                if ($answer === null) {
+                    continue;
+                }
+                $places = [];
+                foreach ($answer as $place) {
+                    if ((is_string($place) || is_int($place)) && isset($facts['terrain'][(string)$place]) && !in_array((string)$place, $places, true)) {
+                        $places[] = (string)$place;
+                    }
+                }
+                $out[$type] = $places;
+            }
+        } catch (\Throwable $e) {
+            error_log("RealmForge: the order places hook of '{$this->ruleset->key()}' failed: " . $e->getMessage());
+            return [];
+        }
+        return $out;
+    }
+
+    /**
      * What the writer of an order may know, for the ruleset's check: the map's terrain and neighbours, the side's own units in play,
      * and who the side is.
      * @param array{terrain:array<string,string>, adjacent:array<string,list<string>>} $facts

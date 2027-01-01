@@ -7,8 +7,10 @@ games, where you build up an empire of land, people and armies on a daily budget
 alliances, and fight your way to the top of the Hall of Fame before the round ends.
 
 It ships as an engine, and each game is a **ruleset**, an add-on package that runs on it. A server runs one ruleset at a
-time, and the admin can switch to another between rounds. The engine comes with two demo rulesets: `hearthvale`, Hearthvale, a
-small realm that uses every feature of the empire family, and `reedmere`, Reedmere, a small river delta for the Orders family. The game rulesets are released on their own in
+time, and the admin can switch to another between rounds. The engine comes with three demo rulesets, one for each family
+that is built: `hearthvale`, Hearthvale, a small realm that uses nearly every feature of the empire family; `reedmere`,
+Reedmere, a small river delta for the Orders family; and `brackenmoor`, Brackenmoor, a small moorland adventure for the
+Saga family. The game rulesets are released on their own in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
 | Ruleset | Game | Setting |
@@ -21,16 +23,19 @@ small realm that uses every feature of the empire family, and `reedmere`, Reedme
 | `seventh` | Seventh Day | Optional: gods competing for followers with miracles, alliances and banishment |
 
 RealmForge is also the base for more engine families on the same core. **Orders** (sealed orders settled together at a
-fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and ships in 0.7.0, with Reedmere as its demo. **Saga**
-(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) and **Traders** (space trading,
-[docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) are still plans, and Tabletop (board and card games) and Manager (running
-a sports club) are filed too.
+fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and shipped in 0.7.0, with Reedmere as its demo. **Saga**
+(character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) has its base in 0.8.0: the contract, characters, places, the daily
+reset, gear, shops, the bank and fights against monsters and other characters are in the code, and its demo ruleset,
+Brackenmoor, can be played that far. The rest of what a full character game needs comes in the Saga parity release (0.10.0).
+**Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is still a plan, filed for 0.9.0, and
+Manager (running a sports club) is filed for 0.11.0.
 
-**Status:** version 0.7.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
-Orders family is complete and playable on Reedmere. It has accounts, empires or sides, land, units, buildings, all three
-turn models of the empire family, sealed orders, combat, spells and covert ops, diplomacy and alliances, messages,
-markets and trade, rounds that end into a Hall of Fame, an admin panel with background backups, a JSON API, and
-modules that add features without changing the engine.
+**Status:** version 0.8.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
+Orders family is complete and playable on Reedmere. The Saga family is playable on Brackenmoor as far as its base goes:
+making a character, walking the places, shops and the bank, gear, fights and duels. The engine has accounts, empires,
+sides or characters, land, units, buildings, all three turn models of the empire family, sealed orders, combat, spells
+and covert ops, diplomacy and alliances, messages, markets and trade, rounds that end into a Hall of Fame, an admin
+panel with background backups, a JSON API, and modules that add features without changing the engine.
 
 Version 0.2.0 added the hooks the game rulesets need: meters and bonuses, a ruleset's own actions, pages and nightly
 run, more kinds of attack and battle, spell books and tiers for ops, empire settings, and land that changes type or
@@ -71,6 +76,16 @@ every table scrolls in a box of its own on a phone. The admin dashboard has a Ga
 server between the empire and orders families. The empire demo is now called Hearthvale, and `demo` still works as its
 old key. Rulesets and modules now say in their own manifests which engine versions they run on, so the engine keeps no
 list of tested ones, and every module has to name an `engine` range.
+
+Version 0.8.0 added the base of the Saga family. In a Saga game every player makes one character, from a calling and a
+place of origin the ruleset offers, and plays it through a day's budget of fights, duels and journeys that a new day
+refills. A character walks between places, wears gear, buys and sells at a shop, keeps gold in a bank that pays
+interest, and fights monsters a round at a time on a page of its own. It can also challenge another character standing
+in the same place to a duel, and every fight, duels included, is kept in a log to read blow by blow. The family has its
+own pages (`/character`, `/place`, `/inventory` and `/fight`), its own API calls, a daily task that gives each character
+its new days, and Brackenmoor as its demo; the admin dashboard's Game family card now switches between all three
+families. The Orders family learned to offer an order only the places it may name, and the Hall of Fame now says how a
+round ended. Hearthvale, Reedmere and the War Chronicle run on 0.8 as well.
 
 More game rulesets follow, one at a time, in the add-ons repository, and the plan for the engine is in
 [docs/REALMFORGE_PLAN.md](docs/REALMFORGE_PLAN.md). Changes are listed in [docs/CHANGELOG.md](docs/CHANGELOG.md).

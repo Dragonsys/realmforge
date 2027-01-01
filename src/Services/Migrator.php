@@ -9,7 +9,7 @@ use RealmForge\Core\Rulesets;
 
 /**
  * Database migrations (docs/CORE_SPEC.md#migrations): the SQL files in database/migrations/core/, then shared/ (the
- * shared features' tables, made for every family), then the ruleset's family folder (empire/, later saga/ and traders/), then the ruleset's own folder, each in file-name order. Applied
+ * shared features' tables, made for every family), then the ruleset's family folder (empire/, orders/ or saga/), then the ruleset's own folder, each in file-name order. Applied
  * files are recorded in schema_migrations with a checksum, so Admin can show a file that changed after it was
  * applied. The installer and Admin -> Database use it, so a server needs no terminal.
  *

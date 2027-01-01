@@ -5,7 +5,7 @@ and relicense to CC BY-NC-SA 4.0 or later, other turn models, combat with covert
 rounds and admin with the module system), and so is 8b, the engine release. RealmForge 0.1.0 came out on 2026-12-11
 with game pages for every feature, rulesets as add-on packages, the playable `hearthvale` ruleset and the admin's ruleset
 switch. The game rulesets follow as add-ons, `baronies` first, and the engine features they need are planned in
-[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.6.0, and 0.7.0 added a second game family, Orders.
+[ENGINE_PLAN.md](ENGINE_PLAN.md) as releases 0.2.0 to 0.6.0, 0.7.0 added a second game family, Orders, and 0.8.0 a third, Saga.
 
 Release by release, so far:
 
@@ -26,8 +26,13 @@ Release by release, so far:
   dashboard (#312), the example ruleset renamed `hearthvale` (#318), rulesets and modules that name the engine they suit
   in place of a list the engine kept (#327), and smaller hooks for rulesets (#290, #291, #299, #300, #303); see
   [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family).
+- 0.8.0, the Saga base, was released on 2026-12-31. It brought the Saga family's base (#241, with its plan in
+  [SAGA_PLAN.md](SAGA_PLAN.md)): the contract (#256), characters, places and the new day (#257), and items, shops and
+  combat (#258), with Brackenmoor, its demo game (#315). It also brought a hook that lets an Orders ruleset narrow the places
+  an order may name (#359) and a line on the Hall of Fame that says how a round ended (#366); see
+  [ENGINE_PLAN.md](ENGINE_PLAN.md#080-the-saga-base).
 
-The filed milestones after it are 0.8.0 Tabletop, 0.9.0 Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and
+The filed milestones after it are 0.9.0 Traders, 0.10.0 Saga parity, 0.11.0 Manager and
 1.0.0 (add-ons from GitHub, #83, and play between servers, #289); see [ENGINE_PLAN.md](ENGINE_PLAN.md#later). I wrote this plan on
 2026-12-09 from four game design docs (see the end) and changed the build order to engine-first on 2026-12-10, after
 reading the original games' manuals.
@@ -40,8 +45,8 @@ and rounds, played on a turn budget. They differ in setting and in a few systems
 `seventh` (Seventh Day), remakes a god game.
 
 RealmForge is also the base for more engine families on the same core: **Orders** (sealed orders settled together, built
-and released in 0.7.0), **Saga** (character RPGs) and **Traders** (space trading), with Tabletop (board and card games
-played as matches) and Manager (running a sports club) filed too; see [Game families](#game-families),
+and released in 0.7.0), **Saga** (character RPGs; its base was released in 0.8.0 and the rest comes with Saga parity) and
+**Traders** (space trading), with Manager (running a sports club) filed too; see [Game families](#game-families),
 [ORDERS_PLAN.md](ORDERS_PLAN.md), [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md).
 
 Decided 2026-12-11: RealmForge is released as an **engine**, and every game ruleset is an **add-on** released on its
@@ -121,13 +126,15 @@ src/Rulesets/     RulesetInterface, the contract each empire game implements; Co
                   RoundSeasons
 src/Orders/       the Orders family (0.7.0): sides, units, sealed orders, the resolver, turn reports and its computer
                   players; its contract is in src/Orders/Rulesets (see ORDERS_PLAN.md)
+src/Saga/         the Saga family (0.8.0): characters, places, the new day, items and shops, fights and duels; its
+                  contract is in src/Saga/Rulesets (see SAGA_PLAN.md)
 src/Controllers/, src/Views/   web pages for every engine feature; a ruleset may override any view
 config/config.php              server settings (database, cron key, ruleset name)
-config/families.php, features.php   game families (empire and orders), shared features
-database/migrations/           core/, then shared/ (the shared features' tables), then the running family's (empire/ or
-                               orders/); a ruleset's own migrations/ run last
+config/families.php, features.php   game families (empire, orders and saga), shared features
+database/migrations/           core/, then shared/ (the shared features' tables), then the running family's (empire/,
+                               orders/ or saga/); a ruleset's own migrations/ run last
 lang/engine/en.php             the engine's player-facing text
-tests/php/, tests/rulesets/    the test suite and the made-up rulesets the tests run on (`test`, and `orderstest` for Orders)
+tests/php/, tests/rulesets/    the test suite and the made-up rulesets the tests run on (`test`, `orderstest` for Orders and `sagatest` for Saga)
 modules/<name>/                module add-ons (see Modules)
 rulesets/<key>/                ruleset add-ons, one self-contained package each (docs/RULESETS.md):
   ruleset.json                 manifest: key, name, tagline, version, family, engine range, author, license
@@ -148,7 +155,7 @@ interface RulesetInterface
     // identity and time
     public function key(): string;
     public function name(): string;
-    public function family(): string;                   // the game family: empire (Orders has its own interface)
+    public function family(): string;                   // the game family: empire (Orders and Saga have their own interfaces)
     public function turnModel(): TurnModel;             // DailyTurns | ContinuousWithActions | WorldCalendar
     public function pace(): array;                      // the turn model's pace numbers, from config
     // what an empire is made of, and what it can do (each a config section, keyed by short lowercase keys)
@@ -188,7 +195,7 @@ returns an `EmpireState` (plain numbers) and reports events as language keys, ne
 ## Game families
 
 Decided 2026-12-10: RealmForge is the shared base for several engine families (three then; Orders joined them on 2026-12-21, #239, and
-was released in 0.7.0). A server still runs one ruleset, and each ruleset belongs to one family; since 0.7.0 the admin can switch to
+was released in 0.7.0, and Saga's base followed in 0.8.0). A server still runs one ruleset, and each ruleset belongs to one family; since 0.7.0 the admin can switch to
 another family from the dashboard's Game family card, which starts that family's demo game.
 
 | Layer | Code | Games |
@@ -198,9 +205,8 @@ another family from the dashboard's Game family card, which starts that family's
 | Empire | `src/Engine` | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Orders | `src/Orders` (built, 0.7.0) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
 | Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
-| Saga | `src/Saga` (planned) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
-| Tabletop | `src/Tabletop` (planned, 0.8.0) | Board and card games played as matches (#240, with its plan as #250) |
-| Manager | `src/Manager` (planned, 0.12.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
+| Saga | `src/Saga` (built in 0.8.0: the contract, characters, places, the new day, items, shops and fights; maps, quests and the rest come with Saga parity in 0.10.0) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
+| Manager | `src/Manager` (planned, 0.11.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
 
 **What this changes in the empire work.** Nothing from phases 1-4 is thrown away and the empire plan stays as it is.
 One small refactor, **phase 4b (core separation)**, came before phase 5, while the code was still small. It is done;
@@ -211,11 +217,11 @@ it made these changes:
 2. The family-neutral classes moved from `src/Engine` into `src/Core`: `Players` (accounts), `Clock`, `GameError` and
    `NewsService`. `RoundService` was split into a core round lifecycle (open, close, archive, Hall of Fame) and the
    empire's hooks (`RoundHooks`: new empire, score).
-3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire` and `orders`, later `saga`). Each ruleset reports
+3. A small `GameFamily` registry (`GameFamilies`, `config/families.php`: `empire`, `orders` and `saga`). Each ruleset reports
    its family; `Rulesets::load()` builds the right ruleset type and `App` wires that family's game, controllers and
    views. `RulesetInterface` stays the empire contract; Saga gets its own interface.
 4. Migrations are split by folder: `database/migrations/core/` (scheduler, rate limits, users, rounds, news, messages)
-   and `database/migrations/empire/` (empires and their tables), later `database/migrations/saga/`.
+   and `database/migrations/empire/` (empires and their tables), with `orders/` and `saga/` added for those families.
 5. The optional renames (`src/Engine` to `src/Empire`, `RulesetInterface` to `EmpireRulesetInterface`) were not made.
 6. Rulesets with no land, units or buildings load (empty config sections), for `cornerkings` and `seventh`.
 
@@ -232,7 +238,8 @@ changing the engine: a new place, event, item type, game mode, admin page or rul
 - **Hooks:** the engines call named hooks at fixed points. A hook either listens (gets an event) or filters (gets a
   value and returns it, maybe changed), and has a priority. Each family defines its own hooks: Empire has tick steps,
   attack resolved and round end, Orders has an order written and a turn settled (`orders.set` and `orders.resolved`), Saga
-  has new day, village and forest navigation, battle rounds, death and dragon kill, and Traders has move, trade, combat,
+  will have new day, village and forest navigation, battle rounds, death and dragon kill (none is built yet: a Saga
+  game's modules are refused moves until its host opens up), and Traders will have move, trade, combat,
   port and round end. The core's hooks are sign-up, login, news, round end, site
   menu links and the admin menu (see [MODULES.md](MODULES.md)).
 - **Settings and preferences:** declared in the manifest and stored by the core. Settings are edited in the admin
@@ -280,7 +287,7 @@ change and no module has to repeat it.
 |-------|------|------------|
 | Core | `src/Core` | Every family, always: accounts, rounds, news, messages, scheduler, admin, modules |
 | Shared features | `src/Shared/<Feature>/` | The families `config/features.php` allows, in rulesets that switch the feature on |
-| Family | `src/Engine` (empire), `src/Orders`, later `src/Saga`, `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
+| Family | `src/Engine` (empire), `src/Orders`, `src/Saga`, later `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
 
 **Which layer.** The core holds what every game needs and nobody switches off. A feature goes in the shared layer
 when more than one family could use it, or a plan names it for more than one (the bank: empire, Saga, Traders). A
@@ -314,7 +321,7 @@ News goes through the core's `NewsService`, dice through `Random`, time through 
 
 **The master config.** `config/features.php` lists each shared feature with its class and the families allowed to use
 it, for example `'bank' => ['class' => Shared\Bank\BankFeature::class, 'families' => ['empire']]`. Today every feature
-lists only `empire`, and Saga and Traders are added when they exist. The file ships with the engine and is not an admin
+lists only `empire`, and Saga and Traders are added when they need a feature and have its adapters. The file ships with the engine and is not an admin
 setting, because allowing a family takes that family's adapters, which are code. Adding a future family to a feature
 is one line here plus its adapters.
 
@@ -334,7 +341,7 @@ family the master config does not allow is refused when it is checked.
 **At start-up**, the running family's game loads each feature allowed for it and switched on by the ruleset, and
 stops with a clear error if the family lacks an adapter the feature needs. Tests:
 
-- `src/Shared` imports no family namespace (`RealmForge\Engine`, `RealmForge\Rulesets`, later `Saga`, `Traders`),
+- `src/Shared` imports no family namespace (`RealmForge\Engine`, `RealmForge\Rulesets`, `Saga` and `Traders`),
   as the core-separation test does for `src/Core`; families may import `src/Shared`.
 - Each shared feature runs its tests against a small test family with its own adapters as well as against the empire
   family, so a feature that only works for empires fails.
@@ -355,7 +362,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 
 - **The engine release** holds everything a ruleset needs to work completely, for every family the release supports.
   It has the core, the family's services, a web page and an API action for every feature, the admin panel and
-  modules, and the docs for writing rulesets and modules. 0.1.0 supports the empire family, 0.7.0 added the Orders family, and
+  modules, and the docs for writing rulesets and modules. 0.1.0 supports the empire family, 0.7.0 added the Orders family, 0.8.0 the base of the Saga family, and
   the other families join in later releases, each with its own complete family.
 - **Ruleset add-ons** are self-contained packages in `rulesets/<key>/` (see [Architecture](#architecture)). The
   installer reads the folder and offers every ruleset whose manifest is valid, whose family this engine has and whose
@@ -374,7 +381,9 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
   ships with the engine too, while the tests keep using their own copy, `tests/rulesets/test.php`.
 - **The `reedmere` ruleset** is the Orders family's demo, shipped the same way (a config file, its wording, painted pictures and a
   README, with no class). A server that switches to the Orders family starts with it, and the tests keep using their own made-up
-  `orderstest` (`tests/rulesets/orders.php`). Each family gets a demo of its own when it is built.
+  `orderstest` (`tests/rulesets/orders.php`). Each family gets a demo of its own from the moment it is added.
+- **The `brackenmoor` ruleset** is the Saga family's demo, a small moorland adventure (a manifest, a config, its wording and a README; no
+  pictures until the family is complete). It started with phase 1 of the family, when there was no game to play, and grows with each phase.
 - **The add-ons repository** is [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). The game rulesets
   (`baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh`) and the extra modules live there, each
   package versioned and released on its own with the engine version it needs. The five identity-only rulesets moved
@@ -426,6 +435,7 @@ Decided 2026-12-11. RealmForge ships as an engine; games and extra features ship
 | `api_tokens` | Players' API tokens, stored as hashes |
 | `computer_players`, `computer_activity`, `computer_llm_calls`, `computer_chat` | Computer players (0.6.0): each player's personality, play hours and daily plan, what it did, every language-model call (kept 30 days) and its chat; the account is a `users` row with `computer` set |
 | `ord_sides`, `ord_units`, `ord_turns`, `ord_orders`, `ord_side_orders`, `ord_results`, `ord_events`, `ord_reports`, `ord_control` | The Orders family's tables (0.7.0, made only when that family runs): sides, units (their places are in `map_occupants`), turns, the sealed orders, what each unit's order came to, the events and each side's report; `ord_control` is made but not used by the engine |
+| `saga_characters`, `saga_stats`, `saga_budgets`, `saga_days`, `saga_inventory`, `saga_fights` | The Saga family's tables (0.8.0, made only when that family runs): characters with their place, health, gold and experience, their stat points, their budgets of actions, the game days each has been given, their items (worn or carried) and the fights being played |
 | `modules`, `module_settings`, `module_preferences` | Installed modules, their settings and players' preferences |
 | `module_state` | What a module on API 2 keeps for a player between moves, and the engine's count of its moves a day (0.4.0) |
 | `schema_migrations` | Applied migration files and their checksums (made by the Migrator) |
@@ -538,7 +548,8 @@ again in SQL. Plain counters (turn and action-turn accrual) stay one set-based U
   game resets. A round may start with round modifiers, a goal or a season, and the public Round page lists its
   settings. Since 0.6.0 every round has a name (the admin's, or the next free one from the admin's list, the ruleset's
   `round.names` or a pattern) and a number. Since 0.7.0 a family may report a shared rank, and a round that ends with its leaders
-  level and no declared winner is recorded as a shared first place.
+  level and no declared winner is recorded as a shared first place. Since 0.8.0 the Hall of Fame closes a round's story with a line
+  on how it ended (the end reason, who finished first and any goal), worded by the ruleset the round was played with.
 - **As built in phase 8, part 1** (decided 2026-12-10): ending a round stores every empire's final place
   (`round_results`) and the Hall of Fame (`hall_of_fame`: top empires, top alliances, and the ruleset's `honours`),
   then deletes the round's empires, alliances and markets. The next round starts by hand, or on its own after a pause
@@ -810,9 +821,10 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
    **8c. Engine releases 0.2.0 to 0.5.0.** The engine features the game rulesets need, taken from the add-ons' list,
    in four themed releases (see [ENGINE_PLAN.md](ENGINE_PLAN.md)). They run alongside phases 9-12. 0.2.0 and 0.3.0 are
    released, 0.4.0 followed on 2026-12-16 and 0.5.0 on 2026-12-20. 0.6.0 (computer players, nations, group attacks,
-   round names and paths, 2026-12-21) and 0.7.0 (the Orders family, 2026-12-29) came from the engine's own issue list. The
-   milestones filed after them are 0.8.0 Tabletop, 0.9.0 Saga base, 0.10.0 Traders, 0.11.0 Saga parity, 0.12.0 Manager and
-   1.0.0, so the first Saga work starts with 0.9.0 and Traders with 0.10.0 (see [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
+   round names and paths, 2026-12-21), 0.7.0 (the Orders family, 2026-12-29) and 0.8.0 (the Saga base, 2026-12-31) came from the
+   engine's own issue list and the family plans. The milestones filed after them are 0.9.0 Traders, 0.10.0 Saga parity,
+   0.11.0 Manager and 1.0.0, so Traders starts with 0.9.0 and the rest of Saga with 0.10.0 (see
+   [ENGINE_PLAN.md](ENGINE_PLAN.md#later)).
 9. **`baronies` ruleset.** Config, lang, views; first closed test round. From here on each ruleset is built and
    released as an add-on in the add-ons repository.
 10. **`glassfalcon` ruleset.** Races, workers, buildings, spells, approval, the Eye.
@@ -822,8 +834,8 @@ built, so no game's quirks leak into it. Each phase ends with passing tests and,
 
 The Orders, Saga and Traders engines have their own plans and phases ([ORDERS_PLAN.md](ORDERS_PLAN.md),
 [SAGA_PLAN.md](SAGA_PLAN.md), [TRADERS_PLAN.md](TRADERS_PLAN.md)). Each can start once phase 4b is done, and runs alongside
-phases 5-13 or after them. Orders was built first and shipped in 0.7.0. The others are filed as milestones: Saga base in
-0.9.0, Traders in 0.10.0 and Saga parity in 0.11.0, with Tabletop (0.8.0) and Manager (0.12.0) beside them.
+phases 5-13 or after them. Orders was built first and shipped in 0.7.0, and Saga's base (phases 1 to 3) followed in 0.8.0. The rest are filed as milestones:
+Traders in 0.9.0, Saga parity in 0.10.0 and Manager in 0.11.0.
 
 Phases 9-12 could run in any order once the engine was released. The six empire rulesets now exist in the add-ons repository,
 each tagged 0.1.0 there; the ruleset sections above are their original designs.

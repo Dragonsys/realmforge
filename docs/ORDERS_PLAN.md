@@ -3,7 +3,8 @@
 Status: built, and released in RealmForge 0.7.0 on 2026-12-29. Phases 1 to 4 made the family
 ([#246](https://github.com/Dragonsys/realmforge/issues/246), [#247](https://github.com/Dragonsys/realmforge/issues/247), [#248](https://github.com/Dragonsys/realmforge/issues/248), [#249](https://github.com/Dragonsys/realmforge/issues/249)),
 and what came after them is in the sections headed "After phase 4" under [Build phases](#build-phases): a settle hook that can
-act, orders a side gives without a unit, computer players, ties and the fewest sides, who holds a place, and beaten sides.
+act, orders a side gives without a unit, computer players, ties and the fewest sides, who holds a place, and beaten sides. One more
+piece came in 0.8.0: a ruleset may narrow the places an order may name ([#359](https://github.com/Dragonsys/realmforge/issues/359)).
 The engine's own demo for the family, Reedmere, shipped with it. Written 2026-12-24 for [#245](https://github.com/Dragonsys/realmforge/issues/245), as part of
 [#239](https://github.com/Dragonsys/realmforge/issues/239). Orders is a RealmForge engine family for **sealed-order
 games**: during the day every player writes an order for each of their units, nobody can see anyone else's orders, and at
@@ -12,7 +13,7 @@ loses nothing. The idea is old (play-by-mail games ran on it long before browser
 design from our own understanding of how simultaneous orders can be settled fairly ([CLEAN_ROOM.md](CLEAN_ROOM.md)).
 
 It is the smallest of the new families because it reuses so much of the core. It was the 0.7.0 milestone, built before
-Tabletop, Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family)); the other family plans are
+Saga and Traders (see [ENGINE_PLAN.md](ENGINE_PLAN.md#070-the-orders-family)); the other family plans are
 [SAGA_PLAN.md](SAGA_PLAN.md) and [TRADERS_PLAN.md](TRADERS_PLAN.md), and the families are introduced in
 [REALMFORGE_PLAN.md](REALMFORGE_PLAN.md#game-families).
 
@@ -202,6 +203,7 @@ interface OrdersRulesetInterface
     public function unitTypes(): array;                  // power, whether it moves, the terrain it may enter, a limit
     public function orderTypes(): array;                 // hold and move, support when enabled, plus the ruleset's extra ones
     public function sideOrders(): array;                 // the extra types a side gives as a whole, with no unit: place rule and count a turn
+    public function unitOrders(): array;                 // the extra types a unit is given: where each may name its place (none, adjacent or any)
     public function resolution(): array;                 // dislodged: destroy or retreat, and how many places a retreat may list
     public function idle(): array;                       // when a silent side goes dormant, and when it drops out
     public function reports(): array;                    // reveal: all, seen or none; how long reports are kept
@@ -217,6 +219,7 @@ interface OrdersRulesetInterface
     public function startSide(SideSeat $seat, array $choices): SideStart;     // the units and places a new side begins with
     public function checkOrder(OrderDraft $order, BoardView $board): ?string; // a refusal key for an extra order type, or null
     public function settle(TurnOutcome $outcome, Board $board, Random $random, array $sides): SettleResult; // after movement
+    public function orderPlaces(BoardView $board, string $type): ?array;     // optional: the places an order of this type may name, or null for every place
     public function placeOwners(Board $board, array $sides): array;           // optional: place key => id of the side that holds it
     public function beaten(SideState $side, Board $board): bool;              // optional: can this side never act again? default false
     public function score(SideState $side): int;
@@ -455,6 +458,27 @@ The accessor is `OrdersRulesetInterface::unitOrders()`, `type => {place}` with `
 The order page lists a unit's extra types after hold, move and the supports, worded from the lang key `order.<type>` or else from the type's
 key made readable. A type that takes a place next to the unit uses the unit's place list, one that may name any place has a second list of
 every place of the map, and one that takes none needs neither. Each order type on the page lists the fields it reads in a `data-fields` attribute on its option (a place, where a supported unit starts, a place anywhere on the map, and the fall-back places), and a little of `site.js` shows only those and disables the rest, so the browser checks and sends nothing that is hidden. A plain form post still works with no script: every field shows, and the server reads only the ones that belong to the chosen type.
+
+### Narrowing the places an order may name
+
+An order that may name any place of the map, whether a unit's (`place: any`) or one a side gives as a whole, is offered every place of the map by
+default. When a ruleset's own rule allows far fewer (a unit raised only at one of the side's homes, say) the list is mostly noise, and a
+computer player has no way to know which places count. The ruleset's class may therefore answer the optional hook
+`orderPlaces(BoardView $board, string $type): ?array`: the place keys this side may name for that order type, or null for every place, which is
+the default and leaves a ruleset without the hook offered and played exactly as before.
+
+- It is a guide and no check. `OrderBook` still checks the place of an order as it did (it exists, and so on) and still asks `checkOrder()`, so a
+  place that is not on the list is not refused for that reason alone. A ruleset that wants it refused says so in `checkOrder()`.
+- `OrderBook::narrowedPlaces()` asks the hook once for each type that may name any place, with the side's own `BoardView` (the one `checkOrder()`
+  gets), and checks the answer: a value that is not the key of a place of the map is dropped, and so is a repeat, and a hook that throws is logged
+  and counts as null. `Game::orderPlaces()` gives the lists by type, only for the types the hook narrowed, and does not ask a ruleset that has no hook of its
+  own.
+- The orders page offers a narrowed unit order its own list, the field `place_any_<type>`, while the types that are not narrowed share `place_any`
+  as before. A side's order lists the narrowed places in its place select. An empty list means the order has nowhere to go: a unit's order is
+  left out of its Order list, and a side's order that has to name a place is left out of the side's orders.
+- The computer players' view gets the same lists as `order_places`, by type. In `OrdersPlan` a place a hint aims at that is not on the list is
+  replaced by the listed place the ruleset values most, then the nearest to the side's units, and an empty list leaves a type that needs a place
+  ungiven.
 
 ### Transport (later)
 
@@ -1086,7 +1110,7 @@ Built for [#333](https://github.com/Dragonsys/realmforge/issues/333); the design
 - `Orders\Game::computers()` answers the service instead of `null`; `schedule()` registers `computer_orders` and `computer_players`. `SideStore::retire()` is new.
 - The core's `LlmPrompts` takes a prompt folder, personality notes and a name for what the player runs per family, `LlmStrategy` reads a `side` view as it
   reads an `empire`, and `LlmTools` takes lists (`retreat`) and maps (`extra`). The admin page and the disclosure line say "side" for an Orders game.
-- Reedmere has a `computer` section and is version 1.2.0.
+- Reedmere gained a `computer` section (its version 1.2.0).
 
 ### After phase 4: ties and the fewest sides
 
@@ -1135,6 +1159,17 @@ Built for [#351](https://github.com/Dragonsys/realmforge/issues/351); the design
   `adjacent`, one next to the unit).
 - `orderstest` declares `rally` (adjacent), `recall` (any) and `disband` (none) for its units.
 
+### After phase 4: narrowing the places an order may name
+
+Built for [#359](https://github.com/Dragonsys/realmforge/issues/359); the design is under
+[Narrowing the places an order may name](#narrowing-the-places-an-order-may-name).
+
+- `OrdersRulesetInterface` gains `orderPlaces(BoardView $board, string $type): ?array`; `ConfigOrdersRuleset` answers null, so a ruleset that does
+  not override it is offered and played as before.
+- `OrderBook::narrowedPlaces()` and `Game::orderPlaces()` ask the hook and check its answer. The orders page draws a list of its own
+  (`place_any_<type>`) for each narrowed type of a unit and leaves out an order with no place to name; `OrdersHost::computerView()` carries the
+  lists as `order_places`, and `OrdersPlan` picks its place from them.
+
 ### After phase 4: wording, the Hall of Fame and the map
 
 Built for [#349](https://github.com/Dragonsys/realmforge/issues/349), [#364](https://github.com/Dragonsys/realmforge/issues/364),
@@ -1150,7 +1185,8 @@ Built for [#349](https://github.com/Dragonsys/realmforge/issues/349), [#364](htt
   has joined.
 
 The family shipped in engine version 0.7.0 (a new family and additive core changes, so a minor version), with phases 1 to 4 and everything above
-released together. The next engine release, 0.8.0, is the Tabletop family's.
+released together, apart from the narrowing of order places, which came with 0.8.0, the Saga family's release. That release also lets
+every ruleset word how a round ended on the Hall of Fame ([#366](https://github.com/Dragonsys/realmforge/issues/366)), and Reedmere 1.3.0 does.
 
 ## Testing
 

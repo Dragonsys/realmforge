@@ -22,6 +22,8 @@ use RealmForge\Orders\OrderWords;
  */
 final class OrdersPagesController
 {
+    private readonly FormActions $forms;
+
     public function __construct(
         private View $view,
         private Game $game,
@@ -29,7 +31,9 @@ final class OrdersPagesController
         private Csrf $csrf,
         private Session $session,
         private Lang $lang,
-    ) {}
+    ) {
+        $this->forms = new FormActions($auth, $csrf, $session, $lang, $game->paths(), 'orders');
+    }
 
     public function show(): string
     {
@@ -62,6 +66,18 @@ final class OrdersPagesController
             $orders[$o['unit']] = $o;
         }
         $placeLabel = fn(string $key): string => ($places[$key] ?? $key) . ' (' . $this->lang->name($terrain[$key] ?? '', 'terrain') . ')';
+        $every = [];
+        foreach (array_keys($terrain) as $key) {
+            $every[(string)$key] = $placeLabel((string)$key);
+        }
+        asort($every);
+        // the places the ruleset narrows an order to, by order type, as labels in the order of the full list; a type that is not here may name any
+        $narrow = [];
+        if ($round !== null && $side['status'] !== 'out') {
+            foreach ($this->game->orderPlaces($round['round_id'], $side['side_id']) as $type => $keys) {
+                $narrow[$type] = array_intersect_key($every, array_flip($keys));
+            }
+        }
         $units = [];
         foreach ($side['units'] as $u) {
             $order = $orders[$u['unit_id']] ?? null;
@@ -69,20 +85,20 @@ final class OrdersPagesController
                 'order' => $order, 'summary' => $order === null ? $this->lang->t('orders.no_order') : (new OrderWords($this->lang))->summary($order, $places),
                 'reach_labels' => array_combine($u['reach'], array_map($placeLabel, $u['reach'])),
                 'next_to_reach' => $this->nextToReach($round['round_id'] ?? 0, $u['reach'], $u['place'], $places),
-                'extras' => $this->extrasOf($u['reach'])];
+                'extras' => $this->extrasOf($u['reach'], $narrow)];
         }
         $words = new OrderWords($this->lang);
         $gave = array_map(static fn(array $o): array => $o + ['summary' => $words->side($o, $places)], $side['side_orders']);
         $kinds = [];
         foreach ($this->game->ruleset->sideOrders() as $type => $rule) {
             $used = count(array_filter($gave, static fn(array $o): bool => $o['type'] === $type));
-            $kinds[] = ['type' => $type, 'label' => $this->lang->name($type, 'order'), 'place' => $rule['place'], 'per_turn' => $rule['per_turn'], 'used' => $used];
+            // an order that has to name a place is not offered when the ruleset leaves it none to name
+            if ($rule['place'] === 'required' && ($narrow[$type] ?? [true]) === []) {
+                continue;
+            }
+            $kinds[] = ['type' => $type, 'label' => $this->lang->name($type, 'order'), 'place' => $rule['place'], 'per_turn' => $rule['per_turn'],
+                'used' => $used, 'places' => $narrow[$type] ?? null];
         }
-        $every = [];
-        foreach (array_keys($terrain) as $key) {
-            $every[(string)$key] = $placeLabel((string)$key);
-        }
-        asort($every);
         $rules = $this->game->ruleset->resolution();
         return $this->view->render('orders/home', $data + [
             'units' => $units,
@@ -122,7 +138,8 @@ final class OrdersPagesController
                 // an order of the ruleset's own type reads only the place select that is for it, and none when it takes no place
                 isset($extras[$type]) => $base + ['type' => $type] + match ($extras[$type]['place']) {
                     'none' => [],
-                    'any' => ['to' => $f['place_any'] ?? null],
+                    // a type the ruleset narrows the places of has a list of its own, named for it; the others share one
+                    'any' => ['to' => $f['place_any_' . $type] ?? $f['place_any'] ?? null],
                     default => ['to' => $place],
                 },
                 default => $base + ['type' => $type],
@@ -148,29 +165,13 @@ final class OrdersPagesController
     // ------------------------------------------------------------------ helpers
 
     /**
-     * Run an action from a form, as the JSON API runs it, and go back to the page with what happened: the form's fields are turned
-     * into the action's parameters, and a refusal is shown in the notice with the API's wording.
+     * Run an action from a form, as the JSON API runs it (FormActions), and go back to the Orders page with what happened: the form's
+     * fields are turned into the action's parameters, and a refusal is shown in the notice with the API's wording.
      * @param callable(array<string,mixed>):array<string,mixed> $params
      */
     private function act(string $action, callable $params): string
     {
-        $player = $this->auth->player();
-        if ($player === null) {
-            return $this->redirect('/login');
-        }
-        if (!$this->csrf->validRequest()) {
-            $this->session->flash($this->lang->t('error.form_expired'), 'error');
-            return $this->redirect('/orders');
-        }
-        $form = array_map(static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v, $_POST);
-        try {
-            $given = array_filter($params($form), static fn(mixed $v): bool => $v !== null);
-            $result = ($this->game->apiActions()[$action]['run'])((int)$player['user_id'], $given);
-            $this->session->flash($this->lang->t('orders.done.' . $action, $this->words($action, is_array($result) ? $result : [])));
-        } catch (GameError $e) {
-            $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');
-        }
-        return $this->redirect('/orders');
+        return $this->forms->run($this->game->apiActions(), $action, '/orders', $params, $this->words(...));
     }
 
     /**
@@ -189,18 +190,21 @@ final class OrdersPagesController
 
     /**
      * The extra order types a unit may be given on the page, each with the place it takes: `none`, `adjacent` (the places the unit may
-     * reach, which is also what a type that does not say is offered) or `any` (every place of the map). A type that needs a neighbour is
-     * left out for a unit that has none.
+     * reach, which is also what a type that does not say is offered) or `any` (every place of the map, or the ones the ruleset narrows it to,
+     * which `places` then lists with their labels; null for the whole map). A type that needs a neighbour is left out for a unit that has
+     * none, and so is an `any` type the ruleset leaves no place to name.
      * @param list<string> $reach the places the unit may reach
-     * @return list<array{type:string, label:string, place:string}>
+     * @param array<string,array<string,string>> $narrow order type => the places the ruleset narrows it to, key => label
+     * @return list<array{type:string, label:string, place:string, places:?array<string,string>}>
      */
-    private function extrasOf(array $reach): array
+    private function extrasOf(array $reach, array $narrow): array
     {
         $out = [];
         foreach ($this->game->ruleset->unitOrders() as $type => $rule) {
             $place = $rule['place'] ?? 'adjacent';
-            if ($place !== 'adjacent' || $reach !== []) {
-                $out[] = ['type' => (string)$type, 'label' => $this->lang->name((string)$type, 'order'), 'place' => $place];
+            $places = $place === 'any' ? ($narrow[$type] ?? null) : null;
+            if (($place !== 'adjacent' || $reach !== []) && $places !== []) {
+                $out[] = ['type' => (string)$type, 'label' => $this->lang->name((string)$type, 'order'), 'place' => $place, 'places' => $places];
             }
         }
         return $out;

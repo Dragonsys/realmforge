@@ -7,11 +7,11 @@ namespace RealmForge\Orders\Rulesets;
 use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\GamePaths;
 use RealmForge\Core\MapSpec;
-use RealmForge\Core\Rulesets;
 use RealmForge\Orders\OrdersFamily;
 use RealmForge\Orders\Computer\OrdersStrategy;
 use RealmForge\Orders\OrdersPaths;
 use RealmForge\Orders\SideService;
+use RealmForge\Rulesets\FamilySchemaChecks;
 
 /**
  * The shape of an Orders ruleset's config (rulesets/<key>/config.php), and the checks that catch a bad file before a game runs on
@@ -27,6 +27,8 @@ use RealmForge\Orders\SideService;
  */
 final class OrdersRulesetSchema
 {
+    use FamilySchemaChecks;
+
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'turns', 'sides', 'units', 'orders', 'resolution',
         'idle', 'reports', 'score', 'rankings', 'map', 'round', 'messages', 'navigation', 'paths', 'layout', 'theme', 'themes', 'default_theme',
@@ -65,33 +67,10 @@ final class OrdersRulesetSchema
     private const MAX_SIDES = 200;
     private const MAX_PER_TURN = 20;
 
-    /** @var list<string> */
-    private array $errors = [];
-
-    /** @return list<string> problems with the identity part, which every ruleset file must have */
-    public function identity(array $c): array
-    {
-        $this->errors = [];
-        $this->checkIdentity($c);
-        return $this->errors;
-    }
-
-    /** Whether the config is still only an identity (a ruleset whose game is not written yet). */
-    public function identityOnly(array $c): bool
-    {
-        return array_intersect(self::GAME_SECTIONS, array_keys($c)) === [];
-    }
-
     /** @return list<string> every problem in a whole ruleset; empty when it is playable */
     public function validate(array $c): array
     {
-        $this->errors = [];
-        $this->checkIdentity($c);
-        foreach (array_keys($c) as $k) {
-            if (!in_array($k, self::SECTIONS, true)) {
-                $this->error((string)$k, 'is not a setting of an Orders ruleset (' . implode(', ', self::SECTIONS) . ')');
-            }
-        }
+        $this->startChecks($c, 'an Orders');
         $this->checkTurns($c['turns'] ?? null);
         $map = $this->checkMap($c['map'] ?? null);
         $terrain = $map === null ? null : array_keys($map['terrain']);
@@ -112,17 +91,8 @@ final class OrdersRulesetSchema
 
     private function checkIdentity(array $c): void
     {
-        if (!is_string($c['key'] ?? null) || preg_match(Rulesets::KEY_PATTERN, $c['key']) !== 1) {
-            $this->error('key', 'must be a short lowercase word');
-        }
-        foreach (['name', 'tagline'] as $field) {
-            if (!is_string($c[$field] ?? null) || trim($c[$field]) === '') {
-                $this->error($field, 'must be text');
-            }
-        }
-        if (($c['family'] ?? null) !== OrdersFamily::KEY) {
-            $this->error('family', 'must be ' . OrdersFamily::KEY . ' (this schema checks Orders rulesets)');
-        }
+        $this->checkIdentityFields($c);
+        $this->checkFamily($c, OrdersFamily::KEY, 'Orders');
     }
 
     // ------------------------------------------------------------------ turns
@@ -410,10 +380,10 @@ final class OrdersRulesetSchema
      * One extra order type written as a list of settings: its `type`, the `place` it takes and, for an order a side gives without a unit
      * (`scope` side), how many of it a side may give in a turn (`per_turn`). A side's order takes its place as `required`, `optional` or
      * `none`; an order given to a unit as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map).
-     * @param array<mixed> $entry
+     * @param mixed $entry
      * @return mixed the type's key as written, for the checks every key gets
      */
-    private function checkExtraType(array $entry): mixed
+    private function checkExtraType(mixed $entry): mixed
     {
         if (!$this->settings($entry, 'orders.extra', ['type', 'scope', 'place', 'per_turn'], true)) {
             return null;
@@ -654,20 +624,7 @@ final class OrdersRulesetSchema
     /** The core's page sections: their shape only (see the class comment); the paths are checked against the family's pages. */
     private function checkCore(array $c): void
     {
-        foreach (['round', 'messages', 'navigation', 'layout', 'theme', 'themes', 'images', 'modules'] as $name) {
-            if (array_key_exists($name, $c) && !is_array($c[$name])) {
-                $this->error($name, 'must be a list of settings');
-            }
-        }
-        if (is_array($c['messages'] ?? null) && array_key_exists('players', $c['messages']) && !is_bool($c['messages']['players'])) {
-            $this->error('messages.players', 'must be true or false');
-        }
-        if (array_key_exists('default_theme', $c) && $c['default_theme'] !== null && !is_string($c['default_theme'])) {
-            $this->error('default_theme', 'must be the key of a theme');
-        }
-        if (is_array($c['round'] ?? null) && array_key_exists('names', $c['round']) && !is_array($c['round']['names']) && !is_string($c['round']['names'])) {
-            $this->error('round.names', 'must be a list of names');
-        }
+        $this->checkCoreShape($c);
         $this->checkPaths($c['paths'] ?? null);
     }
 
@@ -723,47 +680,5 @@ final class OrdersRulesetSchema
                 }
             }
         }
-    }
-
-    // ------------------------------------------------------------------ small checks
-
-    /**
-     * Whether $value is a list of settings (an array that is not a list) with only $allowed keys; reports the problem if not.
-     * @param list<string> $allowed
-     */
-    private function settings(mixed $value, string $path, array $allowed, bool $required): bool
-    {
-        if ($value === null && !$required) {
-            return false;
-        }
-        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
-            $this->error($path, $value === null ? 'is missing' : 'must be a list of settings (' . implode(', ', $allowed) . ')');
-            return false;
-        }
-        foreach (array_keys($value) as $k) {
-            if (!in_array($k, $allowed, true)) {
-                $this->error("$path.$k", 'is not a setting here (' . implode(', ', $allowed) . ')');
-            }
-        }
-        return true;
-    }
-
-    /** @param array<string,mixed> $a */
-    private function int(array $a, string $key, string $path, int $min, bool $required, int $max): void
-    {
-        if (!array_key_exists($key, $a)) {
-            if ($required) {
-                $this->error("$path.$key", 'is missing');
-            }
-            return;
-        }
-        if (!is_int($a[$key]) || $a[$key] < $min || $a[$key] > $max) {
-            $this->error("$path.$key", "must be a whole number from $min to $max");
-        }
-    }
-
-    private function error(string $path, string $message): void
-    {
-        $this->errors[] = "$path $message";
     }
 }
