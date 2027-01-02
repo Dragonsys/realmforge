@@ -22,7 +22,9 @@ use RealmForge\Traders\Rulesets\TradersRulesetInterface;
  * core has stored them and writes the family's own rows (the zone of each sector). Both run inside one transaction, so a universe is
  * made whole or not at all, whether it is made as a round starts, lazily for a round that has none, or by the admin.
  *
- * A universe can be made again only while no ship stands in it (GameMap::locked()): the ships that join a round stand somewhere.
+ * A universe can be made again only while no ship stands in it (GameMap::locked()): the ships that join a round stand somewhere. The core
+ * map knows only the ships it has been told stand on it (a galaxy map with a fog), so the game hands it two more hooks: $locked, whether the
+ * round has a ship at all, and $describe, the names of the ships the map shows.
  */
 final class UniverseService
 {
@@ -37,9 +39,11 @@ final class UniverseService
         private TradersRulesetInterface $ruleset,
         Lang $lang,
         private UniverseStore $store,
+        ?\Closure $locked = null,
+        ?\Closure $describe = null,
     ) {
         $this->map = new GameMap($db, $clock, $random, $ruleset->map(), $lang,
-            new MapHooks(generate: $this->generate(...), populate: $this->populate(...)));
+            new MapHooks(generate: $this->generate(...), populate: $this->populate(...), describe: $describe, locked: $locked));
     }
 
     /** The round has a universe. */

@@ -59,6 +59,24 @@ final class UniverseStore
     }
 
     /**
+     * The zones of some sectors.
+     * @param list<int> $sectors
+     * @return array<int,Zone> sector number => its zone, for the sectors the universe has
+     */
+    public function zonesOf(int $roundId, array $sectors): array
+    {
+        $out = [];
+        foreach (array_chunk($sectors, self::CHUNK) as $chunk) {
+            $rows = $this->db->fetchAll('SELECT sector_no, zone FROM tr_sectors WHERE round_id = ? AND sector_no IN ('
+                . implode(',', array_fill(0, count($chunk), '?')) . ')', [$roundId, ...$chunk]);
+            foreach ($rows as $row) {
+                $out[(int)$row['sector_no']] = Zone::tryFrom((string)$row['zone']) ?? Zone::Open;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * The sectors of a zone, in order of number.
      * @return list<int>
      */

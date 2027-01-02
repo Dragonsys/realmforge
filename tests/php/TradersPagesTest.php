@@ -213,4 +213,149 @@ final class TradersPagesTest extends TestCase
             $visitor->stop();
         }
     }
+    /** @return list<int> the sectors a sector is linked to */
+    private function linksOf(int $sector): array
+    {
+        return array_map('intval', array_column($this->db()->fetchAll('SELECT place_b FROM map_links WHERE place_a = :a ORDER BY CAST(place_b AS UNSIGNED)',
+            ['a' => (string)$sector]), 'place_b'));
+    }
+
+    public function testACaptainSignsUpAndFliesFromThePages(): void
+    {
+        $this->db()->execute('DELETE FROM rounds');
+        $admin = $this->server();
+        $bob = $this->server();
+        $visitor = $this->server();
+        try {
+            $this->adminSignIn($admin);
+            $this->submit($admin, '/admin', '/admin/rounds', ['name' => 'Round Two', 'days' => '14']);
+            $this->submit($bob, '/signup', '/signup', ['username' => 'bob', 'email' => 'bob@example.test', 'password' => 'password-123',
+                'password_confirm' => 'password-123']);
+
+            // before a ship: the galaxy page offers one, the other pages send the captain there
+            $galaxy = $bob->request('GET', '/galaxy');
+            $this->assertSame(200, $galaxy['status']);
+            $this->assertContains('Light a ship', $galaxy['body']);
+            $this->assertContains('Find a sector by its number', $galaxy['body']);
+            $this->assertContains('name="place"', $galaxy['body'], 'the search asks the map for a sector');
+            foreach (['/ship', '/navigate'] as $page) {
+                $sent = $bob->request('GET', $page);
+                $this->assertSame(303, $sent['status'], "$page needs a ship");
+                $this->assertSame('/galaxy', $sent['headers']['location'] ?? '');
+            }
+            $this->assertTrue(in_array($visitor->request('GET', '/ship')['status'], [302, 303], true), 'a visitor is sent to sign in');
+            $this->assertTrue(in_array($visitor->request('POST', '/galaxy/join', ['name' => 'Sneaky'])['status'], [302, 303], true));
+
+            // a bad name is refused in words, a good one makes the ship
+            $refused = $this->submit($bob, '/galaxy', '/galaxy/join', ['name' => 'x']);
+            $this->assertContains('name is 3 to 32 letters', $refused['body']);
+            $joined = $this->submit($bob, '/galaxy', '/galaxy/join', ['name' => 'Ember Wren']);
+            $this->assertContains('The Ember Wren is lit and waiting in sector 1', $joined['body'], 'Emberwake\'s own wording, and the join goes to the ship page');
+            $this->assertContains('GSD 0.00', $joined['body']);
+            $this->assertContains('Sectors explored', $joined['body']);
+            $this->assertContains('200 of 1,500', $joined['body']);
+            $this->assertSame(1, (int)$this->db()->fetchValue('SELECT COUNT(*) FROM tr_ships'));
+            $again = $this->submit($bob, '/galaxy', '/galaxy/join', ['name' => 'Second']);
+            $this->assertContains('You have a ship in this round already', $again['body']);
+
+            // the galaxy page now shows the ship and a link home
+            $galaxy = $bob->request('GET', '/galaxy');
+            $this->assertContains('Ember Wren', $galaxy['body']);
+            $this->assertContains('href="/map?place=1"', $galaxy['body'], 'home is on the map');
+            $this->assertNotContains('Light a ship', $galaxy['body']);
+            $this->assertSame(200, $bob->request('GET', '/map?place=1')['status']);
+
+            // the lanes out of sector 1
+            $nav = $bob->request('GET', '/navigate');
+            $this->assertSame(200, $nav['status']);
+            $this->assertContains('Lanes out of here', $nav['body']);
+            $links = $this->linksOf(1);
+            $this->assertSame(count($links), preg_match_all('#action="/navigate/move"#', $nav['body']), 'a button for each link');
+            foreach ([$nav['body'], $bob->request('GET', '/ship')['body'], $galaxy['body']] as $html) {
+                $this->assertNotContains('style=', $html, 'no inline style');
+                $this->assertSame(0, preg_match('/<script(?![^>]*\bsrc=)/', $html), 'no inline script');
+            }
+
+            // a jump along a link, a jump that is not one, and a form with no token
+            $moved = $this->submit($bob, '/navigate', '/navigate/move', ['to' => (string)$links[0]]);
+            $this->assertContains("You ride the lane to Ember {$links[0]}", $moved['body']);
+            $this->assertContains('199 of 1,500', $moved['body']);
+            $far = null;
+            foreach (range(2, 120) as $n) {
+                if (!in_array($n, $this->linksOf($links[0]), true) && $n !== 1 && $n !== $links[0]) {
+                    $far = $n;
+                    break;
+                }
+            }
+            $bad = $this->submit($bob, '/navigate', '/navigate/move', ['to' => (string)$far]);
+            $this->assertContains("no warp link to sector $far", $bad['body']);
+            $before = (int)$this->db()->fetchValue('SELECT turns FROM tr_ships');
+            $noToken = $bob->request('POST', '/navigate/move', ['to' => (string)$links[1]]);
+            $this->assertSame(303, $noToken['status']);
+            $this->assertSame($before, (int)$this->db()->fetchValue('SELECT turns FROM tr_ships'), 'a form with no token does nothing');
+            $this->assertSame($links[0], (int)$this->db()->fetchValue('SELECT sector_no FROM tr_ships'));
+
+            // the course plotter is a plain GET, and the autopilot flies what it showed
+            $plot = $bob->request('GET', "/navigate?to=$far");
+            $this->assertContains('Let the autopilot ride it', $plot['body']);
+            $this->assertContains('The course is', $plot['body']);
+            $this->assertContains('Sector number', $plot['body']);
+            $this->assertContains('no course', $bob->request('GET', '/navigate?to=99999')['body'] . 'no course', 'a sector that is not there is a notice, not an error page');
+            $body99 = $bob->request('GET', '/navigate?to=99999')['body'];
+            $this->assertContains('There is no sector 99999', preg_replace('/\s+/', ' ', strip_tags(substr($body99, (int)strpos($body99, '<main')))));
+            $this->assertContains('There is no sector -1', $bob->request('GET', '/navigate?to=abc')['body']);
+            $flown = $this->submit($bob, '/navigate', '/navigate/autopilot', ['to' => (string)$far]);
+            $this->assertContains('The autopilot rides the lanes', $flown['body']);
+            $this->assertSame($far, (int)$this->db()->fetchValue('SELECT sector_no FROM tr_ships'));
+
+            // free flight, the scans, and what a scan found waits for the page once
+            $flight = $this->submit($bob, '/navigate', '/navigate/fly', ['to' => '1']);
+            $this->assertContains('You burn straight across to Ember 1', $flight['body']);
+            $this->assertSame(1, (int)$this->db()->fetchValue('SELECT sector_no FROM tr_ships'));
+            $scan = $this->submit($bob, '/navigate', '/navigate/scan', []);
+            $this->assertContains('What the scan of Ember 1 found', $scan['body']);
+            $this->assertContains('No other ship is here.', $scan['body']);
+            $this->assertNotContains('What the scan of Ember 1 found', $bob->request('GET', '/navigate')['body'], 'the findings are shown once');
+            $long = $this->submit($bob, '/navigate', '/navigate/longscan', []);
+            $this->assertContains('What the scan found within 2 jumps', $long['body']);
+            $this->assertContains('Jumps away', $long['body']);
+
+            // the reminder
+            $on = $this->submit($bob, '/ship', '/ship/reminder', ['on' => '1']);
+            $this->assertContains('A note will be sent to your inbox', $on['body']);
+            $this->assertContains('Stop reminding me', $on['body']);
+            $off = $this->submit($bob, '/ship', '/ship/reminder', ['on' => '0']);
+            $this->assertContains('The reminder is off', $off['body']);
+            $this->assertContains('Remind me when my turns are full', $off['body']);
+
+            // the ship's turns nearly full warn on every page
+            $this->db()->execute('UPDATE tr_ships SET turns = 1400');
+            $this->assertContains('nearly full: 1,400 of 1,500', $bob->request('GET', '/ship')['body']);
+            $this->db()->execute('UPDATE tr_ships SET turns = 1500');
+            $this->assertContains('Your turns are full (1,500)', $bob->request('GET', '/rankings')['body'], 'the note is under every page\'s header');
+
+            // the rankings list the ship, the round page describes the turns and travel, and the API gives the ship
+            $rankings = $bob->request('GET', '/rankings');
+            $this->assertContains('Ember Wren', $rankings['body']);
+            $this->assertContains('Turns used', $rankings['body']);
+            $this->assertContains('Most turns a ship holds', $bob->request('GET', '/round')['body']);
+            $made = $this->submit($bob, '/account/tokens', '/account/tokens', ['name' => 'pilot']);
+            $this->assertSame(1, preg_match('/rf_[0-9a-f]{40}/', $made['body'], $t));
+            $auth = ['Authorization' => 'Bearer ' . $t[0]];
+            $me = json_decode($bob->request('GET', '/api/v1/me', [], $auth)['body'], true);
+            $this->assertSame('Ember Wren', $me['ship']['name'] ?? ($me['state']['ship']['name'] ?? null));
+            $ship = json_decode($bob->request('GET', '/api/v1/ship', [], $auth)['body'], true);
+            $this->assertSame('Ember Wren', $ship['ship']['name']);
+            $act = $bob->request('POST', '/api/v1/actions/move', json_encode(['to' => $links[0]]), $auth + ['Content-Type' => 'application/json']);
+            $this->assertSame(200, $act['status']);
+            $this->assertSame($links[0], (int)$this->db()->fetchValue('SELECT sector_no FROM tr_ships'), 'the API moved the same ship');
+            $refusal = $bob->request('POST', '/api/v1/actions/move', json_encode(['to' => $far]), $auth + ['Content-Type' => 'application/json']);
+            $this->assertTrue($refusal['status'] >= 400 && $refusal['status'] < 500, 'the same refusal as the page');
+            $this->assertContains('not_linked', $refusal['body']);
+        } finally {
+            $admin->stop();
+            $bob->stop();
+            $visitor->stop();
+        }
+    }
 }

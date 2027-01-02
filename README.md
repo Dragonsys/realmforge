@@ -28,8 +28,9 @@ fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and shipped in 
 reset, gear, shops, the bank and fights against monsters and other characters are in the code, and its demo ruleset,
 Brackenmoor, can be played that far. The rest of what a full character game needs comes in the Saga parity release (0.10.0).
 **Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is being built for 0.9.0: so far it has its
-universe, the numbered sectors with their warp links and zones, made at the start of a round and drawn on the galaxy map, and its demo
-ruleset, Emberwake; ships, turns and trade follow. Manager (running a sports club) is filed for 0.11.0.
+universe, the numbered sectors with their warp links and zones, made at the start of a round and drawn on the galaxy map, and a captain's
+ship that earns turns, jumps along the links, flies a plotted course and explores; its demo ruleset, Emberwake, can be played that far. Ship classes,
+ports and trade follow. Manager (running a sports club) is filed for 0.11.0.
 
 **Status:** version 0.8.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
 Orders family is complete and playable on Reedmere. The Saga family is playable on Brackenmoor as far as its base goes:

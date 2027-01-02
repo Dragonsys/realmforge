@@ -9,7 +9,8 @@ declare(strict_types=1);
  *
  * Its universe is sixty sectors in a disc of five hundred light-years, each linked to its neighbours in the chain and given two to four
  * links more, with no more than eight links at any sector. The free-port zone takes a tenth of the sectors (six) and the conflict zone
- * a twelfth (five), and the defaults fill in the rest.
+ * a twelfth (five). A ship earns 2 turns every 2 minutes up to 200, starts with 100, may plot courses of 20 jumps and scans 2 jumps out for a turn;
+ * free flight and the long-range scan are on, at 10 light-years a turn. The defaults fill in the rest.
  */
 return [
     'key' => 'traderstest',
@@ -28,5 +29,15 @@ return [
     'zones' => [
         'free_port' => ['percent' => 10, 'min' => 3],
         'conflict' => ['percent' => 8, 'min' => 5],
+    ],
+
+    'turns' => ['per_tick' => 2, 'tick_minutes' => 2, 'cap' => 200, 'active_days' => 30, 'warn_percent' => 90],
+
+    'ship' => ['start_turns' => 100, 'turn_multiplier' => 1],
+
+    'travel' => [
+        'max_jumps' => 20,
+        'free_flight' => ['enabled' => true, 'speed' => 10, 'cost_multiplier' => 1],
+        'long_range_scan' => ['enabled' => true, 'cost' => 1, 'reach' => 2, 'limit' => 150],
     ],
 ];
