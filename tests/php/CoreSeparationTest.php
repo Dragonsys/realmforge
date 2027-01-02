@@ -34,16 +34,16 @@ final class CoreSeparationTest extends TestCase
 
     public function testFamiliesComeFromConfig(): void
     {
-        $this->assertSame(['empire' => EmpireFamily::class, 'orders' => \RealmForge\Orders\OrdersFamily::class, 'saga' => \RealmForge\Saga\SagaFamily::class], GameFamilies::all());
+        $this->assertSame(['empire' => EmpireFamily::class, 'orders' => \RealmForge\Orders\OrdersFamily::class, 'saga' => \RealmForge\Saga\SagaFamily::class, 'traders' => \RealmForge\Traders\TradersFamily::class], GameFamilies::all());
         $family = GameFamilies::get('empire');
         $this->assertTrue($family instanceof EmpireFamily);
         $this->assertSame('empire', $family->key());
-        $this->assertThrows(\RuntimeException::class, fn() => GameFamilies::get('traders'));
+        $this->assertThrows(\RuntimeException::class, fn() => GameFamilies::get('gladiators'));
     }
 
     public function testEveryRulesetNamesItsFamily(): void
     {
-        $expected = ['brackenmoor' => 'saga', 'hearthvale' => 'empire', 'reedmere' => 'orders'];
+        $expected = ['brackenmoor' => 'saga', 'emberwake' => 'traders', 'hearthvale' => 'empire', 'reedmere' => 'orders'];
         $this->assertSame(array_keys($expected), array_keys(Rulesets::all()), 'the demos the engine ships');
         foreach (Rulesets::all() as $key => $config) {
             $this->assertSame($expected[$key], $config['family'], "$key's family");

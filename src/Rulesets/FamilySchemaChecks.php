@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 /**
- * The parts the schemas of the Orders and Saga families share: where a check starts, the core's page sections, and the small checks
+ * The parts the schemas of the Orders, Saga and Traders families share: where a check starts, the core's page sections, and the small checks
  * the family's own sections are built from. The using class has SECTIONS and GAME_SECTIONS (its settings, and those that make a
  * config a game and not only an identity) and a checkIdentity() of its own, and adds its own checks around these.
  */

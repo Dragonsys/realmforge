@@ -44,7 +44,7 @@ final class MapGenerator
     public static function problems(array $spec, array $layout): array
     {
         $places = is_array($layout['places'] ?? null) ? $layout['places'] : [];
-        $limit = $spec['kind'] === 'graph' ? MapSpec::MAX_PLACES : MapSpec::MAX_CELLS;
+        $limit = $spec['kind'] === 'graph' ? (int)($spec['max_places'] ?? MapSpec::MAX_PLACES) : MapSpec::MAX_CELLS;
         $out = [];
         if ($places === [] || count($places) > $limit) {
             $out[] = 'a map needs from 1 to ' . $limit . ' places, not ' . count($places);

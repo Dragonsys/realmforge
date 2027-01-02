@@ -15,8 +15,8 @@ namespace RealmForge\Core;
  * own manifest says which engines it runs on, so a server owner may add any package that fits.
  *
  * The made-up `test` ruleset (tests/rulesets/test.php) is no package and is never listed, but a test server may run it
- * by setting game.ruleset to "test" (or REALMFORGE_RULESET=test). The Orders family's `orderstest` and the Saga family's `sagatest`
- * are the same kind of thing.
+ * by setting game.ruleset to "test" (or REALMFORGE_RULESET=test). The Orders family's `orderstest`, the Saga family's `sagatest`
+ * and the Traders family's `traderstest` are the same kind of thing.
  * The admin dashboard's family switch (switchable()) offers a family's test ruleset only while that family has no package.
  */
 final class Rulesets
@@ -31,7 +31,7 @@ final class Rulesets
     public const RESERVED = ['admin', 'aid', 'alliance', 'alliances', 'announcements', 'api', 'attacks', 'backup',
         'bank', 'computer', 'empire', 'empires', 'group', 'hall', 'land', 'map', 'maps', 'market', 'messages', 'military', 'mod', 'module',
         'modules', 'news', 'offer', 'ord', 'owner', 'player', 'privacy', 'raider', 'rate', 'round', 'rounds', 'saga', 'scheduler',
-        'schema', 'settings', 'spy', 'title', 'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
+        'schema', 'settings', 'spy', 'title', 'tr', 'trade', 'treaties', 'treaty', 'tribute', 'users', 'wars', 'world'];
 
     /** The ruleset only tests and test servers run. */
     public const TEST = 'test';
@@ -42,6 +42,9 @@ final class Rulesets
     /** The Saga family's counterpart of it (tests/rulesets/saga.php), under the same rules. */
     public const TEST_SAGA = 'sagatest';
 
+    /** The Traders family's counterpart of it (tests/rulesets/traders.php), under the same rules. */
+    public const TEST_TRADERS = 'traderstest';
+
     /** The family of a ruleset whose manifest does not name one. */
     public const DEFAULT_FAMILY = 'empire';
 
@@ -49,13 +52,15 @@ final class Rulesets
      * Each family's made-up test ruleset (family key => ruleset key). A family with no offered package of its own can still
      * be switched to through it, so an admin can watch the family run before a real game of it exists.
      */
-    public const TEST_RULESETS = ['empire' => self::TEST, 'orders' => self::TEST_ORDERS, 'saga' => self::TEST_SAGA];
+    public const TEST_RULESETS = ['empire' => self::TEST, 'orders' => self::TEST_ORDERS, 'saga' => self::TEST_SAGA,
+        'traders' => self::TEST_TRADERS];
 
     /**
      * Each family's engine demo, the ruleset a server starts with when it switches to the family (family key => ruleset key):
-     * Hearthvale for Empire, Reedmere for Orders and Brackenmoor for Saga. All three ship in rulesets/, so a family with a demo never shows its test ruleset.
+     * Hearthvale for Empire, Reedmere for Orders, Brackenmoor for Saga and Emberwake for Traders. All four ship in rulesets/, so a family with a demo
+     * never shows its test ruleset.
      */
-    public const FAMILY_DEMOS = ['empire' => 'hearthvale', 'orders' => 'reedmere', 'saga' => 'brackenmoor'];
+    public const FAMILY_DEMOS = ['empire' => 'hearthvale', 'orders' => 'reedmere', 'saga' => 'brackenmoor', 'traders' => 'emberwake'];
 
     /**
      * Old key => current key. The Empire demo was called `demo` until 0.7.0, and a server may still say so where no migration
@@ -139,7 +144,7 @@ final class Rulesets
         throw new \RuntimeException("Unknown ruleset: $key" . ($why === [] ? '' : ' (' . implode('; ', $why) . ')'));
     }
 
-    /** The config of a made-up test ruleset (`test`, `orderstest`, `sagatest`); null for any other key. @return ?array<string,mixed> */
+    /** The config of a made-up test ruleset (`test`, `orderstest`, `sagatest`, `traderstest`); null for any other key. @return ?array<string,mixed> */
     private static function testConfig(string $key): ?array
     {
         $tests = dirname(__DIR__, 2) . '/tests/rulesets';
@@ -150,6 +155,7 @@ final class Rulesets
         return match ($key) {
             self::TEST_ORDERS => require "$tests/orders.php",
             self::TEST_SAGA => require "$tests/saga.php",
+            self::TEST_TRADERS => require "$tests/traders.php",
             default => null,
         };
     }

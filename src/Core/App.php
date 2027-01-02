@@ -271,7 +271,7 @@ final class App
                 $game->adminRoutes($router, new AdminWeb($view, $auth, $csrf, $session, $lang, $playerLog, $this->config));
             }
             if ($game->map() !== null) {
-                $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang);
+                $adminMap = new AdminMapController($view, $auth, $csrf, $session, $game, $game->map(), $lang, $playerLog, $this->config);
                 $router->get('/admin/map', [$adminMap, 'index']);
                 $router->post('/admin/map/regenerate', [$adminMap, 'regenerate']);
             }

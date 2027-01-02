@@ -425,7 +425,8 @@ name is escaped with `e()`.
     `player.unban`, `player.lock`, `player.unlock`, `player.sign_out`, `player.role`, and the family's (the empire family:
     `empire.rename`, `empire.amounts`, `empire.turns`, `empire.protection_end`, `empire.protection_restore`,
     `empire.return`, and a ruleset's own fields as `empire.<ruleset key>.<field>`; the Orders family: `turn.deadline`, a moved
-    deadline, with the round, the turn and the deadline `from` and `to`). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
+    deadline, with the round, the turn and the deadline `from` and `to`; the Traders family: `universe.create` and `universe.regenerate`, with the round and
+    the sectors and links; and the core's Map page: `map.regenerate`. These three change no player, so their `user_id` is 0). `changes` is JSON, `field => {from, to}` for the fields that changed, never a password or a hash.
     The log has no foreign key, so a player's history outlives the account. The editor shows it newest first, 50 to a
     page, with the time, what was done, the changes, the reason, who made them (the player admin, or "server password") and the address.
   - *The player's game:* `FamilyGame::playerEditor()` returns a `PlayerEditor`, or null for a family with nothing to
@@ -780,11 +781,15 @@ camp.
 - **Making it.** `GameMap::roundStarted()` makes the map in the transaction that starts the round, from the ruleset's own
   layout (`mapLayout()`) or the built-in `MapGenerator` and the game's dice. `ensure()` makes one for a running round that
   has none, in a transaction, and a second request that loses the race reads the first one's map. `regenerate()` makes it
-  again while the round has no empire (`locked()`), and refuses with `map_locked` after. A family whose subjects are not
+  again while the round has no empire (`locked()`), and refuses with `map_locked` after; it takes an optional closure that runs in
+  the same transaction once the new map is made, which is how the admin log row of a regeneration stands or falls with it. A family whose subjects are not
   empires says when the round is taken through the `MapHooks::locked` closure: the Orders family's is "the round has a side",
   so the map is the round's as soon as the first side joins.
 - **Limits.** A map holds at most 2,500 cells, 500 places and 5,000 occupants, and an occupant past the limit is refused
-  with `map_full`.
+  with `map_full`. A family that needs a bigger graph asks for a higher cap of places (`MapSpec::problems()` and `normalize()` take it,
+  up to `MapSpec::MAX_PLACES_LARGE`, 5,000; the normalized section carries it as `max_places`, which the generator honours). Only the
+  Traders family asks, for its universe of up to 5,000 sectors; every other family keeps 500, and a ruleset's own `map` section is
+  always held to that.
 - **Placing.** `GameMap::place($round, $kind, $ref, $owner)` puts a thing where the section's `start.mode` says and takes it
   from where it stood. An empire is placed by `EmpireService::create()`, `startOver()` and `Defeat::restore()`, in the
   transaction of the action, so a refused placement undoes it; a fallen empire is taken off (`vacate()`). The family
@@ -797,12 +802,14 @@ camp.
   (key => name) without building the view, for a page that only needs to label places.
 - **Routes.** `GET /map` (`MapController`) and `GET /api/v1/map` (`ApiController`) exist only when the family has a map;
   so do the admin's `GET /admin/map` and `POST /admin/map/regenerate` (`AdminMapController`, admin session and form
-  token). `?place=<key>` opens a place; an unknown key is `no_such_place` (404 page, 422 API). `me`'s `empire.place`
+  token; the regeneration is written in the admin log as `map.regenerate`). `?place=<key>` opens a place; an unknown key is `no_such_place` (404 page, 422 API). `me`'s `empire.place`
   is the empire's place or null. The `map` link of `Navigation` shows only with a map (`Navigation`'s fourth
   constructor argument).
 - **The drawing.** `MapDrawing::draw()` works out the SVG's numbers (squares, hexagons or circles, the lines of a graph,
   the marks of what stands on a place) and the views print them as attributes, so there is no inline style and the
-  Content-Security-Policy is unchanged. Every place is a link with a `<title>`; `partials/map_places.php` is the plain list.
+  Content-Security-Policy is unchanged. Every place is a link with a `<title>` and a class for its terrain (`map-terrain-<key>`), so a stylesheet can colour a zone;
+  `partials/map_places.php` is the plain list. A graph of more than 150 places is drawn wider, with smaller circles, thin links
+  and all of the links in one `<path>` (`data-dense`), which keeps a 2,000-place map at about 0.5 MB of SVG.
   A held place (Orders) is drawn twice, a dark band (`map-held-edge`) and above it the holder's coloured outline and tint, so the
   colour shows on terrain of its own hue; the key's line for each holder has the band too. On a narrow screen the drawing and the
   list each sit in a box that scrolls sideways (`map-scroll`, `map-places`), and a drawing wider than 576 pixels keeps a minimum

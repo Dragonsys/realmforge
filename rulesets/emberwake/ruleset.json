@@ -1,0 +1,10 @@
+{
+    "key": "emberwake",
+    "name": "Emberwake",
+    "tagline": "A frontier cluster of burnt-out stars and hungry traders: learn the lanes, find the free ports and keep clear of the conflict zone.",
+    "version": "0.1.0",
+    "family": "traders",
+    "engine": "^0.9",
+    "author": "Dragonsys",
+    "license": "CC BY-NC-SA 4.0"
+}

@@ -7,7 +7,7 @@ namespace RealmForge\Rulesets;
 use RealmForge\Core\RoundNames;
 
 /**
- * What the Orders and Saga config rulesets share beyond the core's page sections (ConfigSections): no rankings column to hide, the
+ * What the Orders, Saga and Traders config rulesets share beyond the core's page sections (ConfigSections): no rankings column to hide, the
  * round names, and the modules as the config lists them.
  */
 trait ConfigFamilySections

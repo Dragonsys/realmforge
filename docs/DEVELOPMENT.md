@@ -24,7 +24,7 @@ realmforge/
 ├── bin/computer_players.php  # the computer players' language-model worker (optional), from cron
 ├── config/
 │   ├── config.php         # every server setting and its default (plain array)
-│   ├── families.php       # the engine families this checkout ships (empire, orders, saga; later traders)
+│   ├── families.php       # the engine families this checkout ships (empire, orders, saga, traders)
 │   ├── features.php       # the shared features and the families that may use them
 │   └── local.php          # this server's settings, written by the installer; not in git
 ├── database/migrations/
@@ -38,6 +38,7 @@ realmforge/
 │   ├── orders/            # the Orders family's tables (`ord_`): sides, units, turns, sealed orders, results, events and reports
 │   ├── saga/              # the Saga family's tables (`saga_`): characters with their stats and budgets, the notes of each new
 │   │                      #   day, what a character owns and wears, and the log of its fights
+│   ├── traders/           # the Traders family's tables (`tr_`): the sectors of a round's universe and their zones
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -49,7 +50,7 @@ realmforge/
 │                          #   text, with the Orders family's own rules and persona in orders/
 ├── modules/               # one folder per module: module.json, its class, migrations/, views/ (MODULES.md)
 ├── rulesets/              # ruleset packages (ruleset.json, config.php, lang/, assets/, src/, views/, migrations/);
-│                          #   hearthvale, reedmere and brackenmoor ship with the engine, the game rulesets come from the add-ons repository
+│                          #   hearthvale, reedmere, brackenmoor and emberwake ship with the engine, the game rulesets come from the add-ons repository
 ├── public/                # the web root: index.php, router.php (built-in server), setup/ (installer), assets/, favicon.ico, site.webmanifest
 ├── scripts/               # migrate.php, set_admin_password.php
 ├── src/
@@ -187,7 +188,7 @@ that changed after it was applied).
 
 - Tables every family uses go in `database/migrations/core/NNNN_what.sql`, a shared feature's tables (made for every
   family) in `database/migrations/shared/NNNN_<feature>.sql`, and a family's tables in
-  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`, `saga/`). Ruleset tables come with the ruleset's package
+  `database/migrations/<family>/NNNN_what.sql` (`empire/`, `orders/`, `saga/`, `traders/`). Ruleset tables come with the ruleset's package
   (`rulesets/<key>/migrations/NNNN_what.sql`), with table names prefixed by its key (`glassfalcon_eye_holders`). The
   Migrator applies core, then shared, then the family, then the ruleset.
 - The first comment line is the summary Admin shows.

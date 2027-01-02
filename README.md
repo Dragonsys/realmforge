@@ -7,10 +7,10 @@ games, where you build up an empire of land, people and armies on a daily budget
 alliances, and fight your way to the top of the Hall of Fame before the round ends.
 
 It ships as an engine, and each game is a **ruleset**, an add-on package that runs on it. A server runs one ruleset at a
-time, and the admin can switch to another between rounds. The engine comes with three demo rulesets, one for each family
-that is built: `hearthvale`, Hearthvale, a small realm that uses nearly every feature of the empire family; `reedmere`,
-Reedmere, a small river delta for the Orders family; and `brackenmoor`, Brackenmoor, a small moorland adventure for the
-Saga family. The game rulesets are released on their own in
+time, and the admin can switch to another between rounds. The engine comes with four demo rulesets, one for each family
+that has a game to show: `hearthvale`, Hearthvale, a small realm that uses nearly every feature of the empire family; `reedmere`,
+Reedmere, a small river delta for the Orders family; `brackenmoor`, Brackenmoor, a small moorland adventure for the
+Saga family; and `emberwake`, Emberwake, a frontier cluster of 120 sectors for the Traders family. The game rulesets are released on their own in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules):
 
 | Ruleset | Game | Setting |
@@ -27,8 +27,9 @@ fixed hour, [docs/ORDERS_PLAN.md](docs/ORDERS_PLAN.md)) is built and shipped in 
 (character RPGs, [docs/SAGA_PLAN.md](docs/SAGA_PLAN.md)) has its base in 0.8.0: the contract, characters, places, the daily
 reset, gear, shops, the bank and fights against monsters and other characters are in the code, and its demo ruleset,
 Brackenmoor, can be played that far. The rest of what a full character game needs comes in the Saga parity release (0.10.0).
-**Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is still a plan, filed for 0.9.0, and
-Manager (running a sports club) is filed for 0.11.0.
+**Traders** (space trading, [docs/TRADERS_PLAN.md](docs/TRADERS_PLAN.md)) is being built for 0.9.0: so far it has its
+universe, the numbered sectors with their warp links and zones, made at the start of a round and drawn on the galaxy map, and its demo
+ruleset, Emberwake; ships, turns and trade follow. Manager (running a sports club) is filed for 0.11.0.
 
 **Status:** version 0.8.0. The engine is complete for the empire family and playable on the Hearthvale ruleset, and the
 Orders family is complete and playable on Reedmere. The Saga family is playable on Brackenmoor as far as its base goes:

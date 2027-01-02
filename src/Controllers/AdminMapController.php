@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Controllers;
 
 use RealmForge\Core\AdminAuth;
+use RealmForge\Core\AdminLog;
 use RealmForge\Core\Csrf;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
@@ -16,7 +17,8 @@ use RealmForge\Core\View;
 
 /**
  * The admin's Map page (/admin/map): the whole round's map, and a button that makes it again. Regenerating works only while
- * the round has no empire (a POST with the form token); after that the game refuses it, since an empire stands somewhere.
+ * the round has no empire (a POST with the form token); after that the game refuses it, since an empire stands somewhere. Making it again
+ * is written in the admin log (`map.regenerate`), in the transaction that makes it, when the page is given the log.
  */
 final class AdminMapController extends AdminPage
 {
@@ -28,6 +30,9 @@ final class AdminMapController extends AdminPage
         private FamilyGame $game,
         private GameMap $map,
         private Lang $lang,
+        private ?AdminLog $log = null,
+        /** @var array<string,mixed> the server settings */
+        private array $config = [],
     ) {
         parent::__construct($view, $auth, $csrf, $session);
     }
@@ -59,7 +64,8 @@ final class AdminMapController extends AdminPage
             return $this->redirect('/admin/map');
         }
         try {
-            $this->map->regenerate($round['round_id']);
+            $this->map->regenerate($round['round_id'], $this->log === null ? null : fn() => $this->log->record(0, 'map.regenerate',
+                ['round_id' => $round['round_id']], '', AdminController::clientAddress($this->config, $_SERVER), $this->auth->userId()));
             $this->session->flash('The map was made again.');
         } catch (GameError $e) {
             $this->session->flash($this->lang->t('error.' . $e->key, $e->params), 'error');

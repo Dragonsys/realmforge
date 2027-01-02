@@ -40,7 +40,7 @@ MariaDB 10.6 reached end of life in 2026). When a version reaches end of life, t
 3. Fill in the database details, choose the game this server runs, and pick an admin password (8 to 72 characters).
    The installer offers every ruleset package in `rulesets/` that can run on this engine, meaning its manifest
    is sound, its family is one the engine has and its engine range takes this version (a fresh copy has the
-   `hearthvale`, `reedmere` and `brackenmoor` rulesets, the demos of the Empire, Orders and Saga families). The admin
+   `hearthvale`, `reedmere`, `brackenmoor` and `emberwake` rulesets, the demos of the Empire, Orders, Saga and Traders families). The admin
    panel can switch to another later. A demo is marked Demo wherever it is offered: it is there to try the engine, not to run a live game,
    so for a production server copy a real game from the add-on rulesets into `rulesets/` and install that.
 4. The installer checks the connection, refuses a database that already has tables, applies the migrations and
@@ -280,7 +280,7 @@ Players make personal tokens on their **API tokens** page and send them as `Auth
 A ruleset is the game the server runs; [RULESETS.md](RULESETS.md) explains them. The game rulesets are released in
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). To add one, copy its package into `rulesets/`. The
 admin panel's **Ruleset** page lists the games of the family the server runs and switches the server to one of them
-between rounds. To run a game of another family (Empire, Orders or Saga), use the **Game family** card on the admin
+between rounds. To run a game of another family (Empire, Orders, Saga or Traders), use the **Game family** card on the admin
 dashboard, which starts that family's demo (or its own test game, when it has no package). Either way the game world is
 recreated, while accounts, messages and past rounds' Hall of Fame stay (each past round still reads in the words of the
 game it was played with), and modules that do not support the new ruleset are switched off. Make a backup first. A
