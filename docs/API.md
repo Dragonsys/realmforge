@@ -239,6 +239,33 @@ While a character is in a fight every action but `attack` and `flee` is refused 
 
 The other reads answer in a Saga game too, with characters in place of empires. `GET /api/v1/round` has one section, `pace`, with the hour a game day begins (`day_hour`) and how long it lasts (`day_length`). `GET /api/v1/rankings` lists each character with its `rank` (characters that are level share one), `character_id`, `name`, `status` (`alive` or `dead`), `score` and its `level` under `columns`, and takes `?sort=level` (level, then experience) in place of the default order by score; its `fallen` is always empty. `news`, `rounds`, a past round's `results` and `hall-of-fame`, and `actions` work as they do for the other families. A Saga game has no map yet, so `GET /api/v1/map` and `GET /api/v1/targets` are not there.
 
+## Traders games
+
+A game of the Traders family (see [TRADERS_PLAN.md](TRADERS_PLAN.md)) has a ship where an Empire game has an empire. [Tokens](#tokens), [Limits](#limits) and [Answers](#answers) work as they do for the other families, and the calls below are read from the caller's own ship only: it is found from the token's account, never from a parameter. A sector is named by its number, and its `name` is what the ruleset calls it.
+
+| Call | Answers |
+|------|---------|
+| `GET /api/v1/me` | The `player`, the `universe` of the running round (`sectors`, `links`, `radius` and the `zones` with how many sectors each has; null with no round), the `round` (null with none), whether it is `open`, the galactic date `gsd` (`day`, `hundredths` and `text`, "37.73") and the caller's `ship` (null before it is made): `ship_id`, `name`, `sector` (`sector`, `name` and `zone`), `links` (the sectors it is linked to, the same way), `turns` (`held`, `max`, `warn_at`, `near`, `full`, `full_in` in seconds, `per_tick` and `tick_minutes`), `turn_multiplier`, `turns_used`, `score` (the sectors explored), `rank`, `explored` (how many), `reminder` (whether the inbox note for full turns is on), `free_flight` and `long_range_scan` (what the ruleset allows), `max_jumps` and `gsd`. The turns are the ones the ship is owed at the moment of the call, counted in |
+| `GET /api/v1/ship` | `ship`: the same object, refused with `no_ship` before one is made |
+| `GET /api/v1/plot?to=N` | The course the ship would fly to sector N, changing nothing and costing nothing: `from`, `to`, `route` (each sector it passes, the last being N), `jumps`, `turns` (the cost now, with a ship's half-turn jumps counted), `have`, `enough` and `max_jumps`. Refused with `no_ship`, `no_such_sector`, `already_there` and `route_too_long` (no route within the ruleset's `max_jumps`) |
+| `GET /api/v1/explored` | `explored`: every sector the ship has visited or seen from afar, in order of number, each with `sector`, `first_seen`, `last_seen` (Unix times) and whether it has `visited` it |
+
+Actions:
+
+| Action | Parameters | Does |
+|--------|------------|------|
+| `create_ship` | `name` (3 to 32 letters, digits, spaces, dots, dashes and apostrophes) | Make the caller's ship in the running round, in sector 1 with the ruleset's starting turns; answers `ship_id`, `name` and `sector`. Refused with `no_round`, `ship_signup_closed`, `no_universe_yet`, `has_ship`, `bad_ship_name` and `ship_name_taken` |
+| `move` | `to` | A warp jump to a sector the ship's is linked to, for a turn times the ship's turn multiplier (a fraction of a turn is carried to the next jump). Answers `from`, `to`, `spent`, `turns` left, the arrival `sector` and the `ship`. Refused with `no_ship`, `round_closed`, `no_such_sector`, `already_there`, `not_linked` and `not_enough_turns` (with the turns it `need`s and the ship `have`s) |
+| `free_flight` | `to` | Fly straight to any sector, for ceil(distance / speed x the ruleset's cost multiplier) turns (at least one) times the ship's multiplier, when the ruleset allows it. Answers as `move` does and the `distance` in light-years. Refused with `free_flight_off` and the refusals of `move` but `not_linked` |
+| `autopilot` | `to` | Fly the shortest course (at most `max_jumps`), one jump at a time, in one transaction. Answers `from`, `to`, the `route`, how many jumps it `moved`, where it is `at`, what it `spent`, the `turns` left, `stopped` (null on arriving, else why it stopped short: `turns`) and the `ship`. Refused with the refusals of `plot`, and with `not_enough_turns` or `autopilot_stopped` when it could not make the first jump |
+| `local_scan` | none | Free. Answers the `sector`, its `links` and the other `ships` in it (`ship_id` and `name`), and marks the sector explored |
+| `long_range_scan` | none | When the ruleset allows it, for its cost in turns: the sectors within its reach, nearest first, each with its `jumps` away, its `zone` and how many `links` it has. Answers the `reach`, what it `spent`, the `turns` left and the `sectors`; every one is marked explored. Refused with `scan_off` and `not_enough_turns` |
+| `turns_reminder` | `on` (1 or 0) | Switch the inbox note that says the ship's turns are full; answers the `ship`. Refused with `no_ship` |
+
+Every action but `create_ship` and `turns_reminder` also answers the `ship` as it is afterwards, and each one is refused with `no_ship` before the ship is made and with `round_closed` once the round is over.
+
+`GET /api/v1/round` has a section `round` for the universe (the sectors, their spread, the links and the zones) and a section `pace` for the turns a ship earns and holds, the turns a new ship starts with, the longest course, whether free flight and the long-range scan are allowed and whether the map has fog. `GET /api/v1/rankings` lists each ship with its `rank` (ships that are level share one), `ship_id`, `name`, `status`, `score` (the sectors explored) and the `turns_used` under `columns`, and takes `?sort=turns_used` (the most turns spent first) in place of the default order by score; its `fallen` is always empty. `GET /api/v1/map` shows the whole galaxy, or with the ruleset's fog only what the caller's ship has explored. `news`, `rounds`, a past round's `results`, `hall-of-fame` and `actions` work as they do for the other families.
+
 ## Example
 
 ```sh

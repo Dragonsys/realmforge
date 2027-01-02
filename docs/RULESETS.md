@@ -89,7 +89,7 @@ Ruleset page afterwards. A family with no package at all starts with its made-up
 `Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga, `traderstest` for Traders), labelled as a test game. Every
 family ships a demo, so this only happens on a server where the demo package has been removed. A switch to Saga starts Brackenmoor,
 which plays (characters, places, gear, shops, fights and duels) but has no pictures yet, and a switch to Traders starts Emberwake, whose universe is
-built and drawn on the galaxy map but which has no ships yet, so nobody can join it. A family with none of these is not offered. Once the
+built and drawn on the galaxy map and which a player can join with a ship, though it has no ship classes, ports or trade yet. A family with none of these is not offered. Once the
 server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed, Saga shows Brackenmoor, Traders shows Emberwake,
 and Empire shows the installed Empire packages and never `test`.
 
@@ -1616,27 +1616,40 @@ inside the engine's transaction, so they return what should change and never wri
 A Traders ruleset names `"family": "traders"` in its manifest. Its `config.php` is checked by `Traders\Rulesets\TradersRulesetSchema`, which lists
 every problem it finds with the path of the setting ("universe.max_links must be at least 7, the most extra links a sector gets and the two the
 chain gives every sector"), and `Traders\Rulesets\ConfigTradersRuleset` runs a game from it. The family is built in phases
-([TRADERS_PLAN.md](TRADERS_PLAN.md#what-is-built)), and the first part of the universe is done: a round has a universe of numbered sectors joined by
-warp links and divided into zones, drawn on the galaxy map (`/map`, `GET /api/v1/map`), and the admin can make it again before anyone has joined.
-Ships, turns, travel and trade come later, so nobody can join a round yet. A ruleset whose config is only an identity (a name and a tagline) is still
+([TRADERS_PLAN.md](TRADERS_PLAN.md#what-is-built)), and the universe and the captain's ship are done: a round has a universe of numbered sectors joined
+by warp links and divided into zones, drawn on the galaxy map (`/map`, `GET /api/v1/map`), and a player signs up with a ship that earns turns, jumps along
+the links, flies a plotted course, scans and keeps a record of the sectors it has explored. Ship classes, cargo, ports and trade come later. A ruleset whose config is only an identity (a name and a tagline) is still
 "being forged"; one that tries to be a game and has problems is refused with every problem listed. [`rulesets/emberwake`](../rulesets/emberwake), the
 family's demo, is a whole config with its wording to copy from, and `tests/rulesets/traders.php` (`traderstest`) is the engine tests' own, with
-made-up numbers. A config that is a game needs a `universe` section (it may be empty, and then every default applies); `zones` and the core's
-sections are optional.
+made-up numbers. A config that is a game needs a `universe` section (it may be empty, and then every default applies); `zones`, `turns`, `ship`,
+`travel` and the core's sections are optional.
 
 | Section | What it holds |
 |---------|---------------|
 | `universe` | `sectors` (10 to 5,000, default 1,000), `radius` (the radius of the disc the sectors are spread in, in light-years, 10 to 10,000, default 1,000), `layout` (only `web`, the default: a chain through every sector closed into a loop, then extra two-way links between near neighbours; the other layouts come with the round modes), `extra_links` (`min` and `max`, each 0 to 8, default 2 and 5: how many links a sector is given besides the two the chain gives it; it may end up with more, when other sectors choose it), `max_links` (the most links any sector may have, 3 to 20, default 10, and at least `extra_links.max` plus 2) and `name` (the template of a sector's name, with `{n}` for its number, default `Sector {n}`) |
 | `zones` | Optional. `free_port` and `conflict`: `percent` (0 to 30, default 8) of the sectors each takes and `min` (0 to 200, default 3), the fewest sectors; the larger of the two counts is the zone's size, and the two together may take at most 60 percent of the sectors. `colors`: zone key (`open`, `concord`, `free_port`, `conflict`) => `#rrggbb` for the galaxy map (defaults are built in) |
+| `turns` | Optional. How a ship earns turns: `per_tick` (1 to 1,000, default 2) turns every `tick_minutes` (1 to 1,440, default 2), held up to `cap` (1 to 100,000, default 2,500). A ship earns while its captain has been seen in the last `active_days` (1 to 365, default 30). The ship's page warns from `warn_percent` (1 to 100, default 90) of the cap. Turns are paid when a ship is next seen, for every whole tick since the last one paid, so no task is needed to hand them out |
+| `ship` | Optional. `start_turns` (0 up to the cap, default 150): the turns a new ship starts with. `turn_multiplier` (0.01 to 10 with at most two decimals, default 1): what a jump costs in turns, and the multiplier that free flight's cost is scaled by. A half turn a jump (0.5) costs a turn for every two jumps, and the part of a turn not yet paid carries over. Ship classes, which will give each class its own multiplier, come with phase 3 |
+| `travel` | Optional. `max_jumps` (1 to 100, default 20): the longest course the plotter plots and the autopilot flies. `free_flight`: `enabled` (default false), `speed` (light-years a turn, 0.1 to 10,000, default 12) and `cost_multiplier` (0.1 to 100 with at most two decimals, default 1); a flight costs ceil(distance / speed x cost multiplier) turns, at least one, times the ship's turn multiplier. `long_range_scan`: `enabled` (default false), `cost` (turns, 0 to 10, default 1), `reach` (jumps, 1 to 6, default 2) and `limit` (the most sectors it reports, 1 to 500, default 150). `fog`: `none` (default: the galaxy map shows every sector to everyone) or `explored` (a captain sees only the sectors its ship has visited or scanned, and the ships in the sector it stands in) |
 | `round`, `messages`, `navigation`, `paths`, `layout`, `theme`, `themes`, `default_theme`, `images`, `modules` | The core's sections, read as for the other families (the schema checks their shape for now). The core's `map` section is not a setting here: the universe makes the map |
 
 **The zones.** Every sector is in one of four zones. Concord Space is sector 1 and the sectors linked to it, and there is always exactly that much of
 it. The free-port zone and the conflict zone are each one connected piece of the universe, grown outward from a random sector that no zone has yet, and
 open space is everything else. In a small universe the second zone may be smaller than asked when there is no room left to grow it.
 
+**Turns, travel and the explored record.** A ship earns turns by the clock, from where its last tick ended, and is paid them when it is next seen;
+a ship that is full stops counting until it spends something, so turns above the cap are lost. What a warp jump, a free flight and the long-range scan
+cost is in hundredths of a turn, so a ship with a multiplier of 0.5 pays nothing for its first jump and a turn for its second. The plotter finds the
+shortest route by the fewest jumps. Every sector a ship visits (by a jump, a flight, the autopilot or a scan of its own sector) or sees from afar (the
+long-range scan) is one row in its explored record, with when it was first and last seen; the rankings order ships by the number of sectors explored, then by
+the fewer turns used. With `travel.fog` set to `explored` the ship is also put on the core's map as an occupant and the sectors it has explored are marked
+seen there, so the galaxy map and `GET /api/v1/map` show a captain only those; with no fog the ships are left off the map, so that a map that shows every
+sector to everyone does not show where everyone is.
+
 **What the pages say.** The ruleset's lang file names the four zones, since a zone is a kind of terrain on the map: `terrain.open`, `terrain.concord`,
-`terrain.free_port` and `terrain.conflict`. A key with no name is shown capitalised. The engine words the rest (the galaxy page, the Round settings
-rows for the universe, every refusal), and a ruleset may reword any of it by setting the same key. A Traders game says *captain* where the core says
+`terrain.free_port` and `terrain.conflict`. A key with no name is shown capitalised. The engine words the rest (the galaxy, ship and navigation pages, the
+Round settings rows for the universe, turns and travel, every refusal, and the words of each action: `traders.done.<action>`), and a ruleset may reword any
+of it by setting the same key. Emberwake does so for the page names and for a ship signing up and flying. A Traders game says *captain* where the core says
 *empire* (`term.captain`), unless the ruleset sets its own `term.empire`. The sectors are named by the `universe.name` template and shown on the map
 by their number.
 

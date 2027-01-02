@@ -13,8 +13,8 @@ use RealmForge\Traders\Universe;
  * class and overrides only the hooks it needs, as in the Saga family.
  *
  * The hooks are pure calculations on plain values, and they run inside the engine's transaction: they return what should change and
- * never write. This is the contract as phase 2, part 1 settled it (the universe and its zones). Later parts add the sections and hooks
- * of ships, turns, travel, ports and trade as the services that call them are built.
+ * never write. This is the contract as phase 2 settled it: the universe and its zones (part 1), and the captain's ship, its turns and how it
+ * travels (part 2). Later phases add the sections and hooks of ship classes, ports and trade as the services that call them are built.
  */
 interface TradersRulesetInterface
 {
@@ -42,6 +42,29 @@ interface TradersRulesetInterface
      * @return array{free_port:array{percent:int|float, min:int}, conflict:array{percent:int|float, min:int}, colors:array<string,string>}
      */
     public function zones(): array;
+
+    /**
+     * How a ship earns turns (the `turns` section): `per_tick` turns every `tick_minutes` minutes, up to `cap` held at once, for as long as
+     * its captain has been active in the last `active_days` days. The ship page warns from `warn_percent` of the cap.
+     * @return array{per_tick:int, tick_minutes:int, cap:int, active_days:int, warn_percent:int}
+     */
+    public function turns(): array;
+
+    /**
+     * What a new ship starts with (the `ship` section): `start_turns`, and the `turn_multiplier` of what a jump costs (1 is a turn a jump, 0.5
+     * a turn for every two jumps). It is kept on the ship, so the ship classes of phase 3 can set their own.
+     * @return array{start_turns:int, turn_multiplier:int|float}
+     */
+    public function ship(): array;
+
+    /**
+     * How ships travel (the `travel` section): the longest course the plotter plots (`max_jumps`), free flight and the long-range scan as
+     * switches with their numbers, and the `fog` of the galaxy map (`none`, or `explored`: a captain sees the sectors it has been to or
+     * has scanned, and other ships only in its own sector).
+     * @return array{max_jumps:int, free_flight:array{enabled:bool, speed:int|float, cost_multiplier:int|float},
+     *     long_range_scan:array{enabled:bool, cost:int, reach:int, limit:int}, fog:string}
+     */
+    public function travel(): array;
 
     /**
      * The core's `map` section this ruleset's universe is drawn and stored on: a graph of `universe.sectors` places, one terrain for each

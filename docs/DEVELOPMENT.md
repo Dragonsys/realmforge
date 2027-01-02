@@ -38,7 +38,8 @@ realmforge/
 │   ├── orders/            # the Orders family's tables (`ord_`): sides, units, turns, sealed orders, results, events and reports
 │   ├── saga/              # the Saga family's tables (`saga_`): characters with their stats and budgets, the notes of each new
 │   │                      #   day, what a character owns and wears, and the log of its fights
-│   ├── traders/           # the Traders family's tables (`tr_`): the sectors of a round's universe and their zones
+│   ├── traders/           # the Traders family's tables (`tr_`): the sectors of a round's universe and their zones, the ships and
+│   │                      #   each ship's explored-sector record
 │   └── shared/            # the shared features' tables: round pools, the bank, daily titles, offers, events
 ├── docs/                  # plans, clean-room policy and audit, core spec, Promisance study notes, install,
 │                          #   development, ruleset, module and API guides, changelog
@@ -232,6 +233,12 @@ owes one its new day (`DayService`), in a transaction of its own for each charac
 day each character last began with the clock's day, so running it more often, less often or twice at once changes nothing, and a
 server that was down gives a character every day it missed, in turn. A Saga game has no computer players yet.
 
+The Traders family registers one task in `Traders\Game::schedule()`, `traders_reminders`. It runs every five minutes and sends the inbox note
+"your turns are full" to each captain who switched it on (`ShipService::remind()`), once each time the ship fills: it marks the ship as told in
+the same transaction as the note, and clears the mark the next time the ship spends a turn. Turns themselves need no task, because a ship is paid the
+ticks it is owed by whichever action (or page) next sees it. Running the task more often, less often or twice at once changes nothing but how soon a
+reminder comes.
+
 ```php
 $scheduler->register('pirates', function (int $cycles) use ($db): string {
     // $cycles: how many intervals are due (more than 1 when cron was down); catch up in one go
@@ -331,6 +338,19 @@ The Saga family's `Saga\Game` (the design is in [SAGA_PLAN.md](SAGA_PLAN.md#arch
 | `FightService`, `DuelService`, `FightRound`, `FightStore`, `Budgets` | Fights (`saga_fights`): meeting a monster for the budgets it costs, the rounds that follow (the same `FightRound` plays a duel's rounds), the victory or defeat settled in the round's own transaction, a duel against another character's saved stats, and the fight log |
 | `DayClock`, `DayService` | The arithmetic of game days (a grid from the day's hour), and the `saga_days` task: each character's new days, one transaction apiece, catching up on missed ones, then the `round.daily` hook and the ruleset's `roundEnd()` |
 | `Overview`, `SagaApi` | What a player sees of the round and their character, and the family's side of the JSON API ([API.md](API.md#saga-games)) |
+
+The Traders family's `Traders\Game` (the design is in [TRADERS_PLAN.md](TRADERS_PLAN.md#architecture), what is built in
+[What is built](TRADERS_PLAN.md#what-is-built)) shares `Players`, `RoundService` and `NewsService` too, and adds:
+
+| Service | What it does |
+|---------|--------------|
+| `UniverseService`, `UniverseGenerator`, `UniverseStore`, `Universe`, `Zone` | A round's universe: the generator (pure, from the dice) and the one transaction that stores it as the core's map plus `tr_sectors`, and what the admin's Universe page reads and does |
+| `ShipStore`, `ExploredStore`, `Ship` | The reads and writes of `tr_ships` (with the rankings, the final standings, the reminder list and the round purge) and of `tr_explored`; `Ship` is the plain value the services pass around |
+| `ShipService` | Signing a player up with a ship, and the opt-in reminder (`remind()` is the `traders_reminders` task) |
+| `Turns`, `ShipTurn` | The arithmetic of turns (ticks, the cap, the window of activity, the warning, what a jump and a flight cost in hundredths of a turn), with no database; and the frame every action runs in: one transaction, the ship's row locked, the turns it is owed paid first |
+| `TravelService`, `Plotter`, `AutopilotStops` | Warp jumps, free flight, the course plotter (a breadth-first search, pure) and the autopilot with its list of reasons to stop |
+| `ScanService`, `Exploration`, `SectorMap` | The local and long-range scans; writing a ship's explored record (and the core map's fog, when the ruleset asks); and how the services read the universe off the core's map |
+| `GalacticDate`, `Overview`, `TradersApi` | The game's calendar, what a player sees of the round and the ship, and the family's side of the JSON API ([API.md](API.md#traders-games)) |
 
 The shared features (`src/Shared`, allowed per family in `config/features.php`) are `PoolsService` (round pools),
 `BankService` (accounts with interest, and holdings to invest in and cash in), `TitlesService` (daily titles),

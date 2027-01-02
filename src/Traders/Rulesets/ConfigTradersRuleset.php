@@ -32,6 +32,14 @@ class ConfigTradersRuleset implements TradersRulesetInterface
     public const DEFAULT_SECTOR_NAME = 'Sector {n}';
     /** A sized zone, when the `zones` section leaves it unsaid: 8 percent of the sectors, and at least 3. */
     public const DEFAULT_ZONE = ['percent' => 8, 'min' => 3];
+    /** Turns: 2 every 2 minutes up to 2,500, while the captain has played in the last 30 days, with a warning from 90 percent of the cap. */
+    public const DEFAULT_TURNS = ['per_tick' => 2, 'tick_minutes' => 2, 'cap' => 2500, 'active_days' => 30, 'warn_percent' => 90];
+    /** A new ship: 150 turns, and one turn for each jump. */
+    public const DEFAULT_SHIP = ['start_turns' => 150, 'turn_multiplier' => 1];
+    /** Travel: courses of up to 20 jumps; free flight and the long-range scan are off, and the scan costs a turn, reaches 2 jumps and lists 150 sectors. */
+    public const DEFAULT_MAX_JUMPS = 20;
+    public const DEFAULT_FREE_FLIGHT = ['enabled' => false, 'speed' => 12, 'cost_multiplier' => 1];
+    public const DEFAULT_LONG_SCAN = ['enabled' => false, 'cost' => 1, 'reach' => 2, 'limit' => 150];
 
     /** @var array<string,mixed> */
     protected readonly array $config;
@@ -85,6 +93,35 @@ class ConfigTradersRuleset implements TradersRulesetInterface
         return ['free_port' => $sized('free_port'), 'conflict' => $sized('conflict'), 'colors' => $colors];
     }
 
+    public function turns(): array
+    {
+        $t = is_array($this->config['turns'] ?? null) ? $this->config['turns'] : [];
+        $out = [];
+        foreach (self::DEFAULT_TURNS as $key => $default) {
+            $out[$key] = (int)($t[$key] ?? $default);
+        }
+        return $out;
+    }
+
+    public function ship(): array
+    {
+        $s = is_array($this->config['ship'] ?? null) ? $this->config['ship'] : [];
+        return ['start_turns' => (int)($s['start_turns'] ?? self::DEFAULT_SHIP['start_turns']),
+            'turn_multiplier' => $s['turn_multiplier'] ?? self::DEFAULT_SHIP['turn_multiplier']];
+    }
+
+    public function travel(): array
+    {
+        $t = is_array($this->config['travel'] ?? null) ? $this->config['travel'] : [];
+        $flight = ($t['free_flight'] ?? []) + self::DEFAULT_FREE_FLIGHT;
+        $scan = ($t['long_range_scan'] ?? []) + self::DEFAULT_LONG_SCAN;
+        return ['max_jumps' => (int)($t['max_jumps'] ?? self::DEFAULT_MAX_JUMPS),
+            'free_flight' => ['enabled' => (bool)$flight['enabled'], 'speed' => $flight['speed'], 'cost_multiplier' => $flight['cost_multiplier']],
+            'long_range_scan' => ['enabled' => (bool)$scan['enabled'], 'cost' => (int)$scan['cost'], 'reach' => (int)$scan['reach'],
+                'limit' => (int)$scan['limit']],
+            'fog' => (string)($t['fog'] ?? 'none')];
+    }
+
     public function map(): array
     {
         $terrain = [];
@@ -92,9 +129,13 @@ class ConfigTradersRuleset implements TradersRulesetInterface
             $terrain[$zone] = ['weight' => 1, 'color' => $color, 'start' => true];
         }
         $universe = $this->universe();
-        // every ship starts in sector 1 (phase 2, part 2 puts it there), which is what the first map place is
-        $map = MapSpec::normalize(['kind' => 'graph', 'count' => $universe['sectors'], 'terrain' => $terrain, 'name' => $universe['name'],
-            'start' => ['mode' => 'random', 'per_place' => MapSpec::MAX_WEIGHT]], MapSpec::MAX_PLACES_LARGE);
+        // every ship starts in sector 1, which is the first map place; a fog of `explored` shows a captain only the sector it is in and what it has seen
+        $section = ['kind' => 'graph', 'count' => $universe['sectors'], 'terrain' => $terrain, 'name' => $universe['name'],
+            'start' => ['mode' => 'random', 'per_place' => MapSpec::MAX_WEIGHT]];
+        if ($this->travel()['fog'] === 'explored') {
+            $section['rules'] = ['fog' => ['mode' => 'explored', 'radius' => 0]];
+        }
+        $map = MapSpec::normalize($section, MapSpec::MAX_PLACES_LARGE);
         return $map ?? throw new \LogicException('The universe section passed the schema, so its map must be whole');
     }
 

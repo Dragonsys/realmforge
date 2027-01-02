@@ -24,6 +24,25 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to make the universe, or make it again before a ship has joined, and each is written in the admin log in the same transaction. A Traders game
   has a galaxy page, empty rankings and a Round settings page for the universe, and nobody can join a round yet: ships come with the next part. The
   engine ships a demo for it, `emberwake` (Emberwake, 120 sectors), and the tests have a made-up `traderstest` ruleset.
+- Captains, ships and travel in the Traders family (part 2 of phase 2,
+  [#260](https://github.com/Dragonsys/realmforge/issues/260)). Once a round has its universe, a signed-in player can sign up with a ship: a name, and
+  it starts in sector 1 with the ruleset's starting turns (`tr_ships`, `tr_explored`). A ship earns turns as time passes (2 every 2 minutes up to 2,500
+  by default, for as long as its captain has been seen in the last 30 days) and is paid the turns it missed the next time it is seen, in the action
+  that sees it, so nothing has to run to hand them out. The ship's page warns from 90 percent of the cap and says when the turns will be full, and a
+  captain can ask for a note in the inbox when they are (the `traders_reminders` task, every five minutes). A ship travels by warp jump along a
+  link for a turn a jump times its turn multiplier (fractions carry over), by the course plotter and the autopilot (the shortest route up to 20 jumps, with
+  its true turn cost; the autopilot stops when the turns run out, and the list of reasons to stop can grow), and, where the ruleset allows it,
+  by free flight to any sector for ceil(distance / speed x cost multiplier) turns. The local scan is free; the long-range scan, also a ruleset switch,
+  costs a turn and shows the sectors within two jumps. Every sector a ship visits or scans goes in its explored record, and the number of sectors
+  explored is its score in the rankings. The game keeps its own date, the Galactic Standard Date (GSD 37.73 is day 37 and 73 hundredths since the round
+  began), on the ship page and in the API. The galaxy page has a search for a sector number and a link to the ship's own sector on the map. A
+  ruleset's config has three new sections, `turns`, `ship` and `travel`, checked by the schema (see
+  [RULESETS.md](RULESETS.md#the-config-of-a-traders-ruleset)); the round's new settings show on the Round page, and the ruleset may ask the galaxy
+  map to show a captain only the sectors its ship has explored (`travel.fog`). Every action is also in the API (`create_ship`, `move`, `free_flight`,
+  `autopilot`, `local_scan`, `long_range_scan` and `turns_reminder`, with the reads `ship`, `plot` and `explored`; see [API.md](API.md#traders-games)) and gives
+  the same refusals as the pages. When a round ends, its ships go with it (the final standings and the Hall of Fame keep them); a new round is a new
+  universe and each captain signs up again in sector 1. Emberwake is now 0.2.0: a captain starts with 200 turns, free flight and the long-range scan are on,
+  and it words the pages in its own voice.
 
 ### Changed
 

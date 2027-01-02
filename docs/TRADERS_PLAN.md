@@ -1,6 +1,6 @@
 # RealmForge Traders: Design and Build Plan
 
-Status: in build for 0.9.0. Written 2026-12-10; phase 1 (the parity checklist) is done and part 1 of phase 2 (the universe) is built, as described under [What is built](#what-is-built). Traders is one of RealmForge's engine families beyond the empire games: browser **space trading and combat**
+Status: in build for 0.9.0. Written 2026-12-10; phase 1 (the parity checklist) is done and phase 2 (the universe, and the captain's ship with its turns and travel) is built, as described under [What is built](#what-is-built). Traders is one of RealmForge's engine families beyond the empire games: browser **space trading and combat**
 games in the style of Trade Wars 2002 and BlackNova Traders, built on the same core as the Empire and Saga families
 ([REALMFORGE_PLAN.md](REALMFORGE_PLAN.md), "Game families"). It is a clean-room rewrite ([CLEAN_ROOM.md](CLEAN_ROOM.md)):
 it replaces my bnt-enhanced (AGPL, derived from BlackNova Traders) with code that is wholly mine, under
@@ -122,8 +122,8 @@ and modifiers (the `ModeService` above) fill the same contracts.
 
 **Phase 2, part 1: the universe** ([#260](https://github.com/Dragonsys/realmforge/issues/260), part of #242). The family is registered in
 `config/families.php` as `traders`, with `TradersRulesetInterface`, `ConfigTradersRuleset` and `TradersRulesetSchema`. A server switched to a
-Traders ruleset gives a working site (home page, rankings, Round settings, the galaxy map and the admin pages) even though nobody can join a round
-yet, since ships come with part 2.
+Traders ruleset gives a working site (home page, rankings, Round settings, the galaxy map and the admin pages); before part 2 nobody could join a round,
+since ships came with it.
 
 - **Config.** Two sections, each checked by the schema with a message for every mistake: `universe` (`sectors`, `radius`, `layout`, `extra_links`,
   `max_links`, and the `name` template of a sector) and `zones` (the size of the free-port and conflict zones, and their colours). The defaults are a
@@ -146,8 +146,39 @@ yet, since ships come with part 2.
   The core's Map page now writes the log too (`map.regenerate`).
 - **Rulesets.** `traderstest` (`tests/rulesets/traders.php`) is the made-up ruleset of the tests, and `emberwake` is the demo.
 
-Still to come in phase 2 (part 2): ships and pilots, turns and their accrual, warp jumps, the course plotter and autopilot, the scans, the explored-sector
-record and the game's own calendar.
+**Phase 2, part 2: the captain's ship** ([#260](https://github.com/Dragonsys/realmforge/issues/260)). A player can now sign up, and the game is playable as far as
+flying about and exploring goes. Ship classes, cargo, ports and trade are phase 3.
+
+- **Sign-up and the ship.** `ShipService::create()` gives a player one ship per round, with a name, in sector 1, holding the ruleset's `ship.start_turns`. It
+  needs a running, open round with a universe (`Game::signupOpen()`), and a ship in the universe locks it against being made again. The ship is one row
+  of `tr_ships` (`database/migrations/traders/0002_ships.sql`), which holds its sector, its turns and where the next tick counts from, its turn multiplier in
+  hundredths, the fraction of a turn carried, the turns it has used and its score (the sectors it has explored).
+- **Turns.** `Turns` is the arithmetic and touches no database: a ship earns `turns.per_tick` every `turns.tick_minutes`, held at `turns.cap`, and only
+  while its captain has been seen in the last `turns.active_days`. Turns are paid lazily: every action on a ship (`ShipTurn::run()`, which is one transaction
+  with the ship's row locked) first pays the ticks since the last one, so a captain who comes back after a day gets what was earned and a server that
+  was down owes nothing. The bnt-enhanced rule that missed time is caught up at most 24 hours at once existed for a cron job that might not run; here the cap
+  is the only limit. The ship's page and the note under every page's header warn from `turns.warn_percent` of the cap (`Turns::status()`); the opt-in inbox
+  reminder (player setting `traders.turns_reminder`) is sent by the `traders_reminders` task, once each time the ship fills.
+- **Travel.** `TravelService`: `jump()` (along a link, for a turn times the ship's multiplier, with the half-turns carried), `fly()` (free flight, a
+  ruleset switch, for `Turns::flight()` turns), `plot()` (the shortest route of at most `travel.max_jumps`, found by `Plotter`, with its true turn cost and no
+  change to anything) and `autopilot()` (follows the route one jump at a time in one transaction). The autopilot asks `AutopilotStops` before each jump, and
+  running out of turns is the first reason; mines, defences, customs and threatening ships are added to the same list by the phases that build them.
+- **Scans and the explored record.** `ScanService::local()` is free and lists the sector's links and the other ships in it; `long()` is a ruleset switch,
+  costs `travel.long_range_scan.cost` turns and lists every sector within the reach (nearest first, at most the limit) with its distance in jumps, its zone
+  and its link count. `Exploration` writes `tr_explored`, one row per ship and sector, with when it was first and last seen and whether the ship has been there;
+  a sector new to a ship is a point of its score. `SectorMap` is how the services read the universe off the core's map.
+- **Rankings and the end of a round.** Ships are ranked by sectors explored and then by fewer turns used (`?sort=turns_used` lists the most turns used first);
+  `RoundRules` hands the final standings and the Hall of Fame (category `ship`) to the core and clears the ships at the round's end. A reset is the core's: a new
+  round makes a new universe, and a captain signs up again in sector 1; accounts, news, the final standings and the Hall of Fame carry over, and ships do not.
+  The admin's end-round and start-round safeguards (a confirmation box on the dashboard, the admin log) already serve every family.
+- **The galaxy page and the map.** The galaxy page signs a player up, searches for a sector by number (it opens the core's map page on that sector) and links to
+  the ship's own sector. The ship's page (`/ship`) and the navigation page (`/navigate`) run every form as the API runs the same action (`FormActions`), and
+  the pages need no script. Pan and zoom on the map are not built: the core's map page has no script, and they need one static file of its own.
+- **Fog.** `travel.fog: explored` puts the ship on the core's map as an occupant and marks what it has explored as seen there, which the map's `explored` fog
+  mode reads; with no fog the ships are not on the map at all.
+- **The API.** `TradersApi` (see [API.md](API.md#traders-games)) has `create_ship`, `move`, `free_flight`, `autopilot`, `local_scan`, `long_range_scan` and
+  `turns_reminder`, and the reads `ship`, `plot` and `explored`; `GET /api/v1/me` gives the universe, the round, the galactic date and the ship.
+- **Rulesets.** The `turns`, `ship` and `travel` sections are in [RULESETS.md](RULESETS.md#the-config-of-a-traders-ruleset). `emberwake` is 0.2.0.
 
 ## Data model
 

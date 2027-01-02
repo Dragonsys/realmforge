@@ -17,7 +17,8 @@ use RealmForge\Traders\Zone;
 
 /**
  * A Traders ruleset's config (docs/TRADERS_PLAN.md, docs/RULESETS.md): the test ruleset and the Emberwake demo are good, the schema
- * names what is wrong with a bad file, the defaults fill in, and the family is found through config/families.php like the others.
+ * names what is wrong with a bad file (the universe, the zones, and the turns, ship and travel sections of phase 2 part 2), the defaults
+ * fill in, and the family is found through config/families.php like the others.
  */
 final class TradersRulesetTest extends TestCase
 {
@@ -74,7 +75,6 @@ final class TradersRulesetTest extends TestCase
         $game = $family->start($db, Rulesets::load('traderstest'), []);
         $this->assertTrue($game instanceof Game, 'a ruleset with a whole config runs as a game');
         $this->assertSame('/galaxy', $game->homePath());
-        $this->assertFalse($game->signupOpen(), 'nobody can join before ships exist');
         $this->assertNull($family->start($db, ['key' => 'later', 'name' => 'Later', 'tagline' => 'Not yet.', 'family' => 'traders'], []));
         $this->assertNull($family->viewDir('traderstest'), 'the test ruleset is no package and has no templates');
     }
@@ -113,6 +113,27 @@ final class TradersRulesetTest extends TestCase
         $this->assertSame(8, $rules->zones()['free_port']['percent']);
         $this->assertSame(3, $rules->zones()['conflict']['min']);
         $this->assertSame(Zone::Concord->color(), $rules->zones()['colors']['concord']);
+        $this->assertSame(['per_tick' => 2, 'tick_minutes' => 2, 'cap' => 2500, 'active_days' => 30, 'warn_percent' => 90], $rules->turns());
+        $this->assertSame(['start_turns' => 150, 'turn_multiplier' => 1], $rules->ship());
+        $this->assertSame(['max_jumps' => 20, 'free_flight' => ['enabled' => false, 'speed' => 12, 'cost_multiplier' => 1],
+            'long_range_scan' => ['enabled' => false, 'cost' => 1, 'reach' => 2, 'limit' => 150], 'fog' => 'none'], $rules->travel());
+    }
+
+    public function testThePartTwoSectionsOfTheTestRulesetAreRead(): void
+    {
+        $rules = new ConfigTradersRuleset(self::config());
+        $this->assertSame(200, $rules->turns()['cap']);
+        $this->assertSame(100, $rules->ship()['start_turns']);
+        $this->assertTrue($rules->travel()['free_flight']['enabled']);
+        $this->assertSame(10, $rules->travel()['free_flight']['speed']);
+        $this->assertTrue($rules->travel()['long_range_scan']['enabled']);
+    }
+
+    public function testAFogOfExploredPutsTheRuleOnTheMap(): void
+    {
+        $this->assertSame(['mode' => 'none', 'radius' => null], (new ConfigTradersRuleset(self::config()))->map()['rules']['fog']);
+        $fog = (new ConfigTradersRuleset(self::with('travel', ['fog' => 'explored'])))->map()['rules']['fog'];
+        $this->assertSame(['mode' => 'explored', 'radius' => 0], $fog);
     }
 
     public function testTheMapIsAGraphOfTheUniversesSize(): void
@@ -156,6 +177,46 @@ final class TradersRulesetTest extends TestCase
         $this->assertProblem('zones.colors.open', self::with('zones', ['colors' => ['open' => 'red']]));
         $this->assertProblem('zones.colors', self::with('zones', ['colors' => ['lava' => '#ff0000']]));
         $this->assertProblem('zones', self::config(['zones' => 'many']));
+    }
+
+    public function testTheTurnsSectionIsChecked(): void
+    {
+        $this->assertProblem('turns.per_tick', self::with('turns', ['per_tick' => 0]));
+        $this->assertProblem('turns.tick_minutes', self::with('turns', ['tick_minutes' => 1441]));
+        $this->assertProblem('turns.cap', self::with('turns', ['cap' => 0]));
+        $this->assertProblem('turns.active_days', self::with('turns', ['active_days' => 400]));
+        $this->assertProblem('turns.warn_percent', self::with('turns', ['warn_percent' => 101]));
+        $this->assertProblem('turns.speed', self::with('turns', ['speed' => 3]));
+        $this->assertProblem('turns', self::config(['turns' => 'fast']));
+        $this->assertSame([], self::problems(self::with('turns', ['cap' => 100000, 'per_tick' => 1000, 'tick_minutes' => 1])));
+    }
+
+    public function testTheShipSectionIsChecked(): void
+    {
+        $this->assertProblem('ship.start_turns', self::with('ship', ['start_turns' => 201]));
+        $this->assertProblem('ship.start_turns', self::with('ship', ['start_turns' => -1]));
+        $this->assertProblem('ship.turn_multiplier', self::with('ship', ['turn_multiplier' => 0]));
+        $this->assertProblem('ship.turn_multiplier', self::with('ship', ['turn_multiplier' => 0.005]));
+        $this->assertProblem('ship.turn_multiplier', self::with('ship', ['turn_multiplier' => 11]));
+        $this->assertProblem('ship.turn_multiplier', self::with('ship', ['turn_multiplier' => '1']));
+        $this->assertSame([], self::problems(self::with('ship', ['turn_multiplier' => 0.5, 'start_turns' => 200])));
+        $this->assertProblem('ship.hull', self::with('ship', ['hull' => 3]));
+    }
+
+    public function testTheTravelSectionIsChecked(): void
+    {
+        $this->assertProblem('travel.max_jumps', self::with('travel', ['max_jumps' => 0]));
+        $this->assertProblem('travel.max_jumps', self::with('travel', ['max_jumps' => 101]));
+        $this->assertProblem('travel.fog', self::with('travel', ['fog' => 'radius']));
+        $this->assertProblem('travel.free_flight.enabled', self::with('travel', ['free_flight' => ['enabled' => 'yes']]));
+        $this->assertProblem('travel.free_flight.speed', self::with('travel', ['free_flight' => ['speed' => 0]]));
+        $this->assertProblem('travel.free_flight.cost_multiplier', self::with('travel', ['free_flight' => ['cost_multiplier' => 1.234]]));
+        $this->assertProblem('travel.free_flight', self::with('travel', ['free_flight' => ['fuel' => 1]]));
+        $this->assertProblem('travel.long_range_scan.cost', self::with('travel', ['long_range_scan' => ['cost' => 11]]));
+        $this->assertProblem('travel.long_range_scan.reach', self::with('travel', ['long_range_scan' => ['reach' => 0]]));
+        $this->assertProblem('travel.long_range_scan.limit', self::with('travel', ['long_range_scan' => ['limit' => 0]]));
+        $this->assertProblem('travel', self::config(['travel' => 'far']));
+        $this->assertSame([], self::problems(self::with('travel', ['fog' => 'explored', 'free_flight' => ['speed' => 12.5]])));
     }
 
     public function testTheIdentityAndTheCoreSectionsAreChecked(): void

@@ -125,7 +125,9 @@ An Orders game registers the same task, and a second one, `computer_orders`, tha
 last stretch before the orders lock (between five minutes and two hours, a twelfth of the turn), whatever its own hours say, so no computer's
 side goes silent for a turn. A Saga game registers `saga_days`, which gives every character that is owed a new day its
 budgets, healing and bank interest, one transaction for each character, and catches up a character that missed days
-because the server was down. It is safe to run more often or twice at once.
+because the server was down. It is safe to run more often or twice at once. A Traders game registers `traders_reminders`, which sends the
+inbox note to each captain who asked to be told when their ship's turns are full; turns themselves are paid when a ship is next seen, so the
+game works, minus the reminders, even when the scheduler is not running.
 
 A task that fails is rolled back completely and tried again on the next run. The **Scheduler** section of the admin
 dashboard shows each task's last run and the latest results.

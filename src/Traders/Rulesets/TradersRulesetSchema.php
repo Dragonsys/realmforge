@@ -16,8 +16,9 @@ use RealmForge\Traders\Zone;
  * ("universe.sectors must be ..."), so a mistake in a balance change shows up as one clear line rather than a universe that cannot be
  * built; an empty list means the file is good.
  *
- * This is part 1 of phase 2: the `universe` and `zones` sections are checked in full, and so are the numbers they must agree on (the
- * most links a sector may have against the extra links it is given, the zones against the size of the universe). The core's page
+ * This is phase 2: the `universe` and `zones` sections are checked in full, and so are the numbers they must agree on (the most links a
+ * sector may have against the extra links it is given, the zones against the size of the universe), and so are the `turns`, `ship` and
+ * `travel` sections (a new ship may not start with more turns than the cap). The core's page
  * sections (`navigation`, `layout`, `theme`, `themes`, `images`, `messages`, `modules`, `round`) are checked for their shape only for now,
  * and so are the `paths`, until the family has more pages to check them against. The core's `map` is no setting here: the universe makes it.
  */
@@ -27,13 +28,16 @@ final class TradersRulesetSchema
 
     /** The top-level settings a config may have. */
     public const SECTIONS = ['key', 'name', 'tagline', 'family', 'version', 'class', 'universe', 'zones', 'round', 'messages', 'navigation',
-        'paths', 'layout', 'theme', 'themes', 'default_theme', 'images', 'modules'];
+        'paths', 'layout', 'theme', 'themes', 'default_theme', 'images', 'modules', 'turns', 'ship', 'travel'];
 
     /** The sections that make it a game and not only an identity. */
     public const GAME_SECTIONS = ['universe', 'zones'];
 
     /** The layouts of a universe that are built: the others (rings, gauntlet, dead end) come with the round modes. */
     public const LAYOUTS = ['web'];
+
+    /** How much of the galaxy map a captain sees: all of it, or what its ship has explored. */
+    public const FOGS = ['none', 'explored'];
 
     public const MIN_SECTORS = 10;
     private const MAX_RADIUS = 10000;
@@ -49,6 +53,9 @@ final class TradersRulesetSchema
         $this->startChecks($c, 'a Traders');
         $universe = $this->checkUniverse($c['universe'] ?? null);
         $this->checkZones($c['zones'] ?? null, $universe['sectors']);
+        $cap = $this->checkTurns($c['turns'] ?? null);
+        $this->checkShip($c['ship'] ?? null, $cap);
+        $this->checkTravel($c['travel'] ?? null);
         $this->checkCore($c);
         return $this->errors;
     }
@@ -186,6 +193,77 @@ final class TradersRulesetSchema
             if (!is_string($color) || preg_match('/^#[0-9a-fA-F]{6}$/', $color) !== 1) {
                 $this->error("zones.colors.$zone", 'must be a colour such as #4d9b6e');
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ turns, the ship and travel
+
+    /** The `turns` section, when there is one. Returns the cap, which the ship's starting turns are checked against. */
+    private function checkTurns(mixed $turns): int
+    {
+        $cap = ConfigTradersRuleset::DEFAULT_TURNS['cap'];
+        if (!$this->settings($turns, 'turns', array_keys(ConfigTradersRuleset::DEFAULT_TURNS), false)) {
+            return $cap;
+        }
+        $this->int($turns, 'per_tick', 'turns', 1, false, 1000);
+        $this->int($turns, 'tick_minutes', 'turns', 1, false, 1440);
+        $this->int($turns, 'cap', 'turns', 1, false, 100000);
+        $this->int($turns, 'active_days', 'turns', 1, false, 365);
+        $this->int($turns, 'warn_percent', 'turns', 1, false, 100);
+        return is_int($turns['cap'] ?? null) && $turns['cap'] >= 1 && $turns['cap'] <= 100000 ? $turns['cap'] : $cap;
+    }
+
+    /** The `ship` section: the turns a new ship starts with (at most the cap) and what a jump costs it. */
+    private function checkShip(mixed $ship, int $cap): void
+    {
+        if (!$this->settings($ship, 'ship', array_keys(ConfigTradersRuleset::DEFAULT_SHIP), false)) {
+            return;
+        }
+        $this->int($ship, 'start_turns', 'ship', 0, false, $cap);
+        if (array_key_exists('turn_multiplier', $ship)) {
+            $this->hundredths($ship['turn_multiplier'], 'ship.turn_multiplier', 0.01, 10.0, 'the turns one jump costs: 1 is a turn a jump, 0.5 a turn for every two');
+        }
+    }
+
+    /** The `travel` section: the plotter's reach, free flight, the long-range scan and the fog of the galaxy map. */
+    private function checkTravel(mixed $travel): void
+    {
+        if (!$this->settings($travel, 'travel', ['max_jumps', 'free_flight', 'long_range_scan', 'fog'], false)) {
+            return;
+        }
+        $this->int($travel, 'max_jumps', 'travel', 1, false, 100);
+        if (array_key_exists('fog', $travel) && !in_array($travel['fog'], self::FOGS, true)) {
+            $this->error('travel.fog', 'must be ' . implode(' or ', self::FOGS));
+        }
+        if ($this->settings($travel['free_flight'] ?? null, 'travel.free_flight', array_keys(ConfigTradersRuleset::DEFAULT_FREE_FLIGHT), false)) {
+            $flight = $travel['free_flight'];
+            $this->flag($flight, 'travel.free_flight.enabled');
+            $this->hundredths($flight['speed'] ?? 1, 'travel.free_flight.speed', 0.1, 10000.0, 'light-years a turn');
+            $this->hundredths($flight['cost_multiplier'] ?? 1, 'travel.free_flight.cost_multiplier', 0.1, 100.0, 'what the cost of a flight is multiplied by');
+        }
+        if ($this->settings($travel['long_range_scan'] ?? null, 'travel.long_range_scan', array_keys(ConfigTradersRuleset::DEFAULT_LONG_SCAN), false)) {
+            $scan = $travel['long_range_scan'];
+            $this->flag($scan, 'travel.long_range_scan.enabled');
+            $this->int($scan, 'cost', 'travel.long_range_scan', 0, false, 10);
+            $this->int($scan, 'reach', 'travel.long_range_scan', 1, false, 6);
+            $this->int($scan, 'limit', 'travel.long_range_scan', 1, false, 500);
+        }
+    }
+
+    /** A switch that is given must be true or false. @param array<mixed> $section */
+    private function flag(array $section, string $path): void
+    {
+        if (array_key_exists('enabled', $section) && !is_bool($section['enabled'])) {
+            $this->error($path, 'must be true or false');
+        }
+    }
+
+    /** A number of at most two decimals (the game keeps hundredths) from $min to $max. */
+    private function hundredths(mixed $value, string $path, float $min, float $max, string $what): void
+    {
+        $ok = (is_int($value) || is_float($value)) && $value >= $min && $value <= $max && abs($value * 100 - round($value * 100)) < 1e-6;
+        if (!$ok) {
+            $this->error($path, "must be a number from $min to $max with at most two decimals ($what)");
         }
     }
 }
