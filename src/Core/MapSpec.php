@@ -12,7 +12,9 @@ namespace RealmForge\Core;
  * The kinds are `grid` (4 or 8 neighbours), `hex` (axial, 6 neighbours) and `graph` (named places and weighted links). The
  * layout is fixed (`layout` rows for a grid or hex map, `places` and `links` for a graph) or generated at the round's start
  * (`width` and `height`, or `count` places, with the `terrain` weights and `smoothing`). Limits: 2,500 cells, 500 places
- * and 5,000 occupants, so a page and a round stay small.
+ * and 5,000 occupants, so a page and a round stay small. A family whose maps are large by nature (the Traders family's universes
+ * number their sectors in the thousands) names its own ceiling for the places of a graph, at most MAX_PLACES_LARGE, when it checks and
+ * normalizes its section; every other family keeps the 500.
  */
 final class MapSpec
 {
@@ -26,6 +28,8 @@ final class MapSpec
     public const OCCUPANTS = ['empire', 'camp', 'item', 'unit'];
     public const MAX_CELLS = 2500;
     public const MAX_PLACES = 500;
+    /** The most places a graph may have for a family that asks for more than MAX_PLACES (problems() and normalize() take the ceiling). */
+    public const MAX_PLACES_LARGE = 5000;
     public const MAX_OCCUPANTS = 5000;
     public const MAX_SIDE = 100;
     public const MAX_TERRAIN = 16;
@@ -50,15 +54,17 @@ final class MapSpec
 
     /**
      * What is wrong with a `map` section, as [config path, message] pairs; empty when it is good (or not given). With the
-     * ruleset's attack type keys and op keys, a `range` that names anything else is a problem too.
+     * ruleset's attack type keys and op keys, a `range` that names anything else is a problem too. `$maxPlaces` is the most places
+     * a graph may have: MAX_PLACES, or up to MAX_PLACES_LARGE for a family whose maps are that big.
      * @param ?list<string> $attackTypes @param ?list<string> $ops
      * @return list<array{0:string,1:string}>
      */
-    public static function problems(mixed $section, ?array $attackTypes = null, ?array $ops = null): array
+    public static function problems(mixed $section, ?array $attackTypes = null, ?array $ops = null, int $maxPlaces = self::MAX_PLACES): array
     {
         if ($section === null) {
             return [];
         }
+        $maxPlaces = max(self::MAX_PLACES, min(self::MAX_PLACES_LARGE, $maxPlaces));
         $out = [];
         $add = static function (string $path, string $message) use (&$out): void {
             $out[] = ['map' . ($path === '' ? '' : ".$path"), $message];
@@ -79,7 +85,7 @@ final class MapSpec
         }
         $terrain = self::terrainProblems($section['terrain'] ?? null, $add);
         $keys = array_keys($terrain ?? self::DEFAULT_TERRAIN);
-        $named = $kind === 'graph' ? self::graphProblems($section, $keys, $add) : self::cellProblems($kind, $section, $keys, $add);
+        $named = $kind === 'graph' ? self::graphProblems($section, $keys, $add, $maxPlaces) : self::cellProblems($kind, $section, $keys, $add);
         $generated = $kind === 'graph' ? !isset($section['places']) : !isset($section['layout']);
         if ($generated && max(array_column($terrain ?? self::DEFAULT_TERRAIN, 'weight')) < 1) {
             $add('terrain', 'needs a weight above 0 on at least one terrain, since the map is generated');
@@ -222,7 +228,7 @@ final class MapSpec
      * @param list<string> $terrain
      * @return list<string>
      */
-    private static function graphProblems(array $s, array $terrain, \Closure $add): array
+    private static function graphProblems(array $s, array $terrain, \Closure $add, int $maxPlaces): array
     {
         foreach (['width', 'height', 'neighbours', 'layout'] as $k) {
             if (isset($s[$k])) {
@@ -237,8 +243,8 @@ final class MapSpec
             if (isset($s['links'])) {
                 $add('links', 'is for a graph with places of its own (a generated graph makes its own links)');
             }
-            if (!is_int($s['count']) || $s['count'] < 2 || $s['count'] > self::MAX_PLACES) {
-                $add('count', 'must be a whole number from 2 to ' . self::MAX_PLACES);
+            if (!is_int($s['count']) || $s['count'] < 2 || $s['count'] > $maxPlaces) {
+                $add('count', 'must be a whole number from 2 to ' . $maxPlaces);
                 return [];
             }
             if (isset($s['density']) && (!(is_int($s['density']) || is_float($s['density'])) || $s['density'] < 0 || $s['density'] > 1)) {
@@ -250,8 +256,8 @@ final class MapSpec
             $add('density', 'is for a generated graph (count)');
         }
         $places = $s['places'];
-        if (!is_array($places) || $places === [] || array_is_list($places) || count($places) > self::MAX_PLACES) {
-            $add('places', 'must be a list of place => settings (terrain, x, y), at most ' . self::MAX_PLACES);
+        if (!is_array($places) || $places === [] || array_is_list($places) || count($places) > $maxPlaces) {
+            $add('places', 'must be a list of place => settings (terrain, x, y), at most ' . $maxPlaces);
             return [];
         }
         foreach ($places as $key => $def) {
@@ -490,16 +496,18 @@ final class MapSpec
      * The section with its defaults filled in, or null for a ruleset with no map (or one that is not whole: the schema has
      * refused that). `layout` is the fixed rows of a grid or hex map (rows of terrain keys) or null; `places` and `links` are
      * a fixed graph's (x and y null where the ruleset gave none: the generator spaces them on a circle); `count` is the
-     * places of a generated graph.
-     * @return ?array{kind:string, width:int, height:int, neighbours:int, count:int, density:float,
+     * places of a generated graph, and `max_places` the ceiling the section was checked against ($maxPlaces), which a layout that a
+     * ruleset class makes is held to as well (MapGenerator::problems()).
+     * @return ?array{kind:string, width:int, height:int, neighbours:int, count:int, density:float, max_places:int,
      *   terrain:array<string,array{weight:int, color:string, start:bool}>, smoothing:int, name:string,
      *   layout:?list<list<string>>, places:?array<string,array{terrain:string, x:?int, y:?int}>,
      *   links:list<array{0:string,1:string,2:int}>,
      *   start:array{mode:string, per_place:int, places:list<string>}, rules:array<string,mixed>}
      */
-    public static function normalize(mixed $section): ?array
+    public static function normalize(mixed $section, int $maxPlaces = self::MAX_PLACES): ?array
     {
-        if (!is_array($section) || self::problems($section) !== []) {
+        $maxPlaces = max(self::MAX_PLACES, min(self::MAX_PLACES_LARGE, $maxPlaces));
+        if (!is_array($section) || self::problems($section, null, null, $maxPlaces) !== []) {
             return null;
         }
         $kind = (string)$section['kind'];
@@ -523,6 +531,7 @@ final class MapSpec
             'neighbours' => $kind === 'hex' ? 6 : ($kind === 'grid' ? (int)($section['neighbours'] ?? 4) : 0),
             'count' => $places !== null ? count($places) : (int)($section['count'] ?? 0),
             'density' => (float)($section['density'] ?? 0.15),
+            'max_places' => $maxPlaces,
             'terrain' => $terrain,
             'smoothing' => (int)($section['smoothing'] ?? 0),
             'name' => is_string($section['name'] ?? null) ? $section['name'] : '{terrain} {n}',

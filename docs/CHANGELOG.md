@@ -12,9 +12,31 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   still to do, the core already covers some, and bnt-enhanced's own planned features are marked later). It also records the gaps in
   bnt-enhanced, the new names that replace the ones taken from the original game, and the questions I still have to decide
   ([#259](https://github.com/Dragonsys/realmforge/issues/259)).
+- The Traders family and its universe (part 1 of phase 2 of [docs/TRADERS_PLAN.md](TRADERS_PLAN.md),
+  [#260](https://github.com/Dragonsys/realmforge/issues/260), part of [#242](https://github.com/Dragonsys/realmforge/issues/242)). A ruleset that
+  names `"family": "traders"` now loads and is checked, and the admin dashboard's Game family card can switch a server to it. The `universe` and
+  `zones` sections of its config say how many sectors a round has, how wide they are spread, how many links each may have and how big the free-port and
+  conflict zones are, and `TradersRulesetSchema` names every mistake in them. When a round starts, the game builds its universe in one step from the
+  game's dice: numbered sectors in a disc with sector 1 at the centre, a loop through them with extra two-way links between near neighbours (never more than
+  the ruleset's link limit, and every sector reachable from sector 1), and the four zones: open space, Concord Space (sector 1 and its neighbours) and a
+  free-port zone and a conflict zone, each in one connected piece. The sectors are places of the core's map, so the galaxy map (`/map`) and
+  `GET /api/v1/map` show them, with each zone in its own colour, and the family's own table `tr_sectors` keeps their zones. The admin has a Universe page
+  to make the universe, or make it again before a ship has joined, and each is written in the admin log in the same transaction. A Traders game
+  has a galaxy page, empty rankings and a Round settings page for the universe, and nobody can join a round yet: ships come with the next part. The
+  engine ships a demo for it, `emberwake` (Emberwake, 120 sectors), and the tests have a made-up `traderstest` ruleset.
 
 ### Changed
 
+- The core's graph map may now have up to 5,000 places where a family asks for it (Traders does, for a universe of up to 5,000 sectors); every other
+  family stays at 500. A graph of more than 150 places is drawn wider with smaller circles and all its links in one path, so a map of 2,000 places is a
+  page of about 0.85 MB, and every place on any map has a CSS class for its terrain (`map-terrain-<key>`). The admin's Map page now writes the admin log
+  when it makes the map again (`map.regenerate`), as the new Universe page does. The installer and the Game family card offer `emberwake` with the
+  other demos.
+- The Orders, Saga and Traders families no longer each carry their own copy of the same code. The `Game` classes take the core's services, their
+  look (paths, layout, theme, images, the rankings columns to hide) and the round hooks from shared traits in `src/Core`
+  (`FamilyGameServices`, `FamilyGameLook`, `DelegatesRoundHooks`), the `RoundRules` classes take their refusal of round modifiers, goals and
+  seasons from `NoRoundExtras`, and the Saga and Traders schemas check the core's page sections with `FamilySchemaChecks`. Nothing changes for
+  players or rulesets.
 - The engine's demos and its example module also run on RealmForge 0.9: Hearthvale is version 1.26.1, Reedmere 1.3.1 and
   Brackenmoor 1.2.1 (all `^0.8 || ^0.9`), and the War Chronicle is 1.3.2 (`^0.8 || ^0.9`). Hearthvale, Reedmere and the War
   Chronicle no longer run on 0.7 ([#394](https://github.com/Dragonsys/realmforge/issues/394)).

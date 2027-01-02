@@ -82,12 +82,14 @@ final class GameMap
 
     /**
      * Make the map again, as the admin's regenerate button asks: only while the round has no empire, since an empire stands
-     * somewhere. What the family keeps (raider camps) is put on the new map.
+     * somewhere. What the family keeps (raider camps) is put on the new map. $inTransaction runs in the same transaction once the new map is
+     * made, so something that must be recorded with it (the admin log) stands or falls with it.
+     * @param ?callable():mixed $inTransaction
      * @throws GameError map_locked
      */
-    public function regenerate(int $roundId): void
+    public function regenerate(int $roundId, ?callable $inTransaction = null): void
     {
-        $this->db->transaction(function () use ($roundId): void {
+        $this->db->transaction(function () use ($roundId, $inTransaction): void {
             $this->store->lock($roundId);
             if ($this->locked($roundId)) {
                 throw new GameError('map_locked');
@@ -95,6 +97,9 @@ final class GameMap
             $this->store->clear($roundId);
             $this->layouts = [];
             $this->make($roundId);
+            if ($inTransaction !== null) {
+                $inTransaction();
+            }
         });
     }
 

@@ -168,7 +168,7 @@ final class OrdersTermsTest extends TestCase
         $this->assertSame(['order', 'orders'], [$orders->thing('orders'), $orders->thing('orders', true)]);
         $hearthvale = new Lang('hearthvale');
         $this->assertSame(['empire', 'empires'], [$hearthvale->thing('empire'), $hearthvale->thing('empire', true)], 'a game that renames its empires keeps this wording');
-        $this->assertSame(['realm', 'realms'], [$hearthvale->thing(null), $hearthvale->thing('traders', true)], 'a family with no line reads the empire term');
+        $this->assertSame(['realm', 'realms'], [$hearthvale->thing(null), $hearthvale->thing('gladiators', true)], 'a family with no line reads the empire term');
         $this->assertSame(['character', 'characters'], [$hearthvale->thing('saga'), $hearthvale->thing('saga', true)], 'Saga names its players\' place a character');
     }
 

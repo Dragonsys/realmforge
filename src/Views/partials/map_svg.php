@@ -26,13 +26,16 @@ foreach ($view['places'] as $p) {
 ?>
 <div class="map-scroll<?= (int)$drawing['width'] > 576 ? ' map-scroll-wide' : '' ?>">
 <svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 <?= (int)$drawing['width'] ?> <?= (int)$drawing['height'] ?>"
-     width="<?= (int)$drawing['width'] ?>" height="<?= (int)$drawing['height'] ?>" role="group"
+     width="<?= (int)$drawing['width'] ?>" height="<?= (int)$drawing['height'] ?>"<?= $drawing['dense'] ? ' data-dense="1"' : '' ?> role="group"
      aria-label="<?= e($lang->t('map.label', ['places' => $view['counts']['places']])) ?>">
+<?php if ($drawing['path'] !== null): ?>
+    <path class="map-link" fill="none" d="<?= e($drawing['path']) ?>"/>
+<?php endif; ?>
 <?php foreach ($drawing['lines'] as $line): ?>
     <line class="map-link"<?= $attrs(['x1' => $line['x1'], 'y1' => $line['y1'], 'x2' => $line['x2'], 'y2' => $line['y2']]) ?>/>
 <?php endforeach; ?>
 <?php foreach ($drawing['cells'] as $cell): ?>
-    <a href="/map?place=<?= e(rawurlencode($cell['key'])) ?>" class="map-cell<?= $cell['here'] ? ' map-here' : '' ?><?= $cell['selected'] ? ' map-selected' : '' ?><?= $cell['seen'] ? ' map-seen' : '' ?>">
+    <a href="/map?place=<?= e(rawurlencode($cell['key'])) ?>" class="map-cell map-terrain-<?= e($cell['terrain']) ?><?= $cell['here'] ? ' map-here' : '' ?><?= $cell['selected'] ? ' map-selected' : '' ?><?= $cell['seen'] ? ' map-seen' : '' ?>">
         <title><?= e($cell['title']) ?></title>
         <<?= $cell['shape'] ?> class="map-shape" fill="<?= e($cell['color']) ?>"<?= $attrs($cell['attrs']) ?>/>
 <?php $picture = $img->source('terrain', $cell['terrain']); if ($picture !== null): ?>

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace RealmForge\Orders;
 
 use RealmForge\Core\Database;
-use RealmForge\Core\GameError;
 use RealmForge\Core\GameMap;
+use RealmForge\Core\NoRoundExtras;
 use RealmForge\Core\RoundHooks;
 
 /**
@@ -16,6 +16,8 @@ use RealmForge\Core\RoundHooks;
  */
 final class RoundRules implements RoundHooks
 {
+    use NoRoundExtras;
+
     public function __construct(
         private GameMap $map,
         private TurnService $turns,
@@ -24,22 +26,9 @@ final class RoundRules implements RoundHooks
         private int $hallOfFameSize = 10,
     ) {}
 
-    public function chooseModifiers(array $keys): array
+    private function gameName(): string
     {
-        if ($keys !== []) {
-            throw new GameError('bad_round_modifiers', ['detail' => 'an Orders game has no round modifiers']);
-        }
-        return [];
-    }
-
-    public function chooseGoal(string $key, mixed $target): array
-    {
-        throw new GameError('bad_round_goal', ['detail' => 'an Orders game has no round goals']);
-    }
-
-    public function chooseSeason(string $key): array
-    {
-        throw new GameError('bad_round_season', ['detail' => 'an Orders game has no seasons']);
+        return 'an Orders game';
     }
 
     /** The round's map, with the first turn open. Called in the transaction that starts the round. */

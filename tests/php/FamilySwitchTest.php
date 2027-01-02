@@ -59,7 +59,7 @@ final class FamilySwitchTest extends DbTestCase
         $this->assertSame('hearthvale', $sw->startingKey('empire'));
         $this->assertSame('reedmere', $sw->startingKey('orders'));
         $this->assertSame('brackenmoor', $sw->startingKey('saga'));
-        $this->assertNull($sw->startingKey('traders'));
+        $this->assertNull($sw->startingKey('gladiators'));
         $this->assertNull($sw->startingKey('../..'));
     }
 

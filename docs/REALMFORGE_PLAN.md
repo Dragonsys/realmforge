@@ -204,7 +204,7 @@ another family from the dashboard's Game family card, which starts that family's
 | Shared features | `src/Shared` (from 0.3.0) | Features written once and allowed per family in `config/features.php`: see [Shared features](#shared-features) |
 | Empire | `src/Engine` | This plan: `baronies`, `glassfalcon`, `sovereign`, `shires`, `cornerkings`, `seventh` |
 | Orders | `src/Orders` (built, 0.7.0) | Sealed-order games: players write orders for their units during the day and the server settles them all at once at a fixed hour. See [ORDERS_PLAN.md](ORDERS_PLAN.md) |
-| Traders | `src/Traders` (planned) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
+| Traders | `src/Traders` (in build for 0.9.0: the universe, its zones and the galaxy map are built) | Space trading: a BlackNova-style game replacing bnt-enhanced, and a Planets: TEOS-style exploration game. See [TRADERS_PLAN.md](TRADERS_PLAN.md) |
 | Saga | `src/Saga` (built in 0.8.0: the contract, characters, places, the new day, items, shops and fights; maps, quests and the rest come with Saga parity in 0.10.0) | Character RPGs: a Falcon's Honor remake, a post-apocalyptic RPG (Operation: Overkill II with Land of Devastation ideas), The Clans, NetRunner, Food Fight, and possibly Usurper. See [SAGA_PLAN.md](SAGA_PLAN.md) |
 | Manager | `src/Manager` (planned, 0.11.0) | Running a sports club: leagues, squads, transfers and a match simulator (#244, with its plan as #274) |
 
@@ -287,7 +287,7 @@ change and no module has to repeat it.
 |-------|------|------------|
 | Core | `src/Core` | Every family, always: accounts, rounds, news, messages, scheduler, admin, modules |
 | Shared features | `src/Shared/<Feature>/` | The families `config/features.php` allows, in rulesets that switch the feature on |
-| Family | `src/Engine` (empire), `src/Orders`, `src/Saga`, later `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
+| Family | `src/Engine` (empire), `src/Orders`, `src/Saga`, `src/Traders` | One family: empire land, buildings, units, combat; Saga's character classes |
 
 **Which layer.** The core holds what every game needs and nobody switches off. A feature goes in the shared layer
 when more than one family could use it, or a plan names it for more than one (the bank: empire, Saga, Traders). A

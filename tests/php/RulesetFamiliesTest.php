@@ -15,7 +15,7 @@ final class RulesetFamiliesTest extends TestCase
     public function testEveryFamilyIsListedWithItsOfferedRulesets(): void
     {
         $families = Rulesets::switchable();
-        $this->assertSame(['empire', 'orders', 'saga'], array_keys($families), 'every family the engine ships, in the order of config/families.php');
+        $this->assertSame(['empire', 'orders', 'saga', 'traders'], array_keys($families), 'every family the engine ships, in the order of config/families.php');
         $this->assertTrue(isset($families['empire']['hearthvale']), 'the demo ships with the engine');
         $this->assertSame('Hearthvale', $families['empire']['hearthvale']['name']);
     }
@@ -61,6 +61,25 @@ final class RulesetFamiliesTest extends TestCase
         }
         $this->assertSame(['sagatest'], array_keys($bare), 'with no Saga package installed in the folder, the made-up one is offered');
         $this->assertTrue($bare['sagatest']['test']);
+    }
+
+    public function testTradersShipsItsDemoSoItsTestRulesetIsNotOffered(): void
+    {
+        $traders = Rulesets::switchable()['traders'];
+        $this->assertSame(['emberwake'], array_keys($traders), 'Emberwake ships with the engine, so the made-up test ruleset stays out');
+        $this->assertFalse(isset($traders['emberwake']['test']));
+        $this->assertSame('Emberwake', $traders['emberwake']['name']);
+
+        $none = sys_get_temp_dir() . '/rf_rulesets_' . bin2hex(random_bytes(4));
+        mkdir($none);
+        try {
+            $bare = Rulesets::switchable($none)['traders'];
+        } finally {
+            rmdir($none);
+            Rulesets::forget();
+        }
+        $this->assertSame(['traderstest'], array_keys($bare), 'with no Traders package installed in the folder, the made-up one is offered');
+        $this->assertTrue($bare['traderstest']['test']);
     }
 
     public function testAFamilyWithPackagesNeverShowsItsTestRuleset(): void
@@ -116,7 +135,11 @@ final class RulesetFamiliesTest extends TestCase
         $saga = Rulesets::starting('saga');
         $this->assertSame('brackenmoor', $saga['key'], 'Saga starts with its demo, Brackenmoor');
         $this->assertFalse(isset($saga['test']));
-        $this->assertNull(Rulesets::starting('traders'), 'a family the engine does not ship has nothing to start with');
+        $this->assertSame('emberwake', Rulesets::FAMILY_DEMOS['traders']);
+        $traders = Rulesets::starting('traders');
+        $this->assertSame('emberwake', $traders['key'], 'Traders starts with its demo, Emberwake');
+        $this->assertFalse(isset($traders['test']));
+        $this->assertNull(Rulesets::starting('gladiators'), 'a family the engine does not ship has nothing to start with');
     }
 
     public function testAFamilyWithPackagesButNoDemoStartsWithItsPackage(): void
@@ -161,10 +184,10 @@ final class RulesetFamiliesTest extends TestCase
 
     public function testOnlyTheFamilyDemosAreDemos(): void
     {
-        foreach (['hearthvale', 'reedmere', 'brackenmoor', 'demo'] as $key) {
+        foreach (['hearthvale', 'reedmere', 'brackenmoor', 'emberwake', 'demo'] as $key) {
             $this->assertTrue(Rulesets::isDemo($key), "$key is a demo");
         }
-        foreach (['test', 'orderstest', 'sagatest', 'baronies', 'dynasty', 'Hearthvale', ''] as $key) {
+        foreach (['test', 'orderstest', 'sagatest', 'traderstest', 'baronies', 'dynasty', 'Hearthvale', ''] as $key) {
             $this->assertFalse(Rulesets::isDemo($key), "'$key' is not a demo");
         }
     }

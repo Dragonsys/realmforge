@@ -16,6 +16,8 @@ fighting for the crossings of a river delta, a whole game from its config file a
 [Dragonsys/rf-modules](https://github.com/Dragonsys/rf-modules). [`rulesets/brackenmoor`](../rulesets/brackenmoor) (Brackenmoor) is the Saga family's: a small moorland adventure that
 starts with the family's first phase and grows with each one. A character can walk its places, shop, bank, wear gear, fight monsters and duel
 other characters, and the demo is a config file and its wording and nothing else (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)).
+[`rulesets/emberwake`](../rulesets/emberwake) (Emberwake) is the Traders family's: a frontier cluster of 120 numbered sectors with a free-port zone and a
+conflict zone, which grows with the family (see [The config of a Traders ruleset](#the-config-of-a-traders-ruleset)).
 
 ## Contents
 
@@ -36,6 +38,7 @@ other characters, and the demo is a config file and its wording and nothing else
 - [Templates](#templates)
 - [Computer players](#computer-players)
 - [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)
+- [The config of a Traders ruleset](#the-config-of-a-traders-ruleset)
 - [Own rules](#own-rules)
 - [Tables](#tables)
 - [Testing a ruleset](#testing-a-ruleset)
@@ -78,24 +81,25 @@ The **Ruleset** page lists only the games of the family the server runs, and ref
 note that points to the Game family card. Moving to another family is the **Game family** card's job on the Admin page. It
 lists every family the engine ships (`config/families.php`), marks the one the server runs, and offers the other families,
 not their games: choosing one starts that family's own first game. That is the family's demo, named in
-`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire, `reedmere`, Reedmere, for Orders and `brackenmoor`, Brackenmoor, for Saga), when it is offered. The
+`Rulesets::FAMILY_DEMOS` (`hearthvale`, Hearthvale, for Empire, `reedmere`, Reedmere, for Orders, `brackenmoor`, Brackenmoor, for Saga and `emberwake`, Emberwake, for Traders), when it is offered. The
 installer, the Ruleset page and the Admin page mark a demo with a Demo tag (`Rulesets::isDemo()`) and say it is not meant for a
 production server, and the Admin page warns while the server runs one. A
 family without a demo starts with the first of its installed packages by key, and the admin can pick another of them on the
 Ruleset page afterwards. A family with no package at all starts with its made-up test ruleset, named in
-`Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga), labelled as a test game. Every
+`Rulesets::TEST_RULESETS` (`test` for Empire, `orderstest` for Orders, `sagatest` for Saga, `traderstest` for Traders), labelled as a test game. Every
 family ships a demo, so this only happens on a server where the demo package has been removed. A switch to Saga starts Brackenmoor,
-which plays (characters, places, gear, shops, fights and duels) but has no pictures yet. A family with none of these is not offered. Once the
-server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed, Saga shows Brackenmoor,
+which plays (characters, places, gear, shops, fights and duels) but has no pictures yet, and a switch to Traders starts Emberwake, whose universe is
+built and drawn on the galaxy map but which has no ships yet, so nobody can join it. A family with none of these is not offered. Once the
+server runs the family, the Ruleset page lists its games, so Orders shows Reedmere and whatever Orders add-ons are installed, Saga shows Brackenmoor, Traders shows Emberwake,
 and Empire shows the installed Empire packages and never `test`.
 
 Both forms post to the same address (`/admin/ruleset`), with the same form token, the same administrator role, the same
 confirmation box and the same refusals (a round is running, or the package does not fit this engine). The family form posts a family
 key, and the server works out the starting game again from it, so what the form says about the game is never used; an
 unknown family, the family that already runs, and a ruleset posted for another family are all refused. The switch runs the
-new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders and the Saga tables (`saga_...`)
-after a switch to Saga. Switching back to Empire lands on Hearthvale, a switch to Orders lands on Reedmere and a switch to Saga
-lands on Brackenmoor.
+new ruleset's family migrations, so the Orders tables (`ord_...`) exist after a switch to Orders the Saga tables (`saga_...`)
+after a switch to Saga and the Traders tables (`tr_...`) after a switch to Traders. Switching back to Empire lands on Hearthvale, a switch to Orders
+lands on Reedmere, a switch to Saga lands on Brackenmoor and a switch to Traders lands on Emberwake.
 
 ## A ruleset's package
 
@@ -148,7 +152,7 @@ key, so nothing can stand in for Hearthvale under the old name.
 | `name` | The game's name, 1 to 64 characters, shown in the installer, the menu and the Hall of Fame |
 | `tagline` | One line about the game, up to 200 characters, shown under its name |
 | `version` | The package's version, `1.2.3` (Semantic Versioning) |
-| `family` | The engine family it runs on (`empire`, the default, `saga` (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)) or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, `sides.min_to_win`, the fewest sides in play before a round can be won (1 to 200, default 2), and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`), name the ruleset's own order types (`orders.extra`: a plain key for an order given to a unit, or a list of settings `type`, `scope` (`unit`, the default, or `side`), `place` and, for the side scope, `per_turn` (1 to 20, default 1); a side order is one a side gives as a whole with no unit to carry it and takes its `place` as `required`, the default, `optional` or `none`, see [Orders a side gives without a unit](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit), and an order given to a unit takes it as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map), with no setting leaving the place to the ruleset's own check, see [Orders given to a unit that the ruleset adds](ORDERS_PLAN.md#orders-given-to-a-unit-that-the-ruleset-adds)) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (equal scores are level); sides that are still level share a rank, and the one that joined first gets no place for it; what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
+| `family` | The engine family it runs on (`empire`, the default, `saga` (see [The config of a Saga ruleset](#the-config-of-a-saga-ruleset)), `traders` (see [The config of a Traders ruleset](#the-config-of-a-traders-ruleset)) or `orders`: see [ORDERS_PLAN.md](ORDERS_PLAN.md#the-family-contract) for the sections of an Orders ruleset's config, including `sides.rename_units`, which lets a player name their units, `sides.min_to_win`, the fewest sides in play before a round can be won (1 to 200, default 2), and the `idle` section, which marks a side that writes no orders dormant and then out, and the `orders` and `resolution` sections, which say whether a support may help another side's unit (`orders.support.foreign`), name the ruleset's own order types (`orders.extra`: a plain key for an order given to a unit, or a list of settings `type`, `scope` (`unit`, the default, or `side`), `place` and, for the side scope, `per_turn` (1 to 20, default 1); a side order is one a side gives as a whole with no unit to carry it and takes its `place` as `required`, the default, `optional` or `none`, see [Orders a side gives without a unit](ORDERS_PLAN.md#orders-a-side-gives-without-a-unit), and an order given to a unit takes it as `none`, `adjacent` (a place next to the unit) or `any` (any place of the map), with no setting leaving the place to the ruleset's own check, see [Orders given to a unit that the ruleset adds](ORDERS_PLAN.md#orders-given-to-a-unit-that-the-ruleset-adds)) and whether a unit that is pushed out is destroyed or falls back to a place it listed (`resolution.dislodged`, `resolution.retreat.max_choices`), and the `reports` section: `reveal` (`all`, `seen`, the default, or `none`) says how much of the orders behind the events in a side's turn report the side learns, and `keep` is `round`; the report's sentences come from the `report.*` keys, and the notes a `settle` hook leaves for a side are worded from `report.note.<key>`, with the note's parameters, and the `rankings` section: `tiebreak` is `units` (the default: among equal scores the side with more units in play ranks higher) or `none` (equal scores are level); sides that are still level share a rank, and the one that joined first gets no place for it; what a ruleset's own class may do in `settle` is under [Own rules of an Orders game](#own-rules-of-an-orders-game)) |
 | `engine` | The engine versions it works with, as in Composer: `^1.2` takes 1.2.0 up to, not including, 2.0.0. Before 1.0 a minor release may break, so `^0.1` takes only 0.1.x. A package tested on several engine versions joins up to 8 ranges with `\|\|`: `^0.1 \|\| ^0.2` runs on either |
 | `author`, `license` | Required: who wrote it (1 to 100 characters) and its license (1 to 64) |
 | `class` | Optional: its own class in `src/` (see [Own rules](#own-rules)) |
@@ -401,7 +405,7 @@ ruleset that ends a round with its own reason `crown` needs no line, and reads b
 ("{winner} took the crown with {score} holdfasts"). A line may use `{round}`, `{reason}` (the reason's own `reason.<key>`
 wording), `{winner}` (the names, joined with "and" when first place is shared), `{player}`, `{score}`, `{others}` (how many
 more share first place) and, for a round played for a goal, `{target}`, `{value}` and `{goal_measure}`. A round that ended
-before its reason was kept (before engine 0.4.0) shows no line. The same words serve the Empire, Orders and Saga families, and
+before its reason was kept (before engine 0.4.0) shows no line. The same words serve the Empire, Orders, Saga and Traders families, and
 `{term.empire}` and `{term.empires}` follow the family's own words for a player. Hearthvale and Reedmere word `time` and
 `admin` in their own voices, and Hearthvale also `remaining` and `goal`. The line is made by `RealmForge\Core\RoundEndLine`.
 
@@ -1231,7 +1235,8 @@ inline SVG, so it needs no script and no inline style.
   then `smoothing` passes tidy it. The same dice make the same map. A generated graph has places `p1` to `pN` on a jittered
   grid, linked right and down, so it is always connected.
 - **Keys.** A grid or hex cell's key is `column_row`, counted from 0 (`3_2`). A graph place has its key as written.
-  The limits are 2,500 cells, 500 places and 5,000 things on the map; the schema refuses a section over them.
+  The limits are 2,500 cells, 500 places and 5,000 things on the map; the schema refuses a section over them. (A Traders game builds its own map from its
+  universe section and may have up to 5,000 places, see [The config of a Traders ruleset](#the-config-of-a-traders-ruleset).)
 - **Placing.** An empire is placed when it is founded, when it starts over and when it is brought back; a fallen empire
   leaves the map. `spread` takes the free place farthest from every empire and camp, `random` any free one, `fixed` the
   next of `start.places`, `class` asks the ruleset's `mapPlace()` (below). A full map refuses the founding with
@@ -1606,6 +1611,40 @@ inside the engine's transaction, so they return what should change and never wri
   go on. A hook that moves a character to another place (`daily()` when it raises the dead, `defeat()`) keeps it where it is when its place
   admits it, and otherwise takes it to the start place (the living) or to the first place `for` the dead, then the first `for` both.
 
+## The config of a Traders ruleset
+
+A Traders ruleset names `"family": "traders"` in its manifest. Its `config.php` is checked by `Traders\Rulesets\TradersRulesetSchema`, which lists
+every problem it finds with the path of the setting ("universe.max_links must be at least 7, the most extra links a sector gets and the two the
+chain gives every sector"), and `Traders\Rulesets\ConfigTradersRuleset` runs a game from it. The family is built in phases
+([TRADERS_PLAN.md](TRADERS_PLAN.md#what-is-built)), and the first part of the universe is done: a round has a universe of numbered sectors joined by
+warp links and divided into zones, drawn on the galaxy map (`/map`, `GET /api/v1/map`), and the admin can make it again before anyone has joined.
+Ships, turns, travel and trade come later, so nobody can join a round yet. A ruleset whose config is only an identity (a name and a tagline) is still
+"being forged"; one that tries to be a game and has problems is refused with every problem listed. [`rulesets/emberwake`](../rulesets/emberwake), the
+family's demo, is a whole config with its wording to copy from, and `tests/rulesets/traders.php` (`traderstest`) is the engine tests' own, with
+made-up numbers. A config that is a game needs a `universe` section (it may be empty, and then every default applies); `zones` and the core's
+sections are optional.
+
+| Section | What it holds |
+|---------|---------------|
+| `universe` | `sectors` (10 to 5,000, default 1,000), `radius` (the radius of the disc the sectors are spread in, in light-years, 10 to 10,000, default 1,000), `layout` (only `web`, the default: a chain through every sector closed into a loop, then extra two-way links between near neighbours; the other layouts come with the round modes), `extra_links` (`min` and `max`, each 0 to 8, default 2 and 5: how many links a sector is given besides the two the chain gives it; it may end up with more, when other sectors choose it), `max_links` (the most links any sector may have, 3 to 20, default 10, and at least `extra_links.max` plus 2) and `name` (the template of a sector's name, with `{n}` for its number, default `Sector {n}`) |
+| `zones` | Optional. `free_port` and `conflict`: `percent` (0 to 30, default 8) of the sectors each takes and `min` (0 to 200, default 3), the fewest sectors; the larger of the two counts is the zone's size, and the two together may take at most 60 percent of the sectors. `colors`: zone key (`open`, `concord`, `free_port`, `conflict`) => `#rrggbb` for the galaxy map (defaults are built in) |
+| `round`, `messages`, `navigation`, `paths`, `layout`, `theme`, `themes`, `default_theme`, `images`, `modules` | The core's sections, read as for the other families (the schema checks their shape for now). The core's `map` section is not a setting here: the universe makes the map |
+
+**The zones.** Every sector is in one of four zones. Concord Space is sector 1 and the sectors linked to it, and there is always exactly that much of
+it. The free-port zone and the conflict zone are each one connected piece of the universe, grown outward from a random sector that no zone has yet, and
+open space is everything else. In a small universe the second zone may be smaller than asked when there is no room left to grow it.
+
+**What the pages say.** The ruleset's lang file names the four zones, since a zone is a kind of terrain on the map: `terrain.open`, `terrain.concord`,
+`terrain.free_port` and `terrain.conflict`. A key with no name is shown capitalised. The engine words the rest (the galaxy page, the Round settings
+rows for the universe, every refusal), and a ruleset may reword any of it by setting the same key. A Traders game says *captain* where the core says
+*empire* (`term.captain`), unless the ruleset sets its own `term.empire`. The sectors are named by the `universe.name` template and shown on the map
+by their number.
+
+**Own rules of a Traders game.** A game with rules of its own names a class in the manifest, extends `Traders\Rulesets\ConfigTradersRuleset` in the
+namespace `RealmForge\Rulesets\<Key>`, and overrides the hooks it needs. So far there is one: `makeUniverse(Random $random)` returns the round's
+`Traders\Universe` (the sectors with their positions and zones, and the two-way links between them), which the engine checks (the numbering, the
+zones, the links, and that every sector can be reached from sector 1) before it stores anything. A hook is a pure calculation: it returns the
+universe and never writes. The engine's map holds at most 5,000 sectors.
 ## Own rules
 
 The engine talks to a ruleset through `Rulesets\RulesetInterface`. `Rulesets\ConfigRuleset` implements all of it from
@@ -1954,18 +1993,18 @@ server moves to another ruleset. The rules for migration files are in [DEVELOPME
 ## Testing a ruleset
 
 Engine tests use the made-up `test` ruleset in `tests/rulesets/test.php`, never a real game's balance (the Orders
-family's tests use `orderstest`, in `tests/rulesets/orders.php`, and the Saga family's `sagatest`, in `tests/rulesets/saga.php`). It lives
+family's tests use `orderstest`, in `tests/rulesets/orders.php`, the Saga family's `sagatest`, in `tests/rulesets/saga.php`, and the Traders family's `traderstest`, in `tests/rulesets/traders.php`). It lives
 under `tests/`, is no package, and uses most config sections; the tests of newer sections (bank, pools, titles,
 raiders, debt, net worth, offers, events and others) add theirs to its config themselves. `tests/rulesets/bare.php` has
 no land, units or buildings, the shape of `cornerkings` and `seventh`, and `tests/rulesets/clock.php` is the `test`
 ruleset on a daily clock. When you add to the schema, test the new setting either way and work the expected numbers
 out by hand in the test's comments (`tests/php/ConfigRulesetTest.php`). A test server can play the `test` ruleset: set
-`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`), and `orderstest` and `sagatest` the same way.
+`'game' => ['ruleset' => 'test']` in `config/local.php` (or `REALMFORGE_RULESET=test`), and `orderstest`, `sagatest` and `traderstest` the same way.
 
-A ruleset package is checked by loading it: `new ConfigRuleset($config)` (`ConfigOrdersRuleset` or `ConfigSagaRuleset` for the other families, or the ruleset's
+A ruleset package is checked by loading it: `new ConfigRuleset($config)` (`ConfigOrdersRuleset`, `ConfigSagaRuleset` or `ConfigTradersRuleset` for the other families, or the ruleset's
 own class) lists every problem in the config file, and the ruleset's tests show them. The installer and the Ruleset page check only the
 package: the manifest, the engine range and the files the package says it has (its class, its config and its themes' pictures). An Empire server whose ruleset's config has problems treats
-the game as not playable yet and shows "being forged", the same as a config that holds only `turn_model`. The Orders and Saga
+the game as not playable yet and shows "being forged", the same as a config that holds only `turn_model`. The Orders, Saga and Traders
 families are stricter: only a config with none of the family's game sections is "being forged", and one that tries to be a game
 and has problems is an error that lists every one of them.
 

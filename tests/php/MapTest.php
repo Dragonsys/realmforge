@@ -301,6 +301,47 @@ final class MapTest extends TestCase
         }
     }
 
+    public function testAGraphStopsAtFiveHundredPlacesUnlessTheFamilyAsksForMore(): void
+    {
+        $graph = ['kind' => 'graph', 'terrain' => self::hex()['terrain']];
+        $this->assertProblem('2 to 500', $graph + ['count' => 501]);
+        $this->assertSame([], self::problems($graph + ['count' => 500]));
+        $this->assertSame([], array_map(static fn(array $p): string => $p[0], MapSpec::problems($graph + ['count' => 2000], null, null, MapSpec::MAX_PLACES_LARGE)));
+        $this->assertTrue(MapSpec::problems($graph + ['count' => 5001], null, null, MapSpec::MAX_PLACES_LARGE) !== [], 'and the larger cap is still a cap');
+        $this->assertTrue(MapSpec::problems($graph + ['count' => 6000], null, null, 1_000_000) !== [], 'a family cannot ask for more than the larger cap');
+        $this->assertSame(500, MapSpec::normalize($graph + ['count' => 20])['max_places'], 'the normalized section carries its cap');
+        $big = MapSpec::normalize($graph + ['count' => 2000], MapSpec::MAX_PLACES_LARGE);
+        $this->assertSame(2000, $big['count']);
+        $this->assertSame(MapSpec::MAX_PLACES_LARGE, $big['max_places']);
+        $made = MapGenerator::make($big, new SeededRandom(3));
+        $this->assertSame(2000, count($made['places']), 'the generator builds what the larger cap allows');
+    }
+
+    public function testAManyPlacedGraphIsDrawnWiderWithThinLinksInOnePath(): void
+    {
+        $places = [];
+        $links = [];
+        for ($i = 1; $i <= 400; $i++) {
+            $places[] = ['key' => "s$i", 'seq' => $i, 'x' => ($i * 37) % 1000, 'y' => ($i * 91) % 1000, 'terrain' => 'meadow', 'terrain_name' => 'Meadow',
+                'name' => "Sector $i", 'visible' => true, 'occupants' => []];
+            if ($i > 1) {
+                $links[] = ['a' => 's' . ($i - 1), 'b' => "s$i", 'weight' => 1];
+            }
+        }
+        $view = ['round_id' => 1, 'kind' => 'graph', 'width' => 0, 'height' => 0, 'neighbours' => 0,
+            'terrain' => ['meadow' => ['name' => 'Meadow', 'color' => '#7aa65a']], 'places' => $places, 'links' => $links, 'you' => null,
+            'fog' => ['mode' => 'none', 'radius' => null], 'counts' => ['places' => 400, 'occupants' => 0]];
+        $d = MapDrawing::draw($view);
+        $this->assertTrue($d['dense']);
+        $this->assertSame([], $d['lines'], 'no line for each link');
+        $this->assertSame(399, substr_count((string)$d['path'], 'M'), 'one move for each link, in a single path');
+        $this->assertTrue($d['width'] > 576, 'drawn wider than a small map');
+        $this->assertSame(400, count($d['cells']));
+        $this->assertTrue($d['cells'][0]['box'] < 14 * 1.4, 'with smaller circles');
+        $small = MapDrawing::draw(self::view('graph'));
+        $this->assertFalse($small['dense']);
+        $this->assertNull($small['path']);
+    }
     public function testAnOwnLayoutIsChecked(): void
     {
         $spec = MapSpec::normalize(self::hex());

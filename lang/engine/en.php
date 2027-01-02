@@ -660,6 +660,11 @@ return [
     'family.saga.thing' => 'character',
     'family.saga.things' => 'characters',
     'family.saga.round_clears' => 'Ending a round keeps its final standings and Hall of Fame. Every character of the round goes, with what it carried, for the next round.',
+    'family.traders' => 'Traders',
+    'family.traders.about' => 'Fly a ship through a universe of numbered sectors, buy cheap and sell dear at the ports, and see who stands highest when the round ends.',
+    'family.traders.thing' => 'captain',
+    'family.traders.things' => 'captains',
+    'family.traders.round_clears' => 'Ending a round keeps its final standings and Hall of Fame. Every captain of the round goes, with their ship, and so does the universe, for the next round.',
 
     // ---------------------------------------------------------------- the Saga family (docs/SAGA_PLAN.md)
     // The page names are page.character, page.place, page.inventory, page.fight and page.fights; a ruleset names its stats (stat.<key>), budgets
@@ -875,6 +880,35 @@ return [
     'error.duel_level_range' => 'That character is more than {range} levels away from you.',
     'error.target_protected' => 'That character was challenged a short while ago and is left alone until {until}.',
     'error.no_such_fight' => 'There is no such fight.',
+
+    // ---------------------------------------------------------------- the Traders family (docs/TRADERS_PLAN.md)
+    // The page is named page.galaxy; a ruleset words the four zones of space in its own lang file (terrain.open, terrain.concord,
+    // terrain.free_port and terrain.conflict, since a zone is a terrain of the galaxy map). term.empire reads as the captain
+    // (lang/family/traders.php), so the core's front page and rankings speak of captains. The sectors are named by the universe section's
+    // `name` setting.
+    'term.captain' => 'captain',
+    'term.captains' => 'captains',
+    'page.galaxy' => 'Galaxy',
+    'traders.none' => 'No round is running right now. Check back soon.',
+    'traders.no_universe' => 'This round has no universe yet.',
+    'traders.summary' => 'The universe has {sectors} sectors joined by {links} warp links, in a disc {radius} light-years across from sector 1 at its heart to the edge.',
+    'traders.sectors' => '{n} sectors',
+    'traders.light_years' => '{n} light-years',
+    'traders.range' => '{min} to {max}',
+    'traders.concord_is' => 'Sector 1 and every sector linked to it',
+    'traders.layout.web' => 'A random web: a loop through every sector, with more links across it',
+    'traders.open_map' => 'Open the galaxy map',
+    'round.section.universe' => 'The universe',
+    'round.row.sectors' => 'Sectors',
+    'round.row.radius' => 'Radius',
+    'round.row.layout' => 'Layout',
+    'round.row.extra_links' => 'Extra links for each sector',
+    'round.row.max_links' => 'Most links from one sector',
+    'round.row.concord' => 'Concord Space',
+    'round.row.free_port' => 'Free-port zone',
+    'round.row.conflict' => 'Conflict zone',
+    'error.universe_exists' => 'This round has a universe already.',
+    'error.no_universe' => 'This round has no universe to make again.',
 
     // ---------------------------------------------------------------- the Orders family (docs/ORDERS_PLAN.md)
     // A ruleset renames the nouns with term.* and words its own sides, units and places in its lang file. The page is named

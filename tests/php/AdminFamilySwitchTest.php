@@ -111,6 +111,8 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertContains('<strong>Saga</strong>', $section);
             $this->assertContains('<option value="saga">Saga (starts with Brackenmoor, a demo)</option>', $section, 'Saga ships a demo, so its made-up test game is not what it starts with');
             $this->assertNotContains('Saga Test', $section);
+            $this->assertContains('<option value="traders">Traders (starts with Emberwake, a demo)</option>', $section, 'Traders ships a demo too');
+            $this->assertNotContains('Traders Test', $section);
             $this->assertNotContains('<strong>Orders</strong> (running)', $section);
             $this->assertContains('<select id="family-switch" name="family"', $section);
             $this->assertContains('<option value="orders">Orders (starts with Reedmere, a demo)</option>', $section);
@@ -146,7 +148,7 @@ final class AdminFamilySwitchTest extends TestCase
             $this->submit($http, '/admin', "/admin/rounds/$round/end", []);
 
             // a family that is unknown, is the running one, or is posted as a game is refused
-            foreach (['traders' => 'no game family with that key', 'empire' => 'already runs a game of the Empire family', '../..' => 'no game family with that key'] as $bad => $why) {
+            foreach (['gladiators' => 'no game family with that key', 'empire' => 'already runs a game of the Empire family', '../..' => 'no game family with that key'] as $bad => $why) {
                 $answer = $this->submit($http, '/admin', '/admin/ruleset', ['family' => $bad, 'confirm' => '1', 'from' => 'dashboard']);
                 $this->assertContains($why, $answer['body'], "family '$bad' is refused");
                 $this->assertContains('id="game-family"', $answer['body'], 'on the dashboard it came from');
@@ -195,6 +197,17 @@ final class AdminFamilySwitchTest extends TestCase
             $this->assertNotContains('not a whole game yet', $saga['body']);
             $this->assertNotContains('This realm is being forged', $http->request('GET', '/')['body']);
             $this->assertTrue(self::$db->fetchValue("SHOW TABLES LIKE 'saga_characters'") === 'saga_characters', 'the Saga tables exist');
+
+            // into the Traders family: its demo runs, with its own tables, and the home page and the admin's Universe page answer
+            $traders = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'traders', 'confirm' => '1', 'from' => 'dashboard']);
+            $this->assertContains('The server now runs Emberwake', $traders['body']);
+            $this->assertSame('emberwake', $this->stored());
+            $this->assertContains('<strong>Traders</strong> (running)', $this->section($traders['body']));
+            $this->assertNotContains('not a whole game yet', $traders['body']);
+            $this->assertSame(200, $http->request('GET', '/')['status']);
+            $this->assertNotContains('This realm is being forged', $http->request('GET', '/')['body']);
+            $this->assertSame(200, $http->request('GET', '/admin/universe')['status']);
+            $this->assertTrue(self::$db->fetchValue("SHOW TABLES LIKE 'tr_sectors'") === 'tr_sectors', 'the Traders tables exist');
 
             // and back again
             $home = $this->submit($http, '/admin', '/admin/ruleset', ['family' => 'empire', 'confirm' => '1', 'from' => 'dashboard']);

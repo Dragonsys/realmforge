@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Core;
 
 /**
- * An engine family: Empire today, Saga and Traders later (docs/REALMFORGE_PLAN.md#game-families). Every ruleset
+ * An engine family: Empire, Orders, Saga or Traders (docs/REALMFORGE_PLAN.md#game-families). Every ruleset
  * belongs to one family, named by its config's `family` key. config/families.php lists the families this checkout
  * ships, so the core never names one in code.
  */

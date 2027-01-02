@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Rulesets;
 
 /**
- * The parts the schemas of the Orders and Saga families share: where a check starts, the core's page sections, and the small checks
+ * The parts the schemas of the Orders, Saga and Traders families share: where a check starts, the core's page sections, and the small checks
  * the family's own sections are built from. The using class has SECTIONS and GAME_SECTIONS (its settings, and those that make a
  * config a game and not only an identity) and a checkIdentity() of its own, and adds its own checks around these.
  */
@@ -66,6 +66,25 @@ trait FamilySchemaChecks
         }
         if (is_array($c['round'] ?? null) && array_key_exists('names', $c['round']) && !is_array($c['round']['names']) && !is_string($c['round']['names'])) {
             $this->error('round.names', 'must be a list of names');
+        }
+    }
+
+    /**
+     * The core's page sections: their shape, and `paths` as a list of engine path => the ruleset's own path. A family that checks its
+     * paths against its own pages (the Orders schema) has a checkCore() of its own, which takes this one's place.
+     */
+    private function checkCore(array $c): void
+    {
+        $this->checkCoreShape($c);
+        $paths = $c['paths'] ?? null;
+        if ($paths !== null && (!is_array($paths) || ($paths !== [] && array_is_list($paths)))) {
+            $this->error('paths', 'must be a list of engine path => path');
+        } elseif (is_array($paths)) {
+            foreach ($paths as $from => $to) {
+                if (!is_string($to) || $to === '') {
+                    $this->error("paths.$from", 'must be the ruleset\'s own path for the page');
+                }
+            }
         }
     }
 

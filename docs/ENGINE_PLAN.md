@@ -1333,7 +1333,7 @@ family-neutral, so Traders can use it for sectors ([TRADERS_PLAN.md](TRADERS_PLA
 - **Kinds.** `grid` (4 or 8 neighbours), `hex` (axial coordinates, 6 neighbours) and `graph` (named places and weighted
   links: sectors, planets, counties). The layout is fixed in the config, or generated at the round's start by a built-in
   generator (terrain weights, then smoothing) that uses the game's dice, with a ruleset class hook as the escape hatch.
-  Limits: 2,500 cells, 500 places and 5,000 occupants.
+  Limits: 2,500 cells, 500 places and 5,000 occupants; the Traders family asks for up to 5,000 places (0.9.0).
 - **Placement.** At founding: spread out, random, fixed, or by a class hook. A full map refuses with `map_full`, and a
   restart places the empire anew. The empire family places `empire`, `camp` (raider camps) and `item` (with an owner: a
   holding) occupants.
