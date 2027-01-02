@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Saga;
 
 use RealmForge\Core\Database;
-use RealmForge\Core\GameError;
+use RealmForge\Core\NoRoundExtras;
 use RealmForge\Core\RoundHooks;
 
 /**
@@ -15,24 +15,13 @@ use RealmForge\Core\RoundHooks;
  */
 final class RoundRules implements RoundHooks
 {
+    use NoRoundExtras;
+
     public function __construct(private CharacterStore $characters, private int $hallOfFameSize = 10) {}
 
-    public function chooseModifiers(array $keys): array
+    private function gameName(): string
     {
-        if ($keys !== []) {
-            throw new GameError('bad_round_modifiers', ['detail' => 'a Saga game has no round modifiers']);
-        }
-        return [];
-    }
-
-    public function chooseGoal(string $key, mixed $target): array
-    {
-        throw new GameError('bad_round_goal', ['detail' => 'a Saga game has no round goals']);
-    }
-
-    public function chooseSeason(string $key): array
-    {
-        throw new GameError('bad_round_season', ['detail' => 'a Saga game has no seasons']);
+        return 'a Saga game';
     }
 
     public function roundStarted(Database $db, int $roundId, int $now): void {}

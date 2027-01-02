@@ -687,24 +687,6 @@ final class SagaRulesetSchema
         }
     }
 
-    // ------------------------------------------------------------------ the core's sections
-
-    /** The core's page sections: their shape only (see the class comment). */
-    private function checkCore(array $c): void
-    {
-        $this->checkCoreShape($c);
-        $paths = $c['paths'] ?? null;
-        if ($paths !== null && (!is_array($paths) || ($paths !== [] && array_is_list($paths)))) {
-            $this->error('paths', 'must be a list of engine path => path');
-        } elseif (is_array($paths)) {
-            foreach ($paths as $from => $to) {
-                if (!is_string($to) || $to === '') {
-                    $this->error("paths.$from", 'must be the ruleset\'s own path for the page');
-                }
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ small checks
 
     /**

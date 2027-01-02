@@ -16,6 +16,7 @@ use RealmForge\Core\ComputerLlmSettings;
 use RealmForge\Core\ComputerPlayers;
 use RealmForge\Core\ComputerSettings;
 use RealmForge\Core\Database;
+use RealmForge\Core\DelegatesRoundHooks;
 use RealmForge\Core\FamilyAdminPages;
 use RealmForge\Core\FamilyGame;
 use RealmForge\Core\GameError;
@@ -27,9 +28,10 @@ use RealmForge\Core\LlmPrompts;
 use RealmForge\Core\MapHooks;
 use RealmForge\Core\ModuleHost;
 use RealmForge\Core\Messages;
-use RealmForge\Core\ModuleLimits;
 use RealmForge\Core\NewsService;
 use RealmForge\Core\FamilyGameBasics;
+use RealmForge\Core\FamilyGameLook;
+use RealmForge\Core\FamilyGameServices;
 use RealmForge\Core\Players;
 use RealmForge\Core\Random;
 use RealmForge\Core\RoundHooks;
@@ -54,7 +56,10 @@ use RealmForge\Orders\Rulesets\OrdersRulesetInterface;
  */
 final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
 {
+    use DelegatesRoundHooks;
     use FamilyGameBasics;
+    use FamilyGameLook;
+    use FamilyGameServices;
 
     /** The family's hook points, besides the core's (Hooks::CORE). Both listen, and both came in module API 2. */
     public const HOOKS = [
@@ -125,39 +130,9 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
 
     // ------------------------------------------------------------------ the core's services
 
-    public function players(): Players
-    {
-        return $this->players;
-    }
-
-    public function hooks(): Hooks
-    {
-        return $this->hooks;
-    }
-
     public function moduleHost(string $module): ModuleHost
     {
         return new OrdersModuleHost($module);
-    }
-
-    public function random(): Random
-    {
-        return $this->random ?? throw new \LogicException('The game has its dice from the constructor on');
-    }
-
-    public function moduleLimits(string $module): ?ModuleLimits
-    {
-        return ModuleLimits::of($module, $this->ruleset->modules());
-    }
-
-    public function rounds(): RoundService
-    {
-        return $this->rounds;
-    }
-
-    public function news(): NewsService
-    {
-        return $this->news;
     }
 
     // ------------------------------------------------------------------ rankings and players
@@ -229,58 +204,11 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
         ]]];
     }
 
-    // RoundHooks: the core calls these through RoundService; RoundRules does the work.
-
-    public function chooseModifiers(array $keys): array
-    {
-        return $this->rules->chooseModifiers($keys);
-    }
-
-    public function chooseGoal(string $key, mixed $target): array
-    {
-        return $this->rules->chooseGoal($key, $target);
-    }
-
-    public function chooseSeason(string $key): array
-    {
-        return $this->rules->chooseSeason($key);
-    }
-
-    public function roundStarted(Database $db, int $roundId, int $now): void
-    {
-        $this->rules->roundStarted($db, $roundId, $now);
-    }
-
-    public function finalStandings(Database $db, int $roundId): array
-    {
-        return $this->rules->finalStandings($db, $roundId);
-    }
-
-    public function hallOfFame(Database $db, int $roundId): array
-    {
-        return $this->rules->hallOfFame($db, $roundId);
-    }
-
-    public function inPlay(Database $db, int $roundId): int
-    {
-        return $this->rules->inPlay($db, $roundId);
-    }
-
-    public function roundPurge(Database $db, int $roundId): void
-    {
-        $this->rules->roundPurge($db, $roundId);
-    }
-
     // ------------------------------------------------------------------ how the game looks
 
     public function homePath(): string
     {
         return $this->paths->url('/orders');
-    }
-
-    public function paths(): GamePaths
-    {
-        return $this->paths;
     }
 
     /**
@@ -290,8 +218,7 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
      */
     public function navigation(): array
     {
-        $nav = $this->ruleset->navigation();
-        $nav['hide'] = array_values(array_unique([...$nav['hide'], 'empire']));
+        $nav = $this->navigationWithoutEmpire();
         if (!in_array('orders', array_column($nav['links'], 'key'), true)) {
             array_unshift($nav['links'], ['key' => 'orders', 'label' => 'page.orders', 'path' => '/orders', 'audience' => 'players']);
         }
@@ -301,27 +228,6 @@ final class Game implements FamilyGame, FamilyAdminPages, RoundHooks
                 [['key' => 'reports', 'label' => 'page.reports', 'path' => '/reports', 'audience' => 'players']]);
         }
         return $nav;
-    }
-
-    /** The engine columns of the rankings table an Orders game has no use for (it has no land, people or net worth), and the ruleset's own. */
-    public function rankingsHide(): array
-    {
-        return array_values(array_unique([...['land', 'population', 'networth', 'title_points'], ...$this->ruleset->rankingsHide()]));
-    }
-
-    public function layout(): array
-    {
-        return $this->ruleset->layout();
-    }
-
-    public function theme(): array
-    {
-        return $this->ruleset->theme();
-    }
-
-    public function images(): array
-    {
-        return $this->ruleset->images();
     }
 
     // ------------------------------------------------------------------ the map

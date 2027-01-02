@@ -32,6 +32,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   page of about 0.85 MB, and every place on any map has a CSS class for its terrain (`map-terrain-<key>`). The admin's Map page now writes the admin log
   when it makes the map again (`map.regenerate`), as the new Universe page does. The installer and the Game family card offer `emberwake` with the
   other demos.
+- The Orders, Saga and Traders families no longer each carry their own copy of the same code. The `Game` classes take the core's services, their
+  look (paths, layout, theme, images, the rankings columns to hide) and the round hooks from shared traits in `src/Core`
+  (`FamilyGameServices`, `FamilyGameLook`, `DelegatesRoundHooks`), the `RoundRules` classes take their refusal of round modifiers, goals and
+  seasons from `NoRoundExtras`, and the Saga and Traders schemas check the core's page sections with `FamilySchemaChecks`. Nothing changes for
+  players or rulesets.
 - The engine's demos and its example module also run on RealmForge 0.9: Hearthvale is version 1.26.1, Reedmere 1.3.1 and
   Brackenmoor 1.2.1 (all `^0.8 || ^0.9`), and the War Chronicle is 1.3.2 (`^0.8 || ^0.9`). Hearthvale, Reedmere and the War
   Chronicle no longer run on 0.7 ([#394](https://github.com/Dragonsys/realmforge/issues/394)).

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RealmForge\Traders;
 
 use RealmForge\Core\Database;
-use RealmForge\Core\GameError;
+use RealmForge\Core\NoRoundExtras;
 use RealmForge\Core\RoundHooks;
 
 /**
@@ -15,24 +15,13 @@ use RealmForge\Core\RoundHooks;
  */
 final class RoundRules implements RoundHooks
 {
+    use NoRoundExtras;
+
     public function __construct(private UniverseService $universe) {}
 
-    public function chooseModifiers(array $keys): array
+    private function gameName(): string
     {
-        if ($keys !== []) {
-            throw new GameError('bad_round_modifiers', ['detail' => 'a Traders game has no round modifiers']);
-        }
-        return [];
-    }
-
-    public function chooseGoal(string $key, mixed $target): array
-    {
-        throw new GameError('bad_round_goal', ['detail' => 'a Traders game has no round goals']);
-    }
-
-    public function chooseSeason(string $key): array
-    {
-        throw new GameError('bad_round_season', ['detail' => 'a Traders game has no seasons']);
+        return 'a Traders game';
     }
 
     /** The round's universe, made in the transaction that starts the round: a round never runs without one. */

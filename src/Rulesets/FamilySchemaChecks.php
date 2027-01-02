@@ -70,6 +70,25 @@ trait FamilySchemaChecks
     }
 
     /**
+     * The core's page sections: their shape, and `paths` as a list of engine path => the ruleset's own path. A family that checks its
+     * paths against its own pages (the Orders schema) has a checkCore() of its own, which takes this one's place.
+     */
+    private function checkCore(array $c): void
+    {
+        $this->checkCoreShape($c);
+        $paths = $c['paths'] ?? null;
+        if ($paths !== null && (!is_array($paths) || ($paths !== [] && array_is_list($paths)))) {
+            $this->error('paths', 'must be a list of engine path => path');
+        } elseif (is_array($paths)) {
+            foreach ($paths as $from => $to) {
+                if (!is_string($to) || $to === '') {
+                    $this->error("paths.$from", 'must be the ruleset\'s own path for the page');
+                }
+            }
+        }
+    }
+
+    /**
      * Whether $value is a list of settings (an array that is not a list) with only $allowed keys; reports the problem if not.
      * @param list<string> $allowed
      * @phpstan-assert-if-true array<mixed> $value

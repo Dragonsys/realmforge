@@ -1195,7 +1195,7 @@ The admin panel restores a backup (`RestoreController`, `RestoreService`, `DumpR
 
 ## Pieces the families share
 
-A family that is not the empire game has a handful of things to say the same way, so the core holds them and the Orders and Saga
+A family that is not the empire game has a handful of things to say the same way, so the core holds them and the Orders, Saga and Traders
 families use them alike (the empire family has its own, older ones):
 
 - `Core\SharedRanks::of(rows, columns)` gives each row of an ordered list its place: rows level on every column share one, and the next
@@ -1205,6 +1205,12 @@ families use them alike (the empire family has its own, older ones):
 - `Core\FamilyGameBasics` is a trait with the `FamilyGame` methods a family without round modifiers, goals, seasons, notes, a player
   editor, switched-off pages, fallen lists or titles answers with nothing, and `redirectHome()`, a 301 to the game's home page for the
   addresses the core and old links still use (`/empire`).
+- `Core\FamilyGameServices` is a trait with the core's services every non-empire `Game` hands out the same way (`players()`, `hooks()`,
+  `rounds()`, `news()`, `random()`, `moduleLimits()`, and a `moduleHost()` that refuses every play, which Orders overrides).
+  `Core\FamilyGameLook` is the trait for how a game looks, straight from its ruleset (`paths()`, `layout()`, `theme()`, `images()`,
+  `rankingsHide()`, and `navigationWithoutEmpire()`, the navigation a family builds its own links on). `Core\DelegatesRoundHooks` passes
+  the core's `RoundHooks` on to the Game's `rules` object, and `Core\NoRoundExtras` is what a family's `RoundRules` uses while the
+  family has no round modifiers, goals or seasons: it refuses a round started with one, naming the game as `gameName()` says.
 - `Core\ApiParams` reads an action's parameters (`int`, `text`, `optional`, `map`) and refuses a missing or mistyped one with
   `bad_param`.
 - `Controllers\FormActions` runs a page's form the way the JSON API runs the same action: it checks the sign-in and the form token,
@@ -1215,8 +1221,8 @@ families use them alike (the empire family has its own, older ones):
 - The ruleset side has its own shared traits in `src/Rulesets`. `ConfigSections` gives a config-backed ruleset the core's page sections
   (navigation, paths, layout, theme, images and messages) straight from its config, and `ConfigFamilySections` adds what the Orders and
   Saga rulesets share beyond them (no rankings column to hide, the round names, the `modules` section). `IdentityChecks` is the check
-  of a config's key, name and tagline that every schema makes, and `FamilySchemaChecks` builds on it with the checks the Orders and Saga
-  schemas have in common. `RulesetPackages` is what every family does with a ruleset package: find its `views` folder and load the
+  of a config's key, name and tagline that every schema makes, and `FamilySchemaChecks` builds on it with the checks the Orders, Saga and Traders
+  schemas have in common (the core's page sections among them, `paths` included; the Orders schema checks its paths against its own pages). `RulesetPackages` is what every family does with a ruleset package: find its `views` folder and load the
   class its manifest names from `src/`.
 
 ## Modules

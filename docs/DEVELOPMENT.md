@@ -73,7 +73,7 @@ realmforge/
 │   │                      #   DumpReader and BackupInspector, DumpError and RestoreError, SessionEpoch),
 │   │                      #   ApiTokens, ApiIdempotency, OnceForms, PlayerSettings, Field (typed form values),
 │   │                      #   LocalConfig (config/local.php), RoundHooks, Web (what a family's pages get), the pieces two families share
-│   │                      #   (SharedRanks, ClosedModuleHost, FamilyGameBasics, ApiParams), and the computer players'
+│   │                      #   (SharedRanks, ClosedModuleHost, FamilyGameBasics, FamilyGameServices, FamilyGameLook, DelegatesRoundHooks, NoRoundExtras, ApiParams), and the computer players'
 │   │                      #   framework (ComputerPlayers, ComputerSettings, ComputerSchedule, ComputerNames, ComputerStrategy,
 │   │                      #   ComputerContext, ComputerMove, ComputerHost) and its optional language-model driver (ComputerLlm, ComputerLlmSettings,
 │   │                      #   ComputerLlmLog, ComputerChat, LlmStrategy, LlmTools, LlmText, LlmPrompts, LlmTransport and CurlLlmTransport, LlmAnswer)
